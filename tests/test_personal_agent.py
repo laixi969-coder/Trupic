@@ -664,7 +664,18 @@ class PersonalAgentTests(TestCase):
     def test_capability_registry_and_admin_observability(self):
         caps = self.c.get("/api/agent/capabilities").json["capabilities"]
         ids = {c["id"] for c in caps}
-        self.assertEqual(ids, {"merchant.copy", "merchant.poster", "merchant.video"})
+        self.assertEqual(
+            ids,
+            {
+                "merchant.copy",
+                "merchant.poster",
+                "merchant.video",
+                "merchant.knowledge_and_sales",
+                "merchant.daily_recommender",
+                "merchant.campaign_playbook",
+                "merchant.offline_material",
+            },
+        )
         for cap in caps:
             self.assertIn("version", cap)
             self.assertIn("fallbackVersion", cap)

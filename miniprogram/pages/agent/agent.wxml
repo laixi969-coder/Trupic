@@ -5,8 +5,49 @@
 <view wx:else class="page chat-page {{callActive ? 'on-call' : ''}}">
   <view class="between"><view class="heading conversation-title">{{chat.title || '新的营销对话'}}</view><button class="link" disabled="{{busy}}" bindtap="blindReview">商家盲评</button><button class="link" disabled="{{busy}}" bindtap="history">历史</button><button class="link" disabled="{{busy}}" bindtap="fresh">＋ 新对话</button></view>
   <view wx:if="{{showHistory}}" class="panel"><view wx:if="{{!history.length}}" class="sub">还没有对话记录。发出第一条需求后会保存在这里。</view><button wx:for="{{history}}" wx:key="id" class="line" data-id="{{item.id}}" bindtap="open">{{item.title}}</button></view>
+  <view wx:if="{{!turns.length && recommendations.length}}" class="daily-box">
+    <view class="between"><view class="card-state">今天推荐</view><button class="link" disabled="{{busy}}" bindtap="refreshRecs">换一批</button></view>
+    <button wx:for="{{recommendations}}" wx:key="id" class="rec-card" data-item="{{item}}" bindtap="tapRecommendation" disabled="{{busy}}">
+      <view class="rec-tag">{{item.tag}}</view>
+      <view class="rec-title">{{item.title}}</view>
+    </button>
+    <view class="quick-row">
+      <button wx:for="{{scenarios}}" wx:key="id" class="scenario-pill {{consultMode && item.mode===consultMode ? 'active' : ''}}" data-item="{{item}}" bindtap="tapScenario" disabled="{{busy}}">{{item.label}}</button>
+    </view>
+  </view>
   <view wx:for="{{turns}}" wx:key="seq" id="{{item.card ? 'task-' + item.card.id : 'turn-' + item.seq}}" class="turn {{item.role}} {{item.card ? 'task-card' : ''}} {{item.card && item.card.id === focusedTask ? 'focused-card' : ''}}">
-    <block wx:if="{{item.kind==='topics'}}"><view class="label">本周营销主题</view><button wx:for="{{item.items}}" wx:for-item="r" wx:key="topicId" class="line" data-item="{{r}}" bindtap="topic" disabled="{{busy}}">{{r.title}} ›</button></block>
+    <block wx:if="{{item.kind==='consult' && item.card}}">
+      <view class="card-state">{{item.card.mode==='sales_coach' ? '对客话术' : item.card.mode==='playbook' ? '门店玩法' : item.card.isFictionalCase ? '虚构情景示例' : '行业科普'}}</view>
+      <view class="request-line">{{item.card.headline || item.card.title}}</view>
+      <view wx:if="{{item.card.sayDirectly}}" class="locked-copy"><text selectable>{{item.card.sayDirectly}}</text></view>
+      <view wx:if="{{item.card.whyExplain}}" class="sub">逻辑：{{item.card.whyExplain}}</view>
+      <view wx:if="{{item.card.followUp}}" class="sub">追问：{{item.card.followUp}}</view>
+      <view wx:if="{{item.card.painPoint}}" class="sub">痛点：{{item.card.painPoint}}</view>
+      <view wx:for="{{item.card.keyPoints}}" wx:for-item="pt" wx:key="*this" class="sub">· {{pt}}</view>
+      <view wx:if="{{item.card.socialPost}}" class="locked-copy"><text selectable>{{item.card.socialPost}}</text></view>
+      <view wx:for="{{item.card.steps}}" wx:for-item="st" wx:key="*this" class="sub">{{index + 1}}. {{st}}</view>
+      <view wx:if="{{item.card.costEstimate}}" class="sub">成本估算：{{item.card.costEstimate}}</view>
+      <view wx:if="{{item.card.safetyAndCompliance || item.card.caution}}" class="sub">{{item.card.safetyAndCompliance || item.card.caution}}</view>
+      <view wx:if="{{item.card.complianceNotice}}" class="sub">{{item.card.complianceNotice}}</view>
+      <view class="quick-row">
+        <button wx:if="{{item.card.sayDirectly || item.card.socialPost}}" class="link" data-text="{{item.card.sayDirectly || item.card.socialPost}}" bindtap="copy">复制文字</button>
+        <button wx:for="{{item.card.convertActions}}" wx:for-item="act" wx:key="kind" class="link" data-card="{{item.card}}" data-kind="{{act.kind}}" bindtap="convertConsult" disabled="{{busy}}">{{act.label}}</button>
+      </view>
+    </block>
+    <block wx:elif="{{item.kind==='content_plan' && item.plan}}">
+      <view class="card-state">{{item.plan.title}}</view>
+      <view wx:for="{{item.plan.items}}" wx:for-item="dayItem" wx:key="day" class="plan-row">
+        <view class="request-line">第{{dayItem.day}}天 · {{dayItem.title}}</view>
+        <view class="sub">{{dayItem.angle}} · {{dayItem.brief}}</view>
+        <view wx:if="{{dayItem.status!=='skipped'}}" class="quick-row">
+          <button class="link" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="convert" data-kind="copy" bindtap="planAction" disabled="{{busy}}">写配文</button>
+          <button class="link" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="convert" data-kind="poster" bindtap="planAction" disabled="{{busy}}">做张图</button>
+          <button class="link" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="replace" bindtap="planAction" disabled="{{busy}}">换题</button>
+          <button class="link" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="skip" bindtap="planAction" disabled="{{busy}}">跳过</button>
+        </view>
+      </view>
+    </block>
+    <block wx:elif="{{item.kind==='topics'}}"><view class="label">本周营销主题</view><button wx:for="{{item.items}}" wx:for-item="r" wx:key="topicId" class="line" data-item="{{r}}" bindtap="topic" disabled="{{busy}}">{{r.title}} ›</button></block>
     <block wx:elif="{{item.kind==='switch'}}"><view>这是一个新任务。要在哪里继续？</view><button class="link" data-action="branch" data-item="{{item}}" bindtap="switchTask" disabled="{{busy}}">另开对话</button><button class="link" data-action="here" data-item="{{item}}" bindtap="switchTask" disabled="{{busy}}">留在这里</button></block>
     <block wx:elif="{{item.kind==='pick_work'}}"><text>{{item.text}}</text><button wx:for="{{item.items}}" wx:for-item="work" wx:key="id" data-work="{{work}}" data-question="{{item}}" bindtap="pickWork">{{work.label}}</button></block>
     <block wx:elif="{{item.kind==='task'}}"><view class="card-state">{{item.card.stateText}}</view><view class="request-line">{{item.card.deliveryLabel}}</view><view wx:if="{{item.card.recalledText}}" class="recalled-tag">已参考记忆：{{item.card.recalledText}}</view><view wx:if="{{item.card.note}}" class="sub">{{item.card.note}}</view><view wx:if="{{item.card.locked && item.card.productNarration}}" class="locked-copy"><view>逐镜口播</view><view wx:for="{{item.card.storyboard}}" wx:for-item="shot" wx:key="start">{{shot.start}}–{{shot.end}} 秒　{{shot.narration || '仅展示商品'}}</view></view><view wx:elif="{{item.card.locked}}" class="locked-copy">{{item.card.locked.title}} {{item.card.locked.body}} {{item.card.locked.cta}}</view>
@@ -39,6 +80,10 @@
     <button class="small-action" bindtap="readReply" disabled="{{busy || callActive || voiceState !== 'idle'}}">{{speaking ? '停止朗读' : '朗读最近回复'}}</button>
   </view>
   <view class="composer" id="message-composer">
+    <view wx:if="{{consultMode}}" class="between">
+      <view class="recalled-tag">{{consultMode==='sales_coach' ? '客户怎么说' : '行业科普'}}</view>
+      <button class="link" bindtap="exitConsultMode">退出</button>
+    </view>
     <view wx:if="{{asset}}" class="attachment">
       <image wx:if="{{assetPhoto}}" src="{{assetPhoto}}" mode="aspectFill"/>
       <text>{{asset.name || '商品照片'}}</text><button class="small-action" bindtap="removePhoto" disabled="{{busy || callActive}}">移除</button>

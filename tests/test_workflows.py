@@ -1645,6 +1645,44 @@ class WorkflowTests(unittest.TestCase):
             for key in ('keep-text-secret','keep-image-secret','keep-vision-secret'):
                 self.assertNotIn(key,admin.text)
 
+    def test_pinterest_board_can_be_saved_before_authorization(self):
+        from server import model
+
+        self.admin()
+        board = "1234567890123456789"
+        with tempfile.TemporaryDirectory() as directory, patch.object(model, "SETTINGS", Path(directory) / "integrations.json"):
+            for action in ("settings", "reference-settings"):
+                saved = post(self.c, "admin/" + action, board=board, pinToken="")
+                self.assertEqual(saved.status_code, 200, saved.json)
+            dashboard = self.c.get("/api/admin").json
+            self.assertEqual(dashboard["settings"]["board"], board)
+            self.assertFalse(dashboard["settings"]["hasPinToken"])
+            self.assertFalse(dashboard["feedConfigured"])
+            with patch("urllib.request.urlopen") as remote:
+                self.assertEqual(post(self.c, "admin/discover").status_code, 400)
+                remote.assert_not_called()
+
+            feed = "https://www.pinterest.com/example/feed.rss"
+            saved = post(self.c, "admin/reference-settings", feed=feed, license="内部参考", board=board, pinToken="")
+            self.assertEqual(saved.status_code, 200, saved.json)
+            self.assertFalse(self.c.get("/api/admin").json["feedConfigured"])
+            with patch("urllib.request.urlopen", return_value=io.BytesIO(b"<rss><channel/></rss>")) as remote:
+                self.assertEqual(post(self.c, "admin/discover").status_code, 400)
+                self.assertEqual(post(self.c, "admin/pinterest-preview", source="feed").json["items"], [])
+                self.assertEqual(remote.call_count, 1)
+                self.assertEqual(remote.call_args.args[0].full_url, feed)
+
+            self.assertEqual(post(self.c, "admin/reference-settings", board="invalid-id").status_code, 400)
+            self.assertEqual(post(self.c, "admin/reference-settings", pinToken="fixture").status_code, 400)
+            self.assertEqual(model.settings()["board"], board)
+            self.assertFalse(model.settings()["pinToken"])
+            self.assertEqual(post(self.c, "admin/reference-settings", pinToken="fixture", pinRights="内部参考").status_code, 200)
+            self.assertEqual(post(self.c, "admin/reference-settings", pinToken="").status_code, 200)
+            self.assertTrue(self.c.get("/api/admin").json["settings"]["hasPinToken"])
+            self.assertEqual(post(self.c, "admin/reference-settings", clearPinToken=True).status_code, 200)
+            self.assertFalse(model.settings()["pinToken"])
+
+
     def test_four_independent_capabilities_and_secret_retention(self):
         from server import model, providers
         self.admin()
@@ -3230,10 +3268,37 @@ class WorkflowTests(unittest.TestCase):
                     generate({**cfg, "imageKey": ""}, "生成海报", "512x512", reference)
                 remote.assert_not_called()
 
+    def test_pinterest_preview_reads_each_time_without_storing_items(self):
+        from server.governance import discover_feed
+
+        pin = "https://www.pinterest.com/pin/1234567890123456789/"
+        fixture = f"<rss><channel><item><link>{pin}</link></item></channel></rss>".encode()
+        cfg = dict(feed="https://www.pinterest.com/example/feed.rss", license="内部参考")
+        self.assertEqual(post(self.c, "admin/pinterest-preview", source="feed").status_code, 403)
+        self.admin()
+        with patch("server.governance.settings", return_value=cfg), patch(
+            "urllib.request.urlopen", side_effect=lambda *a, **kw: io.BytesIO(fixture)
+        ) as remote:
+            with self.assertRaises(ValueError):
+                discover_feed()
+            remote.assert_not_called()
+            for _ in range(2):
+                response = post(self.c, "admin/pinterest-preview", source="feed")
+                self.assertIn("no-store", response.headers["Cache-Control"])
+                self.assertEqual(response.json["items"], [{"url": pin, "title": "Pin 1234567890123456789"}])
+            self.assertEqual(remote.call_count, 2)
+
+        mixed = f"<rss><channel><item><title>Pin</title><link>{pin}</link></item><item><title>Story</title><link>https://example.org/original-story</link></item></channel></rss>".encode()
+        with patch("server.governance.settings", return_value={**cfg, "feed":"https://example.org/rss"}), patch(
+            "urllib.request.urlopen", return_value=io.BytesIO(mixed)
+        ):
+            self.assertEqual(discover_feed(), 1)
+        with studio.db() as c:
+            self.assertIsNone(c.execute("SELECT 1 FROM cases WHERE source=?", (pin,)).fetchone())
+
     def test_provider_and_pinterest_adapters(self):
         import base64
         from server.background import make_scene
-        from server.governance import discover
         from pathlib import Path
 
         self.admin()
@@ -3285,11 +3350,14 @@ class WorkflowTests(unittest.TestCase):
                     }
                 ).encode()
             )
-            with patch("urllib.request.urlopen", return_value=pins):
-                self.assertEqual(discover(), 1)
-            c = self.c.get("/api/admin").json["cases"][0]
-            self.assertEqual(c["status"], "pending")
-            self.assertIn("主色", c["lesson"])
+            with patch("urllib.request.urlopen", return_value=pins) as remote:
+                preview = post(self.c, "admin/pinterest-preview", source="board")
+                self.assertEqual(preview.json["items"], [{"title":"色彩与配色","url":"https://www.pinterest.com/pin/19/"}])
+                self.assertIn("no-store", preview.headers["Cache-Control"])
+                req = remote.call_args.args[0]
+                self.assertEqual(req.get_header("Authorization"), "Bearer example-token")
+                self.assertNotIn("Authorization", req.headers)
+            self.assertFalse(any(c["source"] == "https://www.pinterest.com/pin/19/" for c in self.c.get("/api/admin").json["cases"]))
             buf = io.BytesIO()
             Image.new("RGB", (512, 512), "green").save(buf, "PNG")
             visual = io.BytesIO(

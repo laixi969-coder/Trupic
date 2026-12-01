@@ -8,7 +8,7 @@ from .store import audit, db, dump, now
 
 ROLES = {"operations": "运营", "support": "客服", "finance": "财务"}
 TABS = {
-    "operations": ["works", "visual", "cases", "events"],
+    "operations": ["works", "visual", "cases", "events", "knowledge"],
     "support": ["merchants"],
     "finance": ["finance", "merchants"],
 }
@@ -61,6 +61,7 @@ def permitted(group, path, method):
         return (
             path.startswith("/api/admin/preview/")
             and method == "GET"
+            or path.startswith("/api/admin/knowledge")
             or path
             in {
                 "/api/admin/" + v

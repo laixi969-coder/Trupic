@@ -21,6 +21,16 @@ function spokenReply(turns) {
     }
     return card.note || card.stateText || "";
   }
+  if (last.kind === "consult" && last.card) {
+    const c = last.card;
+    if (c.sayDirectly) return c.sayDirectly + (c.followUp ? "。可以顺势追问：" + c.followUp : "");
+    if (c.socialPost) return (c.headline || c.title || "") + "。" + c.socialPost;
+    if (c.steps && c.steps.length) return (c.title || "") + "。" + c.steps.join("。");
+    return c.title || "";
+  }
+  if (last.kind === "content_plan" && last.plan) {
+    return "已生成" + last.plan.days + "天轻量选题计划，共" + (last.plan.items || []).length + "条，点哪条再做哪条。";
+  }
   if (last.kind === "topics") return "本周可以试试这些主题。" + last.items.map((i) => i.title).join("。");
   if (last.kind === "switch") return "这是一个新任务。请在屏幕上选另开对话或留在这里。";
   return last.text || "";

@@ -66,6 +66,11 @@ Page({
     blindBriefId: "",
     focusedTask: "",
     workspaceReady: false,
+    recommendations: [],
+    scenarios: [],
+    consultQuota: null,
+    consultMode: "",
+    refreshOffset: 0,
   },
   onLoad(query = {}) {
     this.workspace = "";
@@ -90,7 +95,13 @@ Page({
         this.workspace = home.workspace;
         this.setData({ chat: null, turns: [], asset: null, assetPhoto: "", blindBriefId: "", text: "", focusedTask: "", showHistory: false });
       }
-      this.setData({ history: home.conversations, showHistory: route.mode === "history" });
+      this.setData({
+        history: home.conversations,
+        showHistory: route.mode === "history",
+        recommendations: home.recommendations || [],
+        scenarios: home.scenarios || [],
+        consultQuota: home.consultQuota || null,
+      });
       const saved = wx.getStorageSync("trupic.agent." + this.workspace);
       const preferred = route.conversation || this.data.chat?.id || saved;
       const target = home.conversations.find((r) => r.id === preferred)?.id ||
@@ -183,6 +194,99 @@ Page({
         : 12000,
     );
   },
+  refreshRecs() {
+    const next = (this.data.refreshOffset || 0) + 1;
+    return this.act(async (valid) => {
+      const home = await api.request("agent?refresh=" + next);
+      if (!valid()) return;
+      this.setData({
+        refreshOffset: next,
+        recommendations: home.recommendations || [],
+        consultQuota: home.consultQuota || null,
+      });
+    });
+  },
+  tapRecommendation(e) {
+    const rec = e.currentTarget.dataset.item;
+    if (!rec) return;
+    return this.runConsult(rec.mode || "knowledge", rec.query || rec.title, rec.assetId || "");
+  },
+  tapScenario(e) {
+    const sc = e.currentTarget.dataset.item;
+    if (!sc) return;
+    if (sc.action === "content_plan") return this.generatePlan(7);
+    if (sc.mode === "playbook") {
+      return this.runConsult("playbook", "最近客人偏少，推荐一个低成本好执行的门店引流小玩法", "");
+    }
+    if (sc.action === "consult") {
+      this.setData({ consultMode: sc.mode || "sales_coach", error: "" });
+      return;
+    }
+    this.setData({ consultMode: "", error: "" });
+  },
+  exitConsultMode() {
+    this.setData({ consultMode: "" });
+  },
+  runConsult(mode, query, assetId = "", { preserveDraft = false } = {}) {
+    return this.act(async (valid) => {
+      const res = await api.request("agent/consult", "POST", {
+        mode,
+        query,
+        assetId,
+        conversation: this.data.chat?.id || null,
+        requestKey: key(),
+      });
+      if (!valid()) return;
+      this.display(res.conversation);
+      this.setData({
+        text: preserveDraft ? this.data.text : "",
+        consultQuota: res.consultQuota || this.data.consultQuota,
+      });
+      return res.conversation;
+    });
+  },
+  convertConsult(e) {
+    const { card, kind } = e.currentTarget.dataset;
+    return this.act(async (valid) => {
+      const res = await api.request("agent/consult/convert", "POST", {
+        card,
+        targetKind: kind,
+        conversation: this.data.chat?.id || null,
+      });
+      if (!valid()) return;
+      this.display(res.conversation);
+      if (res.consultQuota) this.setData({ consultQuota: res.consultQuota });
+    });
+  },
+  generatePlan(days = 7) {
+    return this.act(async (valid) => {
+      const res = await api.request("agent/content-plans", "POST", {
+        days,
+        openChat: true,
+        conversation: this.data.chat?.id || null,
+      });
+      if (!valid()) return;
+      if (res.conversation) this.display(res.conversation);
+      if (res.consultQuota) this.setData({ consultQuota: res.consultQuota });
+    });
+  },
+  planAction(e) {
+    const { planId, index, action, kind } = e.currentTarget.dataset;
+    return this.act(async (valid) => {
+      const res = await api.request(
+        "agent/content-plans/" + planId + "/items/" + index + "/action",
+        "POST",
+        { action, targetKind: kind || "poster", conversation: this.data.chat?.id || null },
+      );
+      if (!valid()) return;
+      if (res.conversation) {
+        this.display(res.conversation);
+      } else if (this.data.chat?.id) {
+        const refreshed = await api.request("agent/conversations/" + this.data.chat.id);
+        if (valid()) this.display(refreshed);
+      }
+    });
+  },
   input(e) {
     this.setData({ text: e.detail.value });
   },
@@ -222,6 +326,9 @@ Page({
   },
   async sendText(text, extra = {}, { preserveDraft = false } = {}) {
     if (!text.trim()) return;
+    if (this.data.consultMode && !extra.action) {
+      return this.runConsult(this.data.consultMode, text.trim(), "", { preserveDraft });
+    }
     return this.act(async (valid) => {
       const c = this.data.chat || (await this.create(valid));
       if (!valid()) return;

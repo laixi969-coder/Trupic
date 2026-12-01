@@ -19,11 +19,13 @@ import Merchants from "./Merchants.jsx";
 import { GrowthAdmin } from "./Growth.jsx";
 import { FinanceAdmin } from "./Commerce.jsx";
 import AdminPassword from "./AdminPassword.jsx";
+import KnowledgeAdmin from "./KnowledgeAdmin.jsx";
 const tabs = [
   ["dashboard","仪表盘",History],
   ["works", "作品抽查", ShieldCheck],
   ["visual", "成品视觉审核", ScanLine],
   ["cases", "案例与方法", BookOpen],
+  ["knowledge", "知识与玩法", BookOpen],
   ["skills", "技能库", BookOpen],
   ["rules", "策略版本", GitBranch],
   ["audit", "审计日志", History],
@@ -44,6 +46,35 @@ const states = {
   approved: "已入库",
   pending: "待审核",
 };
+function PinterestPreview({ settings }) {
+  const [items, setItems] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  async function read(source) {
+    setLoading(true);
+    setItems(null);
+    setError("");
+    try {
+      const result = await api("/admin/pinterest-preview", "POST", { source });
+      setItems(result.items);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+  return <>
+    <div className="inline">
+      {settings.hasPinFeed && <button type="button" className="secondary" disabled={loading} onClick={() => read("feed")}>查看公开订阅</button>}
+      {settings.board && settings.hasPinToken && settings.pinRights && <button type="button" className="secondary" disabled={loading} onClick={() => read("board")}>读取画板 API</button>}
+      {items !== null && <button type="button" className="textbtn" onClick={() => setItems(null)}>关闭预览</button>}
+    </div>
+    {loading && <p role="status">正在从 Pinterest 读取…</p>}
+    {error && <p className="error" role="alert">{error}</p>}
+    {items !== null && (items.length ? <ul>{items.map(pin => <li key={pin.url}><a href={pin.url} target="_blank" rel="noreferrer">{pin.title}</a></li>)}</ul> : <p role="status">当前没有可显示的 Pin。</p>)}
+  </>;
+}
+
 export default function Admin({ tip }) {
   const [d, set] = useState(null),
     [tab, setTab] = useState("dashboard"),
@@ -130,6 +161,7 @@ export default function Admin({ tip }) {
           {tab === "finance" && <FinanceAdmin tip={tip} />}
           {tab === "password" && <AdminPassword config={d.adminAuth} refresh={refresh} tip={tip} />}
           {tab === "skills" && <SkillLibrary skills={d.skills || []} busy={busy} act={act} />}
+          {tab === "knowledge" && <KnowledgeAdmin tip={tip} />}
           {tab === "platforms" && (
             <ModelPlatforms
               config={d.modelPlatforms}
@@ -404,9 +436,9 @@ export default function Admin({ tip }) {
           {tab === "settings" && (
             <form
               className="formpanel integration"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                act("reference-settings", f);
+                if (await act("reference-settings", f)) form(current => ({ ...current, pinToken: "" }));
               }}
             >
               <h2>参考素材来源</h2>
@@ -416,8 +448,7 @@ export default function Admin({ tip }) {
                 <h2>授权案例订阅源</h2>
               </div>
               <p className="fineprint">
-                从 RSS 或 Atom
-                订阅索引发现候选案例。来源与引用条件保存在案例记录中，由管理员审核入库。
+                普通授权订阅可导入候选案例，由管理员审核。Pinterest 公开订阅保存后，点击下方「查看公开订阅」预览。
               </p>
               {field("feed", "订阅地址", {
                 limit: 1200,
@@ -428,12 +459,12 @@ export default function Admin({ tip }) {
                 <h2>Pinterest 授权画板</h2>
               </div>
               <p className="fineprint">
-                使用有读取权限的画板发现参考，只保存链接与案例方法。
+                点击预览时实时读取最多 25 条 Pin。公开订阅可直接查看，画板 API 需要只读令牌和引用条件。预览内容仅在本次页面中显示。
               </p>
               {field("board", "画板 ID")}
               {field("pinRights", "画板内容的引用条件", { limit: 220 })}
               <label className="field">
-                访问令牌
+                访问令牌（选填）
                 <input
                   type="password"
                   autoComplete="off"
@@ -446,6 +477,18 @@ export default function Admin({ tip }) {
                   onChange={(e) => form({ ...f, pinToken: e.target.value })}
                 />
               </label>
+              {d.settings.board && (
+                <p className="fineprint" role="status">
+                  {d.settings.hasPinToken && d.settings.pinRights
+                    ? "画板 API 已配置，可按需读取。"
+                    : "画板 ID 已保存，画板 API 待授权。"}
+                </p>
+              )}
+              <a href="https://developers.pinterest.com/docs/developer-tools/quickstart-tools/" target="_blank" rel="noreferrer">如何获取 Pinterest 访问令牌</a>
+              <PinterestPreview key={[d.settings.feed, d.settings.board, d.settings.hasPinToken, d.settings.pinRights].join("|")} settings={d.settings} />
+              {d.settings.hasPinToken && <button type="button" className="textbtn" disabled={busy} onClick={async () => {
+                if (await act("reference-settings", { clearPinToken: true })) form(current => ({ ...current, pinToken: "" }));
+              }}>移除已保存的令牌</button>}
               <div className="modalfoot">
                 <button className="primary" disabled={busy}>
                   保存素材来源

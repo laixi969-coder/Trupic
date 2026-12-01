@@ -1,0 +1,484 @@
+"""V5.1 Daily Business Assistant acceptance tests (C01-C07, C12, admin & isolation)."""
+
+import os
+import uuid
+from unittest import TestCase
+from unittest.mock import patch
+
+from test_workflows import post, studio
+
+
+class DailyAssistantV51Tests(TestCase):
+    def setUp(self):
+        self.c = studio.app.test_client()
+        self.state = self.c.get("/api/state").json
+        self.tenant = self.state["workspace"]
+
+    def credits(self):
+        return self.c.get("/api/state").json["credits"]
+
+    def test_c01_zero_ai_cold_start_and_one_tap_puerh_consult(self):
+        home0 = self.c.get("/api/agent").json
+        self.assertTrue(home0["needsOnboarding"])
+        self.assertEqual(len(home0["scenarios"]), 5)
+        self.assertTrue(len(home0["recommendations"]) >= 2)
+
+        res = post(
+            self.c,
+            "agent/profile/quick",
+            industry="茶叶 / 普洱",
+            businessRole="store_owner",
+            product="云南古树熟普",
+        )
+        self.assertEqual(res.status_code, 200, res.json)
+        data = res.json
+        self.assertFalse(data["needsOnboarding"])
+        self.assertEqual(data["businessRole"], "store_owner")
+        self.assertEqual(len(data["recommendations"]), 3)
+        self.assertTrue(any("普洱" in r["title"] for r in data["recommendations"]))
+
+        # One-tap recommendation executes Fast Consult with zero typing and zero production credit spend
+        before_credits = self.credits()
+        rec = data["recommendations"][0]
+        reply = post(
+            self.c,
+            "agent/consult",
+            mode=rec["mode"],
+            query=rec["query"],
+            assetId=rec.get("assetId", ""),
+            requestKey=uuid.uuid4().hex,
+        )
+        self.assertEqual(reply.status_code, 200, reply.json)
+        self.assertEqual(self.credits(), before_credits)
+        self.assertEqual(reply.json["conversation"]["tasks"], [])
+        self.assertEqual(reply.json["conversation"]["messages"][-1]["kind"], "consult")
+        self.assertEqual(reply.json["consultQuota"]["used"], 1)
+
+    def test_c02_solo_advisor_insurance_perspective_without_storefront(self):
+        res = post(
+            self.c,
+            "agent/profile/quick",
+            industry="保险经纪人",
+            businessRole="solo_advisor",
+            product="家庭保障规划",
+        )
+        self.assertEqual(res.status_code, 200, res.json)
+        recs = res.json["recommendations"]
+        self.assertEqual(res.json["businessRole"], "solo_advisor")
+        for r in recs:
+            self.assertNotIn("欢迎进店", r["title"] + r["summary"])
+            self.assertNotIn("门店跳远", r["title"])
+        self.assertTrue(any("保险" in r["title"] or "保单" in r["title"] or "医疗险" in r["title"] for r in recs))
+
+    def test_c03_sales_coach_fast_consult_quota_isolation_and_limit(self):
+        post(self.c, "agent/profile/quick", industry="茶叶 / 普洱", businessRole="staff_sales")
+        before_credits = self.credits()
+        with patch.dict(os.environ, {"TRUPIC_CONSULT_FREE_DAILY": "2", "TRUPIC_CONSULT_PAID_DAILY": "20"}):
+            r1 = post(
+                self.c,
+                "agent/consult",
+                mode="sales_coach",
+                query="顾客说网上同款普洱便宜一半怎么回",
+                requestKey=uuid.uuid4().hex,
+            )
+            self.assertEqual(r1.status_code, 200, r1.json)
+            card = r1.json["card"]
+            self.assertEqual(card["mode"], "sales_coach")
+            self.assertTrue(card.get("sayDirectly"))
+            self.assertTrue(card.get("whyExplain"))
+            self.assertTrue(card.get("followUp"))
+            self.assertTrue(card.get("caution"))
+            self.assertEqual(self.credits(), before_credits)
+            self.assertEqual(r1.json["consultQuota"]["remaining"], 1)
+
+            # Second consult uses last free quota
+            r2 = post(
+                self.c,
+                "agent/consult",
+                mode="sales_coach",
+                query="客户嫌礼盒太贵犹豫不买怎么接话",
+                conversation=r1.json["conversation"]["id"],
+                requestKey=uuid.uuid4().hex,
+            )
+            self.assertEqual(r2.status_code, 200, r2.json)
+            self.assertEqual(r2.json["consultQuota"]["remaining"], 0)
+
+            # Third consult blocked with 429; production credits still untouched
+            r3 = post(
+                self.c,
+                "agent/consult",
+                mode="sales_coach",
+                query="再给一句跟进话术",
+                conversation=r1.json["conversation"]["id"],
+                requestKey=uuid.uuid4().hex,
+            )
+            self.assertEqual(r3.status_code, 429)
+            self.assertEqual(self.credits(), before_credits)
+
+    def test_c04_convert_consult_card_into_quoted_production_task(self):
+        post(self.c, "agent/profile/quick", industry="茶叶 / 普洱", businessRole="store_owner")
+        r = post(
+            self.c,
+            "agent/consult",
+            mode="knowledge",
+            query="为什么有的普洱几十块，有的要上千？",
+            requestKey=uuid.uuid4().hex,
+        )
+        self.assertEqual(r.status_code, 200, r.json)
+        cid = r.json["conversation"]["id"]
+        card = r.json["card"]
+
+        # Convert to Track B poster task
+        conv = post(
+            self.c,
+            "agent/consult/convert",
+            card=card,
+            targetKind="poster",
+            conversation=cid,
+        )
+        self.assertEqual(conv.status_code, 200, conv.json)
+        tasks = conv.json["conversation"]["tasks"]
+        self.assertEqual(len(tasks), 1)
+        self.assertEqual(tasks[0]["kind"], "poster")
+        self.assertIn(tasks[0]["status"], ("waiting_copy", "quoted", "waiting_input"))
+
+        # Convert knowledge card to staff sales script stays in Fast Consult (no new production task)
+        script_res = post(
+            self.c,
+            "agent/consult/convert",
+            card=card,
+            targetKind="sales_coach",
+            conversation=cid,
+        )
+        self.assertEqual(script_res.status_code, 200, script_res.json)
+        self.assertEqual(script_res.json["card"]["mode"], "sales_coach")
+        self.assertEqual(len(script_res.json["conversation"]["tasks"]), 1)
+
+    def test_c05_l2_and_l3_compliance_guardrails_and_fictional_case_tag(self):
+        # L3 Insurance: fictional case tag & compliance notice mandatory
+        post(self.c, "agent/profile/quick", industry="保险经纪人", businessRole="solo_advisor")
+        ins = post(
+            self.c,
+            "agent/consult",
+            mode="knowledge",
+            query="用案例解释30岁有社保为什么还要看医疗险",
+            requestKey=uuid.uuid4().hex,
+        )
+        self.assertEqual(ins.status_code, 200, ins.json)
+        ins_card = ins.json["card"]
+        self.assertEqual(ins_card["riskLevel"], "L3")
+        self.assertTrue(ins_card.get("isFictionalCase"))
+        self.assertIn("虚构情景示例", ins_card["title"] + ins_card.get("socialPost", ""))
+        self.assertIn("合同条款", ins_card["complianceNotice"])
+
+        # L2 Wellness: efficacy promises sanitized, boundary reminder present
+        from server import daily_assistant
+
+        sanitized = daily_assistant.apply_compliance(
+            {
+                "title": "针灸一次根治肩颈痛",
+                "sayDirectly": "放心，我们包治百病，不用去医院！",
+                "caution": "",
+            },
+            risk_level="L2",
+            industry="按摩 / 针灸 / 养生",
+            query="顾客问按一次能根治吗",
+            mode="sales_coach",
+        )
+        self.assertNotIn("包治", sanitized["sayDirectly"])
+        self.assertNotIn("根治", sanitized["title"])
+        self.assertIn("医疗疗效", sanitized["complianceNotice"])
+
+    def test_c06_unlisted_cold_start_industry_works_smoothly(self):
+        res = post(
+            self.c,
+            "agent/profile/quick",
+            industry="电动车维修",
+            businessRole="store_owner",
+            product="换电瓶与上门补胎",
+        )
+        self.assertEqual(res.status_code, 200, res.json)
+        self.assertEqual(len(res.json["recommendations"]), 3)
+        self.assertTrue(any("电瓶" in r["title"] or "补胎" in r["title"] for r in res.json["recommendations"]))
+
+        consult = post(
+            self.c,
+            "agent/consult",
+            mode="sales_coach",
+            query="顾客嫌换电瓶贵，说网购更便宜怎么回",
+            requestKey=uuid.uuid4().hex,
+        )
+        self.assertEqual(consult.status_code, 200, consult.json)
+        self.assertEqual(consult.json["card"]["source"], "cold_start")
+        self.assertTrue(consult.json["card"]["sayDirectly"])
+
+    def test_c07_lightweight_content_plan_zero_credit_and_single_item_convert(self):
+        post(self.c, "agent/profile/quick", industry="火锅 / 餐饮", businessRole="store_owner", product="牛油老火锅")
+        before_credits = self.credits()
+        res = post(self.c, "agent/content-plans", days=7, openChat=True)
+        self.assertEqual(res.status_code, 200, res.json)
+        plan = res.json["plan"]
+        cid = res.json["conversation"]["id"]
+        self.assertEqual(len(plan["items"]), 7)
+        self.assertEqual(self.credits(), before_credits)
+        self.assertEqual(res.json["conversation"]["tasks"], [])
+
+        # Replace day 1
+        old_title = plan["items"][0]["title"]
+        rep = post(self.c, f"agent/content-plans/{plan['id']}/items/0/action", action="replace")
+        self.assertEqual(rep.status_code, 200, rep.json)
+        self.assertNotEqual(rep.json["plan"]["items"][0]["title"], old_title)
+
+        # Skip day 2
+        sk = post(self.c, f"agent/content-plans/{plan['id']}/items/1/action", action="skip")
+        self.assertEqual(sk.status_code, 200, sk.json)
+        self.assertEqual(sk.json["plan"]["items"][1]["status"], "skipped")
+
+        # Convert day 3 into Track B copy task (does not touch other days)
+        conv = post(
+            self.c,
+            f"agent/content-plans/{plan['id']}/items/2/action",
+            action="convert",
+            targetKind="copy",
+            conversation=cid,
+        )
+        self.assertEqual(conv.status_code, 200, conv.json)
+        self.assertEqual(conv.json["plan"]["items"][2]["status"], "converted")
+        self.assertEqual(len(conv.json["conversation"]["tasks"]), 1)
+        self.assertEqual(conv.json["conversation"]["tasks"][0]["kind"], "copy")
+
+    def test_c12_implicit_preference_diversity_and_refresh_rotation(self):
+        post(self.c, "agent/profile/quick", industry="茶叶 / 普洱", businessRole="store_owner")
+        # Repeatedly consult knowledge topics
+        for i in range(3):
+            post(
+                self.c,
+                "agent/consult",
+                mode="knowledge",
+                query=f"普洱科普问题 {i}",
+                requestKey=uuid.uuid4().hex,
+            )
+        home0 = self.c.get("/api/agent").json
+        recs0 = home0["recommendations"]
+        self.assertEqual(len(recs0), 3)
+        # Diversity: never locked to only one mode
+        self.assertGreaterEqual(len({r["mode"] for r in recs0}), 2)
+
+        home1 = self.c.get("/api/agent?refresh=1").json
+        recs1 = home1["recommendations"]
+        self.assertNotEqual([r["id"] for r in recs0], [r["id"] for r in recs1])
+
+    def test_admin_knowledge_governance_and_tenant_isolation(self):
+        # Ordinary merchant cannot access admin knowledge API
+        self.assertEqual(self.c.get("/api/admin/knowledge").status_code, 403)
+
+        # Cross-tenant content plan access is rejected
+        post(self.c, "agent/profile/quick", industry="茶叶 / 普洱", businessRole="store_owner")
+        plan = post(self.c, "agent/content-plans", days=3).json["plan"]
+        other = studio.app.test_client()
+        other.get("/api/state")
+        denied = post(other, f"agent/content-plans/{plan['id']}/items/0/action", action="skip")
+        self.assertEqual(denied.status_code, 404)
+
+        # Admin can create and disable knowledge asset
+        with studio.db() as c:
+            token = studio.admin_token(studio.admin_credential(c)[0])
+        with self.c.session_transaction() as s:
+            s["admin"] = token
+        created = post(
+            self.c,
+            "admin/knowledge",
+            industry="茶叶 / 普洱",
+            kind="science",
+            title="老茶头和普通熟普有什么区别？",
+            payload={"painPoint": "不知道茶疙瘩是不是劣质茶", "keyPoints": ["发酵中自然结块，耐泡甜润"]},
+        )
+        self.assertEqual(created.status_code, 200, created.json)
+        aid = created.json["item"]["id"]
+        patched = self.c.patch(
+            f"/api/admin/knowledge/{aid}",
+            json={"reviewStatus": "disabled"},
+        )
+        self.assertEqual(patched.status_code, 200, patched.json)
+        self.assertEqual(patched.json["item"]["reviewStatus"], "disabled")
+
+    def test_c08_campaign_rule_confirmation_and_strict_selective_materials(self):
+        post(self.c, "agent/profile/quick", industry="火锅 / 餐饮", businessRole="store_owner", product="牛油老火锅")
+        play = post(
+            self.c,
+            "agent/consult",
+            mode="playbook",
+            query="最近客人少，火锅店门口跳远赢折扣怎么玩",
+            requestKey=uuid.uuid4().hex,
+        )
+        self.assertEqual(play.status_code, 200, play.json)
+        card = play.json["card"]
+        cid = play.json["conversation"]["id"]
+        camp_id = card["campaignId"]
+        self.assertTrue(any(m["id"] == "floor_sticker" for m in card["selectableMaterials"]))
+
+        # Missing discountCap or unconfirmed safety must be rejected
+        bad = post(
+            self.c,
+            f"agent/campaigns/{camp_id}/confirm",
+            title=card["title"],
+            conversation=cid,
+            requiresSafetyCheck=True,
+            rules={"discountCap": "", "timeWindow": "周一至周四", "safetyConfirmed": False},
+            selectedMaterials=["staff_script"],
+        )
+        self.assertEqual(bad.status_code, 400)
+
+        # Confirm rules and check ONLY staff_script + poster (do NOT check floor_sticker or x_stand)
+        before_credits = self.credits()
+        ok = post(
+            self.c,
+            f"agent/campaigns/{camp_id}/confirm",
+            title="门口立定跳远赢折扣",
+            conversation=cid,
+            requiresSafetyCheck=True,
+            rules={
+                "discountCap": "最高7.8折（仅限菜品，锅底酒水不参与）",
+                "timeWindow": "周一至周四 17:00-22:00",
+                "participationLimit": "每桌限挑战1次",
+                "safetyConfirmed": True,
+            },
+            selectedMaterials=["staff_script", "poster"],
+            allMaterials=[m["id"] for m in card["selectableMaterials"]],
+        )
+        self.assertEqual(ok.status_code, 200, ok.json)
+        data = ok.json
+        self.assertIsNotNone(data["staffScript"])
+        self.assertTrue(data["staffScript"].get("sayDirectly"))
+        self.assertIn("7.8折", data["staffScript"]["sayDirectly"])
+        self.assertEqual(len(data["createdTaskIds"]), 1)
+        self.assertEqual(data["materialQuotes"], [])
+        self.assertIn("floor_sticker", data["skippedMaterials"])
+        self.assertIn("x_stand", data["skippedMaterials"])
+        # Still 0 credits spent until merchant explicitly approves poster quote
+        self.assertEqual(self.credits(), before_credits)
+
+    def test_c09_x_stand_600x1600_vector_pdf_qr_verified_and_idempotent(self):
+        specs = self.c.get("/api/agent/materials/specs").json["specs"]
+        self.assertTrue(any(s["kind"] == "x_stand" and s["widthMm"] == 600 and s["heightMm"] == 1600 for s in specs))
+
+        q = post(
+            self.c,
+            "agent/materials/quote",
+            specKind="x_stand",
+            widthMm=600,
+            heightMm=1600,
+            title="云南古树熟普 · 到店免费品鉴",
+            subtitle="买二饼送手工茶刀 · 先喝满意再买",
+            details="营业时间 09:30-21:30，支持免费存茶与茶礼定制。",
+            qrUrl="https://example.com/tea-tasting",
+            openChat=True,
+        )
+        self.assertEqual(q.status_code, 200, q.json)
+        qd = q.json
+        cid = qd["conversation"]["id"]
+        before_credits = self.credits()
+        req_key = "xstand-" + uuid.uuid4().hex
+
+        prod = post(
+            self.c,
+            "agent/materials/produce",
+            quote=qd["quote"],
+            confirmedCost=qd["cost"],
+            requestKey=req_key,
+            conversation=cid,
+        )
+        self.assertEqual(prod.status_code, 200, prod.json)
+        mat = prod.json["material"]
+        rep = mat["report"]
+        self.assertEqual(self.credits(), before_credits - qd["cost"])
+        self.assertEqual((rep["widthMm"], rep["heightMm"]), (600, 1600))
+        self.assertTrue(rep["safeZonePassed"])
+        self.assertTrue(rep["qrVerified"])
+        self.assertIn("sRGB", rep["colorSpace"])
+        self.assertNotIn("已验证CMYK", rep["colorSpace"])
+
+        # Replay with same requestKey must NOT double charge
+        replay = post(
+            self.c,
+            "agent/materials/produce",
+            quote=qd["quote"],
+            confirmedCost=qd["cost"],
+            requestKey=req_key,
+            conversation=cid,
+        )
+        self.assertEqual(replay.status_code, 200)
+        self.assertEqual(replay.json["material"]["id"], mat["id"])
+        self.assertEqual(self.credits(), before_credits - qd["cost"])
+
+        # Verify PDF binary & exact physical MediaBox (606mm x 1606mm -> 1717.80 x 4552.44 pt)
+        pdf_res = self.c.get(mat["pdfUrl"])
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertEqual(pdf_res.mimetype, "application/pdf")
+        pdf_bytes = pdf_res.data
+        self.assertTrue(pdf_bytes.startswith(b"%PDF-1.4"))
+        self.assertIn(b"/MediaBox [0 0 1717.80 4552.44]", pdf_bytes)
+        self.assertIn(b"/TrimBox [8.50 8.50 1709.29 4543.94]", pdf_bytes)
+
+        # Preview & safe-zone guide PNGs work, and cross-tenant download is rejected
+        self.assertEqual(self.c.get(mat["previewUrl"]).mimetype, "image/png")
+        self.assertEqual(self.c.get(mat["guideUrl"]).mimetype, "image/png")
+        other = studio.app.test_client()
+        other.get("/api/state")
+        self.assertEqual(other.get(mat["pdfUrl"]).status_code, 404)
+
+    def test_c10_calibrated_jump_floor_sticker_zero_mm_error(self):
+        q = post(
+            self.c,
+            "agent/materials/quote",
+            specKind="floor_sticker",
+            widthMm=600,
+            heightMm=2500,
+            title="门口立定跳远赢火锅折扣",
+            subtitle="最高7.8折（仅限菜品，锅底酒水不参与）",
+            details="穿高跟鞋、饮酒后及老人儿童请勿参与。",
+        )
+        self.assertEqual(q.status_code, 200, q.json)
+        prod = post(
+            self.c,
+            "agent/materials/produce",
+            quote=q.json["quote"],
+            confirmedCost=q.json["cost"],
+            requestKey="floor-" + uuid.uuid4().hex,
+        )
+        self.assertEqual(prod.status_code, 200, prod.json)
+        checks = prod.json["material"]["report"]["calibrationChecks"]
+        self.assertEqual(len(checks), 3)
+        self.assertEqual([c["measuredOffsetMm"] for c in checks], [1500.0, 1800.0, 2000.0])
+        self.assertTrue(all(c["errorMm"] == 0.0 for c in checks))
+
+    def test_c11_honest_low_dpi_warning_on_closeup_table_card(self):
+        import io
+        from PIL import Image
+
+        # Upload a tiny 120x120 photo (way below 200 DPI on A5 table card)
+        buf = io.BytesIO()
+        Image.new("RGB", (120, 120), (180, 110, 60)).save(buf, format="PNG")
+        buf.seek(0)
+        up = self.c.post(
+            "/api/assets",
+            data={"image": (buf, "tiny.png"), "authorized": "true"},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(up.status_code, 200, up.json)
+        asset_id = up.json["id"]
+
+        q = post(
+            self.c,
+            "agent/materials/quote",
+            specKind="table_card",
+            title="招牌鲜切肥牛",
+            asset=asset_id,
+        )
+        self.assertEqual(q.status_code, 200, q.json)
+        pf = q.json["preflight"]
+        self.assertFalse(pf["imageResolutionOk"])
+        self.assertLess(pf["effectiveDpi"], 200)
+        self.assertTrue(any("低于建议值" in w for w in pf["warnings"]))
+        self.assertIn("sRGB", pf["colorSpace"])
+

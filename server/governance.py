@@ -128,30 +128,51 @@ def reference_kind(node):
     return "图片" if re.search(r"海报|摄影|构图|配色|poster|photo|design", title, re.I) else "文案"
 
 
-def discover_feed():
-    # Sources are operator-configured feeds with explicit use conditions; only metadata is retained.
-    cfg = settings()
-    url = cfg["feed"]
-    license = cfg["license"]
-    if not (url.startswith("https://") and license):
-        raise ValueError("请先配置已获授权的 HTTPS 订阅源和引用条件。")
+def pinterest_source(url):
+    host = (urllib.parse.urlsplit(url).hostname or "").lower().rstrip(".")
+    return bool(re.fullmatch(r"(?:[a-z0-9-]+\.)*pinterest\.(?:com(?:\.[a-z]{2})?|co\.[a-z]{2}|[a-z]{2})|(?:www\.)?pin\.it", host))
+
+
+def importable_feed(cfg):
+    return bool(cfg["feed"] and cfg["license"] and not pinterest_source(cfg["feed"]))
+
+
+def feed_nodes(url, *, for_import=False):
     req = urllib.request.Request(
         url, headers={"User-Agent": "TrupicReferenceReader/1.0"}
     )
     with urllib.request.urlopen(req, timeout=10) as r:
+        if for_import and pinterest_source(getattr(r, "url", url)):
+            raise ValueError("Pinterest 订阅仅供按需查看。")
         data = r.read(1_048_577)
     if len(data) > 1_048_576 or b"<!DOCTYPE" in data.upper():
         raise ValueError("源文件超出可读取范围。")
     root = ET.fromstring(data)
-    entries = root.findall(".//item") + root.findall(".//{*}entry")
+    return root.findall(".//item") + root.findall(".//{*}entry")
+
+
+def feed_link(node):
+    for link in node.findall("{*}link"):
+        if link.get("rel", "alternate") == "alternate":
+            return (link.text or link.get("href", "")).strip()
+    return ""
+
+
+def discover_feed():
+    cfg = settings()
+    if not importable_feed(cfg) or not cfg["feed"].startswith("https://"):
+        raise ValueError("请先配置已授权的 HTTPS 订阅源。Pinterest 画板和订阅请按需查看。")
+    try:
+        entries = feed_nodes(cfg["feed"], for_import=True)
+    except (OSError, ET.ParseError) as e:
+        raise ValueError("暂时无法读取订阅源，请核对地址或稍后重试。") from e
     added = 0
     with db(True) as c:
         for node in entries[:16]:
             title = (node.findtext("{*}title") or "").strip()
-            link = next((link for link in node.findall("{*}link") if link.get("rel", "alternate") == "alternate"), None)
-            source = (
-                (link.text or link.get("href", "")).strip() if link is not None else ""
-            )
+            source = feed_link(node)
+            if pinterest_source(source):
+                continue
             if not title or urllib.parse.urlparse(source).scheme not in (
                 "https",
                 "http",
@@ -163,7 +184,7 @@ def discover_feed():
                     ident(),
                     title[:150],
                     source[:1000],
-                    license[:200],
+                    cfg["license"][:200],
                     reference_kind(node),
                     "优秀案例",
                     extracted_method(title, node.findtext("{*}description") or ""),
@@ -185,54 +206,42 @@ def validate_pinterest_settings(cfg):
         raise ValueError("启用 Pinterest 画板同步前，请填写画板内容的引用条件。")
 
 
-def discover():
+def pinterest_preview(source):
     cfg = settings()
-    entries = []
-    if cfg["board"] and cfg["pinToken"] and cfg["pinRights"]:
-        board = cfg["board"]
-        if not re.fullmatch(r"[0-9]+", board):
-            raise ValueError("Pinterest 画板 ID 应为数字。")
-        req = urllib.request.Request(
-            f"https://api.pinterest.com/v5/boards/{board}/pins?page_size=25",
-            headers={"Authorization": "Bearer " + cfg["pinToken"]},
-        )
+    if source == "board":
+        validate_pinterest_settings(cfg)
+        if not all(cfg[k] for k in ("board", "pinToken", "pinRights")):
+            raise ValueError("查看画板前，请先保存画板 ID、只读令牌和引用条件。")
+        req = urllib.request.Request(f"https://api.pinterest.com/v5/boards/{cfg['board']}/pins?page_size=25")
+        req.add_unredirected_header("Authorization", "Bearer " + cfg["pinToken"])
         try:
-            with urllib.request.urlopen(req, timeout=12) as r:
-                pins = json.load(r).get("items", [])
+            with urllib.request.urlopen(req, timeout=12) as response:
+                data = json.load(response)
+            pins = data.get("items") if isinstance(data, dict) else None
+            if not isinstance(pins, list):
+                raise ValueError("无效的画板响应")
         except (OSError, ValueError) as e:
-            raise ValueError("Pinterest 未返回画板内容，请核对授权与画板 ID。") from e
-        for p in pins:
-            if str(p.get("id", "")).isdigit():
-                entries.append(
-                    (
-                        ident(),
-                        str(p.get("title") or "画板视觉参考")[:150],
-                        "https://www.pinterest.com/pin/" + str(p["id"]) + "/",
-                        cfg["pinRights"][:220],
-                        "图片",
-                        "优秀案例",
-                        extracted_method(
-                            str(p.get("title") or ""), str(p.get("description") or "")
-                        ),
-                        "",
-                        "pending",
-                        now(),
-                    )
-                )
-    added = 0
-    if cfg["feed"] and cfg["license"]:
+            raise ValueError("无法读取画板，请核对画板 ID、令牌有效期和读取权限。") from e
+    elif source == "feed":
+        if not (cfg["license"] and cfg["feed"].startswith("https://") and pinterest_source(cfg["feed"])):
+            raise ValueError("请先保存 Pinterest 公开订阅地址及引用条件。")
         try:
-            added = discover_feed()
+            entries = feed_nodes(cfg["feed"])
         except (OSError, ET.ParseError) as e:
-            raise ValueError("暂时无法读取订阅源，请核对地址或稍后重试。") from e
-    elif not cfg["board"]:
-        raise ValueError("请先配置已授权的订阅源或 Pinterest 画板。")
-    with db(True) as c:
-        for entry in entries:
-            added += c.execute(
-                "INSERT OR IGNORE INTO cases(id,title,source,license,kind,category,lesson,issue,status,created) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                entry,
-            ).rowcount
-        if entries:
-            audit(c, "system", "Pinterest 画板同步", str(len(entries)))
-    return added
+            raise ValueError("暂时无法读取 Pinterest 公开订阅。") from e
+        pins = []
+        for node in entries:
+            url = urllib.parse.urlsplit(feed_link(node))
+            match = re.fullmatch(r"/pin/([0-9]+)/?", url.path)
+            if match and url.scheme == "https" and pinterest_source(url.geturl()):
+                pins.append({"id": match[1], "title": node.findtext("{*}title")})
+    else:
+        raise ValueError("请选择画板或公开订阅。")
+
+    items = {}
+    for pin in pins:
+        if isinstance(pin, dict) and re.fullmatch(r"[0-9]+", str(pin.get("id", ""))):
+            key = str(pin["id"])
+            items[key] = {"title": str(pin.get("title") or "").strip()[:150] or f"Pin {key}",
+                          "url": f"https://www.pinterest.com/pin/{key}/"}
+    return list(items.values())[:25]

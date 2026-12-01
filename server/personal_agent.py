@@ -6,9 +6,18 @@ import os
 import re
 import time
 
-from flask import abort, jsonify, request
+from flask import abort, jsonify, request, send_file
 
-from . import agent_dialogue, agent_planner as planner, context_memory, copy_choices, visual_review, wallet
+from . import (
+    agent_dialogue,
+    agent_planner as planner,
+    context_memory,
+    copy_choices,
+    daily_assistant,
+    print_material,
+    visual_review,
+    wallet,
+)
 from .agent_store import (
     check_revision,
     enabled,
@@ -24,7 +33,7 @@ from .agent_store import (
     run_status,
 )
 from .campaign import storyboard
-from .store import DATA, db, dump, ident, now
+from .store import DATA, audit, db, dump, ident, now
 
 
 def checked_text(value, limit, label):
@@ -358,6 +367,18 @@ def register(app, services):
                 "SELECT COUNT(*) FROM agent_memory WHERE tenant=? AND status='candidate'",
                 (t,),
             ).fetchone()[0]
+            profile = json.loads(
+                c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
+            )
+            refresh_offset = request.args.get("refresh", 0, type=int) or 0
+            role = daily_assistant.infer_role(profile)
+            industry = (profile.get("industry") or "").strip()
+            product = (profile.get("product") or "").strip()
+            recommendations = daily_assistant.build_recommendations(
+                c, services, t, profile, offset=refresh_offset, limit=3
+            )
+            quota = daily_assistant.consult_quota(c, t)
+            plans = daily_assistant.list_content_plans(c, t, limit=5)
             return jsonify(
                 workspace=t,
                 pending={
@@ -374,7 +395,773 @@ def register(app, services):
                 ],
                 weeks=preferences(c, t)["weeks"],
                 candidateCount=cand_count,
+                businessRole=role,
+                industry=industry,
+                product=product,
+                needsOnboarding=not bool(industry),
+                businessRoles=daily_assistant.BUSINESS_ROLES,
+                industryPresets=daily_assistant.INDUSTRY_PRESETS,
+                scenarios=daily_assistant.SCENARIOS,
+                recommendations=recommendations,
+                consultQuota=quota,
+                contentPlans=plans,
             )
+
+    @app.post("/api/agent/profile/quick")
+    def agent_quick_profile():
+        t, v = tenant(), body()
+        industry = (v.get("industry") or "").strip()
+        if not industry or len(industry) > 80:
+            raise ValueError("请选择或填写主营行业（最多 80 字）。")
+        role = (v.get("businessRole") or "").strip()
+        if role and role not in daily_assistant.ROLE_IDS:
+            raise ValueError("请选择有效的经营身份。")
+        product = (v.get("product") or "").strip()[:120]
+        name = (v.get("name") or "").strip()[:60]
+        with db(True) as c:
+            profile = json.loads(
+                c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
+            )
+            profile["industry"] = industry
+            profile["businessRole"] = role or daily_assistant.infer_role({**profile, "industry": industry})
+            if product:
+                profile["product"] = product
+            if name:
+                profile["name"] = name
+            c.execute("UPDATE merchant SET profile=? WHERE id=?", (dump(profile), t))
+            invalidate_summaries(c, t)
+            recommendations = daily_assistant.build_recommendations(
+                c, services, t, profile, offset=0, limit=3
+            )
+            quota = daily_assistant.consult_quota(c, t)
+            return jsonify(
+                profile=profile,
+                businessRole=profile["businessRole"],
+                industry=profile["industry"],
+                product=profile.get("product", ""),
+                needsOnboarding=False,
+                recommendations=recommendations,
+                consultQuota=quota,
+            )
+
+    @app.post("/api/agent/consult")
+    def agent_consult():
+        t, v = tenant(), body()
+        mode = (v.get("mode") or "knowledge").strip()
+        if mode not in ("sales_coach", "knowledge", "playbook"):
+            raise ValueError("请选择有效的咨询模式。")
+        query = (v.get("query") or v.get("text") or "").strip()
+        asset_id = (v.get("assetId") or "").strip() or None
+        if not query and not asset_id:
+            raise ValueError("请告诉助理你想问的问题，或直接点选推荐卡片。")
+        if len(query) > 1200:
+            raise ValueError("问题最多 1200 字。")
+        key = v.get("requestKey")
+        with db(True) as c:
+            cid = v.get("conversation")
+            if cid:
+                conv = conversation(c, cid, t)
+            else:
+                cid = new_conversation(c, t, project_for(c, t, v.get("project")))
+                conv = conversation(c, cid, t)
+            if key and c.execute(
+                "SELECT 1 FROM agent_message WHERE conversation=? AND request_key=?",
+                (cid, key),
+            ).fetchone():
+                return jsonify(
+                    conversation=detail(c, cid, t),
+                    consultQuota=daily_assistant.consult_quota(c, t),
+                )
+            quota = daily_assistant.consume_consult(c, t)
+            profile = json.loads(
+                c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
+            )
+            _, recalled = context_memory.select_memories(
+                c, t, conv["project"], query, limit=5
+            )
+            context_memory.touch_memories(c, [r["id"] for r in recalled])
+            card = daily_assistant.run_consult(
+                c, t, profile, mode=mode, query=query, asset_id=asset_id, recalled=recalled
+            )
+            display_q = query or card.get("title") or "日常经营咨询"
+            message(c, cid, "user", "text", {"text": display_q}, key=key)
+            message(
+                c,
+                cid,
+                "assistant",
+                "consult",
+                {
+                    "mode": mode,
+                    "card": card,
+                    "recalled": [{"id": r["id"], "name": r["name"]} for r in recalled],
+                },
+            )
+            c.execute(
+                "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
+                ((card.get("title") or display_q)[:28], cid),
+            )
+            return jsonify(
+                conversation=detail(c, cid, t),
+                card=card,
+                consultQuota=quota,
+            )
+
+    @app.post("/api/agent/consult/convert")
+    def agent_consult_convert():
+        t, v = tenant(), body()
+        target_kind = (v.get("targetKind") or "poster").strip()
+        card = v.get("card")
+        if not isinstance(card, dict):
+            raise ValueError("缺少要转换的内容卡片。")
+        if target_kind == "sales_coach":
+            # Stay in Fast Consult track when turning a knowledge topic into staff sales script
+            with db(True) as c:
+                cid = v.get("conversation") or new_conversation(c, t, project_for(c, t, v.get("project")))
+                conv = conversation(c, cid, t)
+                quota = daily_assistant.consume_consult(c, t)
+                profile = json.loads(
+                    c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
+                )
+                q = f"把「{card.get('title') or ''}」转成直接能对顾客说的销售话术"
+                _, recalled = context_memory.select_memories(c, t, conv["project"], q, limit=5)
+                script_card = daily_assistant.run_consult(
+                    c, t, profile, mode="sales_coach", query=q, recalled=recalled
+                )
+                message(c, cid, "user", "text", {"text": q})
+                message(
+                    c,
+                    cid,
+                    "assistant",
+                    "consult",
+                    {"mode": "sales_coach", "card": script_card, "recalled": []},
+                )
+                return jsonify(
+                    conversation=detail(c, cid, t),
+                    card=script_card,
+                    consultQuota=quota,
+                )
+        if target_kind not in ("copy", "poster", "video"):
+            raise ValueError("请选择要转换的成品类型（文案、海报或视频）。")
+        with db(True) as c:
+            cid = v.get("conversation") or new_conversation(c, t, project_for(c, t, v.get("project")))
+            conversation(c, cid, t)
+            profile = json.loads(
+                c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
+            )
+            brief = daily_assistant.build_convert_brief(card, target_kind, profile)
+            options = {"kind": target_kind}
+            if v.get("ratio"):
+                options["ratio"] = v["ratio"]
+            if v.get("duration") and target_kind == "video":
+                options["duration"] = v["duration"]
+            values = planner.task_input(brief, options)
+            tid = ident()
+            message(c, cid, "user", "text", {"text": f"按这个主题{ {'copy':'写条配文','poster':'做张图','video':'拍条短片'}[target_kind] }：{card.get('title') or ''}"})
+            c.execute(
+                "INSERT INTO agent_task(id,tenant,conversation,revision,status,input,created) VALUES(?,?,?,1,'planning',?,?)",
+                (tid, t, cid, dump(values), now()),
+            )
+            c.execute(
+                "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
+                ((card.get("title") or brief)[:28], cid),
+            )
+            message(c, cid, "assistant", "task", {"task": tid})
+            event(c, owner(c, "agent_task", tid, t), "planning", {})
+        build_plan(services, tid, t)
+        with db() as c:
+            return jsonify(conversation=detail(c, cid, t), taskId=tid)
+
+    @app.route("/api/agent/content-plans", methods=["GET", "POST"])
+    def agent_content_plans():
+        t = tenant()
+        if request.method == "GET":
+            with db() as c:
+                return jsonify(
+                    plans=daily_assistant.list_content_plans(c, t, limit=10),
+                    consultQuota=daily_assistant.consult_quota(c, t),
+                )
+        v = body()
+        days = v.get("days", 7)
+        focus = (v.get("focus") or "").strip()[:80]
+        with db(True) as c:
+            quota = daily_assistant.consume_consult(c, t)
+            profile = json.loads(
+                c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
+            )
+            plan = daily_assistant.create_content_plan(c, t, profile, days=days, focus=focus)
+            conv_detail = None
+            if v.get("openChat") or v.get("conversation"):
+                cid = v.get("conversation") or new_conversation(c, t, project_for(c, t, v.get("project")))
+                conversation(c, cid, t)
+                message(c, cid, "user", "text", {"text": f"帮我规划一份 {days} 天发圈与内容选题"})
+                message(c, cid, "assistant", "content_plan", {"planId": plan["id"], "plan": plan})
+                c.execute(
+                    "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
+                    (plan["title"][:28], cid),
+                )
+                conv_detail = detail(c, cid, t)
+            return jsonify(plan=plan, consultQuota=quota, conversation=conv_detail)
+
+    @app.post("/api/agent/content-plans/<pid>/items/<int:idx>/action")
+    def agent_content_plan_action(pid, idx):
+        t, v = tenant(), body()
+        act = (v.get("action") or "").strip()
+        if act not in ("replace", "skip", "convert"):
+            raise ValueError("不支持的选题操作。")
+        if act == "skip":
+            with db(True) as c:
+                plan = daily_assistant.skip_plan_item(c, t, pid, idx)
+                return jsonify(plan=plan)
+        if act == "replace":
+            with db(True) as c:
+                profile = json.loads(
+                    c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
+                )
+                plan = daily_assistant.replace_plan_item(c, t, pid, idx, profile)
+                return jsonify(plan=plan)
+        # convert into Track B production task
+        target_kind = (v.get("targetKind") or "poster").strip()
+        if target_kind not in ("copy", "poster", "video"):
+            raise ValueError("请选择要制作的成品类型（文案、海报或视频）。")
+        with db(True) as c:
+            row = c.execute(
+                "SELECT * FROM content_plan WHERE id=? AND tenant=?", (pid, t)
+            ).fetchone()
+            if not row:
+                abort(404, description="找不到这份内容计划。")
+            items = json.loads(row["items"])
+            if not 0 <= idx < len(items):
+                raise ValueError("选题序号无效。")
+            item = items[idx]
+            cid = v.get("conversation") or new_conversation(c, t, project_for(c, t, v.get("project")))
+            conversation(c, cid, t)
+            profile = json.loads(
+                c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
+            )
+            synthetic_card = {
+                "title": item["title"],
+                "painPoint": item["brief"],
+                "isFictionalCase": item.get("isFictionalCase", False),
+                "riskLevel": item.get("riskLevel", "L1"),
+            }
+            brief = daily_assistant.build_convert_brief(synthetic_card, target_kind, profile)
+            values = planner.task_input(brief, {"kind": target_kind})
+            tid = ident()
+            message(
+                c,
+                cid,
+                "user",
+                "text",
+                {"text": f"按计划第 {item['day']} 天选题制作：{item['title']}"},
+            )
+            c.execute(
+                "INSERT INTO agent_task(id,tenant,conversation,revision,status,input,created) VALUES(?,?,?,1,'planning',?,?)",
+                (tid, t, cid, dump(values), now()),
+            )
+            c.execute(
+                "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
+                (item["title"][:28], cid),
+            )
+            message(c, cid, "assistant", "task", {"task": tid})
+            event(c, owner(c, "agent_task", tid, t), "planning", {})
+            daily_assistant.mark_plan_item_converted(c, t, pid, idx, tid)
+        build_plan(services, tid, t)
+        with db() as c:
+            updated_row = c.execute(
+                "SELECT * FROM content_plan WHERE id=? AND tenant=?", (pid, t)
+            ).fetchone()
+            plan = {
+                "id": updated_row["id"],
+                "title": updated_row["title"],
+                "days": updated_row["days"],
+                "items": json.loads(updated_row["items"]),
+                "created": updated_row["created"],
+                "updated": updated_row["updated"],
+            }
+            return jsonify(plan=plan, conversation=detail(c, cid, t), taskId=tid)
+
+    @app.route("/api/admin/knowledge", methods=["GET", "POST"])
+    def admin_knowledge():
+        services["require_admin"]()
+        actor = tenant()
+        if request.method == "GET":
+            industry = (request.args.get("industry") or "").strip()
+            with db() as c:
+                if industry:
+                    rows = c.execute(
+                        "SELECT * FROM knowledge_asset WHERE industry LIKE ? ORDER BY updated DESC LIMIT 200",
+                        (f"%{industry}%",),
+                    ).fetchall()
+                else:
+                    rows = c.execute(
+                        "SELECT * FROM knowledge_asset ORDER BY updated DESC LIMIT 200"
+                    ).fetchall()
+                return jsonify(items=[daily_assistant._row_to_asset(r) for r in rows])
+        v = body()
+        industry = checked_text(v.get("industry"), 80, "适用行业")
+        title = checked_text(v.get("title"), 120, "标题")
+        kind = (v.get("kind") or "science").strip()
+        if kind not in ("pain_point", "science", "sales_script", "fictional_case", "playbook"):
+            raise ValueError("知识类型无效。")
+        risk = (v.get("riskLevel") or daily_assistant.detect_risk_level(industry, title)).strip()
+        if risk not in ("L1", "L2", "L3"):
+            raise ValueError("风险等级须为 L1、L2 或 L3。")
+        role = (v.get("businessRole") or "all").strip()
+        if role != "all" and role not in daily_assistant.ROLE_IDS:
+            raise ValueError("适用身份无效。")
+        payload = v.get("payload")
+        if not isinstance(payload, dict) or not payload:
+            raise ValueError("请提供结构化内容 payload。")
+        review_status = (v.get("reviewStatus") or "approved").strip()
+        if review_status not in ("draft", "approved", "disabled"):
+            raise ValueError("审核状态无效。")
+        aid = ident()
+        ts = now()
+        with db(True) as c:
+            c.execute(
+                """INSERT INTO knowledge_asset(
+                    id, tenant, industry, business_role, kind, title, payload,
+                    evidence_type, source_url, risk_level, region, review_status, version, expires_at, updated
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)""",
+                (
+                    aid,
+                    "",
+                    industry,
+                    role,
+                    kind,
+                    title,
+                    dump(payload),
+                    (v.get("evidenceType") or "public_source").strip()[:32],
+                    (v.get("sourceUrl") or "").strip()[:300],
+                    risk,
+                    (v.get("region") or "").strip()[:40],
+                    review_status,
+                    v.get("expiresAt") or None,
+                    ts,
+                ),
+            )
+            audit(c, actor, "knowledge.create", f"{aid}:{industry}:{kind}:{risk}")
+            row = c.execute("SELECT * FROM knowledge_asset WHERE id=?", (aid,)).fetchone()
+            return jsonify(item=daily_assistant._row_to_asset(row))
+
+    @app.patch("/api/admin/knowledge/<aid>")
+    def admin_knowledge_update(aid):
+        services["require_admin"]()
+        actor = tenant()
+        v = body()
+        with db(True) as c:
+            row = c.execute("SELECT * FROM knowledge_asset WHERE id=?", (aid,)).fetchone()
+            if not row:
+                abort(404, description="知识资产不存在。")
+            review_status = (v.get("reviewStatus") or row["review_status"]).strip()
+            if review_status not in ("draft", "approved", "disabled"):
+                raise ValueError("审核状态无效。")
+            risk = (v.get("riskLevel") or row["risk_level"]).strip()
+            if risk not in ("L1", "L2", "L3"):
+                raise ValueError("风险等级无效。")
+            title = (v.get("title") or row["title"]).strip()[:120]
+            payload = dump(v["payload"]) if isinstance(v.get("payload"), dict) else row["payload"]
+            c.execute(
+                """UPDATE knowledge_asset
+                   SET title=?, payload=?, risk_level=?, review_status=?, version=version+1, updated=?
+                   WHERE id=?""",
+                (title, payload, risk, review_status, now(), aid),
+            )
+            audit(c, actor, "knowledge.update", f"{aid}:{review_status}:{risk}")
+            updated = c.execute("SELECT * FROM knowledge_asset WHERE id=?", (aid,)).fetchone()
+            return jsonify(item=daily_assistant._row_to_asset(updated))
+
+    def _quote_offline_material(c, t, v):
+        spec = print_material.get_spec(c, (v.get("specKind") or v.get("specId") or "x_stand").strip())
+        if not spec:
+            raise ValueError("不支持的线下物料规格。")
+        asset_id = (v.get("asset") or "").strip()
+        asset_path = None
+        if asset_id:
+            arow = owner(c, "asset", asset_id, t)
+            asset_path = DATA / t / "assets" / arow["id"] / "original.png"
+        preflight = print_material.preflight_material(spec, v, asset_path=asset_path)
+        cost = int(spec["creditCost"])
+        quote_payload = {
+            "offlineMaterial": True,
+            "tenant": t,
+            "specId": spec["id"],
+            "specKind": spec["kind"],
+            "cost": cost,
+            "params": {
+                "widthMm": preflight["widthMm"],
+                "heightMm": preflight["heightMm"],
+                "bleedMm": preflight["bleedMm"],
+                "title": preflight["title"],
+                "subtitle": preflight["subtitle"],
+                "details": preflight["details"],
+                "qrUrl": preflight["qrUrl"],
+                "tiers": preflight["tiers"],
+                "asset": asset_id,
+            },
+            "preflight": preflight,
+        }
+        token = services["quotes"].dumps(quote_payload)
+        return {
+            "quote": token,
+            "quoteId": ident(),
+            "cost": cost,
+            "spec": spec,
+            "preflight": preflight,
+        }
+
+    @app.post("/api/agent/campaigns/<campaign_id>/confirm")
+    def agent_campaign_confirm(campaign_id):
+        t, v = tenant(), body()
+        title = checked_text(v.get("title") or "门店营销活动", 60, "活动名称")
+        rules = v.get("rules")
+        if not isinstance(rules, dict):
+            raise ValueError("请先确认活动规则。")
+        discount_cap = (rules.get("discountCap") or "").strip()
+        time_window = (rules.get("timeWindow") or "").strip()
+        participation_limit = (rules.get("participationLimit") or "每桌/每人限参与 1 次").strip()[:120]
+        safety_note = (rules.get("safetyNote") or "").strip()[:200]
+        requires_safety = bool(v.get("requiresSafetyCheck", True))
+        if not discount_cap or len(discount_cap) > 120:
+            raise ValueError("请明确填写并确认优惠或赠品上限，系统不得擅自承诺折扣。")
+        if not time_window or len(time_window) > 120:
+            raise ValueError("请明确填写活动适用时段。")
+        if requires_safety and not rules.get("safetyConfirmed"):
+            raise ValueError("请先勾选确认场地安全与活动规则合规。")
+
+        selected = v.get("selectedMaterials")
+        if not isinstance(selected, list) or not selected:
+            raise ValueError("请至少勾选一项需要生成的配套物料或话术。")
+        allowed_ids = {
+            "staff_script",
+            "social_copy",
+            "poster",
+            "video",
+            "x_stand",
+            "rollup",
+            "board",
+            "wall_sticker",
+            "floor_sticker",
+            "table_card",
+        }
+        chosen = []
+        for item in selected:
+            if isinstance(item, str) and item in allowed_ids and item not in chosen:
+                chosen.append(item)
+        if not chosen:
+            raise ValueError("所选配套物料无效。")
+
+        all_possible = v.get("allMaterials") or list(allowed_ids)
+        skipped = [m for m in all_possible if isinstance(m, str) and m not in chosen]
+
+        created_task_ids = []
+        material_quotes = []
+        staff_script = None
+
+        with db(True) as c:
+            # 1. Create or reuse project & persist confirmed rules in project-scoped memory
+            pid = ident()
+            proj_title = title[:60]
+            c.execute("INSERT INTO agent_project VALUES(?,?,?)", (pid, t, proj_title))
+            ts = now()
+            for m_name, m_val in (
+                ("活动优惠上限", discount_cap),
+                ("活动适用时段", time_window),
+                ("参与限制", participation_limit),
+                ("安全与规则备注", safety_note or "已由商家确认场地安全与规则合规"),
+            ):
+                c.execute(
+                    """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status)
+                       VALUES(?,?,?,?,?,'fact',1,1,?,'confirmed')
+                       ON CONFLICT(tenant,project,name) DO UPDATE SET value=excluded.value,version=version+1,updated=excluded.updated""",
+                    (ident(), t, pid, m_name, m_val, ts),
+                )
+            invalidate_summaries(c, t)
+
+            cid = v.get("conversation")
+            if cid:
+                conversation(c, cid, t)
+                c.execute("UPDATE conversation SET project=? WHERE id=? AND tenant=?", (pid, cid, t))
+            else:
+                cid = new_conversation(c, t, pid)
+
+            profile = json.loads(
+                c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
+            )
+            rule_summary = f"优惠上限：{discount_cap}；适用时段：{time_window}；参与限制：{participation_limit}。"
+            if safety_note:
+                rule_summary += f"安全提示：{safety_note}。"
+            message(
+                c,
+                cid,
+                "user",
+                "text",
+                {"text": f"已确认活动「{title}」规则（{rule_summary}），仅生成勾选项：{', '.join(chosen)}"},
+            )
+
+            # 2. Strictly generate ONLY checked items (C08)
+            if "staff_script" in chosen:
+                staff_script = daily_assistant.build_campaign_staff_script(
+                    title,
+                    discount_cap,
+                    time_window,
+                    participation_limit,
+                    safety_note,
+                    profile,
+                )
+                message(
+                    c,
+                    cid,
+                    "assistant",
+                    "consult",
+                    {"mode": "sales_coach", "card": staff_script, "recalled": []},
+                )
+
+            task_kind_map = {"social_copy": "copy", "poster": "poster", "video": "video"}
+            for mat_id in chosen:
+                if mat_id in task_kind_map:
+                    tkind = task_kind_map[mat_id]
+                    brief = f"活动「{title}」宣传。已确认规则：{rule_summary} 请严格按已确认规则撰写，不得擅自更改优惠上限。"
+                    values = planner.task_input(brief, {"kind": tkind})
+                    tid = ident()
+                    c.execute(
+                        "INSERT INTO agent_task(id,tenant,conversation,revision,status,input,created) VALUES(?,?,?,1,'planning',?,?)",
+                        (tid, t, cid, dump(values), now()),
+                    )
+                    message(c, cid, "assistant", "task", {"task": tid})
+                    event(c, owner(c, "agent_task", tid, t), "planning", {})
+                    created_task_ids.append(tid)
+                elif mat_id in ("x_stand", "rollup", "board", "wall_sticker", "floor_sticker", "table_card"):
+                    q_res = _quote_offline_material(
+                        c,
+                        t,
+                        {
+                            "specKind": mat_id,
+                            "title": title[:32],
+                            "subtitle": discount_cap[:60],
+                            "details": rule_summary[:220],
+                            "qrUrl": (v.get("qrUrl") or "").strip(),
+                            "tiers": v.get("tiers"),
+                        },
+                    )
+                    material_quotes.append(q_res)
+                    message(
+                        c,
+                        cid,
+                        "assistant",
+                        "material_quote",
+                        {"quote": q_res},
+                    )
+
+        for tid in created_task_ids:
+            build_plan(services, tid, t)
+
+        with db() as c:
+            return jsonify(
+                campaignId=campaign_id,
+                project={"id": pid, "title": proj_title},
+                confirmedRules={
+                    "discountCap": discount_cap,
+                    "timeWindow": time_window,
+                    "participationLimit": participation_limit,
+                    "safetyConfirmed": bool(rules.get("safetyConfirmed")),
+                },
+                selectedMaterials=chosen,
+                skippedMaterials=skipped,
+                createdTaskIds=created_task_ids,
+                materialQuotes=material_quotes,
+                staffScript=staff_script,
+                conversation=detail(c, cid, t),
+            )
+
+    @app.get("/api/agent/materials/specs")
+    def agent_material_specs():
+        t = tenant()
+        with db() as c:
+            rows = c.execute(
+                "SELECT id,spec_kind,title,report,cost,status,created FROM offline_material WHERE tenant=? ORDER BY created DESC, rowid DESC LIMIT 20",
+                (t,),
+            ).fetchall()
+            recent = [
+                {
+                    "id": r["id"],
+                    "specKind": r["spec_kind"],
+                    "title": r["title"],
+                    "report": json.loads(r["report"]),
+                    "cost": r["cost"],
+                    "status": r["status"],
+                    "created": r["created"],
+                    "pdfUrl": f"/api/agent/materials/{r['id']}/file/pdf",
+                    "previewUrl": f"/api/agent/materials/{r['id']}/file/preview",
+                    "guideUrl": f"/api/agent/materials/{r['id']}/file/guide",
+                }
+                for r in rows
+            ]
+            return jsonify(specs=print_material.list_specs(c), recent=recent)
+
+    @app.post("/api/agent/materials/quote")
+    def agent_material_quote():
+        t, v = tenant(), body()
+        with db(bool(v.get("openChat") or v.get("conversation"))) as c:
+            q_res = _quote_offline_material(c, t, v)
+            conv_detail = None
+            if v.get("openChat") or v.get("conversation"):
+                cid = v.get("conversation") or new_conversation(c, t, project_for(c, t, v.get("project")))
+                conversation(c, cid, t)
+                message(
+                    c,
+                    cid,
+                    "user",
+                    "text",
+                    {"text": f"准备制作线下物料：{q_res['spec']['name']} · {q_res['preflight']['title']}"},
+                )
+                message(c, cid, "assistant", "material_quote", {"quote": q_res})
+                c.execute(
+                    "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
+                    ((q_res["spec"]["name"] + " · " + q_res["preflight"]["title"])[:28], cid),
+                )
+                conv_detail = detail(c, cid, t)
+            return jsonify(**q_res, conversation=conv_detail)
+
+    @app.post("/api/agent/materials/produce")
+    def agent_material_produce():
+        t, v = tenant(), body()
+        quote_token = v.get("quote")
+        confirmed_cost = v.get("confirmedCost")
+        req_key = checked_text(v.get("requestKey") or ident(), 80, "请求编号")
+        if not isinstance(quote_token, str):
+            raise ValueError("缺少有效物料报价，请先获取报价。")
+        try:
+            payload = services["quotes"].loads(quote_token, max_age=3600)
+        except Exception:
+            raise ValueError("物料报价已过期或无效，请重新获取报价。")
+        if not payload.get("offlineMaterial") or payload.get("tenant") != t:
+            abort(403, description="报价与当前工作空间不匹配。")
+        cost = int(payload["cost"])
+        if confirmed_cost != cost:
+            raise ValueError("确认积分与当前报价不一致，请重新核对。")
+
+        # Idempotent replay check
+        with db() as c:
+            existing = c.execute(
+                "SELECT * FROM offline_material WHERE tenant=? AND request_key=?",
+                (t, req_key),
+            ).fetchone()
+            if existing:
+                mat = {
+                    "id": existing["id"],
+                    "specKind": existing["spec_kind"],
+                    "title": existing["title"],
+                    "cost": existing["cost"],
+                    "status": existing["status"],
+                    "report": json.loads(existing["report"]),
+                    "pdfUrl": f"/api/agent/materials/{existing['id']}/file/pdf",
+                    "previewUrl": f"/api/agent/materials/{existing['id']}/file/preview",
+                    "guideUrl": f"/api/agent/materials/{existing['id']}/file/guide",
+                    "created": existing["created"],
+                }
+                cid = existing["conversation"]
+                conv_detail = detail(c, cid, t) if cid else None
+                credits_left = c.execute("SELECT credits FROM merchant WHERE id=?", (t,)).fetchone()[0]
+                return jsonify(material=mat, conversation=conv_detail, credits=credits_left)
+
+        job_ref = "mat:" + req_key
+        with db(True) as c:
+            spec = print_material.get_spec(c, payload["specId"])
+            if not spec:
+                raise ValueError("物料规格已停用。")
+            asset_id = payload["params"].get("asset") or ""
+            asset_path = None
+            if asset_id:
+                arow = owner(c, "asset", asset_id, t)
+                asset_path = DATA / t / "assets" / arow["id"] / "original.png"
+            wallet.reserve(c, t, job_ref, cost)
+
+        try:
+            result = print_material.generate_material(t, spec, payload["params"], asset_path=asset_path)
+        except Exception:
+            with db(True) as c:
+                wallet.finish(c, t, job_ref, False)
+            raise
+
+        with db(True) as c:
+            wallet.finish(c, t, job_ref, True)
+            if cost:
+                c.execute(
+                    "UPDATE merchant SET credits=credits-? WHERE id=?", (cost, t)
+                )
+                c.execute(
+                    "INSERT INTO ledger(tenant,job,delta,note,created) VALUES(?,?,?,?,?)",
+                    (t, job_ref, -cost, f"线下制作物料 · {spec['name']}", now()),
+                )
+            cid = v.get("conversation")
+            if cid:
+                conversation(c, cid, t)
+            ts = now()
+            c.execute(
+                """INSERT INTO offline_material(
+                    id, tenant, conversation, request_key, spec_kind, title, params, report,
+                    pdf_path, preview_path, guide_preview_path, cost, status, created
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    result["id"],
+                    t,
+                    cid,
+                    req_key,
+                    spec["kind"],
+                    payload["params"]["title"],
+                    dump(payload["params"]),
+                    dump(result["report"]),
+                    result["pdfPath"],
+                    result["previewPath"],
+                    result["guidePreviewPath"],
+                    cost,
+                    "delivered",
+                    ts,
+                ),
+            )
+            mat = {
+                "id": result["id"],
+                "specKind": spec["kind"],
+                "title": payload["params"]["title"],
+                "cost": cost,
+                "status": "delivered",
+                "report": result["report"],
+                "pdfUrl": f"/api/agent/materials/{result['id']}/file/pdf",
+                "previewUrl": f"/api/agent/materials/{result['id']}/file/preview",
+                "guideUrl": f"/api/agent/materials/{result['id']}/file/guide",
+                "created": ts,
+            }
+            conv_detail = None
+            if cid:
+                message(c, cid, "assistant", "material_result", {"material": mat})
+                conv_detail = detail(c, cid, t)
+            credits_left = c.execute("SELECT credits FROM merchant WHERE id=?", (t,)).fetchone()[0]
+            return jsonify(material=mat, conversation=conv_detail, credits=credits_left)
+
+    @app.get("/api/agent/materials/<mid>/file/<kind>")
+    def agent_material_file(mid, kind):
+        t = tenant()
+        if kind not in ("pdf", "preview", "guide"):
+            abort(404)
+        with db() as c:
+            row = c.execute(
+                "SELECT * FROM offline_material WHERE id=? AND tenant=?", (mid, t)
+            ).fetchone()
+            if not row:
+                abort(404, description="物料文件不存在或无权访问。")
+            col = {"pdf": "pdf_path", "preview": "preview_path", "guide": "guide_preview_path"}[kind]
+            path = row[col]
+        if not path or not os.path.isfile(path):
+            abort(404)
+        if kind == "pdf":
+            return send_file(
+                path,
+                mimetype="application/pdf",
+                as_attachment=True,
+                download_name=os.path.basename(path),
+            )
+        return send_file(path, mimetype="image/png")
 
     @app.get("/api/agent/capabilities")
     def agent_capabilities():

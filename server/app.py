@@ -39,7 +39,7 @@ from .creative import (
     generate_copy,
     prepare,
 )
-from .governance import active_rule, discover, run_tests, retrieve_method, validate_pinterest_settings
+from .governance import active_rule, discover_feed, importable_feed, pinterest_preview, pinterest_source, run_tests, retrieve_method, validate_pinterest_settings
 from .media import ROOT, SIZES, inspect_upload, photo_layout_features, render
 from .store import DATA, TRIAL_NOTE, audit, db, dump, grant_trial, ident, init, now, secret, tenant_new
 from . import object_storage, region_edit, reference_assets, event_sources, costs, pricing, work_history, revisions, wallet, commerce, model_admission, growth, coupons, staff
@@ -1816,6 +1816,7 @@ def admin_state():
                     )
                 },
                 "hasPinToken": bool(cfg["pinToken"]),
+                "hasPinFeed": bool(cfg["license"] and pinterest_source(cfg["feed"])),
                 "hasImageKey": bool(cfg["imageKey"]),
                 "hasKey": bool(cfg["key"]),
                 "engine": model.engine_name() or "未启用文字模型",
@@ -1847,10 +1848,7 @@ def admin_state():
                     "SELECT state,COUNT(*) AS total FROM job GROUP BY state"
                 )
             ],
-            feedConfigured=bool(
-                (cfg["feed"] and cfg["license"])
-                or (cfg["board"] and cfg["pinToken"] and cfg["pinRights"])
-            ),
+            feedConfigured=importable_feed(cfg),
         )
 
         if group:
@@ -1930,7 +1928,9 @@ def admin_action(action):
             audit(c, t, "启用事件来源" if v["enabled"] else "暂停事件来源", target)
         return jsonify(ok=True)
     if action == "discover":
-        return jsonify(count=discover())
+        return jsonify(count=discover_feed())
+    if action == "pinterest-preview":
+        return jsonify(items=pinterest_preview(v.get("source")))
     if action in ("model-platform", "model-routes"):
         with db(True) as c:
             if action == "model-routes":
@@ -1969,7 +1969,11 @@ def admin_action(action):
         for field in ("feed", "license", "board", "pinRights"):
             if field in v:
                 cfg[field] = string(v.get(field), 1200)
-        if v.get("pinToken"):
+        if v.get("clearPinToken") is True:
+            if "TRUPIC_PINTEREST_TOKEN" in os.environ:
+                raise ValueError("请从启动环境移除 Pinterest 令牌后重启服务。")
+            cfg["pinToken"] = ""
+        elif v.get("pinToken"):
             cfg["pinToken"] = string(v.get("pinToken"), 1200)
         if cfg["feed"] and not (cfg["feed"].startswith("https://") and cfg["license"]):
             raise ValueError("请填写 HTTPS 来源和授权条件。")
@@ -2355,12 +2359,9 @@ def start():
                                 history(c, merchant["id"]),
                             )
                     last_week = week
-                configured = (cfg["feed"] and cfg["license"]) or (
-                    cfg["board"] and cfg["pinToken"] and cfg["pinRights"]
-                )
-                if configured and time.time() - last_sync > 86400:
+                if importable_feed(cfg) and time.time() - last_sync > 86400:
                     try:
-                        discover()
+                        discover_feed()
                         last_sync = time.time()
                     except Exception:
                         logging.exception("Reference feed unavailable")

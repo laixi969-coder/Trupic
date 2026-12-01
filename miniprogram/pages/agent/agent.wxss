@@ -56,3 +56,10 @@
 .candidate-actions { display: flex; gap: 14rpx; }
 .cand-ok { background: #184b32; color: #fff; font-size: 25rpx; padding: 0 24rpx; border-radius: 999rpx; line-height: 60rpx; }
 .cand-no { background: #edf2e8; color: #3d5642; font-size: 25rpx; padding: 0 22rpx; border-radius: 999rpx; line-height: 60rpx; }
+.daily-box { margin: 12rpx 0 18rpx; }
+.rec-card { display: block; width: 100%; text-align: left; background: #fff; border: 1rpx solid #d4e0d2; border-radius: 18rpx; padding: 20rpx 22rpx; margin: 12rpx 0; line-height: 1.45; }
+.rec-tag { display: inline-block; font-size: 22rpx; color: #195937; background: #e8f4ec; padding: 4rpx 14rpx; border-radius: 999rpx; margin-bottom: 8rpx; }
+.rec-title { font-size: 30rpx; font-weight: 640; color: #173726; margin-bottom: 4rpx; }
+.scenario-pill { font-size: 25rpx; padding: 0 22rpx; line-height: 62rpx; border-radius: 999rpx; background: #fff; border: 1rpx solid #cfe0ce; color: #18432b; }
+.scenario-pill.active { background: #184b32; color: #fff; border-color: #184b32; }
+.plan-row { border-top: 1rpx solid #e4ece1; padding-top: 14rpx; margin-top: 14rpx; }

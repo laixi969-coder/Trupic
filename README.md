@@ -104,7 +104,7 @@ Apple Silicon 可运行 `.venv/bin/python -m server.film_voice --prepare-qwen`�
 | --- | --- |
 | 文案模型与复核 | 填写 Base URL 和 API Key，同步并选择文案模型。首次调用创作文案，再单独发起事实与表达复核。海报选稿优先使用配置的文案模型。未指定模型时可使用已启动的项目本机 Qwen 服务（见 `npm run vision:serve`）；模型不可用或候选不足时停在选稿环节。 |
 | 图像生成 | 支持 Images Generations、返回 `data[0].b64_json` 的接口、图像模型及对应密钥。常规分层导出发送创意描述生成背景或概念配图。小程序朋友圈在配置 GPT Image 或百炼 Qwen-Image 时，也发送去除元数据的缩小原片作为布景参考，再叠加实拍主体与逐字标题；离线可用随项目提供的无字布景。商家原图的主体在本地合成。商业海报 agent 的整图入口 `python -m server.qwen_image` 支持百炼 `qwen-image-3.0-pro` 和 `qwen-image-3.0`，可随提示词发送指定商品原图。 |
-| 授权参考来源 | RSS / Atom 链接与授权条件，或 Pinterest 画板数字 ID、拥有读取权限的令牌及引用条件。每日发现新条目、去重、记录来源并提出候选方法，供管理员核实。 |
+| 授权参考来源 | RSS / Atom 链接与授权条件，或 Pinterest 画板数字 ID、拥有读取权限的令牌及引用条件。普通授权订阅每日发现新条目。Pinterest 画板和 Pinterest 公开订阅由管理员按需预览，仅在当前页面显示。[Pinterest 连接隐私说明](PRIVACY.md)。 |
 | 本地活动 | 在「本地活动」核对主办方来源、城市和日期。系统根据经营地区和本周日期选取主题。 |
 
 未配置远程文案服务时，应用会检测已由设备所有者启用的 macOS Foundation Models CLI。两者都不可用时，一键创作在文案环节提示「请在模型平台启用文字模型后重试文案」，任务不会扣积分。对接的服务按其自身条款计费。

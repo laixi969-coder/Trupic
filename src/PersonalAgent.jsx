@@ -15,6 +15,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  RefreshCw,
   Settings2,
   SlidersHorizontal,
   Sparkles,
@@ -28,6 +29,14 @@ import { RatioPicker, shapes } from "./CreationSpecs.jsx";
 import ProductRegion from "./ProductRegion.jsx";
 import AgentTask, { kinds, states } from "./AgentTask.jsx";
 import AgentMemory from "./AgentMemory.jsx";
+import {
+  ContentPlanCard,
+  ConsultCard,
+  MaterialBuilderForm,
+  MaterialQuoteCard,
+  MaterialResultCard,
+  QuickOnboardingCard,
+} from "./DailyAssistantCards.jsx";
 import "./agent.css";
 
 const root = "/agent/conversations";
@@ -36,20 +45,33 @@ const choiceKey = () =>
   globalThis.crypto?.randomUUID?.() ||
   Date.now().toString(36) + Math.random().toString(36).slice(2);
 
-const quickPrompts = [
-  { label: "做张周末促销海报", kind: "poster", seed: "想做一张周末促销海报，主打" },
-  { label: "写条新品朋友圈", kind: "copy", seed: "想写一条新品朋友圈文案，介绍" },
-  { label: "一张商品图做带货视频", kind: "video", seed: "用商品图做一条15秒带货视频，介绍" },
-  { label: "看看本周灵感", action: "topics" },
-];
+const consultLabels = {
+  sales_coach: "客户怎么说 · 对客话术",
+  knowledge: "行业痛点科普",
+  playbook: "门店 / 获客玩法",
+};
 
-function greetingText(shopName) {
+const roleLabels = {
+  store_owner: "门店老板",
+  staff_sales: "店长 / 销售",
+  solo_advisor: "个人顾问",
+};
+
+function greetingText(shopName, role, industry) {
   const hour = new Date().getHours();
   const timeWord =
     hour < 11 ? "早上好" : hour < 14 ? "中午好" : hour < 18 ? "下午好" : "晚上好";
+  if (role === "solo_advisor") {
+    return `${timeWord}，今天想和客户分享什么？`;
+  }
+  if (role === "staff_sales") {
+    return `${timeWord}，接待客户或发圈需要帮手吗？`;
+  }
   return shopName
-    ? `${timeWord}，今天想为${shopName}推什么？`
-    : `${timeWord}，今天想推广什么？`;
+    ? `${timeWord}，今天想为${shopName}做点什么？`
+    : industry
+      ? `${timeWord}，今天「${industry}」想发点什么？`
+      : `${timeWord}，今天想做点什么？`;
 }
 
 export default function PersonalAgent({
@@ -69,8 +91,25 @@ export default function PersonalAgent({
       weeks: 1,
       pending: null,
       candidateCount: 0,
+      businessRole: "store_owner",
+      industry: "",
+      product: "",
+      needsOnboarding: false,
+      businessRoles: [],
+      industryPresets: [],
+      scenarios: [],
+      recommendations: [],
+      consultQuota: null,
+      contentPlans: [],
     }),
     [chat, setChat] = useState(null);
+  const [consultMode, setConsultMode] = useState("");
+  const [refreshOffset, setRefreshOffset] = useState(0);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+  const [editingQuickProfile, setEditingQuickProfile] = useState(false);
+  const [planDaysOpen, setPlanDaysOpen] = useState(false);
+  const [livePlans, setLivePlans] = useState({});
+  const [materialSpecs, setMaterialSpecs] = useState([]);
   const [writing, setWriting] = useState({}),
     [writingErrors, setWritingErrors] = useState({});
   const [input, setInput] = useState(""),
@@ -116,8 +155,8 @@ export default function PersonalAgent({
       sessionStorage.setItem("trupic.assetRights", checked ? "1" : "0");
     } catch {}
   };
-  const syncHome = async () => {
-    const h = await api("/agent");
+  const syncHome = async (offset = refreshOffset) => {
+    const h = await api("/agent" + (offset ? "?refresh=" + offset : ""));
     if (live.current) setHome(h);
     return h;
   };
@@ -141,6 +180,7 @@ export default function PersonalAgent({
     setOptions({});
     setTarget(null);
     setWorkRef(null);
+    setConsultMode("");
     setPanel("");
     setError("");
     stopAudio();
@@ -342,6 +382,192 @@ export default function PersonalAgent({
       }
     });
   }
+  async function saveQuickProfile(payload) {
+    await perform("send", async () => {
+      const res = await api("/agent/profile/quick", "POST", payload);
+      if (!live.current) return;
+      setHome((h) => ({
+        ...h,
+        businessRole: res.businessRole,
+        industry: res.industry,
+        product: res.product,
+        needsOnboarding: false,
+        recommendations: res.recommendations,
+        consultQuota: res.consultQuota,
+      }));
+      setOnboardingDismissed(true);
+      setEditingQuickProfile(false);
+      await refresh();
+      tip?.("已更新你的行业与今日推荐");
+    });
+  }
+  async function refreshRecommendations() {
+    const next = refreshOffset + 1;
+    setRefreshOffset(next);
+    await perform("refresh", async () => {
+      await syncHome(next);
+    });
+  }
+  async function runConsult({ mode, query, assetId }) {
+    await perform("send", async () => {
+      const res = await api("/agent/consult", "POST", {
+        mode: mode || "knowledge",
+        query: (query || "").trim(),
+        assetId: assetId || "",
+        conversation: chat?.id || null,
+        project: chat?.project || project || null,
+        requestKey: choiceKey(),
+      });
+      if (!live.current) return;
+      setInput("");
+      setConsultMode("");
+      setPlanDaysOpen(false);
+      display(res.conversation);
+      setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
+      await syncHome();
+      scroll();
+    });
+  }
+  async function convertConsult(card, targetKind) {
+    await perform("send", async () => {
+      const res = await api("/agent/consult/convert", "POST", {
+        card,
+        targetKind,
+        conversation: chat?.id || null,
+        project: chat?.project || project || null,
+      });
+      if (!live.current) return;
+      display(res.conversation);
+      if (res.consultQuota) {
+        setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
+      }
+      await syncHome();
+      scroll();
+      const latest = res.conversation.tasks?.find((t) => t.id === res.taskId);
+      if (
+        latest &&
+        (latest.status === "waiting_copy" ||
+          latest.status === "waiting_script") &&
+        !latest.options.length
+      ) {
+        generateOptions(res.conversation.id, latest);
+      }
+    });
+  }
+  async function generatePlan(days = 7) {
+    await perform("send", async () => {
+      const res = await api("/agent/content-plans", "POST", {
+        days,
+        openChat: true,
+        conversation: chat?.id || null,
+        project: chat?.project || project || null,
+      });
+      if (!live.current) return;
+      setPlanDaysOpen(false);
+      setLivePlans((old) => ({ ...old, [res.plan.id]: res.plan }));
+      if (res.conversation) display(res.conversation);
+      setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
+      await syncHome();
+      scroll();
+    });
+  }
+  async function actPlanItem(planId, index, actionName, targetKind) {
+    await perform("send", async () => {
+      const res = await api(
+        `/agent/content-plans/${planId}/items/${index}/action`,
+        "POST",
+        {
+          action: actionName,
+          targetKind,
+          conversation: chat?.id || null,
+          project: chat?.project || project || null,
+        },
+      );
+      if (!live.current) return;
+      if (res.plan) {
+        setLivePlans((old) => ({ ...old, [res.plan.id]: res.plan }));
+      }
+      if (res.conversation) {
+        display(res.conversation);
+        await syncHome();
+        scroll();
+        const latest = res.conversation.tasks?.find((t) => t.id === res.taskId);
+        if (
+          latest &&
+          (latest.status === "waiting_copy" ||
+            latest.status === "waiting_script") &&
+          !latest.options.length
+        ) {
+          generateOptions(res.conversation.id, latest);
+        }
+      }
+    });
+  }
+  async function confirmCampaign(card, payload) {
+    await perform("send", async () => {
+      const cidKey = card.campaignId || choiceKey();
+      const res = await api(`/agent/campaigns/${cidKey}/confirm`, "POST", {
+        ...payload,
+        conversation: chat?.id || null,
+      });
+      if (!live.current) return;
+      display(res.conversation);
+      setProject(res.project?.id || project);
+      await syncHome();
+      scroll();
+      for (const tid of res.createdTaskIds || []) {
+        const createdTask = res.conversation.tasks?.find((t) => t.id === tid);
+        if (
+          createdTask &&
+          (createdTask.status === "waiting_copy" ||
+            createdTask.status === "waiting_script") &&
+          !createdTask.options.length
+        ) {
+          generateOptions(res.conversation.id, createdTask);
+        }
+      }
+      tip?.(`已确认活动规则，仅按需创建已勾选的 ${res.selectedMaterials?.length || 0} 项`);
+    });
+  }
+  async function openMaterialBuilder() {
+    await perform("send", async () => {
+      if (!materialSpecs.length) {
+        const res = await api("/agent/materials/specs");
+        if (live.current) setMaterialSpecs(res.specs || []);
+      }
+      if (live.current) setPanel("material");
+    });
+  }
+  async function quoteMaterial(payload) {
+    await perform("send", async () => {
+      const res = await api("/agent/materials/quote", "POST", {
+        ...payload,
+        conversation: chat?.id || null,
+        project: chat?.project || project || null,
+      });
+      if (!live.current) return;
+      setPanel("");
+      if (res.conversation) display(res.conversation);
+      await syncHome();
+      scroll();
+    });
+  }
+  async function produceMaterial(quoteData) {
+    await perform("send", async () => {
+      const res = await api("/agent/materials/produce", "POST", {
+        quote: quoteData.quote,
+        confirmedCost: quoteData.cost,
+        requestKey: "mat-" + (quoteData.quoteId || choiceKey()),
+        conversation: chat?.id || null,
+      });
+      if (!live.current) return;
+      if (res.conversation) display(res.conversation);
+      await refresh();
+      await syncHome();
+      scroll();
+      tip?.("广告店制作版 PDF 已生成，可直接预览或下载");
+    });
+  }
   async function generateOptions(cid, t) {
     const id = t.id,
       rev = t.revision;
@@ -526,23 +752,51 @@ export default function PersonalAgent({
     chat?.candidates?.length || 0,
   );
 
+  const submitComposer = () => {
+    const trimmed = input.trim();
+    if (consultMode && trimmed) {
+      runConsult({ mode: consultMode, query: trimmed });
+      return;
+    }
+    send(
+      input ||
+        (options.ownCopy
+          ? "使用我的文案"
+          : options.asset
+            ? activeKind === "video"
+              ? "用这张商品图做带货视频"
+              : "用这张商品图做一张海报"
+            : ""),
+    );
+  };
+
   const composerEl = (
     <form
       className={"pa-composer " + (showWelcome ? "hero" : "")}
       onSubmit={(e) => {
         e.preventDefault();
-        send(
-          input ||
-            (options.ownCopy
-              ? "使用我的文案"
-              : options.asset
-                ? activeKind === "video" ? "用这张商品图做带货视频" : "用这张商品图做一张海报"
-                : ""),
-        );
+        submitComposer();
       }}
     >
-      {(workRef || task || options.asset || options.kind || options.ownCopy) && (
+      {(consultMode ||
+        workRef ||
+        task ||
+        options.asset ||
+        options.kind ||
+        options.ownCopy) && (
         <div className="agent-attachments">
+          {consultMode && (
+            <span className="da-mode-pill">
+              {consultLabels[consultMode]}
+              <button
+                type="button"
+                aria-label="退出快答模式"
+                onClick={() => setConsultMode("")}
+              >
+                <X size={12} />
+              </button>
+            </span>
+          )}
           {workRef && (
             <span>
               沿用 · {workRef.label}
@@ -609,11 +863,19 @@ export default function PersonalAgent({
         maxLength={1200}
         rows={showWelcome ? 3 : 2}
         placeholder={
-          task
-            ? "想改哪里？比如「把19元改为29元」或「换横版」"
-            : showWelcome
-              ? "说说店里要推什么，或丢张商品图进来…"
-              : "继续告诉助理，或说「记住：…」"
+          consultMode === "sales_coach"
+            ? "直接说或输入顾客刚才问了什么，例如「客户嫌贵怎么回」…"
+            : consultMode === "knowledge"
+              ? "输入顾客常问的行业疑问，我来拆成通俗科普…"
+              : consultMode === "playbook"
+                ? "说说现在的经营难题，例如「最近工作日客人少，想做个低成本活动」…"
+                : task
+                  ? "想改哪里？比如「把19元改为29元」或「换横版」"
+                  : showWelcome
+                    ? home.businessRole === "solo_advisor"
+                      ? "直接说客户疑问、想发的朋友圈主题，或点上面卡片马上用…"
+                      : "说说今天想发什么、问顾客话术，或丢张商品图进来…"
+                    : "继续告诉助理，或说「记住：…」"
         }
         value={input}
         disabled={!!busy || !ready}
@@ -624,7 +886,7 @@ export default function PersonalAgent({
         onKeyDown={(e) => {
           if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
             e.preventDefault();
-            send(input);
+            submitComposer();
           }
         }}
       />
@@ -985,8 +1247,8 @@ export default function PersonalAgent({
               </button>
             )}
             <div className="pa-topbar-title">
-              <strong>{showWelcome ? "营销助理" : chat?.title || "营销助理"}</strong>
-              {projectName && (
+              <strong>{showWelcome ? "经营助理" : chat?.title || "经营助理"}</strong>
+              {projectName && projectName !== chat?.title && !chat?.title?.startsWith(projectName.slice(0, 12)) && (
                 <button
                   type="button"
                   className="pa-project-tag"
@@ -1039,22 +1301,164 @@ export default function PersonalAgent({
               <div className="pa-emblem">
                 <img src="/favicon.svg" alt="" />
               </div>
-              <h1>{greetingText(data.profile.name)}</h1>
-              <p className="pa-welcome-sub">
-                直接说话、打字或发张商品图，文案、海报和短片我来帮你一起搞定。
-              </p>
+              <h1>
+                {greetingText(
+                  data.profile.name,
+                  home.businessRole,
+                  home.industry,
+                )}
+              </h1>
+
+              <div className="da-identity-strip">
+                <button
+                  type="button"
+                  className="da-identity-pill"
+                  disabled={!!busy || !ready}
+                  onClick={() => setEditingQuickProfile((v) => !v)}
+                >
+                  <span>
+                    {home.industry || "选行业"} ·{" "}
+                    {roleLabels[home.businessRole] || "门店老板"}
+                  </span>
+                  <em>切换</em>
+                </button>
+              </div>
+
+              {((home.needsOnboarding && !onboardingDismissed) ||
+                editingQuickProfile) && (
+                <QuickOnboardingCard
+                  industryPresets={home.industryPresets}
+                  businessRoles={home.businessRoles}
+                  initialIndustry={home.industry}
+                  initialRole={home.businessRole}
+                  initialProduct={home.product}
+                  busy={!!busy || !ready}
+                  onSubmit={saveQuickProfile}
+                  onSkip={() => {
+                    setOnboardingDismissed(true);
+                    setEditingQuickProfile(false);
+                  }}
+                />
+              )}
+
+              {home.recommendations?.length > 0 && (
+                <section className="da-rec-section" aria-label="今日推荐">
+                  <div className="da-rec-head">
+                    <strong>今天推荐</strong>
+                    <button
+                      type="button"
+                      className="da-refresh-btn"
+                      disabled={!!busy || !ready}
+                      onClick={refreshRecommendations}
+                    >
+                      <RefreshCw size={13} /> 换一批
+                    </button>
+                  </div>
+                  <div className="da-rec-grid">
+                    {home.recommendations.map((rec) => (
+                      <button
+                        key={rec.id}
+                        type="button"
+                        className="da-rec-card"
+                        disabled={!!busy || !ready}
+                        onClick={() =>
+                          runConsult({
+                            mode: rec.mode,
+                            query: rec.query,
+                            assetId: rec.assetId,
+                          })
+                        }
+                      >
+                        <span className="da-rec-tag">{rec.tag}</span>
+                        <b>{rec.title}</b>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              <div className="da-scenario-row" aria-label="五大日常场景">
+                {(home.scenarios?.length
+                  ? home.scenarios
+                  : [
+                      { id: "today", label: "今天发什么", action: "content_plan" },
+                      { id: "knowledge", label: "行业科普", action: "consult", mode: "knowledge" },
+                      { id: "sales", label: "客户怎么说", action: "consult", mode: "sales_coach" },
+                      { id: "playbook", label: "想个活动", action: "consult", mode: "playbook" },
+                      { id: "material", label: "做门店物料", action: "material" },
+                    ]
+                ).map((sc) => (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    className={
+                      "da-scenario-btn" +
+                      ((sc.mode && consultMode === sc.mode) ||
+                      (sc.id === "today" && planDaysOpen)
+                        ? " active"
+                        : "")
+                    }
+                    disabled={!!busy || !ready}
+                    onClick={() => {
+                      if (sc.action === "content_plan") {
+                        setPlanDaysOpen((v) => !v);
+                      } else if (sc.mode === "playbook") {
+                        runConsult({
+                          mode: "playbook",
+                          query:
+                            home.businessRole === "solo_advisor"
+                              ? "推荐一个低门槛的个人获客服务玩法"
+                              : "最近店里客人少，推荐一个低成本门店引流玩法",
+                        });
+                      } else if (sc.action === "consult") {
+                        setPlanDaysOpen(false);
+                        setConsultMode(sc.mode);
+                        textarea.current?.focus();
+                      } else {
+                        setPlanDaysOpen(false);
+                        setConsultMode("");
+                        openMaterialBuilder();
+                      }
+                    }}
+                  >
+                    <Sparkles size={13} />
+                    {sc.label}
+                  </button>
+                ))}
+              </div>
+
+              {planDaysOpen && (
+                <div className="da-plan-picker">
+                  <span>选计划天数</span>
+                  <div>
+                    {[3, 7, 30].map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        className="pa-inline-chip"
+                        disabled={!!busy || !ready}
+                        onClick={() => generatePlan(d)}
+                      >
+                        {d} 天
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {composerEl}
 
               {busy && (
                 <p className="agent-feedback" role="status">
                   {busy === "send"
-                    ? "正在梳理你的需求…"
-                    : busy === "upload"
-                      ? "正在上传照片…"
-                      : busy === "voice"
-                        ? "正在把语音转成文字…"
-                        : "正在处理…"}
+                    ? "助理正在整理…"
+                    : busy === "refresh"
+                      ? "正在换一批推荐…"
+                      : busy === "upload"
+                        ? "正在上传照片…"
+                        : busy === "voice"
+                          ? "正在把语音转成文字…"
+                          : "正在处理…"}
                 </p>
               )}
               {error && (
@@ -1065,28 +1469,6 @@ export default function PersonalAgent({
                   )}
                 </p>
               )}
-
-              <div className="pa-prompt-chips">
-                {quickPrompts.map((q) => (
-                  <button
-                    key={q.label}
-                    type="button"
-                    disabled={!!busy || !ready}
-                    onClick={() => {
-                      if (q.action === "topics") {
-                        send("本周推荐", { action: "topics" }, {});
-                      } else {
-                        setInput(q.seed);
-                        setOptions({ kind: q.kind });
-                        textarea.current?.focus();
-                      }
-                    }}
-                  >
-                    <Sparkles size={13} />
-                    {q.label}
-                  </button>
-                ))}
-              </div>
 
               {home.pending && (
                 <button
@@ -1146,6 +1528,64 @@ export default function PersonalAgent({
                       )
                     );
                   }
+                  if (m.kind === "consult")
+                    return (
+                      <div className="pa-turn assistant" key={m.seq}>
+                        <div className="pa-turn-mark">
+                          <img src="/favicon.svg" alt="" />
+                        </div>
+                        <div className="pa-turn-body">
+                          <ConsultCard
+                            card={m.card}
+                            busy={!!busy}
+                            onConvert={convertConsult}
+                            onConfirmCampaign={confirmCampaign}
+                            tip={tip}
+                          />
+                        </div>
+                      </div>
+                    );
+                  if (m.kind === "material_quote")
+                    return (
+                      <div className="pa-turn assistant" key={m.seq}>
+                        <div className="pa-turn-mark">
+                          <img src="/favicon.svg" alt="" />
+                        </div>
+                        <div className="pa-turn-body">
+                          <MaterialQuoteCard
+                            quoteData={m.quote}
+                            busy={!!busy}
+                            onProduce={produceMaterial}
+                          />
+                        </div>
+                      </div>
+                    );
+                  if (m.kind === "material_result")
+                    return (
+                      <div className="pa-turn assistant" key={m.seq}>
+                        <div className="pa-turn-mark">
+                          <img src="/favicon.svg" alt="" />
+                        </div>
+                        <div className="pa-turn-body">
+                          <MaterialResultCard material={m.material} />
+                        </div>
+                      </div>
+                    );
+                  if (m.kind === "content_plan")
+                    return (
+                      <div className="pa-turn assistant" key={m.seq}>
+                        <div className="pa-turn-mark">
+                          <img src="/favicon.svg" alt="" />
+                        </div>
+                        <div className="pa-turn-body">
+                          <ContentPlanCard
+                            plan={livePlans[m.planId] || m.plan}
+                            busy={!!busy}
+                            onItemAction={actPlanItem}
+                          />
+                        </div>
+                      </div>
+                    );
                   if (m.kind === "topics")
                     return (
                       <div className="pa-turn assistant" key={m.seq}>
@@ -1571,6 +2011,22 @@ export default function PersonalAgent({
               确定规格
             </button>
           </div>
+        </Modal>
+      )}
+
+      {panel === "material" && (
+        <Modal title="线下制作物料（制作版 PDF）" onClose={() => setPanel("")}>
+          <MaterialBuilderForm
+            specs={materialSpecs}
+            assets={data.assets}
+            busy={!!busy}
+            onQuote={quoteMaterial}
+            onQuickPoster={() => {
+              setPanel("");
+              setOptions({ kind: "poster" });
+              textarea.current?.focus();
+            }}
+          />
         </Modal>
       )}
 

@@ -61,6 +61,74 @@ def initialize():
         CREATE INDEX IF NOT EXISTS agent_context_summary_tenant ON agent_context_summary(tenant);
         CREATE TABLE IF NOT EXISTS agent_option_lease(task TEXT PRIMARY KEY,revision INTEGER NOT NULL,token TEXT NOT NULL,expires REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_preferences(tenant TEXT PRIMARY KEY, weeks INTEGER NOT NULL, last_sent TEXT);
+        CREATE TABLE IF NOT EXISTS knowledge_asset(
+            id TEXT PRIMARY KEY,
+            tenant TEXT NOT NULL DEFAULT '',
+            industry TEXT NOT NULL,
+            business_role TEXT NOT NULL DEFAULT 'all',
+            kind TEXT NOT NULL,
+            title TEXT NOT NULL,
+            payload TEXT NOT NULL,
+            evidence_type TEXT NOT NULL DEFAULT 'public_source',
+            source_url TEXT NOT NULL DEFAULT '',
+            risk_level TEXT NOT NULL DEFAULT 'L1',
+            region TEXT NOT NULL DEFAULT '',
+            review_status TEXT NOT NULL DEFAULT 'approved',
+            version INTEGER NOT NULL DEFAULT 1,
+            expires_at TEXT,
+            updated TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS knowledge_asset_lookup ON knowledge_asset(review_status, industry, kind);
+        CREATE TABLE IF NOT EXISTS content_plan(
+            id TEXT PRIMARY KEY,
+            tenant TEXT NOT NULL,
+            title TEXT NOT NULL,
+            days INTEGER NOT NULL,
+            items TEXT NOT NULL,
+            created TEXT NOT NULL,
+            updated TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS content_plan_tenant ON content_plan(tenant, created);
+        CREATE TABLE IF NOT EXISTS consult_usage(
+            tenant TEXT NOT NULL,
+            period_key TEXT NOT NULL,
+            used_count INTEGER NOT NULL DEFAULT 0,
+            quota_limit INTEGER NOT NULL,
+            updated TEXT NOT NULL,
+            PRIMARY KEY(tenant, period_key)
+        );
+        CREATE TABLE IF NOT EXISTS material_spec(
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            name TEXT NOT NULL,
+            width_mm INTEGER NOT NULL,
+            height_mm INTEGER NOT NULL,
+            bleed_mm INTEGER NOT NULL DEFAULT 3,
+            safe_zones TEXT NOT NULL,
+            min_dpi INTEGER NOT NULL DEFAULT 100,
+            viewing_distance TEXT NOT NULL DEFAULT 'far',
+            notes TEXT NOT NULL DEFAULT '',
+            credit_cost INTEGER NOT NULL DEFAULT 6,
+            active INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE TABLE IF NOT EXISTS offline_material(
+            id TEXT PRIMARY KEY,
+            tenant TEXT NOT NULL,
+            conversation TEXT,
+            request_key TEXT,
+            spec_kind TEXT NOT NULL,
+            title TEXT NOT NULL,
+            params TEXT NOT NULL,
+            report TEXT NOT NULL,
+            pdf_path TEXT NOT NULL,
+            preview_path TEXT NOT NULL,
+            guide_preview_path TEXT NOT NULL,
+            cost INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            created TEXT NOT NULL,
+            UNIQUE(tenant, request_key)
+        );
+        CREATE INDEX IF NOT EXISTS offline_material_tenant ON offline_material(tenant, created);
         CREATE TRIGGER IF NOT EXISTS agent_job_event AFTER UPDATE OF state,stage ON job
         WHEN (OLD.state IS NOT NEW.state OR OLD.stage IS NOT NEW.stage)
           AND json_extract(NEW.spec,'$.plan.agentTask') IS NOT NULL
@@ -76,6 +144,9 @@ def initialize():
         _ensure_column(c, "agent_memory", "expires_at", "TEXT")
         _ensure_column(c, "agent_memory", "hit_count", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(c, "agent_memory", "last_used", "TEXT")
+        from . import daily_assistant, print_material
+        daily_assistant.seed_assets(c)
+        print_material.seed_specs(c)
 
 
 def message(c, conversation, role, kind, content, key=None):
