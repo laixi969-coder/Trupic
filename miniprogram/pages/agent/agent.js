@@ -74,6 +74,8 @@ Page({
     refreshOffset: 0,
     largeText: false,
     expandedSeqs: {},
+    openPosts: {},
+    openPairings: {},
     campaignSeq: null,
     campaignDraft: { discountCap: "", timeWindow: "", participationLimit: "每桌限 1 次", safetyConfirmed: false },
     campaignSelectedMap: {},
@@ -278,6 +280,14 @@ Page({
   },
   exitConsultMode() {
     this.setData({ consultMode: "" });
+  },
+  togglePost(e) {
+    const seq = e.currentTarget.dataset.seq;
+    this.setData({ ["openPosts." + seq]: !this.data.openPosts[seq] });
+  },
+  togglePhotoPairing(e) {
+    const seq = e.currentTarget.dataset.seq;
+    this.setData({ ["openPairings." + seq]: !this.data.openPairings[seq] });
   },
   toggleCardDetails(e) {
     const seq = String(e.currentTarget.dataset.seq);

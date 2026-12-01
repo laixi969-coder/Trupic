@@ -205,7 +205,6 @@
 .rec-tag { font-size: 22rpx; font-weight: 650; padding: 4rpx 14rpx; border-radius: 999rpx; background: #eaf4ec; color: #1b5c39; }
 .rec-free { font-size: 22rpx; font-weight: 600; color: #206b42; }
 .rec-lead-title { font-size: 34rpx; font-weight: 700; line-height: 1.38; color: #123120; }
-.rec-lead-preview { margin-top: 12rpx; font-size: 27rpx; line-height: 1.55; color: #496351; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .rec-lead-actions { display: flex; flex-wrap: wrap; gap: 14rpx; margin-top: 20rpx; }
 .rec-btn-primary { flex: 1; min-height: 44px; padding: 0 20rpx; border-radius: 16rpx; background: #184b32; color: #fff; font-size: 27rpx; font-weight: 650; display: flex; align-items: center; justify-content: center; }
 .rec-btn-ghost { min-height: 44px; padding: 0 22rpx; border-radius: 16rpx; border: 1px solid #c6dac9; background: #f6faf6; color: #1b4d33; font-size: 26rpx; font-weight: 600; display: flex; align-items: center; justify-content: center; }
@@ -239,7 +238,6 @@
 .role-card { text-align: left; padding: 20rpx 22rpx; border-radius: 16rpx; border: 1.5px solid #cfe0d1; background: #fafcfa; }
 .role-card.active { border-color: #184b32; background: #eaf5ec; }
 .role-card-title { font-size: 30rpx; font-weight: 700; color: #143623; }
-.role-card-desc { font-size: 24rpx; color: #546d5a; margin-top: 4rpx; }
 .onboard-saving { margin-top: 14rpx; font-size: 26rpx; color: #1d643f; font-weight: 600; }
 .photo-rec-btn { margin-top: 14rpx; width: 100%; min-height: 76rpx; border-radius: 14rpx; border: 1px dashed #8eb899; background: #f4faf5; color: #174c30; font-size: 26rpx; font-weight: 600; display: flex; align-items: center; justify-content: center; }
 .photo-rec-hint { margin-top: 10rpx; font-size: 24rpx; color: #1f623e; font-weight: 600; }
@@ -257,7 +255,6 @@
 /* 大字模式 */
 .assistant-home.large-text .rec-heading { font-size: 38rpx; }
 .assistant-home.large-text .rec-lead-title { font-size: 40rpx; }
-.assistant-home.large-text .rec-lead-preview,
 .assistant-home.large-text .rec-sub-title,
 .assistant-home.large-text .scenario-btn,
 .assistant-home.large-text .pick-chip,

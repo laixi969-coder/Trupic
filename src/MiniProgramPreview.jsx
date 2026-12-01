@@ -2,12 +2,10 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   Camera,
-  Check,
   ChevronLeft,
   ChevronRight,
   Clock3,
   Compass,
-  Copy,
   Gift,
   Home,
   LayoutTemplate,
@@ -18,7 +16,6 @@ import {
   Mic,
   MoreHorizontal,
   Plus,
-  RefreshCw,
   Sparkles,
   Square,
   User,
@@ -31,6 +28,7 @@ import AgentTask, { states } from "./AgentTask.jsx";
 import AgentMemory from "./AgentMemory.jsx";
 import {
   ConsultCard,
+  DailyRecommendations,
   ContentPlanCard,
   KnowledgeCardResult,
   MaterialBuilderForm,
@@ -100,7 +98,6 @@ export default function MiniProgramPreview({
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [activeScenario, setActiveScenario] = useState("");
   const [refreshOffset, setRefreshOffset] = useState(0);
-  const [copiedRecId, setCopiedRecId] = useState("");
   const [livePlans, setLivePlans] = useState({});
   const [largeText, setLargeText] = useState(() => {
     try {
@@ -725,7 +722,7 @@ export default function MiniProgramPreview({
                 <div className="mp-home-actions">
                   {home.consultQuota && (
                     <span className="mp-quota-pill">
-                      免费剩{home.consultQuota.remaining}次
+                      今日免费咨询剩 {home.consultQuota.remaining}次
                     </span>
                   )}
                   <button
@@ -750,7 +747,7 @@ export default function MiniProgramPreview({
                     </button>
                   </div>
                   {home.conversations.length === 0 ? (
-                    <p className="mp-muted">点开推荐后会自动存在这里。</p>
+                    <p className="mp-muted">暂无对话</p>
                   ) : (
                     home.conversations.map((c) => (
                       <button
@@ -805,135 +802,21 @@ export default function MiniProgramPreview({
                   >
                     <span>
                       📅 {upcoming.isToday ? "今天" : `${upcoming.shortDate} `}
-                      <b>{upcoming.badge}</b> · 提前备条应景内容
+                      <b>{upcoming.badge}</b> · 准备节日内容
                     </span>
                     <ChevronRight size={14} />
                   </button>
                 );
               })()}
 
-              {home.recommendations?.length > 0 && (() => {
-                const lead = home.recommendations[0];
-                const rest = home.recommendations.slice(1);
-                const copyRec = async (e, rec) => {
-                  e.stopPropagation();
-                  if (!rec.copyText) return;
-                  try {
-                    await navigator.clipboard.writeText(rec.copyText);
-                    setCopiedRecId(rec.id);
-                    tip?.("已复制，去发朋友圈吧");
-                    setTimeout(() => setCopiedRecId((id) => (id === rec.id ? "" : id)), 1800);
-                  } catch {}
-                };
-                return (
-                  <section className="mp-rec-sec">
-                    <div className="da-rec-head">
-                      <strong>今天给你备好了</strong>
-                      <button
-                        type="button"
-                        className="da-refresh-btn"
-                        disabled={!!busy}
-                        onClick={refreshRecs}
-                      >
-                        <RefreshCw size={12} /> 换一批
-                      </button>
-                    </div>
-                    <div
-                      className="da-rec-lead"
-                      role="button"
-                      tabIndex={0}
-                      onClick={() =>
-                        !busy &&
-                        runConsult({
-                          mode: lead.mode,
-                          query: lead.query,
-                          assetId: lead.assetId,
-                        })
-                      }
-                    >
-                      <div className="da-rec-lead-top">
-                        <span className="da-rec-tag">{lead.tag}</span>
-                        <span className="da-rec-free">免费查看</span>
-                      </div>
-                      <h3>{lead.title}</h3>
-                      {(lead.preview || lead.summary) && (
-                        <p className="da-rec-preview">{lead.preview || lead.summary}</p>
-                      )}
-                      <div className="da-rec-lead-actions">
-                        {lead.copyText ? (
-                          <>
-                            <button
-                              type="button"
-                              className="da-primary-btn"
-                              disabled={!!busy}
-                              onClick={(e) => copyRec(e, lead)}
-                            >
-                              {copiedRecId === lead.id ? <Check size={14} /> : <Copy size={14} />}
-                              {copiedRecId === lead.id ? "已复制" : "复制文案 · 免费"}
-                            </button>
-                            <button
-                              type="button"
-                              className="da-ghost-btn"
-                              disabled={!!busy}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                runConsult({
-                                  mode: lead.mode,
-                                  query: lead.query,
-                                  assetId: lead.assetId,
-                                });
-                              }}
-                            >
-                              展开 / 配张图
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            className="da-primary-btn"
-                            disabled={!!busy}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              runConsult({
-                                mode: lead.mode,
-                                query: lead.query,
-                                assetId: lead.assetId,
-                              });
-                            }}
-                          >
-                            打开马上用 · 免费
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    {rest.length > 0 && (
-                      <div className="mp-rec-sub">
-                        {rest.map((rec) => (
-                          <button
-                            key={rec.id}
-                            type="button"
-                            className="da-rec-card"
-                            disabled={!!busy}
-                            onClick={() =>
-                              runConsult({
-                                mode: rec.mode,
-                                query: rec.query,
-                                assetId: rec.assetId,
-                              })
-                            }
-                          >
-                            <div className="da-rec-lead-top">
-                              <span className="da-rec-tag">{rec.tag}</span>
-                              <span className="da-rec-free">免费</span>
-                            </div>
-                            <b>{rec.title}</b>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-                );
-              })()}
+              <DailyRecommendations
+                recommendations={home.recommendations}
+                busy={!!busy}
+                onRefresh={refreshRecs}
+                onOpen={runConsult}
+                tip={tip}
+                compact
+              />
 
               {home.scenarios?.length > 0 && (() => {
                 const selected = home.scenarios.find((s) => s.id === activeScenario);
@@ -964,7 +847,7 @@ export default function MiniProgramPreview({
                     {selected?.action === "content_plan" && (
                       <div className="da-quick-panel">
                         <div className="da-quick-head">
-                          <span>选一下要看几天的发圈选题（免费）</span>
+                          <span>选题天数 · 免费</span>
                         </div>
                         <div className="da-quick-chips">
                           {[3, 7, 30].map((d) => (
@@ -975,7 +858,7 @@ export default function MiniProgramPreview({
                               disabled={!!busy}
                               onClick={() => generatePlan(d)}
                             >
-                              {d === 3 ? "先看 3 天" : d === 7 ? "这周 7 天" : "整月 30 天"}
+                              {d === 3 ? "3 天" : d === 7 ? "7 天" : "30 天"}
                             </button>
                           ))}
                         </div>
@@ -984,7 +867,7 @@ export default function MiniProgramPreview({
                     {selected?.action === "material" && (
                       <div className="da-quick-panel">
                         <div className="da-quick-head">
-                          <span>打算放在哪里用？点一下配规格（免费先看预览）</span>
+                          <span>物料用在哪里？</span>
                         </div>
                         <div className="da-quick-chips">
                           {(selected.placements || []).map((pl) => (
@@ -1013,10 +896,10 @@ export default function MiniProgramPreview({
                         <div className="da-quick-head">
                           <span>
                             {selected.id === "sales"
-                              ? "点一下顾客刚才说的话，或直接传截图（免费）"
+                              ? "顾客怎么问？"
                               : selected.id === "playbook"
-                                ? "这次搞活动主要是为了？"
-                                : "挑一个顾客常问的角度（免费）"}
+                                ? "活动目标"
+                                : "顾客常问"}
                           </span>
                         </div>
                         <div className="da-quick-chips">
@@ -1027,7 +910,7 @@ export default function MiniProgramPreview({
                               disabled={!!busy}
                               onClick={() => screenshotRef.current?.click()}
                             >
-                              📷 传顾客聊天/比价截图
+                              上传顾客截图
                             </button>
                           )}
                           {selected.picks.map((pick) => (
@@ -1101,8 +984,8 @@ export default function MiniProgramPreview({
                   onChange={(e) => setText(e.target.value)}
                   placeholder={
                     asset
-                      ? "给这张商品图补一句需求…"
-                      : "有别的事？直接打字，或点右边说需求…"
+                      ? "想用这张图做什么？"
+                      : "说说你的需求…"
                   }
                 />
                 <div className="mp-compose-foot">
@@ -1619,7 +1502,7 @@ export default function MiniProgramPreview({
       </div>
 
       {showMaterialModal && (
-        <Modal title="做线下门店物料（直接发广告店印）" onClose={() => setShowMaterialModal(false)}>
+        <Modal title="门店印刷物料" onClose={() => setShowMaterialModal(false)}>
           <MaterialBuilderForm
             specs={materialSpecs}
             placements={home.scenarios?.find((s) => s.id === "material")?.placements}

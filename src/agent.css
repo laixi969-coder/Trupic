@@ -1637,11 +1637,6 @@
   line-height: 1.38;
   color: #163625;
 }
-.da-rec-card small {
-  font-size: 12px;
-  line-height: 1.4;
-  color: #5c7260;
-}
 .da-scenario-row {
   width: 100%;
   display: flex;
@@ -2088,6 +2083,7 @@
   color: #2c4a36;
 }
 .da-rec-lead {
+  position: relative;
   background: #fff;
   border: 1.5px solid #bfd7c4;
   border-radius: 16px;
@@ -2099,6 +2095,15 @@
   cursor: pointer;
   box-shadow: 0 6px 20px rgba(20, 62, 38, 0.06);
   transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.da-rec-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+}
+.da-rec-copy {
+  position: relative;
 }
 .da-rec-lead:hover {
   border-color: #1a5837;
@@ -2120,16 +2125,6 @@
   font-size: 17px;
   line-height: 1.4;
   color: #123120;
-}
-.da-rec-preview {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.55;
-  color: #46604e;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 .da-rec-lead-actions {
   display: flex;
@@ -2156,12 +2151,6 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-}
-.da-rec-subgrid .da-rec-card small {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 .da-quick-panel {
   width: 100%;
@@ -2291,11 +2280,6 @@
   font-size: 15px;
   color: #143623;
 }
-.da-role-card span {
-  font-size: 12px;
-  line-height: 1.4;
-  color: #546d5a;
-}
 .da-onboard-loading {
   grid-column: 1 / -1;
   margin: 4px 0 0;
@@ -2382,7 +2366,6 @@ html[data-large-text="1"] .da-rec-lead h3,
 html[data-large-text="1"] .da-card-title {
   font-size: 21px;
 }
-html[data-large-text="1"] .da-rec-preview,
 html[data-large-text="1"] .da-say-text,
 html[data-large-text="1"] .da-detail-block p,
 html[data-large-text="1"] .da-points,
@@ -2614,6 +2597,9 @@ html[data-large-text="1"] .da-role-card b {
 }
 
 /* --- Batch 1/2/3 UX Polish & Slogan & Knowledge Cards & Screenshot Reply --- */
+@media (min-width: 861px) {
+  .pa-shell:not(.rail-collapsed) .da-slogan-pill { display: none; }
+}
 .da-slogan-pill {
   display: inline-flex;
   align-items: center;
@@ -2688,9 +2674,6 @@ html[data-large-text="1"] .da-role-card b {
     display: flex;
     flex-direction: column;
     gap: 6px;
-  }
-  .da-rec-card small {
-    display: none;
   }
   .da-rec-card {
     padding: 9px 12px;

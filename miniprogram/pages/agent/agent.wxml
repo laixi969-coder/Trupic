@@ -4,9 +4,9 @@
 </view>
 <view wx:else class="page chat-page {{callActive ? 'on-call' : ''}} {{largeText ? 'large-text' : ''}}">
   <view class="between"><view class="heading conversation-title">{{chat.title || '经营助理'}}</view><button class="link" disabled="{{busy}}" bindtap="history">做过的事</button><button class="link" disabled="{{busy}}" bindtap="fresh">＋ 新开一条</button></view>
-  <view wx:if="{{showHistory}}" class="panel"><view wx:if="{{!history.length}}" class="sub">还没有对话记录。发出第一条需求后会保存在这里。</view><button wx:for="{{history}}" wx:key="id" class="line" data-id="{{item.id}}" bindtap="open">{{item.title}}</button></view>
+  <view wx:if="{{showHistory}}" class="panel"><view wx:if="{{!history.length}}" class="sub">暂无对话</view><button wx:for="{{history}}" wx:key="id" class="line" data-id="{{item.id}}" bindtap="open">{{item.title}}</button></view>
   <view wx:if="{{!turns.length && recommendations.length}}" class="daily-box">
-    <view class="between"><view class="card-state">今天推荐</view><button class="link" disabled="{{busy}}" bindtap="refreshRecs">换一批</button></view>
+    <view class="between"><view class="card-state">今日推荐</view><button class="link" disabled="{{busy}}" bindtap="refreshRecs">换一批</button></view>
     <button wx:for="{{recommendations}}" wx:key="id" class="rec-card" data-item="{{item}}" bindtap="tapRecommendation" disabled="{{busy}}">
       <view class="rec-tag">{{item.tag}}</view>
       <view class="rec-title">{{item.title}}</view>
@@ -27,6 +27,8 @@
       <view wx:if="{{item.card.learnedHabitHint}}" class="habit-tag">✨ {{item.card.learnedHabitHint}}</view>
       <view class="request-line">{{item.card.headline || item.card.title}}</view>
 
+      <view wx:for="{{item.card.keyPoints}}" wx:for-item="pt" wx:key="*this" class="sub">· {{pt}}</view>
+
       <block wx:if="{{item.card.mode==='screenshot_reply'}}">
         <view wx:if="{{item.card.customerConcern}}" class="sub">顾客顾虑：{{item.card.customerConcern}}</view>
         <view wx:for="{{item.card.replies}}" wx:for-item="rep" wx:key="style" class="locked-copy">
@@ -39,12 +41,13 @@
 
       <block wx:else>
         <view wx:if="{{item.card.sayDirectly}}" class="locked-copy"><text selectable>{{item.card.sayDirectly}}</text></view>
-        <view wx:if="{{item.card.socialPost}}" class="locked-copy"><text selectable>{{item.card.socialPost}}</text></view>
+        <view wx:if="{{item.card.socialPost && (item.card.mode!=='knowledge' || !item.card.keyPoints || !item.card.keyPoints.length || openPosts[item.seq])}}" class="locked-copy"><text selectable>{{item.card.socialPost}}</text></view>
         <view wx:if="{{item.card.sayDirectly || item.card.socialPost}}" class="quick-row">
-          <button class="primary" data-text="{{item.card.sayDirectly || item.card.socialPost}}" data-kind="{{item.card.mode}}" bindtap="copy">复制这句话</button>
+          <button class="primary" data-text="{{item.card.sayDirectly || item.card.socialPost}}" data-kind="{{item.card.mode}}" bindtap="copy">{{item.card.mode==='knowledge'?'复制配文':'复制这句话'}}</button>
+          <button wx:if="{{item.card.mode==='knowledge' && item.card.socialPost && item.card.keyPoints.length}}" class="small-action" data-seq="{{item.seq}}" bindtap="togglePost" aria-expanded="{{!!openPosts[item.seq]}}">{{openPosts[item.seq]?'收起配文':'查看配文'}}</button>
         </view>
         <block wx:if="{{item.card.whyExplain || item.card.followUp}}">
-          <button class="link" data-seq="{{item.seq}}" bindtap="toggleCardDetails">{{expandedSeqs[item.seq] ? '收起思路和追问 ▴' : '看看为什么这么说 · 接着怎么问 ▾'}}</button>
+          <button class="link" data-seq="{{item.seq}}" bindtap="toggleCardDetails">{{expandedSeqs[item.seq] ? '收起回复思路 ▴' : '回复思路与追问 ▾'}}</button>
           <block wx:if="{{expandedSeqs[item.seq]}}">
             <view wx:if="{{item.card.followUp}}" class="sub">接着问顾客：{{item.card.followUp}}</view>
             <view wx:if="{{item.card.whyExplain}}" class="sub">为什么这样说：{{item.card.whyExplain}}</view>
@@ -52,12 +55,13 @@
         </block>
       </block>
 
-      <view wx:for="{{item.card.keyPoints}}" wx:for-item="pt" wx:key="*this" class="sub">· {{pt}}</view>
       <view wx:if="{{item.card.sourceCaption}}" class="sub">{{item.card.sourceCaption}}</view>
       <button wx:if="{{item.card.sourceLink}}" class="small-action" data-text="{{item.card.sourceLink}}" bindtap="copy">复制资料链接</button>
       <view wx:if="{{item.card.photoPairing && item.card.photoPairing.length}}" class="pairing-box">
-        <view class="sub">📷 朋友圈凑图建议：</view>
-        <view wx:for="{{item.card.photoPairing}}" wx:for-item="pp" wx:key="*this" class="sub">{{pp}}</view>
+        <button class="link" data-seq="{{item.seq}}" bindtap="togglePhotoPairing" aria-expanded="{{!!openPairings[item.seq]}}">{{openPairings[item.seq]?'收起配图建议':'配图建议'}}</button>
+        <block wx:if="{{openPairings[item.seq]}}">
+          <view wx:for="{{item.card.photoPairing}}" wx:for-item="pp" wx:key="*this" class="sub">{{pp}}</view>
+        </block>
       </view>
       <view wx:for="{{item.card.steps}}" wx:for-item="st" wx:key="*this" class="sub">{{index + 1}}. {{st}}</view>
       <view wx:if="{{item.card.costEstimate}}" class="sub">预计成本：{{item.card.costEstimate}}</view>
@@ -65,16 +69,16 @@
       <view wx:if="{{item.card.complianceNotice}}" class="sub">{{item.card.complianceNotice}}</view>
 
       <block wx:if="{{item.card.mode==='playbook' && item.card.selectableMaterials && item.card.selectableMaterials.length}}">
-        <button wx:if="{{campaignSeq !== item.seq}}" class="primary" data-seq="{{item.seq}}" data-card="{{item.card}}" bindtap="openCampaignForm" disabled="{{busy}}">选用玩法 · 确认规则并选物料</button>
+        <button wx:if="{{campaignSeq !== item.seq}}" class="primary" data-seq="{{item.seq}}" data-card="{{item.card}}" bindtap="openCampaignForm" disabled="{{busy}}">选规则和物料</button>
         <view wx:else class="campaign-form">
-          <view class="card-state">1. 确认规则（系统不会替你瞎承诺）</view>
+          <view class="card-state">活动规则</view>
           <input class="mp-field" placeholder="{{item.card.ruleDefaults.discountCap || '优惠上限（必填）'}}" value="{{campaignDraft.discountCap}}" data-key="discountCap" bindinput="campaignInput"/>
           <input class="mp-field" placeholder="{{item.card.ruleDefaults.timeWindow || '适用时段（必填）'}}" value="{{campaignDraft.timeWindow}}" data-key="timeWindow" bindinput="campaignInput"/>
           <input class="mp-field" placeholder="{{item.card.ruleDefaults.participationLimit || '参与限制'}}" value="{{campaignDraft.participationLimit}}" data-key="participationLimit" bindinput="campaignInput"/>
           <label wx:if="{{item.card.requiresSafetyCheck}}" class="safety-row" bindtap="toggleCampaignSafety">
             <text>{{campaignDraft.safetyConfirmed ? '☑' : '☐'}} 已确认场地安全与活动规则合规</text>
           </label>
-          <view class="card-state">2. 勾选要做的物料（未勾不生成、不扣分）</view>
+          <view class="card-state">选择物料 · 仅制作所选项</view>
           <view class="quick-row">
             <button wx:for="{{item.card.selectableMaterials}}" wx:for-item="mat" wx:key="id" class="scenario-pill {{campaignSelectedMap[mat.id] ? 'active' : ''}}" data-id="{{mat.id}}" bindtap="toggleCampaignMat">{{campaignSelectedMap[mat.id] ? '✓ ' : '+ '}}{{mat.label}}</button>
           </view>
@@ -120,7 +124,7 @@
         <button class="scenario-pill {{item.quote.preflight.style==='clean_paper'?'active':''}}" data-quote="{{item.quote}}" data-style="clean_paper" bindtap="restyleMaterialQuote" disabled="{{busy}}">干净纸感风</button>
       </view>
       <view wx:if="{{item.quote.preflight.warnings && item.quote.preflight.warnings.length}}" class="error">{{item.quote.preflight.warnings[0]}}</view>
-      <button class="primary" data-quote="{{item.quote}}" bindtap="produceMaterial" disabled="{{busy}}">满意，导出高清 PDF · {{item.quote.cost}} 积分</button>
+      <button class="primary" data-quote="{{item.quote}}" bindtap="produceMaterial" disabled="{{busy}}">导出印刷 PDF · {{item.quote.cost}} 积分</button>
     </block>
     <block wx:elif="{{item.kind==='material_result' && item.material}}">
       <view class="between"><view class="card-state">制作版 PDF 已就绪</view><text class="sub">{{item.material.report.widthMm}}×{{item.material.report.heightMm}}mm</text></view>
@@ -128,7 +132,7 @@
       <image class="mat-preview-img" src="{{previewFiles[item.material.id + (materialGuides[item.material.id] ? '_guide' : '')]}}" mode="widthFix" data-url="{{materialGuides[item.material.id] ? item.material.guideUrl : item.material.previewUrl}}" bindtap="previewServerImage"/>
       <view class="sub">印前规格：{{item.material.report.textMode}} · {{item.material.report.colorSpace}}</view>
       <view class="quick-row">
-        <button class="primary" data-material="{{item.material}}" bindtap="shareMaterialPdf" disabled="{{busy}}">直接微信发给广告店打印</button>
+        <button class="primary" data-material="{{item.material}}" bindtap="shareMaterialPdf" disabled="{{busy}}">分享印刷 PDF</button>
         <button class="link" data-id="{{item.material.id}}" bindtap="toggleMaterialGuide">{{materialGuides[item.material.id] ? '隐藏安全线' : '看安全区线'}}</button>
       </view>
     </block>
@@ -180,7 +184,7 @@
   </view>
   <view wx:if="{{showMaterialBuilder}}" class="panel material-builder">
     <view class="between">
-      <view class="card-state">做线下门店物料（直接发广告店印）</view>
+      <view class="card-state">门店印刷物料</view>
       <button class="link" bindtap="closeMaterialBuilder">收起</button>
     </view>
     <view class="quick-row">
@@ -191,14 +195,14 @@
       <button class="scenario-pill {{materialForm.style==='promo_bright'?'active':''}}" data-style="promo_bright" bindtap="pickMaterialStyle">醒目促销风</button>
       <button class="scenario-pill {{materialForm.style==='clean_paper'?'active':''}}" data-style="clean_paper" bindtap="pickMaterialStyle">干净纸感风</button>
     </view>
-    <input class="mp-field" maxlength="40" placeholder="主标题（必填），如：立定跳远赢折扣 / 古树熟普免费试喝" value="{{materialForm.title}}" data-key="title" bindinput="materialInput"/>
+    <input class="mp-field" maxlength="40" placeholder="主标题（必填）" value="{{materialForm.title}}" data-key="title" bindinput="materialInput"/>
     <input class="mp-field" maxlength="80" placeholder="副标题、规格或价格（选填）" value="{{materialForm.subtitle}}" data-key="subtitle" bindinput="materialInput"/>
     <input class="mp-field" maxlength="200" placeholder="项目与价格、使用说明或活动规则（分号隔开）" value="{{materialForm.details}}" data-key="details" bindinput="materialInput"/>
     <view wx:if="{{materialForm.specKind!=='floor_sticker'}}" class="quick-row">
       <button class="small-action" bindtap="uploadMaterialQr" disabled="{{busy}}">{{materialForm.qrAsset || materialForm.qrUrl ? '已加二维码（重传）' : '📷 传微信/群二维码截图'}}</button>
     </view>
     <view wx:if="{{materialQrHint}}" class="sub">{{materialQrHint}}</view>
-    <button class="primary" bindtap="submitMaterialQuote" disabled="{{busy || !materialForm.title}}">免费看样稿预览</button>
+    <button class="primary" bindtap="submitMaterialQuote" disabled="{{busy || !materialForm.title}}">免费预览</button>
   </view>
   <view class="composer" id="message-composer">
     <view wx:if="{{consultMode}}" class="between">
@@ -209,7 +213,7 @@
       <image wx:if="{{assetPhoto}}" src="{{assetPhoto}}" mode="aspectFill"/>
       <text>{{asset.name || '商品照片'}}</text><button class="small-action" bindtap="removePhoto" disabled="{{busy || callActive}}">移除</button>
     </view>
-    <textarea class="chat-input" maxlength="1200" value="{{text}}" disabled="{{busy || callActive}}" placeholder="直接打字、说需求，或传顾客截图…" bindinput="input"/>
+    <textarea class="chat-input" maxlength="1200" value="{{text}}" disabled="{{busy || callActive}}" placeholder="输入需求或顾客的问题…" bindinput="input"/>
     <view class="compose-tools">
       <button class="small-action" bindtap="addPhoto" disabled="{{busy || callActive}}">{{asset ? '换照片' : '加照片'}}</button>
       <button class="small-action" bindtap="uploadScreenshotReply" disabled="{{busy || callActive}}">截屏求救</button>

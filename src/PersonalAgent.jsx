@@ -7,7 +7,6 @@ import {
   ChevronDown,
   ChevronRight,
   Compass,
-  Copy,
   FolderKanban,
   Gift,
   ImagePlus,
@@ -23,7 +22,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
-  RefreshCw,
   Settings2,
   SlidersHorizontal,
   Sparkles,
@@ -38,6 +36,7 @@ import ProductRegion from "./ProductRegion.jsx";
 import AgentTask, { kinds, states } from "./AgentTask.jsx";
 import AgentMemory from "./AgentMemory.jsx";
 import {
+  DailyRecommendations,
   ContentPlanCard,
   ConsultCard,
   KnowledgeCardResult,
@@ -136,7 +135,6 @@ export default function PersonalAgent({
       return false;
     }
   });
-  const [copiedRecId, setCopiedRecId] = useState("");
   const [livePlans, setLivePlans] = useState({});
   const [materialSpecs, setMaterialSpecs] = useState([]);
   const [writing, setWriting] = useState({}),
@@ -978,17 +976,15 @@ export default function PersonalAgent({
         rows={2}
         placeholder={
           consultMode === "sales_coach"
-            ? "直接说或输入顾客刚才问了什么，例如「客户嫌贵怎么回」…"
+            ? "顾客刚才问了什么？"
             : consultMode === "knowledge"
-              ? "输入顾客常问的问题，我来写成通俗好懂的内容…"
+              ? "顾客想了解什么？"
               : consultMode === "playbook"
-                ? "说说现在的难题，例如「最近客人少，想搞个小活动」…"
+                ? "这次活动想达到什么目的？"
                 : task
                   ? "想改哪里？比如「把19元改为29元」或「换横版」"
                   : showWelcome
-                    ? home.businessRole === "solo_advisor"
-                      ? "有别的问题？直接打字或按右边「说需求」…"
-                      : "有别的事？直接打字、说需求，或传张商品图…"
+                    ? "说说你的需求…"
                     : "继续告诉助理，或说「记住：…」"
         }
         value={input}
@@ -1191,7 +1187,7 @@ export default function PersonalAgent({
                 }}
               >
                 <FolderKanban size={15} />
-                按活动归类，价格不会搞混
+                新建活动
               </button>
             ) : (
               home.projects.map((p) => (
@@ -1216,7 +1212,7 @@ export default function PersonalAgent({
               <span>做过的事</span>
             </div>
             {home.conversations.length === 0 && (
-              <p className="pa-rail-empty">点开上面推荐后会自动存在这里</p>
+              <p className="pa-rail-empty">暂无对话</p>
             )}
             {home.conversations.map((c) => {
               const pTitle = home.projects.find((p) => p.id === c.project)?.title;
@@ -1475,7 +1471,7 @@ export default function PersonalAgent({
           <div className="pa-topbar-right">
             {home.consultQuota && (
               <span className="da-quota-badge">
-                今天免费问剩 <b>{home.consultQuota.remaining}</b> 次
+                今日免费咨询剩 <b>{home.consultQuota.remaining}</b> 次
               </span>
             )}
             <button
@@ -1568,154 +1564,21 @@ export default function PersonalAgent({
                   >
                     <span>
                       📅 {upcoming.isToday ? "今天" : `${upcoming.shortDate} `}
-                      <b>{upcoming.badge}</b> · 提前备条应景内容
+                      <b>{upcoming.badge}</b> · 准备节日内容
                     </span>
                     <ChevronRight size={14} />
                   </button>
                 );
               })()}
 
-              {home.recommendations?.length > 0 && (() => {
-                const lead = home.recommendations[0];
-                const rest = home.recommendations.slice(1);
-                const copyRec = async (e, rec) => {
-                  e.stopPropagation();
-                  if (!rec.copyText) return;
-                  try {
-                    await navigator.clipboard.writeText(rec.copyText);
-                    setCopiedRecId(rec.id);
-                    sendSignal("copy", rec.kind || rec.mode || "knowledge");
-                    tip?.("已复制，可直接去发朋友圈或发给顾客");
-                    setTimeout(() => setCopiedRecId((id) => (id === rec.id ? "" : id)), 1800);
-                  } catch {
-                    tip?.("复制失败，请点开卡片长按复制");
-                  }
-                };
-                return (
-                  <section className="da-rec-section" aria-label="今日推荐">
-                    <div className="da-rec-head">
-                      <strong>今天给你备好了</strong>
-                      <button
-                        type="button"
-                        className="da-refresh-btn"
-                        disabled={!!busy || !ready}
-                        onClick={refreshRecommendations}
-                      >
-                        <RefreshCw size={13} /> 换一批
-                      </button>
-                    </div>
-
-                    <div
-                      className="da-rec-lead"
-                      role="button"
-                      tabIndex={0}
-                      onClick={() =>
-                        !busy &&
-                        ready &&
-                        runConsult({
-                          mode: lead.mode,
-                          query: lead.query,
-                          assetId: lead.assetId,
-                        })
-                      }
-                      onKeyDown={(e) => {
-                        if ((e.key === "Enter" || e.key === " ") && !busy && ready) {
-                          e.preventDefault();
-                          runConsult({
-                            mode: lead.mode,
-                            query: lead.query,
-                            assetId: lead.assetId,
-                          });
-                        }
-                      }}
-                    >
-                      <div className="da-rec-lead-top">
-                        <span className="da-rec-tag">{lead.tag}</span>
-                        <span className="da-rec-free">免费查看</span>
-                      </div>
-                      <h3>{lead.title}</h3>
-                      {(lead.preview || lead.summary) && (
-                        <p className="da-rec-preview">{lead.preview || lead.summary}</p>
-                      )}
-                      <div className="da-rec-lead-actions">
-                        {lead.copyText ? (
-                          <>
-                            <button
-                              type="button"
-                              className="da-primary-btn"
-                              disabled={!!busy || !ready}
-                              onClick={(e) => copyRec(e, lead)}
-                            >
-                              {copiedRecId === lead.id ? <Check size={15} /> : <Copy size={15} />}
-                              {copiedRecId === lead.id ? "已复制" : "复制文案 · 免费"}
-                            </button>
-                            <button
-                              type="button"
-                              className="da-ghost-btn"
-                              disabled={!!busy || !ready}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                runConsult({
-                                  mode: lead.mode,
-                                  query: lead.query,
-                                  assetId: lead.assetId,
-                                });
-                              }}
-                            >
-                              展开详情 / 配张图
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            className="da-primary-btn"
-                            disabled={!!busy || !ready}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              runConsult({
-                                mode: lead.mode,
-                                query: lead.query,
-                                assetId: lead.assetId,
-                              });
-                            }}
-                          >
-                            打开马上用 · 免费
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {rest.length > 0 && (
-                      <div className="da-rec-subgrid">
-                        {rest.map((rec) => (
-                          <button
-                            key={rec.id}
-                            type="button"
-                            className="da-rec-card"
-                            disabled={!!busy || !ready}
-                            onClick={() =>
-                              runConsult({
-                                mode: rec.mode,
-                                query: rec.query,
-                                assetId: rec.assetId,
-                              })
-                            }
-                          >
-                            <div className="da-rec-lead-top">
-                              <span className="da-rec-tag">{rec.tag}</span>
-                              <span className="da-rec-free">免费</span>
-                            </div>
-                            <b>{rec.title}</b>
-                            {(rec.preview || rec.summary) && (
-                              <small>{rec.preview || rec.summary}</small>
-                            )}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-                );
-              })()}
+              <DailyRecommendations
+                recommendations={home.recommendations}
+                busy={!!busy || !ready}
+                onRefresh={refreshRecommendations}
+                onOpen={runConsult}
+                tip={tip}
+                onSignal={sendSignal}
+              />
 
               {(() => {
                 const scenarioList = home.scenarios?.length
@@ -1762,13 +1625,13 @@ export default function PersonalAgent({
                     {selectedScenario?.action === "content_plan" && (
                       <div className="da-quick-panel">
                         <div className="da-quick-head">
-                          <span>选一下要看几天的发圈选题（免费）</span>
+                          <span>选题天数 · 免费</span>
                         </div>
                         <div className="da-quick-chips">
                           {[
-                            { d: 3, label: "先看 3 天" },
-                            { d: 7, label: "这周 7 天" },
-                            { d: 30, label: "整月 30 天" },
+                            { d: 3, label: "3 天" },
+                            { d: 7, label: "7 天" },
+                            { d: 30, label: "30 天" },
                           ].map((item) => (
                             <button
                               key={item.d}
@@ -1789,10 +1652,10 @@ export default function PersonalAgent({
                         <div className="da-quick-head">
                           <span>
                             {selectedScenario.id === "sales"
-                              ? "点一下顾客刚才说的话，马上教你回（免费）"
+                              ? "顾客怎么问？"
                               : selectedScenario.id === "playbook"
-                                ? "这次搞活动主要是为了？（免费出方案）"
-                                : "挑一个顾客常问的角度（免费）"}
+                                ? "活动目标"
+                                : "顾客常问"}
                           </span>
                           <div className="da-quick-head-tools">
                             {selectedScenario.id === "sales" && (

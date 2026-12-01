@@ -650,7 +650,17 @@ test(
     const knowledgeChat = page("agent");
     knowledgeChat.onLoad({mode: "new"});
     await knowledgeChat.onShow();
-    const topic = knowledgeChat.data.turns.find(t => t.kind === "consult").card;
+    const turn = knowledgeChat.data.turns.find(t => t.kind === "consult");
+    const topic = turn.card;
+    knowledgeChat.togglePost(click({seq: turn.seq}));
+    assert.equal(knowledgeChat.data.openPosts[turn.seq], true);
+    knowledgeChat.copy(click({text: topic.socialPost, kind: "knowledge"}));
+    assert.equal(clipboard, topic.socialPost);
+    knowledgeChat.togglePost(click({seq: turn.seq}));
+    assert.equal(knowledgeChat.data.openPosts[turn.seq], false);
+    knowledgeChat.togglePhotoPairing(click({seq: turn.seq}));
+    assert.equal(knowledgeChat.data.openPairings[turn.seq], true);
+    assert.equal(knowledgeChat.data.openPosts[turn.seq], false);
     assert.equal(topic.assetId, tire.assetId);
     assert.ok(topic.keyPoints.some(point => point.includes("冷胎")));
     knowledgeChat.copy(click({text: topic.sourceLink}));
