@@ -2,6 +2,8 @@
 
 import re
 from pathlib import Path
+
+from . import humanizer
 from .campaign import LOCKED
 
 ROOT = Path(__file__).resolve().parents[1] / ".agents/skills/hiccai-wenan"
@@ -282,6 +284,7 @@ def instructions(plan):
         text += "\n" + CLOSING
     if re.search("冲奖|广告大奖|获奖级", plan["original"]):
         text += "\n" + AWARDS
+    text += "\n" + humanizer.PROMPT_GUIDANCE
     return text
 
 

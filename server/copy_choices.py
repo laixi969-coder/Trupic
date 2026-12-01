@@ -10,7 +10,7 @@ from pathlib import Path
 from flask import abort
 from itsdangerous import BadSignature
 
-from . import model, wenan
+from . import humanizer, model, wenan
 from .campaign import LOCKED
 from .creative import copy_inputs, unsupported_copy
 from .store import DATA
@@ -413,6 +413,7 @@ def choices_for_quote(quotes, token, tenant, previous=None):
         else []
     )
     for draft in write_options(spec, tenant, previous):
+        humanizer.humanize_copy_draft(draft, locked_title=True)
         choice = quotes.dumps(
             {"quoteId": _quote_id(token), "draft": draft, "asset": spec.get("asset"),
              "sourceReview": spec["plan"].get("sourceReview")}, salt="trupic-copy-choice"

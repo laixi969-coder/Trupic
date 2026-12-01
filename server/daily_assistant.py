@@ -15,7 +15,7 @@ import re
 
 from flask import abort
 
-from . import commerce, model, pricing
+from . import commerce, humanizer, model, pricing
 from .store import dump, ident, now
 
 BUSINESS_ROLES = [
@@ -1045,6 +1045,7 @@ def _try_model_consult(mode, query, profile, role, risk_level, recalled, seed_as
             "optionalMaterials(3-5项可选配套物料名称数组)。不擅自替商家承诺具体折扣。"
         ),
     }[mode]
+    rules = rules + "\n" + humanizer.PROMPT_GUIDANCE
     payload = {
         "industry": profile.get("industry", ""),
         "product": profile.get("product", ""),
@@ -1462,6 +1463,7 @@ def run_consult(c, tenant, profile, mode, query, asset_id=None, recalled=None):
     card["query"] = (query or card.get("title") or "").strip()
     card["businessRole"] = role
     card = apply_compliance(card, risk, industry=industry, query=query, mode=mode)
+    card = humanizer.humanize_card(card)
     card["convertActions"] = _convert_actions_for(mode, role, credit_guide(c))
     if mode == "playbook":
         card["campaignId"] = ident()
