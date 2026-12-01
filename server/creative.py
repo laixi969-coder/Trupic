@@ -311,7 +311,7 @@ def generate_copy(plan, variant=0, *, revision_note=""):
             spoken_fields = {"title": "开场台词", "detailLine": "细节台词", "cta": "收尾台词", "body": "发布配文"}
             val = {key: val.get(label) for key, label in spoken_fields.items()}
         if isinstance(val, dict):
-            humanizer.humanize_copy_draft(val, locked_title=bool(locked or spec))
+            humanizer.humanize_copy_draft(val, locked_title=bool(locked or spec or poster))
         if poster and isinstance(val.get("title"), str) and isinstance(val.get("body"), str):
             if locked:
                 val["title"] = locked.group(1)

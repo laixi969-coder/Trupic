@@ -284,7 +284,7 @@ def instructions(plan):
         text += "\n" + CLOSING
     if re.search("冲奖|广告大奖|获奖级", plan["original"]):
         text += "\n" + AWARDS
-    text += "\n" + humanizer.PROMPT_GUIDANCE
+    text += "\n" + humanizer.COPY_PROMPT_GUIDANCE
     return text
 
 
