@@ -1236,6 +1236,33 @@ export default function PersonalAgent({
           <button
             type="button"
             className="pa-rail-item"
+            aria-pressed={!!home.reminders?.dailyReminder}
+            onClick={async () => {
+              const next = !home.reminders?.dailyReminder;
+              setHome((h) => ({
+                ...h,
+                reminders: { ...(h.reminders || {}), dailyReminder: next },
+              }));
+              try {
+                await api("/agent/preferences", "POST", { dailyReminder: next });
+                tip?.(next ? "已开启每日提醒，可随时关闭" : "已关闭每日提醒");
+              } catch (e) {
+                setHome((h) => ({
+                  ...h,
+                  reminders: { ...(h.reminders || {}), dailyReminder: !next },
+                }));
+                setError(e.message);
+              }
+            }}
+          >
+            <Sparkles size={16} />
+            <span>每日提醒</span>
+            <small>{home.reminders?.dailyReminder ? "已开" : "关闭"}</small>
+          </button>
+
+          <button
+            type="button"
+            className="pa-rail-item"
             aria-pressed={largeText}
             onClick={() => setLargeText((v) => !v)}
           >

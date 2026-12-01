@@ -16,9 +16,12 @@
     </view>
   </view>
   <view class="assistant-content">
-    <view wx:if="{{homeNeedsOnboarding || homeShowProfile}}" class="onboard-card">
+    <view wx:if="{{(homeNeedsOnboarding && !homeOnboardingDismissed) || homeShowProfile}}" class="onboard-card">
       <view wx:if="{{homeOnboardStep===1}}">
-        <view class="onboard-head"><text>第 1/2 步 · 你是做什么生意的？</text></view>
+        <view class="onboard-head onboard-step2-head">
+          <text>第 1/2 步 · 你是做什么生意的？</text>
+          <button class="onboard-back" bindtap="homeSkipOnboarding">先随便看看</button>
+        </view>
         <view class="chip-wrap">
           <button wx:for="{{homeIndustryPresets}}" wx:key="id" class="pick-chip {{homeDraftIndustry===item.label?'active':''}}" data-label="{{item.label}}" data-role="{{item.defaultRole}}" bindtap="homePickIndustry">{{item.label}}</button>
         </view>

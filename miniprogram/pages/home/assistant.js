@@ -46,6 +46,7 @@ module.exports = {
     homeRole: "store_owner",
     homeRoleLabel: roleLabels.store_owner,
     homeNeedsOnboarding: false,
+    homeOnboardingDismissed: false,
     homeShowProfile: false,
     homeOnboardStep: 1,
     homeLargeText: false,
@@ -280,6 +281,9 @@ module.exports = {
     },
     homeBackOnboardStep() {
       this.setData({ homeOnboardStep: 1 });
+    },
+    homeSkipOnboarding() {
+      this.setData({ homeOnboardingDismissed: true, homeShowProfile: false });
     },
     homePickRole(e) {
       const role = e.currentTarget.dataset.id || "store_owner";

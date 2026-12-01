@@ -32,6 +32,8 @@ import AgentMemory from "./AgentMemory.jsx";
 import {
   ConsultCard,
   ContentPlanCard,
+  MaterialQuoteCard,
+  MaterialResultCard,
   QuickOnboardingCard,
 } from "./DailyAssistantCards.jsx";
 import "./mp.css";
@@ -275,6 +277,45 @@ export default function MiniProgramPreview({
         consultQuota: res.consultQuota || h.consultQuota,
       }));
       await syncHome();
+    });
+  }
+
+  async function confirmCampaign(card, payload) {
+    await run("send", async () => {
+      const cidKey = card.campaignId || uid();
+      const res = await api(`/agent/campaigns/${cidKey}/confirm`, "POST", {
+        ...payload,
+        conversation: chat?.id || null,
+      });
+      setChat(res.conversation);
+      await syncHome();
+      for (const tid of res.createdTaskIds || []) {
+        const createdTask = res.conversation.tasks?.find((t) => t.id === tid);
+        if (
+          createdTask &&
+          (createdTask.status === "waiting_copy" ||
+            createdTask.status === "waiting_script") &&
+          !createdTask.options.length
+        ) {
+          generateOptions(res.conversation.id, createdTask);
+        }
+      }
+      tip?.(`已确认规则，仅生成已勾选的 ${res.selectedMaterials?.length || 0} 项`);
+    });
+  }
+
+  async function produceMaterial(quoteData) {
+    await run("send", async () => {
+      const res = await api("/agent/materials/produce", "POST", {
+        quote: quoteData.quote,
+        confirmedCost: quoteData.cost,
+        conversation: chat?.id || null,
+        requestKey: "mat-" + (quoteData.quoteId || uid()),
+      });
+      if (res.conversation) setChat(res.conversation);
+      await refresh();
+      await syncHome();
+      tip?.("制作版 PDF 已生成，可直接下载发给广告店");
     });
   }
 
@@ -1082,6 +1123,7 @@ export default function MiniProgramPreview({
                         card={m.card}
                         busy={!!busy}
                         onConvert={convertConsult}
+                        onConfirmCampaign={confirmCampaign}
                         onTweak={(card, instruction) =>
                           runConsult({
                             mode: card.mode || "knowledge",
@@ -1090,6 +1132,19 @@ export default function MiniProgramPreview({
                         }
                         tip={tip}
                       />
+                    );
+                  if (m.kind === "material_quote")
+                    return (
+                      <MaterialQuoteCard
+                        key={m.seq}
+                        quoteData={m.quote}
+                        busy={!!busy}
+                        onProduce={produceMaterial}
+                      />
+                    );
+                  if (m.kind === "material_result")
+                    return (
+                      <MaterialResultCard key={m.seq} material={m.material} />
                     );
                   if (m.kind === "content_plan")
                     return (
