@@ -26,12 +26,14 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { api } from "./ui.jsx";
+import { api, Modal } from "./ui.jsx";
 import AgentTask, { states } from "./AgentTask.jsx";
 import AgentMemory from "./AgentMemory.jsx";
 import {
   ConsultCard,
   ContentPlanCard,
+  KnowledgeCardResult,
+  MaterialBuilderForm,
   MaterialQuoteCard,
   MaterialResultCard,
   QuickOnboardingCard,
@@ -59,11 +61,11 @@ const scenarioIcons = {
 };
 
 const mpMaterialPlaces = [
-  { id: "door", label: "门口立着（展架/易拉宝）", text: "我要做一张放店门口立着的 X 展架宣传图" },
-  { id: "table", label: "桌上摆着（桌牌/台卡）", text: "我要做一张摆在桌上的小桌牌" },
-  { id: "wall", label: "贴墙上（墙贴/玻璃贴）", text: "我要做一张贴在墙上或玻璃门上的宣传贴" },
-  { id: "floor", label: "贴地上（活动地贴）", text: "我要做一张贴在地上的活动地贴" },
-  { id: "phone", label: "发手机（朋友圈海报）", text: "我要做一张发朋友圈的手机宣传海报" },
+  { id: "door", specKind: "x_stand", label: "门口立着（展架/易拉宝）", text: "我要做一张放店门口立着的 X 展架宣传图" },
+  { id: "table", specKind: "table_card", label: "桌上摆着（桌牌/台卡）", text: "我要做一张摆在桌上的小桌牌" },
+  { id: "wall", specKind: "wall_sticker", label: "贴墙上（墙贴/玻璃贴）", text: "我要做一张贴在墙上或玻璃门上的宣传贴" },
+  { id: "floor", specKind: "floor_sticker", label: "贴地上（活动地贴）", text: "我要做一张贴在地上的活动地贴" },
+  { id: "phone", specKind: "phone", label: "发手机（朋友圈海报）", text: "我要做一张发朋友圈的手机宣传海报" },
 ];
 
 export default function MiniProgramPreview({
@@ -119,8 +121,11 @@ export default function MiniProgramPreview({
   const [writingErrors, setWritingErrors] = useState({});
   const [recording, setRecording] = useState(false);
   const [callMode, setCallMode] = useState(false);
+  const [showMaterialModal, setShowMaterialModal] = useState(false);
+  const [materialSpecs, setMaterialSpecs] = useState([]);
 
   const fileRef = useRef(null);
+  const screenshotRef = useRef(null);
   const speechRef = useRef(null);
   const endRef = useRef(null);
   const live = useRef(true);
@@ -235,20 +240,28 @@ export default function MiniProgramPreview({
     return api("/agent/recognize-photo", "POST", { asset: uploaded.id });
   }
 
+  function sendSignal(signalType, kind = "", meta = {}) {
+    api("/agent/signals", "POST", { signalType, kind, meta }).catch(() => {});
+  }
+
   async function refreshRecs() {
     const next = refreshOffset + 1;
     setRefreshOffset(next);
+    const leadKind = home.recommendations?.[0]?.kind || "";
+    if (leadKind) sendSignal("refresh_skip", leadKind);
     await run("refresh", async () => {
       await syncHome(next);
     });
   }
 
-  async function runConsult({ mode, query, assetId }) {
+  async function runConsult({ mode, query, assetId, previousText, tweakKind }) {
     await run("send", async () => {
       const res = await api("/agent/consult", "POST", {
         mode: mode || "knowledge",
         query: (query || "").trim(),
         assetId: assetId || "",
+        previousText: previousText || "",
+        tweakKind: tweakKind || "",
         conversation: screen === "chat" ? chat?.id || null : null,
         requestKey: uid(),
       });
@@ -264,11 +277,88 @@ export default function MiniProgramPreview({
     });
   }
 
-  async function convertConsult(card, targetKind) {
+  async function handleScreenshotReply(e) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    await run("upload", async () => {
+      const fd = new FormData();
+      fd.append("image", f);
+      const uploaded = await api("/assets", "POST", fd);
+      const res = await api("/agent/consult/screenshot", "POST", {
+        asset: uploaded.id,
+        note: text.trim(),
+        conversation: screen === "chat" ? chat?.id || null : null,
+        requestKey: uid(),
+      });
+      setText("");
+      setActiveScenario("");
+      setChat(res.conversation);
+      if (res.consultQuota) setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
+      setScreen("chat");
+      setTab("home");
+      await refresh();
+      await syncHome();
+    });
+  }
+
+  async function openMaterialBuilder() {
+    await run("send", async () => {
+      if (!materialSpecs.length) {
+        const res = await api("/agent/materials/specs");
+        if (live.current) setMaterialSpecs(res.specs || []);
+      }
+      if (live.current) setShowMaterialModal(true);
+    });
+  }
+
+  async function uploadMaterialQr(fileObj) {
+    const fd = new FormData();
+    fd.append("image", fileObj);
+    const uploaded = await api("/assets", "POST", fd);
+    await refresh();
+    return api("/agent/materials/decode-qr", "POST", { asset: uploaded.id });
+  }
+
+  async function quoteMaterial(payload) {
+    await run("send", async () => {
+      const res = await api("/agent/materials/quote", "POST", {
+        ...payload,
+        conversation: screen === "chat" ? chat?.id || null : null,
+      });
+      setShowMaterialModal(false);
+      if (res.conversation) {
+        setChat(res.conversation);
+        setScreen("chat");
+        setTab("home");
+      }
+      await syncHome();
+    });
+  }
+
+  async function restyleMaterial(quoteData, nextStyle) {
+    const p = quoteData.params || quoteData.preflight || {};
+    await quoteMaterial({
+      specKind: quoteData.spec?.kind || p.kind || "x_stand",
+      widthMm: p.widthMm,
+      heightMm: p.heightMm,
+      style: nextStyle,
+      title: p.title,
+      subtitle: p.subtitle || "",
+      details: p.details || "",
+      qrUrl: p.qrUrl || "",
+      qrAsset: p.qrAsset || "",
+      asset: p.asset || "",
+      openChat: true,
+    });
+  }
+
+  async function convertConsult(card, targetKind, extra = {}) {
     await run("send", async () => {
       const res = await api("/agent/consult/convert", "POST", {
         card,
         targetKind,
+        ...extra,
         conversation: chat?.id || null,
       });
       setChat(res.conversation);
@@ -557,7 +647,7 @@ export default function MiniProgramPreview({
   return (
     <div className="mp-stage">
       <div className="mp-desktop-bar">
-        <span>微信小程序 V5 实时体验（390 × 844 · 连接本机真实后端）</span>
+        <span>响指出片小程序实时体验 · 懂生意的随身老师傅（390 × 844 · 连接本机真实后端）</span>
         <button type="button" onClick={() => onGo("home")}>
           切换到桌面网页版
         </button>
@@ -593,8 +683,8 @@ export default function MiniProgramPreview({
               : tab === "mine"
                 ? "我的"
                 : screen === "chat"
-                  ? "营销助理"
-                  : "响指出片 Trupic"}
+                  ? "随身老师傅"
+                  : "响指出片 · 随身老师傅"}
           </strong>
           <div className="mp-wx-capsule" aria-hidden="true">
             <MoreHorizontal size={15} />
@@ -609,6 +699,13 @@ export default function MiniProgramPreview({
           ref={fileRef}
           hidden
           onChange={onPickPhoto}
+        />
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          ref={screenshotRef}
+          hidden
+          onChange={handleScreenshotReply}
         />
 
         {/* Body */}
@@ -895,7 +992,7 @@ export default function MiniProgramPreview({
                     {selected?.action === "material" && (
                       <div className="da-quick-panel">
                         <div className="da-quick-head">
-                          <span>打算放在哪里用？点一下直接配规格</span>
+                          <span>打算放在哪里用？点一下配规格（免费先看预览）</span>
                         </div>
                         <div className="da-quick-chips">
                           {mpMaterialPlaces.map((pl) => (
@@ -906,7 +1003,11 @@ export default function MiniProgramPreview({
                               disabled={!!busy}
                               onClick={() => {
                                 setActiveScenario("");
-                                send(pl.text);
+                                if (pl.specKind && pl.specKind !== "phone") {
+                                  openMaterialBuilder();
+                                } else {
+                                  send(pl.text);
+                                }
                               }}
                             >
                               {pl.label}
@@ -920,13 +1021,23 @@ export default function MiniProgramPreview({
                         <div className="da-quick-head">
                           <span>
                             {selected.id === "sales"
-                              ? "点一下顾客刚才说的话（免费）"
+                              ? "点一下顾客刚才说的话，或直接传截图（免费）"
                               : selected.id === "playbook"
                                 ? "这次搞活动主要是为了？"
                                 : "挑一个顾客常问的角度（免费）"}
                           </span>
                         </div>
                         <div className="da-quick-chips">
+                          {selected.id === "sales" && (
+                            <button
+                              type="button"
+                              className="da-pick-chip active"
+                              disabled={!!busy}
+                              onClick={() => screenshotRef.current?.click()}
+                            >
+                              📷 传顾客聊天/比价截图
+                            </button>
+                          )}
                           {selected.picks.map((pick) => (
                             <button
                               key={pick.label}
@@ -1124,11 +1235,27 @@ export default function MiniProgramPreview({
                         busy={!!busy}
                         onConvert={convertConsult}
                         onConfirmCampaign={confirmCampaign}
-                        onTweak={(card, instruction) =>
+                        onSignal={sendSignal}
+                        onTweak={(card, instruction, tweakKind) =>
                           runConsult({
-                            mode: card.mode || "knowledge",
+                            mode: card.mode === "screenshot_reply" ? "sales_coach" : card.mode || "knowledge",
                             query: `关于「${card.headline || card.title}」：${instruction}`,
+                            previousText: card.sayDirectly || card.socialPost || "",
+                            tweakKind: tweakKind || "",
                           })
+                        }
+                        tip={tip}
+                      />
+                    );
+                  if (m.kind === "knowledge_card")
+                    return (
+                      <KnowledgeCardResult
+                        key={m.seq}
+                        knowledgeCard={m.knowledgeCard}
+                        busy={!!busy}
+                        onSignal={sendSignal}
+                        onRestyle={(sourceCard, theme) =>
+                          convertConsult(sourceCard, "knowledge_card", { theme })
                         }
                         tip={tip}
                       />
@@ -1140,11 +1267,12 @@ export default function MiniProgramPreview({
                         quoteData={m.quote}
                         busy={!!busy}
                         onProduce={produceMaterial}
+                        onRestyle={restyleMaterial}
                       />
                     );
                   if (m.kind === "material_result")
                     return (
-                      <MaterialResultCard key={m.seq} material={m.material} />
+                      <MaterialResultCard key={m.seq} material={m.material} onSignal={sendSignal} />
                     );
                   if (m.kind === "content_plan")
                     return (
@@ -1496,6 +1624,22 @@ export default function MiniProgramPreview({
           </nav>
         )}
       </div>
+
+      {showMaterialModal && (
+        <Modal title="做线下门店物料（直接发广告店印）" onClose={() => setShowMaterialModal(false)}>
+          <MaterialBuilderForm
+            specs={materialSpecs}
+            assets={data.assets}
+            busy={!!busy}
+            onQuote={quoteMaterial}
+            onUploadQr={uploadMaterialQr}
+            onQuickPoster={() => {
+              setShowMaterialModal(false);
+              send("帮我做一张发朋友圈的手机宣传海报");
+            }}
+          />
+        </Modal>
+      )}
 
       {showMemory && (
         <AgentMemory
