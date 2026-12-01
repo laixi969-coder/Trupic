@@ -99,6 +99,15 @@ async function transcribeVoice(filePath) {
     throw new Error("没有识别到清晰的语音，请再说一次");
   return data.text.trim();
 }
+async function prepareVoice(text) {
+  await ready();
+  const response = await network("request", {
+    url: base() + "/api/agent/voice/prepare",
+    method: "POST",
+    data: { text },
+  });
+  return response.data;
+}
 async function speakVoice(text) {
   await ready();
   const response = await network("request", {
@@ -118,4 +127,4 @@ function message(e) {
     showCancel: false,
   });
 }
-module.exports = { request, upload, download, transcribeVoice, speakVoice, message };
+module.exports = { request, upload, download, transcribeVoice, prepareVoice, speakVoice, message };

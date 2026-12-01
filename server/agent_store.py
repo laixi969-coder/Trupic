@@ -55,6 +55,18 @@ def initialize():
         CREATE TABLE IF NOT EXISTS agent_memory(id TEXT PRIMARY KEY, tenant TEXT NOT NULL, project TEXT NOT NULL,
             name TEXT NOT NULL, value TEXT NOT NULL, kind TEXT NOT NULL, active INTEGER NOT NULL,
             version INTEGER NOT NULL, updated TEXT NOT NULL, UNIQUE(tenant,project,name));
+        CREATE TABLE IF NOT EXISTS agent_memory_journal(
+            id TEXT PRIMARY KEY,
+            tenant TEXT NOT NULL,
+            memory_id TEXT NOT NULL,
+            action TEXT NOT NULL,
+            before_json TEXT,
+            after_json TEXT,
+            reason TEXT NOT NULL DEFAULT '',
+            undone INTEGER NOT NULL DEFAULT 0,
+            created TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS agent_memory_journal_tenant ON agent_memory_journal(tenant, created);
         CREATE TABLE IF NOT EXISTS agent_context_summary(conversation TEXT PRIMARY KEY, tenant TEXT NOT NULL,
             up_to_seq INTEGER NOT NULL, summary TEXT NOT NULL, goals TEXT NOT NULL, decisions TEXT NOT NULL,
             pending TEXT NOT NULL, refs TEXT NOT NULL, updated TEXT NOT NULL);
@@ -144,6 +156,7 @@ def initialize():
         _ensure_column(c, "agent_memory", "expires_at", "TEXT")
         _ensure_column(c, "agent_memory", "hit_count", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(c, "agent_memory", "last_used", "TEXT")
+        _ensure_column(c, "agent_memory", "origin", "TEXT NOT NULL DEFAULT 'manual'")
         from . import daily_assistant, print_material
         daily_assistant.seed_assets(c)
         print_material.seed_specs(c)
@@ -183,7 +196,8 @@ def memory_rows(c, tenant, project, include_candidates=True):
     for r in c.execute(
         """SELECT id,project,name,value,kind,active,version,updated,
                   COALESCE(status,'confirmed') AS status,source_message_id,expires_at,
-                  COALESCE(hit_count,0) AS hit_count,last_used
+                  COALESCE(hit_count,0) AS hit_count,last_used,
+                  COALESCE(origin,'manual') AS origin
            FROM agent_memory WHERE tenant=? AND project IN ('',?) ORDER BY rowid""",
         (tenant, project or ""),
     ):

@@ -14,6 +14,7 @@ from . import (
     context_memory,
     copy_choices,
     daily_assistant,
+    intent_router,
     print_material,
     visual_review,
     wallet,
@@ -1273,8 +1274,11 @@ def register(app, services):
             kind = v.get("kind", "fact")
             if kind not in ("fact", "preference", "asset"):
                 raise ValueError("记忆类别无效。")
+            redacted = 0
             if kind == "asset":
                 owner(c, "asset", value, t)
+            else:
+                value, redacted = context_memory.redact_sensitive(value)
             expires_at = _checked_expiry(v.get("expiresAt"))
             if c.execute(
                 "SELECT 1 FROM agent_memory WHERE tenant=? AND project=? AND name=?",
@@ -1283,12 +1287,32 @@ def register(app, services):
                 abort(409, description="已有同名记忆，请打开原条目确认修改。")
             mid = ident()
             c.execute(
-                """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status,expires_at)
-                   VALUES(?,?,?,?,?,?,1,1,?,'confirmed',?)""",
+                """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status,expires_at,origin)
+                   VALUES(?,?,?,?,?,?,1,1,?,'confirmed',?,'manual')""",
                 (mid, t, project or "", name, value, kind, now(), expires_at),
             )
+            context_memory.record_journal(
+                c,
+                t,
+                mid,
+                "create",
+                before=None,
+                after=dict(
+                    id=mid,
+                    project=project or "",
+                    name=name,
+                    value=value,
+                    kind=kind,
+                    active=1,
+                    version=1,
+                    status="confirmed",
+                    expires_at=expires_at,
+                    origin="manual",
+                ),
+                reason="手动添加记忆",
+            )
             invalidate_summaries(c, t, project)
-            return jsonify(id=mid, version=1)
+            return jsonify(id=mid, version=1, redacted=redacted)
 
     @app.route("/api/agent/memory/<mid>", methods=["GET", "PATCH", "DELETE"])
     def agent_memory_item(mid):
@@ -1299,13 +1323,19 @@ def register(app, services):
                 return jsonify(dict(row))
             if v.get("version") != row["version"]:
                 abort(409, description="记忆已更新，请重新查看。")
+            before = context_memory._snapshot(row)
             if request.method == "DELETE":
+                context_memory.record_journal(
+                    c, t, mid, "delete", before=before, after=None, reason="手动删除记忆"
+                )
                 c.execute("DELETE FROM agent_memory WHERE id=?", (mid,))
                 invalidate_summaries(c, t, row["project"] or None)
             else:
                 value = checked_text(v.get("value", row["value"]), 240, "记忆内容")
                 if row["kind"] == "asset":
                     owner(c, "asset", value, t)
+                else:
+                    value, _ = context_memory.redact_sensitive(value)
                 active = v.get("active", bool(row["active"]))
                 if type(active) is not bool:
                     raise ValueError("请选择是否启用。")
@@ -1322,6 +1352,17 @@ def register(app, services):
                        version=version+1,updated=? WHERE id=?""",
                     (value, active, status, expires_at, now(), mid),
                 )
+                after = dict(
+                    before,
+                    value=value,
+                    active=int(active),
+                    status=status,
+                    expires_at=expires_at,
+                    version=before["version"] + 1,
+                )
+                context_memory.record_journal(
+                    c, t, mid, "update", before=before, after=after, reason="手动修改记忆"
+                )
                 invalidate_summaries(c, t, row["project"] or None)
             return jsonify(ok=True)
 
@@ -1332,10 +1373,15 @@ def register(app, services):
             row = owner(c, "agent_memory", mid, t)
             if v.get("version") is not None and v.get("version") != row["version"]:
                 abort(409, description="记忆已更新，请重新查看。")
+            before = context_memory._snapshot(row)
             c.execute(
                 """UPDATE agent_memory SET status='confirmed',active=1,version=version+1,updated=?
                    WHERE id=?""",
                 (now(), mid),
+            )
+            after = dict(before, status="confirmed", active=1, version=before["version"] + 1)
+            context_memory.record_journal(
+                c, t, mid, "confirm", before=before, after=after, reason="确认候选记忆"
             )
             invalidate_summaries(c, t, row["project"] or None)
             return jsonify(ok=True, id=mid, version=row["version"] + 1)
@@ -1347,9 +1393,41 @@ def register(app, services):
             row = owner(c, "agent_memory", mid, t)
             if v.get("version") is not None and v.get("version") != row["version"]:
                 abort(409, description="记忆已更新，请重新查看。")
+            before = context_memory._snapshot(row)
+            context_memory.record_journal(
+                c, t, mid, "dismiss", before=before, after=None, reason="忽略候选记忆"
+            )
             c.execute("DELETE FROM agent_memory WHERE id=?", (mid,))
             invalidate_summaries(c, t, row["project"] or None)
             return jsonify(ok=True)
+
+    @app.get("/api/agent/memory/journal")
+    def agent_memory_journal():
+        t = tenant()
+        try:
+            limit = int(request.args.get("limit", 30))
+        except ValueError:
+            limit = 30
+        with db() as c:
+            return jsonify(entries=context_memory.list_journal(c, t, limit=limit))
+
+    @app.post("/api/agent/memory/journal/<jid>/undo")
+    def agent_memory_undo(jid):
+        t = tenant()
+        with db(True) as c:
+            try:
+                result = context_memory.undo_journal_entry(c, t, jid)
+            except KeyError as exc:
+                abort(404, description=exc.args[0])
+            return jsonify(result)
+
+    @app.post("/api/agent/memory/consolidate")
+    def agent_memory_consolidate():
+        t, v = tenant(), body()
+        with db(True) as c:
+            project = project_for(c, t, v.get("project"))
+            result = context_memory.consolidate_memories(c, t, project=project or "")
+            return jsonify(result)
 
     def answer(c, t, cid, v):
         conv = conversation(c, cid, t)
@@ -1419,6 +1497,75 @@ def register(app, services):
             )
             if reply_text:
                 message(c, cid, "assistant", "text", {"text": reply_text})
+                return cid, None
+        if action == "send" and not any(
+            options.get(k) for k in ("asset", "kind", "workRef", "topicId")
+        ):
+            has_open_task = bool(
+                task
+                and task["status"]
+                in ("waiting_input", "waiting_copy", "waiting_script", "quoted")
+            )
+            routed = intent_router.route_message(text, has_active_task=has_open_task)
+            if routed["intent"] == "memory_remember" and routed.get("payload"):
+                user_seq = record()
+                reply_text = context_memory.handle_memory_command(
+                    c, t, conv["project"], "记住：" + routed["payload"], source_seq=user_seq
+                )
+                if reply_text:
+                    message(c, cid, "assistant", "text", {"text": reply_text})
+                    return cid, None
+            elif routed["intent"] == "memory_forget" and routed.get("payload"):
+                user_seq = record()
+                reply_text = context_memory.handle_memory_command(
+                    c, t, conv["project"], "忘掉：" + routed["payload"], source_seq=user_seq
+                )
+                if reply_text:
+                    message(c, cid, "assistant", "text", {"text": reply_text})
+                    return cid, None
+            elif (
+                routed["intent"] == "fast_consult"
+                and routed.get("mode")
+                and not has_open_task
+            ):
+                daily_assistant.consume_consult(c, t)
+                profile = json.loads(
+                    c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
+                )
+                _, recalled = context_memory.select_memories(
+                    c, t, conv["project"], text, limit=5
+                )
+                context_memory.touch_memories(c, [r["id"] for r in recalled])
+                card = daily_assistant.run_consult(
+                    c,
+                    t,
+                    profile,
+                    mode=routed["mode"],
+                    query=text,
+                    recalled=recalled,
+                )
+                user_seq = record()
+                context_memory.propose_candidates(
+                    c, t, conv["project"], text, source_seq=user_seq
+                )
+                message(
+                    c,
+                    cid,
+                    "assistant",
+                    "consult",
+                    {
+                        "mode": routed["mode"],
+                        "card": card,
+                        "recalled": [
+                            {"id": r["id"], "name": r["name"]} for r in recalled
+                        ],
+                        "routedBy": routed.get("source", "fast"),
+                    },
+                )
+                c.execute(
+                    "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
+                    ((card.get("title") or text)[:28], cid),
+                )
                 return cid, None
         if (action == "send" and task and task["status"] == "quoted"
                 and re.fullmatch(r"(?:请|帮我)?(?:确认制作|开始制作|确认扣积分|确认扣款|确认)", command)):

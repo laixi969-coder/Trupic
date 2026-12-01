@@ -74,6 +74,344 @@ DURABLE_PATTERNS = (
 
 KEY_VALUE_SPLIT = re.compile(r"^([^：:，,=\s]{1,20})[：:=为是]\s*(.+)$")
 
+# Sensitive credential / PII redaction before writing memory to SQLite
+_SENSITIVE_PATTERNS = (
+    (re.compile(r"-----BEGIN [A-Z0-9 ]+PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]+PRIVATE KEY-----"), "[已脱敏密钥]"),
+    (re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b"), "[已脱敏密钥]"),
+    (re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._-]{16,}\b"), "Bearer [已脱敏]"),
+    (
+        re.compile(
+            r"(?i)((?:支付密码|银行卡密码|登录密码|提现密码|密码|口令|密钥|验证码|PIN|api[_-]?key|access[_-]?token|secret)\s*[：:=为是]\s*)([^\s，,。；;]{3,64})"
+        ),
+        r"\1[已脱敏]",
+    ),
+    (
+        re.compile(r"(?<!\d)[1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx](?!\d)"),
+        "[已脱敏身份证号]",
+    ),
+    (
+        re.compile(r"(?<!\d)(?:62\d{14,17}|4\d{15,18}|5[1-5]\d{14,17})(?!\d)"),
+        "[已脱敏银行卡号]",
+    ),
+)
+_NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
+
+
+def redact_sensitive(text):
+    """Redact credentials, private keys, ID numbers, and bank cards before persistence.
+
+    Preserves normal store phone numbers, prices, dates, and addresses.
+    Returns (cleaned_text, redacted_count).
+    """
+    if not isinstance(text, str) or not text:
+        return text or "", 0
+    cleaned = text
+    total = 0
+    for pattern, repl in _SENSITIVE_PATTERNS:
+        cleaned, count = pattern.subn(repl, cleaned)
+        total += count
+    return cleaned, total
+
+
+def _snapshot(row):
+    if not row:
+        return None
+    d = dict(row)
+    return {
+        "id": d["id"],
+        "project": d.get("project", ""),
+        "name": d["name"],
+        "value": d["value"],
+        "kind": d["kind"],
+        "active": int(bool(d.get("active", 1))),
+        "version": int(d.get("version", 1)),
+        "status": d.get("status") or "confirmed",
+        "source_message_id": d.get("source_message_id"),
+        "expires_at": d.get("expires_at"),
+        "origin": d.get("origin") or "manual",
+    }
+
+
+def record_journal(c, tenant, memory_id, action, before=None, after=None, reason=""):
+    jid = ident()
+    c.execute(
+        """INSERT INTO agent_memory_journal(id,tenant,memory_id,action,before_json,after_json,reason,undone,created)
+           VALUES(?,?,?,?,?,?,?,0,?)""",
+        (
+            jid,
+            tenant,
+            memory_id,
+            action,
+            dump(before) if before is not None else None,
+            dump(after) if after is not None else None,
+            (reason or "")[:200],
+            now(),
+        ),
+    )
+    return jid
+
+
+def list_journal(c, tenant, limit=30):
+    rows = c.execute(
+        """SELECT id,memory_id,action,before_json,after_json,reason,undone,created
+           FROM agent_memory_journal WHERE tenant=? ORDER BY rowid DESC LIMIT ?""",
+        (tenant, max(1, min(limit, 100))),
+    ).fetchall()
+    out = []
+    for r in rows:
+        out.append(
+            dict(
+                id=r["id"],
+                memoryId=r["memory_id"],
+                action=r["action"],
+                before=json.loads(r["before_json"]) if r["before_json"] else None,
+                after=json.loads(r["after_json"]) if r["after_json"] else None,
+                reason=r["reason"],
+                undone=bool(r["undone"]),
+                created=r["created"],
+            )
+        )
+    return out
+
+
+def _restore_row(c, tenant, snap):
+    c.execute(
+        """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status,source_message_id,expires_at,origin)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+           ON CONFLICT(id) DO UPDATE SET
+             project=excluded.project,name=excluded.name,value=excluded.value,kind=excluded.kind,
+             active=excluded.active,version=agent_memory.version+1,updated=excluded.updated,
+             status=excluded.status,expires_at=excluded.expires_at,origin=excluded.origin""",
+        (
+            snap["id"],
+            tenant,
+            snap.get("project", ""),
+            snap["name"],
+            snap["value"],
+            snap["kind"],
+            int(bool(snap.get("active", 1))),
+            int(snap.get("version", 1)),
+            now(),
+            snap.get("status", "confirmed"),
+            snap.get("source_message_id"),
+            snap.get("expires_at"),
+            snap.get("origin", "manual"),
+        ),
+    )
+
+
+def undo_journal_entry(c, tenant, journal_id):
+    row = c.execute(
+        "SELECT * FROM agent_memory_journal WHERE id=? AND tenant=?",
+        (journal_id, tenant),
+    ).fetchone()
+    if not row:
+        raise KeyError("找不到这条记忆变更记录。")
+    if row["undone"]:
+        raise ValueError("这条变更已经撤销过了。")
+    action = row["action"]
+    before = json.loads(row["before_json"]) if row["before_json"] else None
+    after = json.loads(row["after_json"]) if row["after_json"] else None
+
+    if action == "create":
+        c.execute("DELETE FROM agent_memory WHERE id=? AND tenant=?", (row["memory_id"], tenant))
+    elif action in ("update", "confirm"):
+        if before:
+            _restore_row(c, tenant, before)
+    elif action in ("delete", "dismiss", "consolidate_drop"):
+        if before:
+            # Remove any conflicting name in same scope before restoring
+            c.execute(
+                "DELETE FROM agent_memory WHERE tenant=? AND project=? AND name=? AND id!=?",
+                (tenant, before.get("project", ""), before["name"], before["id"]),
+            )
+            _restore_row(c, tenant, before)
+    elif action == "consolidate_merge":
+        # before is {"kept": snap, "dropped": [snap, ...]}
+        if isinstance(before, dict):
+            kept = before.get("kept")
+            dropped = before.get("dropped") or []
+            if kept:
+                _restore_row(c, tenant, kept)
+            for dsnap in dropped:
+                c.execute(
+                    "DELETE FROM agent_memory WHERE tenant=? AND project=? AND name=? AND id!=?",
+                    (tenant, dsnap.get("project", ""), dsnap["name"], dsnap["id"]),
+                )
+                _restore_row(c, tenant, dsnap)
+    else:
+        raise ValueError("不支持撤销此类型变更。")
+
+    c.execute("UPDATE agent_memory_journal SET undone=1 WHERE id=?", (journal_id,))
+    invalidate_summaries(c, tenant)
+    return dict(ok=True, id=journal_id, action=action, restored=before or after)
+
+
+def _is_grounded_merge(sources, merged_value):
+    """Ensure a merged memory never invents numbers or facts absent from sources."""
+    src_text = " ".join(s["value"] for s in sources)
+    src_nums = set(_NUMBER_RE.findall(src_text))
+    merged_nums = set(_NUMBER_RE.findall(merged_value or ""))
+    if not merged_nums.issubset(src_nums):
+        return False
+    src_tokens = set()
+    for s in sources:
+        src_tokens |= _tokens(s["name"] + " " + s["value"])
+    merged_tokens = _tokens(merged_value)
+    if not merged_tokens:
+        return False
+    overlap = len(merged_tokens & src_tokens) / max(1, len(merged_tokens))
+    return overlap >= 0.7
+
+
+def consolidate_memories(c, tenant, project="", llm_propose=None):
+    """Guarded memory tidy-up: merge duplicates/subsets, drop stale unconfirmed noise.
+
+    Safety gates (always enforced):
+    1. Never auto-drops user-authored (origin='manual') entries.
+    2. Merged values must stay grounded in source tokens/numbers (no hallucinated facts).
+    3. Blast-radius cap: touches at most min(4, max(1, total // 5)) items per pass.
+    4. Every change is written to agent_memory_journal for 1-click undo.
+    """
+    rows = [
+        r
+        for r in memory_rows(c, tenant, project, include_candidates=True)
+        if r["kind"] != "asset" and r["project"] == (project or "")
+    ]
+    if len(rows) < 2:
+        return dict(merged=0, dropped=0, skipped=0, changes=[])
+
+    max_changes = min(4, max(1, len(rows) // 5))
+    by_id = {r["id"]: r for r in rows}
+    proposals = []
+    if callable(llm_propose):
+        try:
+            proposals = llm_propose(rows) or []
+        except Exception:
+            proposals = []
+
+    if not proposals:
+        # Deterministic duplicate & subset detection
+        used = set()
+        for i, a in enumerate(rows):
+            if a["id"] in used or a["status"] == "expired":
+                continue
+            na = _normalize(a["value"])
+            ta = _tokens(a["value"])
+            for b in rows[i + 1 :]:
+                if b["id"] in used or b["kind"] != a["kind"] or b["status"] == "expired":
+                    continue
+                nb = _normalize(b["value"])
+                tb = _tokens(b["value"])
+                if not na or not nb:
+                    continue
+                is_subset = na in nb or nb in na
+                ba = {na[k : k + 2] for k in range(max(0, len(na) - 1))}
+                bb = {nb[k : k + 2] for k in range(max(0, len(nb) - 1))}
+                union = ba | bb
+                inter = len(ba & bb)
+                jaccard = (inter / len(union)) if union else 0.0
+                min_len = min(len(ba), len(bb))
+                containment = (inter / min_len) if min_len >= 3 else 0.0
+                if is_subset or jaccard >= 0.75 or containment >= 0.75:
+                    # Keep the richer / confirmed / manual / newer entry
+                    def rank(item):
+                        return (
+                            item["status"] == "confirmed",
+                            item.get("origin", "manual") == "manual",
+                            len(item["value"]),
+                            item["updated"],
+                        )
+
+                    keeper, loser = (a, b) if rank(a) >= rank(b) else (b, a)
+                    proposals.append(
+                        dict(
+                            action="merge",
+                            keepId=keeper["id"],
+                            dropIds=[loser["id"]],
+                            value=keeper["value"],
+                            reason="合并重复或包含关系的记忆",
+                        )
+                    )
+                    used.add(keeper["id"])
+                    used.add(loser["id"])
+                    break
+
+    merged = 0
+    dropped = 0
+    skipped = 0
+    changes = []
+    touched = set()
+
+    for p in proposals:
+        if merged + dropped >= max_changes:
+            skipped += 1
+            continue
+        act = p.get("action")
+        if act == "drop":
+            tid = p.get("id")
+            item = by_id.get(tid)
+            if not item or tid in touched:
+                skipped += 1
+                continue
+            # Gate 1: NEVER auto-drop manual user-written memories
+            if item.get("origin", "manual") == "manual" and item["status"] == "confirmed":
+                skipped += 1
+                continue
+            snap = _snapshot(item)
+            c.execute("DELETE FROM agent_memory WHERE id=? AND tenant=?", (tid, tenant))
+            jid = record_journal(c, tenant, tid, "consolidate_drop", before=snap, after=None, reason=p.get("reason", "清理冗余候选记忆"))
+            touched.add(tid)
+            dropped += 1
+            changes.append(dict(journalId=jid, action="consolidate_drop", id=tid, name=item["name"]))
+        elif act == "merge":
+            keep_id = p.get("keepId")
+            drop_ids = [did for did in (p.get("dropIds") or []) if did != keep_id]
+            keeper = by_id.get(keep_id)
+            losers = [by_id[did] for did in drop_ids if did in by_id]
+            if not keeper or not losers or keep_id in touched or any(d["id"] in touched for d in losers):
+                skipped += 1
+                continue
+            merged_val, _ = redact_sensitive((p.get("value") or keeper["value"]).strip()[:240])
+            # Gate 2: Grounding check
+            if not _is_grounded_merge([keeper] + losers, merged_val):
+                skipped += 1
+                continue
+            before_bundle = dict(kept=_snapshot(keeper), dropped=[_snapshot(l) for l in losers])
+            c.execute(
+                "UPDATE agent_memory SET value=?,version=version+1,updated=? WHERE id=? AND tenant=?",
+                (merged_val, now(), keep_id, tenant),
+            )
+            for l in losers:
+                c.execute("DELETE FROM agent_memory WHERE id=? AND tenant=?", (l["id"], tenant))
+                touched.add(l["id"])
+            touched.add(keep_id)
+            after_snap = dict(before_bundle["kept"], value=merged_val, version=keeper["version"] + 1)
+            jid = record_journal(
+                c,
+                tenant,
+                keep_id,
+                "consolidate_merge",
+                before=before_bundle,
+                after=after_snap,
+                reason=p.get("reason", "合并重复记忆"),
+            )
+            merged += 1
+            changes.append(
+                dict(
+                    journalId=jid,
+                    action="consolidate_merge",
+                    keepId=keep_id,
+                    dropIds=[l["id"] for l in losers],
+                    name=keeper["name"],
+                    value=merged_val,
+                )
+            )
+
+    if merged or dropped:
+        invalidate_summaries(c, tenant, project or None)
+    return dict(merged=merged, dropped=dropped, skipped=skipped, changes=changes)
+
 
 def _tokens(text):
     if not text:
@@ -200,6 +538,7 @@ def handle_memory_command(c, tenant, project, text, source_seq=None):
             reverse=True,
         )
         victim = matched[0]
+        record_journal(c, tenant, victim["id"], "delete", before=_snapshot(victim), after=None, reason="对话指令忘掉")
         c.execute("DELETE FROM agent_memory WHERE id=? AND tenant=?", (victim["id"], tenant))
         invalidate_summaries(c, tenant, victim["project"] or None)
         return f"已忘掉记忆「{victim['name']}」（{victim['value']}），不影响其他店铺资料。"
@@ -209,6 +548,7 @@ def handle_memory_command(c, tenant, project, text, source_seq=None):
         if not parsed:
             return "请再说具体一点，我好帮你准确记下来。"
         name, value, kind = parsed
+        value, redacted = redact_sensitive(value)
         scope_project = project or ""
         if not scope_project and kind == "fact" and PROMO_PRICE_GUARD.search(value):
             return (
@@ -219,26 +559,39 @@ def handle_memory_command(c, tenant, project, text, source_seq=None):
             "SELECT * FROM agent_memory WHERE tenant=? AND project=? AND name=?",
             (tenant, scope_project, name),
         ).fetchone()
+        redact_note = "（已自动脱敏敏感信息）" if redacted else ""
         if existing:
             if _normalize(existing["value"]) == _normalize(value) and existing["active"] and (existing["status"] or "confirmed") == "confirmed":
                 return f"这条记忆已经在册了：「{name} · {existing['value']}」。"
+            before = _snapshot(existing)
             c.execute(
-                """UPDATE agent_memory SET value=?,kind=?,active=1,status='confirmed',
+                """UPDATE agent_memory SET value=?,kind=?,active=1,status='confirmed',origin='manual',
                    source_message_id=COALESCE(?,source_message_id),version=version+1,updated=?
                    WHERE id=?""",
                 (value, kind, source_seq, now(), existing["id"]),
             )
+            after = dict(before, value=value, kind=kind, active=1, status="confirmed", origin="manual", version=before["version"] + 1)
+            record_journal(c, tenant, existing["id"], "update", before=before, after=after, reason="对话指令更新")
             invalidate_summaries(c, tenant, scope_project or None)
-            return f"已更新记忆「{name}」为：{value}。以后创作会自动参考。"
+            return f"已更新记忆「{name}」为：{value}{redact_note}。以后创作会自动参考。"
         mid = ident()
         c.execute(
-            """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status,source_message_id)
-               VALUES(?,?,?,?,?,?,1,1,?,'confirmed',?)""",
+            """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status,source_message_id,origin)
+               VALUES(?,?,?,?,?,?,1,1,?,'confirmed',?,'manual')""",
             (mid, tenant, scope_project, name, value, kind, now(), source_seq),
+        )
+        record_journal(
+            c,
+            tenant,
+            mid,
+            "create",
+            before=None,
+            after=dict(id=mid, project=scope_project, name=name, value=value, kind=kind, active=1, version=1, status="confirmed", origin="manual"),
+            reason="对话指令记住",
         )
         invalidate_summaries(c, tenant, scope_project or None)
         scope_label = "当前项目" if scope_project else "店铺长期"
-        return f"已记入{scope_label}记忆：「{name} · {value}」。随时可以在右上角「记忆」里修改或删除。"
+        return f"已记入{scope_label}记忆：「{name} · {value}」{redact_note}。随时可以在右上角「记忆」里修改或删除。"
 
     return None
 
@@ -266,6 +619,7 @@ def propose_candidates(c, tenant, project, text, source_seq=None):
         raw = match.group(0).strip().rstrip("，,。.!！ ")
         extracted = match.group(1).strip().rstrip("，,。.!！ ")
         val = extracted if kind == "fact" and len(extracted) >= 3 else raw
+        val, _ = redact_sensitive(val)
         if not val or len(val) > 120:
             continue
         # Guard: temporary prices / promos never become permanent store facts
@@ -277,8 +631,8 @@ def propose_candidates(c, tenant, project, text, source_seq=None):
             continue
         mid = ident()
         c.execute(
-            """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status,source_message_id)
-               VALUES(?,?,?,?,?,?,0,1,?,'candidate',?)""",
+            """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status,source_message_id,origin)
+               VALUES(?,?,?,?,?,?,0,1,?,'candidate',?,'candidate')""",
             (mid, tenant, scope_project, name, val, kind, now(), source_seq),
         )
         created.append(dict(id=mid, name=name, value=val, kind=kind, version=1))

@@ -1,6 +1,16 @@
 import React, { useEffect, useState } from "react";
-import { Check, Layers, Sparkles, X } from "lucide-react";
+import { Check, History, Layers, RotateCcw, Sparkles, X } from "lucide-react";
 import { api, Modal } from "./ui.jsx";
+
+const journalLabel = {
+  create: "新增",
+  update: "修改",
+  delete: "删除",
+  confirm: "确认",
+  dismiss: "忽略",
+  consolidate_merge: "合并整理",
+  consolidate_drop: "清理候选",
+};
 
 const statusLabel = {
   confirmed: "使用中",
@@ -26,6 +36,8 @@ export default function AgentMemory({
   onClose,
 }) {
   const [rows, setRows] = useState([]),
+    [journal, setJournal] = useState([]),
+    [notice, setNotice] = useState(""),
     [contextPacket, setContextPacket] = useState(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -40,6 +52,12 @@ export default function AgentMemory({
   async function load() {
     const res = await api(path + (project ? "?project=" + project : ""));
     setRows(res.entries || []);
+    try {
+      const j = await api(path + "/journal?limit=15");
+      setJournal(j.entries || []);
+    } catch {
+      setJournal([]);
+    }
     if (conversationId) {
       try {
         setContextPacket(
@@ -209,12 +227,71 @@ export default function AgentMemory({
         )}
 
         <div className="agent-memory-group">
-          <h3>店铺长期记忆（所有对话共享）</h3>
+          <div className="agent-memory-head">
+            <h3>店铺长期记忆（所有对话共享）</h3>
+            {merchantRows.length >= 2 && (
+              <button
+                type="button"
+                className="textbtn"
+                disabled={busy}
+                onClick={() =>
+                  perform(async () => {
+                    const res = await api(path + "/consolidate", "POST", {
+                      project: "",
+                    });
+                    setNotice(
+                      res.merged || res.dropped
+                        ? `已整理：合并 ${res.merged} 条、清理 ${res.dropped} 条，可在下方随时撤销。`
+                        : "当前记忆很干净，没有发现重复条目。",
+                    );
+                  })
+                }
+              >
+                整理重复记忆
+              </button>
+            )}
+          </div>
+          {notice && <small>{notice}</small>}
           {merchantRows.length === 0 && (
             <small>还没有已确认的长期记忆。</small>
           )}
           {merchantRows.map(renderRow)}
         </div>
+
+        {journal.length > 0 && (
+          <details className="agent-context-box">
+            <summary>
+              <History size={14} /> 最近记忆变更（支持一键撤销）
+            </summary>
+            {journal.map((j) => (
+              <div className="agent-memory-row" key={j.id}>
+                <div className="agent-memory-head">
+                  <strong>
+                    {journalLabel[j.action] || j.action} ·{" "}
+                    {j.after?.name || j.before?.name || j.before?.kept?.name || "记忆条目"}
+                  </strong>
+                  <small>{j.undone ? "已撤销" : j.reason || ""}</small>
+                </div>
+                {!j.undone && (
+                  <div className="agent-links">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        perform(async () => {
+                          await api(path + "/journal/" + j.id + "/undo", "POST", {});
+                          setNotice("已撤销该条记忆变更。");
+                        })
+                      }
+                    >
+                      <RotateCcw size={13} /> 撤销
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </details>
+        )}
 
         {contextPacket?.layers?.ephemeral?.compacted && (
           <details className="agent-context-box">

@@ -43,14 +43,37 @@ function safeCopy(text, tip) {
   }
 }
 
+function cleanSpokenWeb(raw) {
+  return String(raw || "")
+    .replace(/```[\s\S]*?```/g, "。")
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/|\/)[^)]+\)/g, "$1")
+    .replace(/https?:\/\/[^\s)\]>]+/g, "")
+    .replace(/^\s*#{1,6}\s+/gm, "")
+    .replace(/^\s*[-*•▪●◆◇]+\s+/gm, "")
+    .replace(/^\s*(\d+)[.)]\s+/gm, "$1、")
+    .replace(/[`*_~]+/g, "")
+    .replace(/\|/g, "，")
+    .replace(/→|->/g, "到")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function speakText(text) {
   if (!text || typeof window === "undefined" || !window.speechSynthesis) return;
   try {
     window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "zh-CN";
-    u.rate = 1.02;
-    window.speechSynthesis.speak(u);
+    const cleaned = cleanSpokenWeb(text);
+    if (!cleaned) return;
+    const parts = cleaned
+      .split(/(?<=[。！？!?；;])/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const part of parts.length ? parts : [cleaned]) {
+      const u = new SpeechSynthesisUtterance(part);
+      u.lang = "zh-CN";
+      u.rate = 1.02;
+      window.speechSynthesis.speak(u);
+    }
   } catch {}
 }
 

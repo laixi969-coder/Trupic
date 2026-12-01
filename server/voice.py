@@ -20,10 +20,99 @@ RATE = 16_000
 MAX_SECONDS = 60
 MAX_AUDIO_BYTES = 6 * 1024 * 1024
 MAX_TEXT = 600
+MAX_PREPARE_TEXT = 4000
 LOCAL = ROOT / ".trupic"
 SILENT_MESSAGE = "没有听到清楚的人声，请靠近麦克风再说一次。"
 ACTIVE = set()
 LOCK = threading.Lock()
+
+_CODE_FENCE = re.compile(r"```[\s\S]*?```")
+_MD_LINK = re.compile(r"\[([^\]]+)\]\((?:https?://|/)[^)]+\)")
+_BARE_URL = re.compile(r"https?://[^\s)\]>]+")
+_FILE_PATH = re.compile(r"(?:^|[\s（(])(?:/[A-Za-z0-9._-]+){2,}")
+_MD_HEADING = re.compile(r"(?m)^\s*#{1,6}\s+")
+_MD_BULLET = re.compile(r"(?m)^\s*[-*•▪●◆◇]+\s+")
+_MD_NUM_LIST = re.compile(r"(?m)^\s*(\d+)[.)]\s+")
+_MD_HR = re.compile(r"(?m)^\s*[-_=*]{3,}\s*$")
+_MD_INLINE = re.compile(r"[`*_~]+")
+_SENTENCE_SPLIT = re.compile(r"(?<=[。！？!?；;\n])")
+_CLAUSE_SPLIT = re.compile(r"(?<=[，,、：:])")
+
+
+def spoken_text(raw):
+    """Convert screen-formatted markdown/cards into natural spoken Chinese prose."""
+    if not isinstance(raw, str):
+        return ""
+    text = raw.replace("\r\n", "\n").replace("\r", "\n")
+    text = _CODE_FENCE.sub("。", text)
+    text = _MD_LINK.sub(r"\1", text)
+    text = _BARE_URL.sub("", text)
+    text = _FILE_PATH.sub(" ", text)
+    text = _MD_HR.sub("", text)
+    text = _MD_HEADING.sub("", text)
+    text = _MD_BULLET.sub("", text)
+    text = _MD_NUM_LIST.sub(r"\1、", text)
+    text = _MD_INLINE.sub("", text)
+    text = text.replace("|", "，").replace("→", "到").replace("->", "到")
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines()]
+    lines = [line for line in lines if line]
+    joined = []
+    for line in lines:
+        if line[-1] not in "。！？!?；;，,：:":
+            line += "。"
+        joined.append(line)
+    out = "".join(joined)
+    out = re.sub(r"[。]{2,}", "。", out)
+    out = re.sub(r"[，,]{2,}", "，", out)
+    out = re.sub(r"\s+", " ", out).strip()
+    return out
+
+
+def split_utterances(text, first_max=48, max_chars=90, hard_limit=160):
+    """Split spoken prose into short utterances for low-latency prefetch playback."""
+    cleaned = spoken_text(text)
+    if not cleaned:
+        return []
+    limit_cap = min(hard_limit, MAX_TEXT)
+    pieces = []
+    for seg in _SENTENCE_SPLIT.split(cleaned):
+        seg = seg.strip()
+        if not seg:
+            continue
+        if len(seg) <= limit_cap:
+            pieces.append(seg)
+        else:
+            buf = ""
+            for clause in _CLAUSE_SPLIT.split(seg):
+                clause = clause.strip()
+                if not clause:
+                    continue
+                if len(buf) + len(clause) <= max_chars:
+                    buf += clause
+                else:
+                    if buf:
+                        pieces.append(buf)
+                    while len(clause) > limit_cap:
+                        pieces.append(clause[:limit_cap])
+                        clause = clause[limit_cap:]
+                    buf = clause
+            if buf:
+                pieces.append(buf)
+
+    utterances = []
+    current = ""
+    for piece in pieces:
+        target = first_max if not utterances else max_chars
+        if not current:
+            current = piece
+        elif len(current) + len(piece) <= target:
+            current += piece
+        else:
+            utterances.append(current)
+            current = piece
+    if current:
+        utterances.append(current)
+    return utterances
 
 
 @contextmanager
@@ -158,6 +247,20 @@ def register(app, reqtenant):
             with tempfile.TemporaryDirectory(prefix="trupic-listen-") as tmp:
                 return jsonify(text=transcribe(audio, Path(tmp)))
 
+    @routes.post("/prepare")
+    def prepare():
+        request.max_content_length = min(request.max_content_length, 32 * 1024)
+        reqtenant()
+        value = request.get_json(silent=True)
+        text = value.get("text") if isinstance(value, dict) else None
+        if not isinstance(text, str) or not text.strip() or re.search(r"[\x00\ud800-\udfff]", text):
+            abort(400, description="请输入需要朗读的文字。")
+        text = text.strip()
+        if len(text) > MAX_PREPARE_TEXT:
+            abort(400, description=f"每次最多准备 {MAX_PREPARE_TEXT} 个字的朗读内容。")
+        utterances = split_utterances(text)
+        return jsonify(spoken=spoken_text(text), utterances=utterances)
+
     @routes.post("/speak")
     def speech():
         request.max_content_length = min(request.max_content_length, 16 * 1024)
@@ -166,6 +269,10 @@ def register(app, reqtenant):
         if not isinstance(text, str) or not text.strip() or re.search(r"[\x00\ud800-\udfff]", text):
             abort(400, description="请输入需要朗读的文字。")
         text = text.strip()
+        if isinstance(value, dict) and value.get("spoken"):
+            text = spoken_text(text)
+            if not text:
+                abort(400, description="没有可朗读的文字内容。")
         if len(text) > MAX_TEXT:
             abort(400, description=f"每次最多朗读 {MAX_TEXT} 个字，请分段播放。")
         with voice_slot(reqtenant()), tempfile.TemporaryDirectory(prefix="trupic-speak-") as tmp:

@@ -36,16 +36,50 @@ function spokenReply(turns) {
   return last.text || "";
 }
 
+function cleanSpoken(raw) {
+  let text = String(raw || "").replace(/\r\n?/g, "\n");
+  text = text
+    .replace(/```[\s\S]*?```/g, "。")
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/|\/)[^)]+\)/g, "$1")
+    .replace(/https?:\/\/[^\s)\]>]+/g, "")
+    .replace(/^\s*#{1,6}\s+/gm, "")
+    .replace(/^\s*[-*•▪●◆◇]+\s+/gm, "")
+    .replace(/^\s*(\d+)[.)]\s+/gm, "$1、")
+    .replace(/[`*_~]+/g, "")
+    .replace(/\|/g, "，")
+    .replace(/→|->/g, "到");
+  const lines = text
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .filter(Boolean)
+    .map((line) => (/[。！？!?；;，,：:]$/.test(line) ? line : line + "。"));
+  return lines.join("").replace(/。{2,}/g, "。").trim();
+}
+
+function splitUtterances(text, firstMax = 48, maxChars = 90) {
+  const cleaned = cleanSpoken(text);
+  if (!cleaned) return [];
+  const pieces = cleaned.split(/(?<=[。！？!?；;])/).map((s) => s.trim()).filter(Boolean);
+  const out = [];
+  let current = "";
+  for (const piece of pieces) {
+    const target = out.length === 0 ? firstMax : maxChars;
+    if (!current) current = piece;
+    else if (current.length + piece.length <= target) current += piece;
+    else { out.push(current); current = piece; }
+  }
+  if (current) out.push(current);
+  return out;
+}
+
 async function readAll(speaker, text) {
-  let rest = Array.from(text);
-  while (rest.length) {
-    let count = Math.min(600, rest.length);
-    if (rest.length > count) {
-      for (let i = count - 1; i >= 300; i--) {
-        if ("。！？；，\n".includes(rest[i])) { count = i + 1; break; }
-      }
-    }
-    if (!(await speaker.speak(rest.splice(0, count).join("")))) return false;
+  const utterances = splitUtterances(text);
+  if (!utterances.length) return true;
+  if (typeof speaker.speakUtterances === "function") {
+    return speaker.speakUtterances(utterances);
+  }
+  for (const part of utterances) {
+    if (!(await speaker.speak(part))) return false;
   }
   return true;
 }

@@ -227,48 +227,110 @@ function createVoice({ onState = () => {}, onText = () => {}, onError = () => {}
 function createSpeaker() {
   const owner = { disposed: false };
   function stop() { if (playback && playback.owner === owner) playback.finish(false); }
-  return {
-    speak(text) {
-      if (owner.disposed || !String(text || "").trim()) return Promise.resolve(false);
-      if (playback) playback.finish(false);
-      return new Promise((resolve, reject) => {
-        let audio, path;
-        const run = {
-          owner,
-          finish(completed, error) {
-            if (playback !== run) return;
-            playback = null;
-            if (audio) {
-              try { audio.stop(); } catch (_) {}
-              try { audio.destroy(); } catch (_) {}
+  function playSingle(run, dataPromise, onStart) {
+    return new Promise((resolve, reject) => {
+      let audio, path;
+      run.abortClip = () => {
+        if (audio) {
+          try { audio.stop(); } catch (_) {}
+          try { audio.destroy(); } catch (_) {}
+          audio = null;
+        }
+        removeFile(path);
+        path = null;
+        resolve(false);
+      };
+      (async () => {
+        try {
+          const data = await dataPromise;
+          if (playback !== run || !data) return resolve(false);
+          const pendingPath = filePath("mp3");
+          try { await fileOperation("writeFile", { filePath: pendingPath, data }); }
+          catch (error) { removeFile(pendingPath); throw error; }
+          if (playback !== run) { removeFile(pendingPath); return resolve(false); }
+          path = pendingPath;
+          audio = wx.createInnerAudioContext();
+          const done = (completed, error) => {
+            if (!audio && !path) return;
+            const currentAudio = audio;
+            const currentPath = path;
+            audio = null;
+            path = null;
+            if (currentAudio) {
+              try { currentAudio.stop(); } catch (_) {}
+              try { currentAudio.destroy(); } catch (_) {}
             }
-            removeFile(path);
+            removeFile(currentPath);
             if (error) reject(error);
             else resolve(completed);
-          },
-        };
-        playback = run;
-        (async () => {
-          try {
-            const data = await voiceService(() => playback === run, () => api.speakVoice(text.trim()));
+          };
+          audio.onEnded(() => done(true));
+          if (audio.onStop) audio.onStop(() => done(false));
+          if (audio.onPause) audio.onPause(() => done(false));
+          audio.onError(() => done(false, new Error("朗读播放失败，请重试")));
+          audio.src = path;
+          if (onStart) onStart();
+          audio.play();
+        } catch (e) {
+          removeFile(path);
+          path = null;
+          reject(e);
+        }
+      })();
+    });
+  }
+  function speakUtterances(items) {
+    const queue = (Array.isArray(items) ? items : [items])
+      .map((item) => String(item || "").trim())
+      .filter(Boolean);
+    if (owner.disposed || !queue.length) return Promise.resolve(false);
+    if (playback) playback.finish(false);
+    return new Promise((resolve, reject) => {
+      const run = {
+        owner,
+        abortClip: null,
+        finish(completed, error) {
+          if (playback !== run) return;
+          playback = null;
+          if (run.abortClip) {
+            const abort = run.abortClip;
+            run.abortClip = null;
+            abort();
+          }
+          if (error) reject(error);
+          else resolve(completed);
+        },
+      };
+      playback = run;
+      (async () => {
+        try {
+          let nextFetch = voiceService(() => playback === run, () => api.speakVoice(queue[0]));
+          for (let i = 0; i < queue.length; i++) {
             if (playback !== run) return;
-            const pendingPath = filePath("mp3");
-            // If stopped while writing, clean up only once the write has settled.
-            try { await fileOperation("writeFile", { filePath: pendingPath, data }); }
-            catch (error) { removeFile(pendingPath); throw error; }
-            if (playback !== run) { removeFile(pendingPath); return; }
-            path = pendingPath;
-            audio = wx.createInnerAudioContext();
-            audio.onEnded(() => run.finish(true));
-            if (audio.onStop) audio.onStop(() => run.finish(false));
-            if (audio.onPause) audio.onPause(() => run.finish(false));
-            audio.onError(() => run.finish(false, new Error("朗读播放失败，请重试")));
-            audio.src = path;
-            audio.play();
-          } catch (e) { run.finish(false, e); }
-        })();
-      });
+            const currentFetch = nextFetch;
+            nextFetch = null;
+            const startPrefetch = i + 1 < queue.length
+              ? () => {
+                  if (playback === run) {
+                    nextFetch = voiceService(() => playback === run, () => api.speakVoice(queue[i + 1]));
+                  }
+                }
+              : null;
+            const ok = await playSingle(run, currentFetch, startPrefetch);
+            if (!ok || playback !== run) return run.finish(false);
+          }
+          run.finish(true);
+        } catch (e) {
+          run.finish(false, e);
+        }
+      })();
+    });
+  }
+  return {
+    speak(text) {
+      return speakUtterances([text]);
     },
+    speakUtterances,
     stop,
     dispose() { owner.disposed = true; stop(); },
   };
