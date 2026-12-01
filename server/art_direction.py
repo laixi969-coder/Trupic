@@ -29,7 +29,7 @@ def product_light(plan):
                            (r"新品预热|预热海报|预热.{0,5}广告|逆光剪影|侧逆光", "rim")):
         if re.search(pattern, brief):
             return light
-    return ""
+    return plan.get("skillPlan", {}).get("study", {}).get("light", "")
 
 
 def direct(plan, style, product, focus):

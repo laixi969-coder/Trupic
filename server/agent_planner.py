@@ -54,7 +54,7 @@ def explicit_kind(text):
         return "copy"
     if re.search(r"视频|短片|动态海报|口播片|(?:做|拍|生成|制作).{0,16}口播|(?:竖屏|横屏|秒)口播", text):
         return "video"
-    if re.search(r"海报|主图|封面|组图|图片|详情[长页图]|列表套图|商品列表图|电商套图", text):
+    if re.search(r"海报|主图|封面|组图|图片|品牌物料|品牌规范卡|品牌应用卡|品牌横幅|品牌识别|详情[长页图]|列表套图|商品列表图|电商套图", text):
         return "poster"
     if re.search(r"写.{0,12}(?:文案|朋友圈)|朋友圈配文|推广语", text):
         return "copy"

@@ -97,6 +97,8 @@ def edit_request(spec, cp, instruction, field):
             cp[target] = value
             if target == "body":
                 cp["detailLine"] = value
+                if "posterDeck" in cp:
+                    cp["posterDeck"] = value
             plan["facts"] = (plan.get("facts", "") + "；" + value).strip("；")
         changed = True
     if not changed:
@@ -196,6 +198,8 @@ def prepare(spec, cp, action, ratio=None, option=0, instruction=None, field=None
         if type(option) is not int or not 0 <= option < len(values):
             raise ValueError("请选择有效的精简文案。")
         cp.update(body=values[option], detailLine=values[option])
+        if "posterDeck" in cp:
+            cp["posterDeck"] = values[option]
     elif action == "ending":
         if spec["kind"] != "video" or not plan.get("productNarration") or not cp.get("narration"):
             raise ValueError("请选择一条已交付的逐镜口播商品短片。")

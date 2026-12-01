@@ -4,7 +4,7 @@ import re
 from . import model, wenan
 from .campaign import LOCKED, copy_route, offer_and_terms
 from .creative import METHODS, promotion_terms
-from .art_direction import direct, first_draft_treatment, poster_reading
+from .art_direction import PRODUCT_LIGHTS, direct, first_draft_treatment, poster_reading
 from .design import choose_style, requested_style
 from .skill_library import attach as attach_skills
 
@@ -53,58 +53,62 @@ def apply_poster_layout(plan, copy):
     plan["posterArt"] = art
 
 
-RATIO_COMPOSITION = {
-    "landscape": "采用 16:9 横版左右分区构图：一侧清晰展示商品主体与真实环境光影，另一侧留出干净负空间排布标题与价格，避免横向拉扯或遮挡主体。",
-    "story": "采用 9:16 竖屏构图：主标题与核心卖点避开顶部与底部 15% 社媒界面遮挡区，视觉重心落在中上黄金位。",
-    "square": "采用 1:1 方形紧凑构图：主体居中偏下稳住重心，标题紧贴主体上方留白形成一眼聚焦。",
-    "portrait": "采用 3:4 竖版海报构图：从上到下建立主标题→商品视觉焦点→副标题与条件的清晰阅读顺序。",
-    "feed": "采用 4:5 信息流构图：首眼突出商品材质与主标题对比，边缘保留舒适呼吸留白。",
-}
+RATIO_NAMES = {"landscape": "16:9 横版", "story": "9:16 竖屏", "square": "1:1 方形",
+               "portrait": "3:4 竖版", "feed": "4:5 信息流"}
 
 
-COMMERCIAL_POSTER_AESTHETIC = (
-    "商业广告大片级审美标准：执行 60/30/10 主次留白比例，从真实商品提取克制的 2 主色 + 1 点缀色，"
-    "采用高级商业棚拍或自然定向侧光刻画材质肌理与真实接触阴影，严格遵循光学网格对齐与主副三级字阶呼吸感；"
-    "严禁塑料磨皮感、假高光、多余贴纸装饰、变形商品、错字乱码、多余水印及廉价模板拼贴感。"
-)
 COMMERCIAL_VIDEO_AESTHETIC = (
     "商业广告级短片审美：全片统一电影感色温与自然定向光，近景使用浅景深突出商品质感与真实动态细节，"
     "运镜克制流畅（缓推/横移/定镜），字幕简洁高对比且避开平台遮挡区；严禁廉价花字、闪烁特效与重复镜头凑时长。"
 )
 
 
+def poster_words(plan, copy):
+    words = [plan["profile"].get("name"), copy.get("title"), copy.get("posterDeck", copy.get("body")), copy.get("cta")]
+    present = " ".join(filter(None, words))
+    for item in (copy.get("offer"), copy.get("terms")):
+        if item and item not in present:
+            words.append(item)
+    return list(dict.fromkeys(filter(None, words)))
+
+
 def full_poster_prompt(plan, copy):
     """Hand off the approved concept and literal final copy to a reference-image model."""
-    art = plan["posterArt"]
+    art = plan.get("posterArt", {})
     output = plan["output"]
-    ratio_key = output.get("ratio") or plan.get("ratio") or "portrait"
-    words = list(dict.fromkeys(filter(None, (
-        plan["profile"].get("name"), copy["title"], copy.get("offer"),
-        copy.get("terms"), copy.get("posterDeck", copy.get("body")), copy.get("cta"),
-    ))))
-    brief = [
-        f"为「{plan.get('promptBrief', {}).get('reading', {}).get('product') or plan['subject']}」生成一张 {output['width']} × {output['height']} 的满幅商业广告海报。",
-        art.get("modelConcept") or art["concept"],
-        RATIO_COMPOSITION.get(ratio_key, RATIO_COMPOSITION["portrait"]),
-        "附商品原图作为外形、颜色和标识的依据。" if plan.get("visualSource") in ("cutout", "photograph") else "以无品牌概念画面表现主题。",
-        "设计字形、字距与位置，让标题与主体共用一道轮廓或明暗边界。主标题逐字写作「" + copy["title"] + "」。",
-        "画面文案逐字使用 " + " / ".join("「" + w + "」" for w in words) + "。保留实物原有标识。",
-        COMMERCIAL_POSTER_AESTHETIC,
-    ]
-    if visual_idea := copy.get("visualIdea"):
-        brief.append("与文案协同的画面构思：" + visual_idea)
-    if copy.get("writingSkill", {}).get("posterHeadings"):
-        if subtitle := copy.get("posterDeck", copy.get("body")):
-            brief.append("副标题逐字写作「" + subtitle + "」，小于主标题。")
-        if third := copy.get("cta"):
-            brief.append("三级标题逐字写作「" + third + "」，排在末层，用较小的字。")
-    if requirements := plan.get("promptBrief", {}).get("visualConstraints"):
-        brief.append("遵守商家要求 " + "。".join(requirements))
-    if guidance := plan.get("skillPlan", {}).get("instructions", {}).get("image"):
-        brief.append("本次匹配的画面方法：" + "。".join(guidance))
-    if art.get("modelConcept") and art.get("productLight"):
-        from .art_direction import PRODUCT_LIGHTS
-        brief.append(PRODUCT_LIGHTS[art["productLight"]])
+    reading = plan.get("promptBrief", {}).get("reading", {})
+    ratio = RATIO_NAMES.get(output.get("ratio") or plan.get("ratio"), "")
+    subject = reading.get("product") or plan["subject"]
+    brief = [f"为「{subject}」设计一张完整的中文广告海报，{ratio}，目标尺寸 {output['width']} × {output['height']}。"]
+    if plan.get("visualSource") in ("cutout", "photograph"):
+        brief.append("以参考原图为准，保留这款商品的外形、原色、结构和实物标识。")
+    else:
+        brief.append("依照简报创作概念画面，品牌及商品信息以已确认资料为准。")
+    detail = plan.get("markedDetail") or (plan.get("sourceReview") or {}).get("visualDetail") or {}
+    if label := detail.get("label"):
+        brief.append("原图取景重点为「" + label + "」。")
+    study = plan.get("skillPlan", {}).get("study", {})
+    idea = (copy.get("visualIdea") or art.get("modelConcept") or reading.get("visual")
+            or study.get("direction") or reading.get("focus"))
+    if idea:
+        brief.append(idea)
+    if (light := PRODUCT_LIGHTS.get(art.get("productLight"))) and not (idea == study.get("direction") and study.get("light") == art.get("productLight")):
+        brief.append(light)
+    design = plan.get("design") or {}
+    if plan.get("layoutOverride") or design.get("selection", "auto") != "auto" or requested_style(plan["original"]):
+        brief.append("采用商家指定的" + design.get("name", design.get("id", "摄影")) + "版式。")
+    if color := (plan.get("brandKit") or {}).get("color"):
+        brief.append("品牌色为 " + color + "。")
+    if copy.get("offer") and copy.get("terms"):
+        brief.append("价格与适用条件相邻，在手机上能一起读清。")
+    if constraints := plan.get("promptBrief", {}).get("visualConstraints"):
+        brief.append("商家要求为「" + "」「".join(constraints) + "」。")
+    brief.append("由你决定摄影、构图、字形和阅读节奏。")
+    # The exact public copy is a single list. Internal reasoning and captions
+    # for social posting do not belong on the image.
+    words = poster_words(plan, copy)
+    if words:
+        brief.append("画面只排以下已确认文案，逐字保留：\n" + "\n".join("「" + w + "」" for w in words))
     return "\n".join(brief)
 
 

@@ -19,6 +19,19 @@ from . import atlas_image, qwen_image
 from .moment_poster import PLATES, SET_BRIEFS
 
 
+def request_generation(endpoint, key, payload, timeout=95):
+    headers = {"Content-Type": "application/json", "User-Agent": "Trupic/1.0"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    request = urllib.request.Request(endpoint, json.dumps(payload).encode(), headers)
+    reserve_provider_call("image")
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        raw = response.read(23_000_001)
+    if len(raw) > 23_000_000:
+        raise ValueError("图像响应过大")
+    return base64.b64decode(json.loads(raw)["data"][0]["b64_json"], validate=True)
+
+
 def make_scene(folder, plan, asset, kind, fresh, strict=False, name="concept"):
     primary = route("image")
     backup = primary.get("backup")
@@ -118,9 +131,6 @@ def generate_scene(selected, folder, plan, asset, kind, fresh, strict, name="con
         "n": 1,
         "response_format": "b64_json",
     }
-    headers = {"Content-Type": "application/json", "User-Agent": "Trupic/1.0"}
-    if cfg["imageKey"]:
-        headers["Authorization"] = "Bearer " + cfg["imageKey"]
     started, ok, reason = time.monotonic(), False, None
     try:
         endpoint = cfg["imageUrl"].rstrip("/")
@@ -148,15 +158,7 @@ def generate_scene(selected, folder, plan, asset, kind, fresh, strict, name="con
             else:
                 data = qwen_image.generate(cfg, prompt, payload["size"])
         else:
-            req = urllib.request.Request(
-                cfg["imageUrl"], json.dumps(payload).encode(), headers
-            )
-            reserve_provider_call("image")
-            with urllib.request.urlopen(req, timeout=95) as response:
-                raw = response.read(23_000_001)
-            if len(raw) > 23_000_000:
-                raise ValueError("图像响应过大")
-            data = base64.b64decode(json.loads(raw)["data"][0]["b64_json"], validate=True)
+            data = request_generation(cfg["imageUrl"], cfg["imageKey"], payload)
         with Image.open(io.BytesIO(data)) as img:
             if min(img.size) < 320 or img.width * img.height > 24_000_000:
                 raise ValueError("图像尺寸不适用")

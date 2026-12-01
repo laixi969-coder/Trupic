@@ -244,7 +244,21 @@ def unsupported_copy(content, known):
         "医美级",
         "零糖",
         "正品保证",
+        "隔音",
+        "降噪",
+        "隔绝",
+        "蓝牙",
+        "防水",
+        "无线充电",
+        "抗菌",
     )
+    if re.search(r"耳机|耳罩|耳塞", known):
+        implied_effect = re.search(
+            r"(?:世界|外界|周围|办公室|工位|人声|杂音|噪[声音])[^，。！？；\n]{0,8}(?:静音|消失|听不见)|"
+            r"(?:屏蔽|挡住|听不见)[^，。！？；\n]{0,5}(?:人声|闲聊|杂音|噪[声音])", content,
+        )
+        if implied_effect and implied_effect.group() not in known:
+            return True
     return (
         RISK.search(content)
         or unconfirmed_number(content, known)
@@ -273,7 +287,7 @@ def generate_copy(plan, variant=0, *, revision_note=""):
     poster = plan.get("kind") == "poster"
     locked = LOCKED.search(plan["original"])
     action = wenan.conversion(plan)
-    creative_title = poster and wenan.wants_creative_headline(plan["original"])
+    creative_title = poster and wenan.social_headline(plan)
     if poster:
         prompt += wenan.POSTER_HEADINGS
     if creative_title:
@@ -293,7 +307,7 @@ def generate_copy(plan, variant=0, *, revision_note=""):
     try:
         directions = plan.get("promptBrief", {}).get("prompts", {})
         inputs = {
-            "plan": {k: plan[k] for k in ("original", "facts", "profile", "sourceReview", "goal", "kind") if k in plan},
+            "plan": {k: plan[k] for k in ("original", "facts", "profile", "sourceReview", "markedDetail", "goal", "kind") if k in plan},
             "writingBrief": directions.get("copy", ""),
             "filmBrief": directions.get("video", ""),
             "variation": variant,
@@ -306,6 +320,8 @@ def generate_copy(plan, variant=0, *, revision_note=""):
                 "原图所见": source.get("reason", ""),
                 "商品细节": (plan.get("markedDetail") or source.get("visualDetail") or {}).get("label", ""),
             }
+            if study := plan.get("skillPlan", {}).get("study"):
+                inputs["镜头安排参考"] = study["direction"]
         val, engine = model.ask(prompt, inputs)
         if narrated:
             spoken_fields = {"title": "开场台词", "detailLine": "细节台词", "cta": "收尾台词", "body": "发布配文"}
@@ -389,7 +405,7 @@ def generate_copy(plan, variant=0, *, revision_note=""):
         evidence = {
             "source": known,
             "visual": plan["shot"],
-            "上传图片可见内容": plan.get("sourceReview", {}).get("reason", ""),
+            "上传图片可见内容": wenan.photo_observation(plan),
             "goal": plan["goal"],
             "closing": action,
             "draft": val,
@@ -421,19 +437,7 @@ def generate_copy(plan, variant=0, *, revision_note=""):
                 and action["channel"] not in val["cta"]
                 and not (action["channel"] == "电话" and "来电" in val["cta"])
             )
-            or any(
-                ch in val["cta"] and ch not in known
-                for ch in (
-                    "二维码",
-                    "扫码",
-                    "小程序",
-                    "私信",
-                    "购物车",
-                    "链接",
-                    "加微信",
-                    "电话",
-                )
-            )
+            or wenan.unconfirmed_channel(val["cta"], known)
         ):
             return {**base, "reviewFlag": "行动引导未通过复核",
                     "revisionNote": "请按照商家要求写一个可执行的行动，只使用已提供的渠道。"}

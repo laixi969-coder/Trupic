@@ -241,6 +241,21 @@ def render_product(plan, cp, asset, dims, ts, background=None):
         facts((.06, .75, .94, .87), .039)
         return image, box
 
+    if role in ("campaign", "promotion", "price", "banner") and cp.get("offer") and cp.get("terms"):
+        from .photo_grid import grid_layout
+        logo_path = brand_logo(asset, kit)
+        area, entries = grid_layout(dims, ts, kit.get("name", ""), cp, "", "framed",
+                                    "offer" if role == "price" else "title", body=cp["body"],
+                                    logo=bool(logo_path), group_offer=True)
+        for value, face, points, bounds in entries:
+            if face == "logo":
+                with Image.open(logo_path) as logo:
+                    place(logo.convert("RGBA"), tuple(v / dims[i % 2] for i, v in enumerate(bounds)), align="left")
+            else:
+                ts.draw(draw, value, bounds, points, face, brand_ink if face != "body" else ink)
+        ts.offer_group = (cp["offer"], cp["terms"])
+        return image, place(photo, tuple(v / dims[i % 2] for i, v in enumerate(area)))
+
     brand()
     if w > h and role not in ("benefit", "detail"):
         # Banners have a separate horizontal composition and retain readable terms.

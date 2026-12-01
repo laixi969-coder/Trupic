@@ -30,10 +30,10 @@ PRODUCT_NARRATION = """把资料变成店员对一个顾客说的话，读起来
 
 
 POSTER_HEADINGS = (
-    "海报采用多层级闭环文案：一级 title 为主标题（8–18 字，具备真社交货币，把商品真实特性写进人与人之间的对话、嘴替或动作里，让人想拍照转发给某个人）；"
-    "二级 body 为副标题（最多 20 字，用真实商品名、卖点细节或已确认价格接住主标题）；"
-    "三级 cta 为行动收口（按顾客当前场景补一条已知时间、地点、挑选动作或唯一自然的下一步，形成转化闭环，无新信息可留空）；"
-    "可选四级 socialPost 为直接可发朋友圈/小红书的配发正文（60–140 字口语表达，含开场钩子+卖点实证+评论区接话口子+自然收口）。"
+    "title 是画面首先要读到的主标题（创作型标题8–18字，指定标题逐字沿用）。"
+    "有新信息才写 body（最多 20 字），用实物细节、商品名或已确认价格接住主标题。"
+    "有明确下一步才写 cta，地点、渠道和时间按商家资料。缺项留空。"
+    "需要配发正文时另写 socialPost（60–140 字），用口语补上与商品有关的真实场景或对话，这段话留在图外。"
     "不重复已单列的价格与条件。标点、数字、字母各计一字，空白不计。商家指定的标题逐字保留。"
 )
 
@@ -194,16 +194,9 @@ def copied_headline(title, brief):
 
 
 def social_headline(plan):
-    brief = plan["original"]
-    return (
-        (not plan.get("autoCreation") or bool(re.search("朋友圈|转发|社交|分享给|小红书", brief)))
-        and not LOCKED.search(brief)
-        and not factual_only(brief)
-        and plan.get("goal") != "分享实用知识"
-        and not re.search(
-            r"只(?:报|写|标|要)价格|只讲卖点|不要玩梗|不要(?:创意|噱头)|(?:直接|如实)列出",
-            brief,
-        )
+    return wants_social_currency(plan) and (
+        plan.get("kind") == "poster" or not plan.get("autoCreation")
+        or bool(plan.get("moment") or re.search("朋友圈|转发|社交|分享给|小红书", plan["original"]))
     )
 
 
@@ -211,14 +204,38 @@ def wants_social_currency(plan):
     """True for commercial creative briefs that should carry hiccai-wenan v4.4.0 social currency."""
     brief = plan["original"]
     return (
-        not LOCKED.search(brief)
-        and not factual_only(brief)
+        wants_creative_headline(brief)
+        and plan.get("bundleRole") not in ("listing_main", "listing_info", "longpage", "guideline", "white", "price")
+        and not plan.get("productNarration")
         and plan.get("goal") != "分享实用知识"
         and not re.search(
             r"只(?:报|写|标|要)价格|只讲卖点|不要玩梗|不要(?:创意|噱头)|(?:直接|如实)列出",
             brief,
         )
     )
+
+
+def concrete_exchange(review, title=""):
+    """Reject empty audience labels and stock replies before semantic review."""
+    if not isinstance(review, dict) or not all(isinstance(review.get(k), str) for k in ("shareTo", "reply")):
+        return False
+    recipient, reply = (re.sub(r"[\s，。！？、,.!?「」“”]+", "", review[k]) for k in ("shareTo", "reply"))
+    return bool(recipient and reply
+                and not re.fullmatch(r"(?:会?发给|转给|分享给)?(?:我?的)?(?:朋友|顾客|同事|大家|家人|对方|用户|消费者)", recipient)
+                and not re.search("发给谁|怎么接|怎么回|对方会|接这句话", reply)
+                and not re.fullmatch(r"(?:(?:看着|看起来|感觉|真的?|挺|很|真)?(?:不错|好看|好吃|可以)|好[呀啊的]?|赞|哈+|在哪[儿里]?买|怎么买|广告(?:写得)?(?:真好|不错|好))[啊呀呢嘛哦吧]?", reply)
+                and reply != re.sub(r"\W", "", title))
+
+
+def photo_observation(plan):
+    source = plan.get("sourceReview") or {}
+    detail = (plan.get("markedDetail") or source.get("visualDetail") or {}).get("label")
+    return "。".join(dict.fromkeys(v for v in (detail, source.get("reason")) if v))
+
+
+def unconfirmed_channel(text, known):
+    return next((ch for ch in ("二维码", "扫码", "小程序", "私信", "购物车", "链接", "加微信", "电话")
+                 if ch in text and ch not in known), "")
 
 
 HEADLINE_BRIEF = (

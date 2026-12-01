@@ -27,7 +27,7 @@ from io import BytesIO
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import model, moments, providers, personal_agent, merchant_blind
+from . import model, model_poster, moments, providers, personal_agent, merchant_blind
 from .copy_choices import apply_choice, choices_for_quote, selected_copy
 from .background import make_scene
 from .creative import (
@@ -286,6 +286,7 @@ def pack(c, w, all_versions=False):
                 asset=spec["asset"],
                 ratio=spec["ratio"],
                 poster=base + "/poster",
+                modelPoster=base + "/model-poster" if copy.get("modelPosterEngine") else None,
                 offerPoster=base + "/offer-poster" if copy.get("merchantOfferProof") and w["kind"] == "video" else None,
                 post=base + "/post" if w["kind"] == "video" else None,
                 download=base + "/download",
@@ -737,6 +738,7 @@ def preview():
     with db() as c:
         s = plan_spec(c, t, body())
         cost = pricing.snapshot(s, pricing.current(c))
+    model_poster.plan_draft(s)
     preflight(s, DATA / t / "assets")
     optimize(s)
     poster_prompt = None
@@ -830,6 +832,12 @@ def enqueue(t, v, work=None, *, moment=False, agent_reserve=None):
             nxt = c.execute("SELECT MAX(n)+1 FROM version WHERE work=?", (work,)).fetchone()[0]
             s["variant"] = nxt - 1
             revisions.prepare(s, json.loads(r["copy"]), q["action"], q.get("ratio"), v.get("option", 0),q.get("instruction"),q.get("field"),q.get("region"))
+            if selection := q.get("modelPoster"):
+                s["plan"]["modelPoster"] = selection
+                s["regenerateModelPoster"] = True
+            else:
+                s.pop("regenerateModelPoster", None)
+                s["plan"].pop("modelPoster", None)
             s.pop("reuseCloudSet", None)
             if q["action"] != "h3-background" and s["plan"].get("videoMotion") == "economy":
                 s["reuseCloudSet"] = True
@@ -967,12 +975,16 @@ def make_revision_quote(t, id, v):
             if rewrite.get("reviewFlag"):
                 raise ValueError(rewrite.get("callError") or rewrite.get("revisionNote") or rewrite["reviewFlag"])
             spec["replacement"] = rewrite
+        selection = None
+        if cp.get("modelPosterEngine") and action in ("layout", "image", "ratio", "redesign", "edit", "shorten", "revision"):
+            channel, cfg = model_poster.connection(bool(spec.get("asset")))
+            selection = dict(channel=channel, provider=cfg["provider"], model=cfg["model"])
         cost = pricing.snapshot(spec, pricing.current(c), "revision")
         quote = quotes.dumps(dict(tenant=t, work=id, base=base, currentAtQuote=w["current"], action=action, rewrite=rewrite, ratio=v.get("ratio"),
                                   **({"approvalId": ident()} if action == "h3-background" else {}),
-                                  reuseFilm=reuse_film, endingPreview=wants_ending,
+                                  reuseFilm=reuse_film, endingPreview=wants_ending, modelPoster=selection,
                                   pricingSnapshot=spec["pricingSnapshot"], cost=cost, instruction=instruction,field=v.get("field"),region=v.get("region"),duplicate=v.get("duplicate") is True), salt="revision")
-        return dict(cost=cost, options=options, quote=quote, filmScope=film_scope,
+        return dict(cost=cost, options=options, quote=quote, filmScope=film_scope, modelPoster=bool(selection),
                     changes={k:spec["replacement"].get(k) for k in ("title","body","cta","offer","terms")} if action in ("edit","revision","ending") else None)
 
 
@@ -1168,9 +1180,11 @@ def produce_job(id):
             cfg = economy_config()
             p["videoBackground"] = str(prepare_background(dest, p, cp, cfg=cfg))
             background, visual_engine = None, cfg["model"]
+        elif (n == 1 or s.get("regenerateModelPoster")) and p.get("modelPoster"):
+            background, visual_engine = None, "商品分层排版"
         elif s.get("regionEdit"):
             background, visual_engine = None, "海报局部修图"
-        elif p.get("autoCreation") and s["kind"] != "copy" and p.get("bundleSkill") not in ("ecommerce_listing", "detail_page") and p.get("bundleRole") not in ("white","overlay","box","bag","card"):
+        elif p.get("autoCreation") and s["kind"] != "copy" and p.get("bundleSkill") not in ("brand", "ecommerce_listing", "detail_page") and p.get("bundleRole") not in ("white","overlay","box","bag","card"):
             background, visual_engine = None, "本地商品素材排版"
             if s["kind"] == "video" and model.route("video")["model"]:
                 from .video_api import prepare_background
@@ -1355,9 +1369,9 @@ def produce_job(id):
         files = ["poster.png", "copy.txt"] + (
             ["video.mp4"] if s["kind"] == "video" else []
         )
-        if any(
-            not (dest / f).is_file() or not (dest / f).stat().st_size for f in files
-        ):
+        if any(not (dest / f).is_file() or (
+            not (dest / f).stat().st_size and not (f == "copy.txt" and p.get("bundleRole") == "listing_main")
+        ) for f in files):
             raise ValueError("文件生成失败，请重试。")
         dims = (output["width"], output["height"])
         with Image.open(dest / "poster.png") as img:
@@ -1537,8 +1551,15 @@ def produce_job(id):
                     "detail": f"已核实 {dims[0]} × {dims[1]}、{output.get('duration',9)} 秒、24 fps 画面和声音轨道。",
                 }
             )
+        cp.pop("modelPosterEngine", None)
+        cp.pop("modelPosterReview", None)
+        if (n == 1 or s.get("regenerateModelPoster")) and s["kind"] == "poster" and (selection := p.get("modelPoster")):
+            stage("正在制作模型整张创意稿")
+            cp["modelPosterReview"] = model_poster.deliver(dest, selection, p, cp, ap.with_name("original.png") if ap else None)
+            cp["modelPosterEngine"] = selection["model"]
+            checks.append(dict(label="模型创意稿读字", detail=cp["modelPosterReview"]["reason"]))
         with db(True) as c:
-            object_storage.enqueue(c,dest,["poster.png","offer-poster.png","copy.txt","poster.svg","video.mp4","edit.zip","open-design.zip","captions.srt"])
+            object_storage.enqueue(c,dest,["poster.png","model-poster.png","offer-poster.png","copy.txt","poster.svg","video.mp4","edit.zip","open-design.zip","captions.srt"])
             if n == 1:
                 c.execute(
                     "INSERT INTO work VALUES(?,?,?,?,?)", (work, t, s["kind"], 1, now())
@@ -1652,6 +1673,7 @@ def output(id, n, mode):
             abort(404)
     file = {
         "poster": "poster.png",
+        "model-poster": "model-poster.png",
         "offer-poster": "offer-poster.png",
         "post": "copy.txt",
         "design-source": "poster.svg",

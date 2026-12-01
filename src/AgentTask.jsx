@@ -392,11 +392,12 @@ export default function AgentTask({
               ) : (
                 i.preview && (
                   <a href={"#work/" + i.work} className="agent-preview-link">
-                    <img src={i.preview} alt={i.label} />
+                    <img src={i.modelPoster || i.preview} alt={i.modelPoster ? "模型整张创意稿" : i.label} />
                   </a>
                 )
               )}
               {i.text && <p className="agent-copy-result">{i.text}</p>}
+              {i.modelPosterReview && i.modelPosterReview.status !== "matched" && <p>创意稿读字 · {i.modelPosterReview.reason}</p>}
               {i.offerReadback && (
                 <details>
                   <summary>查看交付核对记录</summary>
@@ -411,7 +412,7 @@ export default function AgentTask({
                 {i.download && (
                   <a className="primary agent-dl-btn" href={i.download} download>
                     <Download size={16} />
-                    保存成品
+                    {i.modelPoster ? "保存分层交付稿" : "保存成品"}
                   </a>
                 )}
                 {i.subtitles && (
@@ -420,6 +421,7 @@ export default function AgentTask({
                   </a>
                 )}
                 {i.offerPoster && <a className="secondary agent-copy-btn" href={i.offerPoster} download>保存活动海报</a>}
+                {i.modelPoster && <a className="secondary agent-copy-btn" href={i.modelPoster} download>保存模型创意稿</a>}
                 {i.post && <a className="secondary agent-copy-btn" href={i.post} download>保存发布配文</a>}
                 {i.text && (
                   <button

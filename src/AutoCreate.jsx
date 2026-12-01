@@ -301,13 +301,15 @@ export default function AutoCreate({ assets, draft, patch, refresh, textRef, che
       <header><div><small>{dateText(run.created)}</small><h3>{run.title}</h3><p>{run.brief}</p></div>{run.complete ? <a className="primary" href={run.download} download><Download size={15} />整套下载</a> : <span role="status">{run.items.filter((item) => item.state === "complete").length} / {run.items.length} 项完成{run.active ? " · 正在制作" : " · 有项目需要重试"}</span>}</header>
       <div className="auto-deliveries">{run.items.map((item) => <section className={"auto-delivery " + (item.kind === "copy" ? "auto-copy" : "")} key={item.job}>
         <h4>{item.label}</h4>
+        {item.modelPoster && <button type="button" className="bundle-image" onClick={() => setZoom({label:"模型创意稿", preview:item.modelPoster})}><img src={item.modelPoster} alt="模型整张创意稿" /><span>模型创意稿</span></button>}
+        {item.modelPosterReview && item.modelPosterReview.status !== "matched" && <p>创意稿读字 · {item.modelPosterReview.reason}</p>}
         {item.text ? <p className="auto-copy-text">{item.text}</p> : item.preview ? <button type="button" className="bundle-image" onClick={() => setZoom(item)} aria-label={"预览" + item.label}><img src={item.preview} alt={item.label} />{item.video && <span className="auto-video-tag">▶ 播放短片</span>}</button> : <div className="bundle-placeholder" role="status">{statusText[item.state]}</div>}
         {item.directions && <details className="auto-facts"><summary>查看创作提示词与模型</summary>
           {item.copyEngine && <p>文案来源 · {item.copyEngine}</p>}<p>提示词来源 · {item.promptEngine}</p>
           {Object.entries(item.directions).map(([channel, value]) => <p key={channel}><b>{{copy:"文案",image:"画面",video:"视频"}[channel]}指令</b> {value}</p>)}
         </details>}
         {item.error && <p role="alert" className="error">此项生成失败，预占积分已退回。{item.error}</p>}
-        <div className="auto-item-actions">{item.text && <button className="textbtn" type="button" onClick={() => perform("copy", async () => { if (!(await copyText(item.text))) throw new Error("复制未成功，请长按文案手动复制。"); setCopied(item.job); })}>{copied === item.job ? "已复制" : "复制文案"}</button>}{item.download && <><a href={item.download} download>下载此项</a><a href={"#work/" + item.work}>查看建议与版本</a></>}{item.state === "failed" && <button className="secondary" disabled={!!busy} onClick={() => retry(item.job)}><RefreshCw size={14} />重试此项</button>}</div>
+        <div className="auto-item-actions">{item.text && <button className="textbtn" type="button" onClick={() => perform("copy", async () => { if (!(await copyText(item.text))) throw new Error("复制未成功，请长按文案手动复制。"); setCopied(item.job); })}>{copied === item.job ? "已复制" : "复制文案"}</button>}{item.modelPoster && <a href={item.modelPoster} download>下载模型创意稿</a>}{item.download && <><a href={item.download} download>{item.modelPoster ? "下载分层交付稿" : "下载此项"}</a><a href={"#work/" + item.work}>查看建议与版本</a></>}{item.state === "failed" && <button className="secondary" disabled={!!busy} onClick={() => retry(item.job)}><RefreshCw size={14} />重试此项</button>}</div>
       </section>)}</div>
       <details className="auto-facts"><summary>核对本次商品资料</summary><p>{run.summary.facts.join("；") || "未补充商品参数，成品未新增规格与价格。"}</p>{run.summary.notes.map((note) => <p key={note}>{note}</p>)}</details>
     </article>)}</section>}

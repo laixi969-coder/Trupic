@@ -12,7 +12,7 @@ from PIL import Image
 
 from . import pricing, work_history, wallet
 from .store import db, DATA, ident, now, dump
-from .skill_catalog import SKILLS, ROLE_NAMES, VIDEO_ROLES
+from .skill_catalog import SKILLS, ROLE_NAMES, VIDEO_ROLES, brand_guideline
 from .copy_choices import selected_copy, apply_choice
 from .formats import output_spec
 from .catalog_photos import SHOP_PAGES, clean_listing_copy, prepare_page
@@ -262,9 +262,11 @@ def register(app, services):
                 review="使用商家确认的商品名与卖点。",
             )
             if role == "guideline":
-                spec["replacement"]["body"] = (
-                    f"品牌 {kit['name']}\n品牌色 {kit['color']}\n字体 {kit.get('fontName') or '思源黑体 / 思源宋体'}"
-                )
+                spec["replacement"]["body"] = brand_guideline(kit)
+            if skill == "promotion":
+                from .campaign import OFFER
+                if offer := OFFER.search(benefits):
+                    spec["replacement"]["offer"] = offer.group()
             if role == "closing":
                 spec["replacement"]["title"] = (
                     services["string"](v.get("cta"), 60) or "选购信息"

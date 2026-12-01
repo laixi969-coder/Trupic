@@ -89,3 +89,7 @@ ROLE_NAMES = dict(
     remake="重制短片",
 )
 VIDEO_ROLES = {"motion", "remake"}
+
+
+def brand_guideline(kit):
+    return f"品牌 {kit['name']}\n品牌色 {kit['color']}\n字体 {kit.get('fontName') or '思源黑体 / 思源宋体'}"

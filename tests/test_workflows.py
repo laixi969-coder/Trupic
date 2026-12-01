@@ -3844,7 +3844,7 @@ class WorkflowTests(unittest.TestCase):
         plan.update(kind="poster", autoCreation=True, facts="猫和老鼠电影票9.9元")
         draft = dict(title="大银幕上再追你一回", body="《猫和老鼠》电影票", cta="9.9元一张")
         with patch("server.model.engine_name", return_value="writer"), patch(
-            "server.model.ask", side_effect=[(draft, "writer"), ({"ok": True}, "writer")]
+            "server.model.ask", side_effect=[(draft, "writer"), ({"ok": True, "headlineOk": True}, "writer")]
         ):
             cp = generate_copy(plan)
         self.assertEqual([cp[k] for k in draft], list(draft.values()))
@@ -3856,7 +3856,7 @@ class WorkflowTests(unittest.TestCase):
     def test_failed_candidate_review_keeps_approved_copy_and_rewrites_the_rest(self):
         q = post(self.c, "creations/plan", brief="给周末电影放映做海报").json
         def option(title):
-            return dict(title=title, body="", cta="", shareTo="朋友", reply="坐哪排？")
+            return dict(title=title, body="", cta="", shareTo="每周约电影的同学", reply="坐哪排？")
         responses = [
             ({"options": [option("这周末一起去看电影"), option("把这一排留给老朋友")]}, "writer"),
             ({"approved": [1], "feedback": "换一个观影视角"}, "reviewer"),
@@ -3877,7 +3877,7 @@ class WorkflowTests(unittest.TestCase):
         q = post(self.c, "creations/plan", brief=brief, deliveryMode="image", ratio="portrait", imageCount=1).json
         self.assertIn("quote", q, q)
         def option(title):
-            return dict(title=title, body="黑猫和老鼠 · 电影票9.9元", cta="")
+            return dict(title=title, body="黑猫和老鼠 · 电影票9.9元", cta="", shareTo="每周约电影的同学", reply="坐哪排？")
         responses = [
             ({"options": [option("迪尼电影《黑猫和老鼠》"), option("9.9元看动画经典")]}, "writer"),
             ({"options": [option("屋顶那点光谁先看见"), option("这一回你站猫还是鼠")]}, "writer"),
@@ -3924,7 +3924,7 @@ class WorkflowTests(unittest.TestCase):
         plan.update(kind="poster", autoCreation=True, sourceReview={"reason": "黑猫站在屋顶"})
         draft = dict(title="今晚一起去屋顶碰面", body="一只黑猫，等你入场。电影票9.9元。", cta="问问场次")
         with patch("server.model.engine_name", return_value="writer"), patch(
-            "server.model.ask", side_effect=[(draft, "writer"), ({"ok":True, "closingOk":True}, "writer")]
+            "server.model.ask", side_effect=[(draft, "writer"), ({"ok":True, "closingOk":True, "headlineOk":True}, "writer")]
         ) as ask:
             cp = generate_copy(plan)
         self.assertEqual(cp["engine"], "writer")
@@ -4218,7 +4218,7 @@ class WorkflowTests(unittest.TestCase):
         from server.background import generate_scene
 
         self.admin()
-        cfg = dict(provider="fixture", url="https://model.invalid/v1/chat/completions",
+        cfg = dict(provider="fixture-" + uuid.uuid4().hex, url="https://model.invalid/v1/chat/completions",
                    key="secret-key-value", model="writer")
         cases = [
             (urllib.error.HTTPError(cfg["url"], 429, "limited", {}, None), "HTTP 429"),
@@ -4252,7 +4252,142 @@ class WorkflowTests(unittest.TestCase):
         with studio.db() as c:
             row = c.execute("SELECT ok,error FROM model_call ORDER BY id DESC LIMIT 1").fetchone()
         self.assertEqual(tuple(row), (0, "timeout"))
-        failures = self.c.get("/api/admin").json["modelFailures"]
+        all_failures = self.c.get("/api/admin").json["modelFailures"]
+        failures = [row for row in all_failures if row["platform"] in (cfg["provider"], selected["provider"])]
+        self.assertNotIn("secret-key-value", json.dumps(all_failures))
         self.assertEqual({f["error"] for f in failures}, {"HTTP 429", "timeout", "connection", "invalid_output", "rejected", "KeyError"})
         self.assertEqual(sum(f["calls"] for f in failures if f["error"] == "timeout"), 3)
-        self.assertNotIn("secret-key-value", json.dumps(failures))
+
+    def test_product_ad_retries_generic_exchange_and_blind_reviews_the_title(self):
+        q = post(self.c, "creations/plan", brief="给头戴耳机做一张海报", deliveryMode="image",
+                 imageCount=1, ratio="portrait", facts="耳罩覆有软垫").json
+        bad = dict(title="把耳机借给懂歌的人", body="耳罩覆有软垫", cta="", shareTo="朋友", reply="挺好看的。")
+        drafts = [
+            dict(bad, title="歌名先别猜，耳机给你", shareTo="一起猜前奏的室友", reply="再放一遍前奏。",
+                 socialPost="耳罩扣上，真的能把世界按静音。"),
+            dict(bad, title="这段副歌换你来听了", shareTo="午休互推歌的同事", reply="等等，副歌还没完。"),
+        ]
+        replies = [({"options":[bad]}, "writer"), ({"options":drafts}, "writer"), ({"approved":[0,1]}, "reviewer")]
+        with patch("server.model.route", return_value=dict(model="writer", url="", provider="test")), patch("server.model.ask", side_effect=replies) as ask:
+            response = post(self.c, "copy-options", quote=q["quote"])
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertIn("接收人", ask.call_args_list[1].args[1]["改写要求"])
+        self.assertNotIn("shareTo", ask.call_args.args[1]["候选"][0])
+        self.assertNotIn("socialPost", response.json["options"][0])
+        self.assertEqual(response.json["options"][0]["title"], drafts[0]["title"])
+        from server import wenan
+        self.assertFalse(wenan.concrete_exchange(dict(shareTo="午休换歌的同事", reply="在哪买呀？")))
+        self.assertFalse(wenan.social_headline(dict(original="只列规格，做商品资料图", kind="poster", autoCreation=True)))
+
+    def test_shop_and_brand_workflows_download_their_distinct_images(self):
+        package, _ = self.bundle_plan()
+        asset_id = studio.quotes.loads(package["quote"])["specs"][0]["asset"]
+        post(self.c, "brand-kit", name="弦声", color="#945138")
+        for brief, roles, sizes in (
+            ("商品列表套图，每张导出900×900", ["listing_main","benefit","listing_info"], [(900,900)]*3),
+            ("商品详情长页", ["longpage"], [(1080,3240)]),
+            ("一套品牌物料", ["guideline","brandcard","brandbanner"], [(1080,1440),(1080,1440),(1920,1080)]),
+        ):
+            with self.subTest(brief=brief):
+                quote = post(self.c, "creations/plan", brief=brief+"。主标题用「这款商品」。", facts="原料是抹茶粉",
+                             asset=asset_id, assetConfirmed=True, assetMode="original",
+                             deliveryMode="image", imageCount=1, ratio="portrait").json
+                self.assertTrue(quote["ready"], quote)
+                run = submit_with_copy(self.c, "creations", quote=quote["quote"], confirmedCost=quote["cost"], requestKey=uuid.uuid4().hex).json
+                self.assertEqual([i["role"] for i in run["items"] if i["kind"]=="poster"], roles)
+                for item in run["items"]:
+                    job = self.finish(item["job"])
+                    self.assertEqual(job["state"], "complete", job.get("error"))
+                    if item["role"] == "listing_main":
+                        self.assertEqual(self.c.get("/api/works/"+job["work"]).json["versions"][0]["title"], "")
+                archive = self.c.get(run["download"])
+                with zipfile.ZipFile(io.BytesIO(archive.data)) as bundle:
+                    images = [name for name in bundle.namelist() if name.endswith(".png")]
+                    self.assertEqual(len(images), len(sizes))
+                    for name, size in zip(images, sizes):
+                        with Image.open(io.BytesIO(bundle.read(name))) as image:
+                            self.assertEqual(image.size, size)
+
+    def test_whole_poster_uses_the_selected_gpt_connection_with_and_without_a_photo(self):
+        from pathlib import Path
+        from server import model_poster
+
+        cfg = dict(provider="fixture", model="gpt-image-2", url="https://example.invalid/v1/images/generations", key="")
+        output = dict(width=480, height=640, dpi=72)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(model_poster.model, "route", return_value=cfg):
+            root = Path(tmp)
+            reference = root / "photo.png"
+            Image.new("RGB", (480, 640), "tan").save(reference)
+            source = reference.read_bytes()
+            for brief, expect in (("帮我给耳机做张海报。", True), ("帮我给耳机做张海报，不用模型重绘。", False),
+                                  ("把耳机的规格做成一张海报。", False)):
+                prepared = dict(kind="poster", asset="photo", plan={"original": brief})
+                model_poster.plan_draft(prepared)
+                self.assertEqual(bool(prepared["plan"].get("modelPoster")), expect)
+            for has_reference in (False, True):
+                channel, conn = model_poster.connection(has_reference)
+                selection = dict(channel=channel, provider=conn["provider"], model=conn["model"])
+                with patch.object(model_poster, "request_generation", return_value=source) as generated, patch.object(
+                        model_poster, "request_edit", return_value=source) as edited:
+                    folder = root / str(has_reference)
+                    model_poster.render_draft(folder, selection, "完整海报，逐字写「听这段」", reference if has_reference else None, output)
+                    self.assertTrue((folder / "model-poster.png").is_file())
+                    self.assertEqual(edited.called, has_reference)
+                    self.assertNotEqual(generated.called, has_reference)
+                    if has_reference:
+                        self.assertTrue(edited.call_args.args[0]["url"].endswith("/images/edits"))
+                        self.assertIn("听这段", edited.call_args.args[2])
+                    else:
+                        self.assertIn("听这段", generated.call_args.args[2]["prompt"])
+
+    def test_whole_model_poster_survives_quote_worker_review_and_download(self):
+        from server import model_poster
+        package, _ = self.bundle_plan()
+        asset_id = studio.quotes.loads(package["quote"])["specs"][0]["asset"]
+        qargs = dict(brief="请为抹茶粉制作一张广告海报，模型直出。参考课程2747。主标题用「茶香在这里」。",
+                     asset=asset_id, assetMode="original", assetConfirmed=True,
+                     deliveryMode="image", imageCount=1, ratio="portrait")
+        connection = ("edit", {"model":"fixture-editor", "url":"https://example.invalid/edits", "provider":"test", "key":""})
+        def editor(cfg, reference, prompt, fields, timeout):
+            self.assertGreater(min(reference.size), 200)
+            self.assertIn("茶香在这里", prompt)
+            self.assertNotIn("空背景", prompt)
+            out = io.BytesIO()
+            Image.new("RGB", (600,800), "#ecbb5d").save(out, "PNG")
+            return out.getvalue()
+        audits = [dict(status="review",reason="读到额外文字",correction="让背景保持无字",readback=["额外文字"]),
+                  dict(status="matched",reason="已从成图读到确认文案。",readback=["茶香在这里"])]
+        with patch.object(model_poster, "connection", return_value=connection), patch.object(
+                model_poster, "request_edit", side_effect=editor) as sent, patch.object(model_poster, "review_words", side_effect=audits):
+            quote = post(self.c, "creations/plan", **qargs).json
+            self.assertIn("整张创意稿", "".join(quote["notes"]))
+            spec = next(i["spec"] for i in studio.quotes.loads(quote["quote"])["items"] if i["spec"]["kind"] == "poster")
+            self.assertEqual(spec["plan"]["skillPlan"]["study"]["id"], "2747")
+            self.assertIn("侧逆光", spec["plan"]["promptBrief"]["prompts"]["image"])
+            run = submit_with_copy(self.c, "creations", quote=quote["quote"], confirmedCost=quote["cost"],
+                                   requestKey=uuid.uuid4().hex).json
+            for item in run["items"]:
+                job = self.finish(item["job"])
+                self.assertEqual(job["state"], "complete", job.get("error"))
+        self.assertEqual(sent.call_count, 2)
+        self.assertIn("让背景保持无字", sent.call_args.args[2])
+        self.assertNotIn("额外文字", sent.call_args.args[2])
+        output = self.c.get("/api/creations/"+run["id"]).json["items"][-1]
+        self.assertEqual(output["modelPosterReview"]["status"], "matched")
+        with self.c.get(output["modelPoster"]) as response, Image.open(io.BytesIO(response.data)) as im:
+            self.assertEqual(im.size, (1080, 1440))
+        with self.c.get(run["download"]) as response, zipfile.ZipFile(io.BytesIO(response.data)) as package:
+            self.assertTrue(any(name.endswith("模型创意稿.png") for name in package.namelist()))
+        work = output["work"]
+        with patch.object(model_poster, "connection", return_value=connection), patch.object(
+                model_poster, "request_edit", side_effect=editor) as regenerated, patch.object(
+                model_poster, "review_words", return_value={"status": "matched", "reason": "读到新版文字"}):
+            updated = post(self.c, f"works/{work}/revision-quote", base=1, action="edit", instruction="副标题改为一杯抹茶").json
+            self.assertTrue(updated["modelPoster"])
+            job = post(self.c, f"works/{work}/revise", quote=updated["quote"], confirmed=True,
+                       confirmedCost=updated["cost"], requestKey=uuid.uuid4().hex).json
+            self.assertEqual(self.finish(job["id"])["state"], "complete")
+            self.assertEqual(regenerated.call_count, 1)
+            self.assertIn("一杯抹茶", regenerated.call_args.args[2])
+        versions = self.c.get(f"/api/works/{work}").json["versions"]
+        self.assertEqual({v["n"] for v in versions if v["modelPoster"]}, {1, 2})

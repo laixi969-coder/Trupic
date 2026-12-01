@@ -60,7 +60,7 @@ def shared_copy(spec):
                 raise ValueError(summary['copyError']) from exc
             with db(True) as c:
                 c.execute('UPDATE creative_run SET plan=?,title=? WHERE id=?', (dump(summary),approved['title'],run_id))
-    result.update({k:approved[k] for k in ('title','body','cta','engine','review','writingSkill','reviewFlag','attemptedModel','detailLine') if k in approved})
+    result.update({k:approved[k] for k in ('title','body','cta','engine','review','writingSkill','reviewFlag','attemptedModel','detailLine','sharingReview','shareTo','reply','visualIdea','socialPost') if k in approved})
     if spec["kind"] == "copy" and approved.get("writingSkill", {}).get("posterHeadings"):
         from .campaign import complete_body
         result["body"] = complete_body(plan, result["body"], result["offer"], result["terms"])

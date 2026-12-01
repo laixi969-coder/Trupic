@@ -13,6 +13,49 @@ CATALOG_PATH = (
 )
 CATALOG = json.loads(CATALOG_PATH.read_text())["skills"]
 BY_ID = {item["id"]: item for item in CATALOG}
+STUDIES = json.loads(CATALOG_PATH.with_name("super-i-methods.json").read_text(encoding="utf-8"))
+STUDY_ID = re.compile(r"(?:课程|课例|案例|教程)[#编号第：:\s]*(\d{4})(?!\d)")
+FORMAT_TERMS = {"新品预热", "列表套图", "商品列表图", "电商套图", "商品详情长页", "详情长图",
+                "卖点海报", "卖点图", "品牌物料", "品牌规范", "品牌识别", "产品片"}
+
+
+def study_for(plan, kind):
+    media = {"poster": "image", "video": "video"}.get(kind)
+    if not media:
+        return None
+    original = plan.get("original", "")
+    positive = visual_requests(original)
+    rejected = re.findall(r"(?:不要|避免|禁止|不用|别用|不想|不需要|不使用|不采用)([^，,。；;！？\n]*)", original)
+    def normalize(value):
+        return re.sub(r"\s+", "", value).casefold()
+
+    brief = normalize(positive)
+    exclusions = [normalize(v) for v in rejected]
+    explicit = STUDY_ID.search(positive)
+    detail = plan.get("markedDetail") or {}
+    context = normalize("。".join(filter(None, [
+        plan.get("promotedItem") or (plan.get("profile") or {}).get("product"),
+        detail.get("label"),
+    ])))
+    best, best_score = None, (0, 0, 0)
+    for study in STUDIES:
+        if study["media"] not in (media, "both"):
+            continue
+        if explicit:
+            if study["id"] == explicit.group(1):
+                return study
+            continue
+        title = normalize(study["title"])
+        terms = [normalize(tag) for tag in study["match"]]
+        if any(term in clause for clause in exclusions for term in [title, *terms]):
+            continue
+        # A named product or technique is more informative than the output format.
+        hits = [term for term in terms if term in brief or term in context]
+        score = (len(title) if title in brief else 0, sum(1 if t in FORMAT_TERMS else 5 for t in hits),
+                 sum(len(t) for t in hits))
+        if score > best_score:
+            best, best_score = study, score
+    return best
 
 
 def packages(c):
@@ -351,5 +394,11 @@ def attach(plan, kind, workflow=None, overrides=None):
             and any(word.lower() in brief for word in item["match"])
         ):
             ids.extend([*item["requires"], item["id"]])
-    plan["skillPlan"] = snapshot(ids, overrides)
-    return plan["skillPlan"]
+    chosen = snapshot(ids, overrides)
+    if chosen["skills"] and (study := study_for(plan, kind)):
+        chosen["study"] = {k: study[k] for k in ("id", "title", "source", "direction", "light", "detail") if k in study}
+        stage = "image" if kind == "poster" else "video"
+        chosen["instructions"][stage].append(study["direction"])
+        chosen["instructions"]["qa"].append("在交付画面核对本次取景与商品原始资料。" + study["direction"])
+    plan["skillPlan"] = chosen
+    return chosen

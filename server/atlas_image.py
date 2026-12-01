@@ -34,9 +34,11 @@ def download(url):
         return data
 
 
-def generate(cfg, folder, prompt, width, height):
+def generate(cfg, folder, prompt, width, height, *, reference=None):
     payload = dict(model=cfg["model"], prompt=prompt)
-    if cfg["model"] == "bytedance/seedream-v5.5/text-to-image":
+    if reference:
+        payload["reference_images"] = [reference]
+    if cfg["model"] in ("bytedance/seedream-v5.5/text-to-image", "bytedance/seedream-v5.5/edit"):
         sizes = [(2048, 2048), (2368, 1776), (1776, 2368), (2816, 1584), (1584, 2816),
                  (2496, 1664), (1664, 2496), (3136, 1344)]
         w, h = min(sizes, key=lambda size: abs(size[0] / size[1] - width / height))
@@ -48,7 +50,7 @@ def generate(cfg, folder, prompt, width, height):
         if checkpoint.exists():
             task_id = json.loads(checkpoint.read_text())
         else:
-            reserve_provider_call("image")
+            reserve_provider_call("edit" if reference else "image")
             result = request_json(cfg, ROOT + "/generateImage", payload)
             task = result.get("data") or result
             task_id = task.get("id")

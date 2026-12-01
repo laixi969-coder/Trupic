@@ -135,6 +135,7 @@ function OptimizedBrief({ plan, fullPosterPrompt }) {
       <summary>查看优化后的创作指令</summary>
       <p className="fineprint">{brief.engine}</p>
       {plan.posterArt?.reference && <p>{plan.posterArt.reference}</p>}
+      {plan.skillPlan?.study && <p className="fineprint">本次取景参考 · <a href={plan.skillPlan.study.source} target="_blank" rel="noreferrer">{plan.skillPlan.study.title}</a></p>}
       {Object.entries(brief.prompts).map(([k, v]) => (
         <div key={k}>
           <strong>{names[k]}</strong>
@@ -1067,6 +1068,7 @@ function App() {
                     {versionData.editSource && <a className="secondary" href={versionData.editSource} download>下载剪辑素材包</a>}
                     {versionData.subtitles && <a className="secondary" href={versionData.subtitles} download>下载口播字幕</a>}
                     {versionData.designSource && <a className="secondary" href={versionData.designSource} download>下载分层 SVG</a>}
+                    {versionData.modelPoster && <a className="secondary" href={versionData.modelPoster} download>下载模型创意稿</a>}
                     <a className="primary" href={versionData.download} download>
                       <Download size={16} />
                       下载{formats[work.kind].name}
@@ -1075,6 +1077,10 @@ function App() {
                 </PageHead>
                 <div className="resultgrid">
                   <div className="resultvisual">
+                    {versionData.modelPoster && <details open className="model-poster"><summary>模型创意稿</summary><img src={versionData.modelPoster} alt="模型创意稿" />
+                      {versionData.modelPosterReview?.status !== "matched" && <p>{versionData.modelPosterReview?.reason}</p>}
+                    </details>}
+                    {versionData.modelPoster && <p>可编辑的分层交付稿</p>}
                     {work.kind === "video" ? (
                       <video
                         key={versionData.video}
@@ -1608,6 +1614,7 @@ function App() {
             </div>
           </div>
           {preview.requiresCopyChoice && <CopyChoices key={preview.quote} quote={preview.quote} value={chosenCopy?.quote === preview.quote ? chosenCopy.token : ""} onChange={setChosenCopy} disabled={!!busy} />}
+          {preview.plan.modelPoster && <p>本次同时交付模型整张创意稿与分层海报。</p>}
           <OptimizedBrief
             plan={preview.plan}
             fullPosterPrompt={preview.requiresCopyChoice ? (chosenCopy?.quote === preview.quote && chosenCopy.fullPosterPrompt) : preview.fullPosterPrompt}
@@ -1638,6 +1645,7 @@ function App() {
         </Modal>
       )}
       {modal === "revisionQuote" && revisionQuote && <Modal title="确认修改" onClose={close}>
+        {revisionQuote.modelPoster && <p>会按这次定稿重新绘制模型创意稿，并导出新版分层海报。</p>}
         {revisionQuote.changes && <article><b>{revisionQuote.changes.title}</b><p>{revisionQuote.changes.body}</p><p>{revisionQuote.changes.cta}</p>{[revisionQuote.changes.offer, revisionQuote.changes.terms].filter(v => v && ![revisionQuote.changes.title, revisionQuote.changes.body, revisionQuote.changes.cta].some(text => text?.includes(v))).map((line, i) => <p key={i}>{line}</p>)}</article>}
         {revisionQuote.options.length > 0 && <fieldset className="short-options"><legend>没选就用短版，可随时修改</legend>
           {revisionQuote.options.map((text,i)=><label key={i}><input type="radio" name="short-copy" checked={shortChoice===i} onChange={()=>setShortChoice(i)}/>{text}</label>)}</fieldset>}

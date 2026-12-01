@@ -1031,6 +1031,7 @@ button {
   place-items: center;
 }
 .resultvisual > img,
+.model-poster img,
 .resultvisual video {
   max-height: 660px;
   max-width: 100%;

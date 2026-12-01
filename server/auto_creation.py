@@ -12,7 +12,7 @@ from .campaign import LOCKED, OFFER, storyboard
 from .creative import copy_inputs
 from .copy_choices import apply_choice, selected_copy
 from .design import visual_requests
-from . import pricing, work_history, wallet, commerce
+from . import model_poster, pricing, work_history, wallet, commerce
 from .catalog_photos import SHOP_PAGES, PIXELS, clean_listing_copy, prepare_page
 from .skill_catalog import ROLE_NAMES, SKILLS
 from .reference_assets import study
@@ -33,7 +33,8 @@ def route_request(brief):
         return {"unsupported": "这项需求需要额外素材或尚未接入的制作能力。可以先描述要做的海报、上新组图或九秒商品短片。"}
     only_copy = bool(re.search(r"(?:只|仅).{0,5}(?:文案|文字)", positive))
     video = bool(re.search(r"视频|短片|短视频|动态海报", positive)) and not only_copy
-    image_words = bool(re.search(r"海报|主图|卖点图|场景图|白底图|图片|组图|上新|上架|新品|封面|横幅|素材包|详情页|详情长[图页]|列表套图|商品列表图|电商套图", positive))
+    brand_set = bool(re.search(r"品牌(?:识别|物料套[装包]|物料套图|规范卡|应用卡|横幅)|品牌物料", positive))
+    image_words = brand_set or bool(re.search(r"海报|主图|卖点图|场景图|白底图|图片|组图|上新|上架|新品|封面|横幅|素材包|详情页|详情长[图页]|列表套图|商品列表图|电商套图", positive))
     pictures = not only_copy and (not video or image_words)
     if not image_words and re.search(r"(?:只|仅).{0,5}(?:视频|短片)", positive):
         pictures = False
@@ -42,7 +43,11 @@ def route_request(brief):
     single = bool(re.search(r"一张|单张|(?:只|仅).{0,5}(?:海报|封面)", positive))
     workflow, roles = None, []
     if pictures:
-        if re.search(r"详情页|详情长[图页]", positive):
+        if brand_set:
+            workflow = "brand"
+            named = [role for word, role in (("规范卡", "guideline"), ("应用卡", "brandcard"), ("横幅", "brandbanner")) if word in positive]
+            roles = named if named and not re.search(r"套|整组|整组品牌", positive) else list(SKILLS[workflow]["roles"])
+        elif re.search(r"详情页|详情长[图页]", positive):
             workflow = "detail_page"
             roles = list(SKILLS[workflow]["roles"])
         elif re.search(r"(?:商品|电商|上架|平台|亚马逊)(?:列表)?套图|列表套图|商品列表图|listing\s*(?:图|images)", positive):
@@ -106,11 +111,28 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         raise ValueError("请选择有效的数量和画幅。")
     if route.get("unsupported"):
         return dict(ready=False, message=route["unsupported"], questions=[])
-    if mode and not (mode == "image" and route.get("workflow") in SHOP_PAGES):
+    requested_pack = (route["workflow"] in SHOP_PAGES | {"brand"} or
+                      route["workflow"] in ("launch", "promotion", "social") and
+                      bool(re.search(r"套(?:图|物料|装)|一套|组图|素材包|主图.{0,8}卖点图|价格图.{0,8}横幅", visual_requests(brief))))
+    if mode and not (mode == "image" and requested_pack):
         route = dict(workflow=None, roles=["copy", "motion"] if mode == "video" else ["copy", "poster", "alternate"][:count + 1])
     if agent_context is not None and agent_context["kind"] == "copy":
         route = dict(workflow=None, roles=["copy"])
     asset_id = services["string"](v.get("asset"), 60)
+    profile = (agent_context["profile"] if agent_context is not None else
+               json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (tenant,)).fetchone()[0]))
+    kit_row = c.execute("SELECT value FROM brand_kit WHERE tenant=?", (tenant,)).fetchone()
+    kit = json.loads(kit_row[0]) if kit_row else {}
+    if route["workflow"] == "brand":
+        sources = visual_requests(brief + "。" + extra)
+        named = re.search(r"(?:品牌名(?:称)?|品牌叫)(?:叫|为|是|用|[：:])?\s*[「“\"]?([^」”\"，,。；;\n]{1,30})", sources)
+        palette = re.search(r"(?:品牌(?:主)?色|主色)(?:用|为|是|[：:])?\s*(#[0-9a-fA-F]{6})(?![0-9a-fA-F])", sources)
+        if named and named[1].strip() != kit.get("name"):
+            kit = {"name": named[1].strip()}
+        kit = {**kit, "name": kit.get("name") or profile.get("name", ""), "color": palette[1] if palette else kit.get("color", "")}
+        if not kit["name"] or not kit["color"]:
+            return dict(ready=False, message="请补充品牌名和主色，例如「品牌名为弦声，品牌色 #945138」，也可以使用已保存的品牌规范。", questions=[])
+        asset_id = asset_id or kit.get("logo", "")
     asset = json.loads(services["owner"](c, "asset", asset_id, tenant)["info"]) if asset_id else {}
     if agent_context and mode == "video" and not asset and re.search(r"商品图|单图带货|带货(?:短)?视频", brief):
         return dict(ready=False, message="请上传这件商品的照片，我会用原图编排镜头和口播。", questions=[])
@@ -118,7 +140,7 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     visual = roles != ["copy"]
     fidelity = visual and services["FIDELITY"].search(brief)
     confirmed = v.get("assetConfirmed") is True
-    if not asset and (fidelity or route["workflow"] in {"launch", "mockup", "live", *SHOP_PAGES}):
+    if not asset and (fidelity or route["workflow"] in {"brand", "launch", "mockup", "live", *SHOP_PAGES}):
         return dict(ready=False, message="请上传能看清商品外观与标识的照片。", questions=[])
     if visual and asset.get("risk"):
         return dict(ready=False, message=asset["detail"], questions=[], action="review-asset")
@@ -126,9 +148,6 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         return dict(ready=False, message="请核对商品素材，框选要保真的标识或包装文字并确认。", questions=[], action="review-asset")
     if visual and v.get("assetMode") != "original" and asset.get("action") == "主体抠图" and not asset.get("suppliedTransparency") and not confirmed:
         return dict(ready=False, message="请核对抠图轮廓，或直接使用原图继续。", questions=[], action="review-asset", allowOriginal=True)
-    profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (tenant,)).fetchone()[0])
-    if agent_context is not None:
-        profile = agent_context["profile"]
     lines = factual_lines(brief, extra, profile)
     facts = "；".join(lines)
     questions = []
@@ -150,8 +169,6 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         questions.append("请补充直播日期、开播时间与直播内容。")
     if questions:
         return dict(ready=False, message="补充这些信息后，就可以开始制作。", questions=questions[:1] if mode else questions)
-    kit_row = c.execute("SELECT value FROM brand_kit WHERE tenant=?", (tenant,)).fetchone()
-    kit = json.loads(kit_row[0]) if kit_row else {}
     if kit.get("logo"):
         services["owner"](c, "asset", kit["logo"], tenant)
     cutout = False
@@ -228,6 +245,8 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
             if re.search(pattern,positive): ratio=requested
         if mode:
             ratio = v["ratio"]
+        if role in ("brandbanner", "banner") and requested_pack:
+            ratio = "landscape"
         if route["workflow"] == "ecommerce_listing" and not re.search(r"[13-9][:：]|横版|竖屏|方形", positive):
             ratio = "square"
         spec["ratio"]=ratio
@@ -265,8 +284,13 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
             p["bundleRole"]=role
         if route["workflow"] in SHOP_PAGES and kind == "poster":
             prepare_page(spec, route["workflow"], role, brief, lines)
+        if route["workflow"] == "brand" and kind == "poster":
+            p["bundleSkill"] = "brand"
         optimize(spec,infer=False)
         spec["replacement"]=copy.deepcopy(cp)
+        if role == "guideline":
+            from .skill_catalog import brand_guideline
+            spec["replacement"]["body"] = brand_guideline(kit)
         if role in ("scene","white","livebackground","box","bag","card"):
             spec["replacement"]["title"]=""
         if role=="price" and cp["offer"]:
@@ -278,6 +302,8 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         clean_listing_copy(spec, spec["replacement"])
         if kind == "poster":
             apply_poster_layout(p, spec["replacement"])
+            if role == "poster":
+                model_poster.plan_draft(spec)
         seconds = p["output"].get("duration",9)
         pricing.snapshot(spec, rates, f"video{seconds}" if kind == "video" and seconds > 15 else kind)
         label = f"{seconds} 秒商品短片" if mode == "video" and role == "motion" else "另一版海报" if role == "alternate" else (LABELS.get(role) or ROLE_NAMES[role])
@@ -286,6 +312,8 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         specs.append(dict(role=role,label=label,spec=spec))
     from . import model
     notes = ["已采用商家提供的商品图与资料。" if asset else "根据经营需求与已确认资料创作，配图使用示意场景或文字构图。"]
+    if any(row["spec"]["plan"].get("modelPoster") for row in specs):
+        notes.append("同一份确认文案交付模型整张创意稿与精确分层稿，可在结果页对照。")
     if route["workflow"] in SHOP_PAGES:
         item = next(i for i in specs if i["spec"]["kind"] == "poster")
         out = item["spec"]["plan"]["output"]
@@ -331,6 +359,8 @@ def register(app, services):
                                 burned=" ".join(line["text"] for cue in proof["burnedCaptions"] for line in cue["readback"]))
             items.append({**item, "stage":job["stage"], "cost":job["cost"], "promptEngine":spec["plan"].get("promptBrief", {}).get("engine"),
                           "offerReadback": readback,
+                          "modelPoster": base + "/model-poster" if done and cp.get("modelPosterEngine") else None,
+                          "modelPosterReview": cp.get("modelPosterReview") if done else None,
                           "offerPoster": base + "/offer-poster" if done and spec["kind"] == "video" and cp.get("merchantOfferProof") else None,
                           "post": base + "/post" if done and spec["kind"] == "video" else None,
                           "subtitles": base + "/subtitles" if done and spec["kind"] == "video" and cp.get("narration") else None,
@@ -451,6 +481,8 @@ def register(app, services):
                     path=folder/name
                     if not path.is_file(): raise ValueError("成品文件缺失，请联系管理员恢复。")
                     archive.write(path,f"{n:02d}-{item['label']}{path.suffix}")
+                    if item.get("modelPoster"):
+                        archive.write(folder/"model-poster.png",f"{n:02d}-{item['label']}-模型创意稿.png")
                     for optional in ("offer-poster.png","copy.txt","captions.srt","edit.zip","open-design.zip") if item["kind"]=="video" else ():
                         if (folder/optional).is_file(): archive.write(folder/optional,f"{n:02d}-{item['label']}-{optional}")
                     c.execute("""INSERT INTO downloads VALUES(?,?,1)

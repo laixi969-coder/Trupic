@@ -238,6 +238,8 @@ def task_view(c, services, row):
             "video",
             "subtitles",
             "offerPoster",
+            "modelPoster",
+            "modelPosterReview",
             "offerReadback",
             "post",
             "text",
@@ -2201,8 +2203,8 @@ def register(app, services):
             # Candidate generation is free of merchant charges. Approval checks quote expiry separately.
             plan = services["quotes"].loads(task["quote"])
             script = task["status"] == "waiting_script"
-            kind = "video" if script else "poster"
-            spec = next(i["spec"] for i in plan["items"] if i["spec"]["kind"] == kind)
+            spec = (next(i["spec"] for i in plan["items"] if i["spec"]["kind"] == "video")
+                    if script else copy_choices.poster_for_copy(plan))
             lease = c.execute(
                 "SELECT revision,expires FROM agent_option_lease WHERE task=?", (tid,)
             ).fetchone()

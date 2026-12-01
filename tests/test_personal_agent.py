@@ -721,8 +721,8 @@ class PersonalAgentTests(TestCase):
             {**pspec["replacement"], "title": "午后这一杯", "visualIdea": "热气升起与侧光茶汤"},
         )
         self.assertIn("16:9 横版", full)
-        self.assertIn("60/30/10", full)
-        self.assertIn("塑料磨皮", full)
+        self.assertNotIn("60/30/10", full)
+        self.assertIn("由你决定摄影、构图、字形", full)
         self.assertIn("热气升起与侧光茶汤", full)
 
     def test_production_elevation_prewarm_cache_targeted_repair_and_social_tiers(self):

@@ -8,6 +8,7 @@ from PIL import Image, ImageDraw
 from .copy_choices import write_options
 from .campaign import ROUTES
 from . import wenan
+from .wenan import concrete_exchange
 
 
 def round_subject(path):
@@ -53,7 +54,7 @@ def prepare_drafts(spec, tenant):
     reviewed = write_options(spec, tenant)
     note = moment["note"]
     if wenan.social_headline(plan):
-        reviewed = [d for d in reviewed if concrete_exchange(d.get("sharingReview", {}))]
+        reviewed = [d for d in reviewed if concrete_exchange(d.get("sharingReview"), d["title"])]
     if not reviewed:
         raise ValueError("没有通过复核的朋友圈文案，请重新生成。")
     seen = set()
@@ -75,14 +76,6 @@ def prepare_drafts(spec, tenant):
         if len(options) == 3:
             break
     moment["drafts"] = options
-
-
-def concrete_exchange(review):
-    recipient = review.get("shareTo", "").strip(" 。")
-    reply = review.get("reply", "").strip(" 。")
-    return bool(recipient and reply and not re.fullmatch(
-        r"(?:会?发给|转给|分享给)?(?:我?的)?(?:朋友|顾客|同事|大家|家人|对方|用户)", recipient)
-        and not re.search("发给谁|怎么接|怎么回|对方会|接这句话", reply))
 
 
 def drafts(plan):

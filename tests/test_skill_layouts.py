@@ -13,6 +13,44 @@ from server.typography import Typesetter
 
 
 class SkillLayoutTests(unittest.TestCase):
+    def test_all_published_course_methods_are_selectable_for_their_media(self):
+        from server.skill_library import STUDIES, study_for
+
+        guide = (Path(__file__).resolve().parents[1] / "docs/research/super-i-commercial-visuals.md").read_text()
+        index = guide.split("## 逐课索引", 1)[1]
+        documented = set(re.findall(r"super-i\.cn/info-(\d+)\.html", index))
+        self.assertEqual({s["id"] for s in STUDIES}, documented - {"2735"})
+        self.assertEqual(len(STUDIES), 97)
+        for study in STUDIES:
+            self.assertIn(study["method"], index)
+            self.assertIn(study["source"], index)
+            for kind, media in (("poster", "image"), ("video", "video")):
+                if study["media"] in (media, "both"):
+                    with self.subTest(study=study["id"], kind=kind):
+                        for brief in ("照课程" + study["id"] + "的做法", "借鉴「" + study["title"] + "」"):
+                            self.assertEqual(study_for({"original": brief}, kind)["id"], study["id"])
+
+    def test_course_changes_the_production_direction_and_respects_visual_constraints(self):
+        from server.art_direction import product_light
+        from server.skill_library import attach, study_for
+        from server.prompt_agent import full_poster_prompt
+
+        plan = dict(original="为耳机做一张海报，请参考课例2747。", subject="耳机", profile={},
+                    output={"width": 1080, "height": 1440}, visualSource="photograph")
+        selected = attach(plan, "poster")
+        self.assertEqual(product_light(plan), "rim")
+        direction = selected["study"]["direction"]
+        self.assertIn(direction, selected["instructions"]["image"])
+        self.assertTrue(any(direction in s for s in selected["instructions"]["qa"]))
+        self.assertIn(direction, full_poster_prompt(plan, {"title": "听听这一段"}))
+        self.assertEqual(study_for(dict(original="请做商品详情长页，商品是磁吸充电宝。"), "poster")["id"], "2780")
+        self.assertIsNone(study_for(dict(original="耳机新品预热，不要逆光剪影。"), "poster"))
+        self.assertIsNone(study_for(dict(original="请给耳机做张海报。"), "poster"))
+        self.assertIsNone(study_for(dict(original="参考穿搭快切"), "poster"))
+        self.assertIsNone(study_for(dict(original="这件商品标价2747元。"), "poster"))
+        plan["original"] += "只用原片光。"
+        self.assertEqual(product_light(plan), "")
+
     def test_confirmed_information_is_visible_in_each_applicable_layout(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "subject.png"
@@ -146,3 +184,18 @@ class SkillLayoutTests(unittest.TestCase):
             x, y, r, b = detail["region"]
             self.assertTrue(.425 < x < r < .9 and .25 < y < b < .84)
             self.assertIsNone(product_detail({"visualSource": "concept"}))
+
+    def test_promotional_price_and_terms_share_a_mobile_reading_area(self):
+        from server.visual_review import mobile_offer_check
+        cp = dict(title="周末来听一首", body="黑色头戴耳机", offer="周末到店价99元",
+                  terms="仅限到店；周日闭店前", cta="到店试听。")
+        photo = Path(__file__).resolve().parents[1] / "server/scenes/commerce.webp"
+        for role, dims in (("campaign",(1080,1440)), ("price",(1080,1080)), ("banner",(1920,1080))):
+            with self.subTest(role=role):
+                ts = Typesetter()
+                ts.audit_text = []
+                render_product(dict(bundleRole=role), cp, photo, dims, ts)
+                self.assertEqual(ts.offer_group, (cp["offer"], cp["terms"]))
+                self.assertIsNone(mobile_offer_check(ts.audit_text, dims[0], *ts.offer_group))
+                missing_terms = [entry for entry in ts.audit_text if entry[3] != cp["terms"]]
+                self.assertIsNotNone(mobile_offer_check(missing_terms, dims[0], *ts.offer_group))

@@ -96,6 +96,16 @@ Page({
   selectVersion(e) {
     return this.displayVersion(Number(e.detail.value));
   },
+  async previewModelPoster() {
+    const url = this.data.version?.modelPoster;
+    if (!url) return;
+    try {
+      const path = await api.download(url);
+      if (url === this.data.version?.modelPoster) wx.previewImage({ urls: [path] });
+    } catch (err) {
+      api.message(err);
+    }
+  },
   async openCopies() {
     if (this.data.busy) return;
     const base = this.data.version.n;
@@ -130,7 +140,7 @@ Page({
       const q = menu || await api.request("works/" + this.id + "/revision-quote", "POST", {action, base});
       if (!menu) {
         const consent = await new Promise((resolve, reject) => wx.showModal({
-          title: "确认修改", content: (q.changes?.title ? "新标题：" + q.changes.title + "\n" : "") + "本次共 " + q.cost + " 积分，原作品会保留。", success: resolve, fail: reject,
+          title: "确认修改", content: (q.changes?.title ? "新标题：" + q.changes.title + "\n" : "") + (q.modelPoster ? "将重新绘制模型创意稿并导出分层海报。\n" : "") + "本次共 " + q.cost + " 积分，原作品会保留。", success: resolve, fail: reject,
         }));
         if (!consent.confirm) return;
       }
@@ -188,11 +198,12 @@ Page({
   copyPosterPrompt() {
     wx.setClipboardData({ data: this.data.version.fullPosterPrompt });
   },
-  async save() {
+  async save(event) {
     if (this.data.busy) return;
     this.setData({ busy: true });
     try {
-      const path = await api.download(this.data.version.download);
+      const version = this.data.version;
+      const path = await api.download(event?.currentTarget?.dataset?.model ? version.modelPoster : version.download);
       wx.showToast({ title: await saveToAlbum(path, this.data.work.kind === "video"), icon: "none" });
     } catch (e) {
       api.message(e);
