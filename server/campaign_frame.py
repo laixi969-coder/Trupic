@@ -95,7 +95,7 @@ def photograph(plan, asset, background, size, index, image_layers, repair, ts, d
             with Image.open(source) as opened:
                 photo = opened.convert("RGBA" if "A" in opened.getbands() else "RGB")
         return picture_layout(
-            treatment, size, photo, art.get("lighting"), image_layers, photo_area, repair,
+            treatment, size, photo, art.get("productLight") or art.get("lighting"), image_layers, photo_area, repair,
             reference_color=next((r["color"] for r in plan.get("references",[]) if r["role"]=="color"),None),
             framed=plan.get("design", {}).get("photoLayout", "framed") == "framed" if treatment == "photo-grid" else None,
             background=background if asset and treatment == "photo-grid" and not repair else None,
@@ -313,6 +313,10 @@ def campaign_frame(
     kit = plan.get("brandKit", {})
     from .skill_render import brand_logo
     logo_path = brand_logo(asset, kit) if not shot and plan.get("kind") == "poster" else None
+    if not shot and treatment in ("studio", "photo-grid", "quiet-light", "photograph", "material"):
+        from .product_feature import feature_poster, poster_feature
+        if feature := poster_feature(plan, asset, copy):
+            return feature_poster(plan, copy, asset, size, ts, feature, image_layers, logo_path)
     motif = copy.get("motif")
     if (treatment == "photo-grid" and motif in ("columns", "reply") and asset and not logo_path
             and plan.get("design", {}).get("photoLayout") == motif and w <= h):
@@ -327,6 +331,9 @@ def campaign_frame(
         mode = design.get("photoLayout", "framed")
         first = design.get("readingOrder", {}).get("first", "offer" if mode == "bleed" and copy.get("offer") else "title")
         brand = kit.get("name") or plan["profile"].get("name", "")
+        methods = {s["id"] for s in plan.get("skillPlan", {}).get("skills", [])}
+        group_offer = bool(copy.get("offer") and copy.get("terms") and "moment" not in plan
+                           and (first == "offer" or methods.intersection({"promotion", "paid_social"})))
         # Use the infinite parametric editorial layout engine for clean commercial posters
         # (eliminates muddy blurred edge-stretching while preserving protected product fidelity).
         hero_path = asset or background or (SCENES / (plan["scenePhoto"] + ".webp") if plan.get("scenePhoto") else None)
@@ -337,6 +344,7 @@ def campaign_frame(
             and not plan.get("bundleRole")
             and "moment" not in plan
             and not plan.get("references")
+            and not (art.get("productLight") or group_offer)
             and not (asset and asset.name == "subject.png")
             and hero_path is not None
             and Path(hero_path).is_file()
@@ -367,7 +375,10 @@ def campaign_frame(
             size, ts, brand, grid_copy, "" if "moment" in plan else art.get("detail"), mode, first,
             body=copy.get("body") if plan.get("bundleRole") else "",
             logo=bool(logo_path), has_picture=bool(asset or background or plan.get("scenePhoto")),
+            group_offer=group_offer,
         )
+        if group_offer:
+            ts.offer_group = (copy["offer"], copy["terms"])
     scene, box = photograph(
         plan, asset, background, size, index, image_layers, repair, ts,
         (shot or {}).get("evidence") if index == 2 else None, photo_area,

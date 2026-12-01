@@ -13,12 +13,13 @@ from .creative import copy_inputs
 from .copy_choices import apply_choice, selected_copy
 from .design import visual_requests
 from . import pricing, work_history, wallet, commerce
+from .catalog_photos import SHOP_PAGES, PIXELS, clean_listing_copy, prepare_page
+from .skill_catalog import ROLE_NAMES, SKILLS
 from .reference_assets import study
 from .design import layout_alternative
 from .formats import output_spec, RATIOS
 from .product_bundle import qualified_cutout
 from .prompt_agent import apply_poster_layout, optimize
-from .shot_detail import merchant_detail
 from .skill_library import attach, effective_versions
 from .store import DATA, db, dump, ident, now
 
@@ -28,11 +29,11 @@ LABELS = {"copy": "推广文案", "poster": "营销海报", "hero": "商品主�
 def route_request(brief):
     positive = visual_requests(brief).lower()
     # Reserved capabilities never silently become a generic, billed poster.
-    if re.search(r"详情页|建站|网站|网页|app\s*界面|角色设定|三视图|多角度|视频重制", positive):
+    if re.search(r"建站|网站|网页|app\s*界面|角色设定|三视图|多角度|视频重制", positive):
         return {"unsupported": "这项需求需要额外素材或尚未接入的制作能力。可以先描述要做的海报、上新组图或九秒商品短片。"}
     only_copy = bool(re.search(r"(?:只|仅).{0,5}(?:文案|文字)", positive))
     video = bool(re.search(r"视频|短片|短视频|动态海报", positive)) and not only_copy
-    image_words = bool(re.search(r"海报|主图|卖点图|场景图|白底图|图片|组图|上新|上架|新品|封面|横幅|素材包", positive))
+    image_words = bool(re.search(r"海报|主图|卖点图|场景图|白底图|图片|组图|上新|上架|新品|封面|横幅|素材包|详情页|详情长[图页]|列表套图|商品列表图|电商套图", positive))
     pictures = not only_copy and (not video or image_words)
     if not image_words and re.search(r"(?:只|仅).{0,5}(?:视频|短片)", positive):
         pictures = False
@@ -41,7 +42,13 @@ def route_request(brief):
     single = bool(re.search(r"一张|单张|(?:只|仅).{0,5}(?:海报|封面)", positive))
     workflow, roles = None, []
     if pictures:
-        if "样机" in positive:
+        if re.search(r"详情页|详情长[图页]", positive):
+            workflow = "detail_page"
+            roles = list(SKILLS[workflow]["roles"])
+        elif re.search(r"(?:商品|电商|上架|平台|亚马逊)(?:列表)?套图|列表套图|商品列表图|listing\s*(?:图|images)", positive):
+            workflow = "ecommerce_listing"
+            roles = list(SKILLS[workflow]["roles"])
+        elif "样机" in positive:
             workflow, roles = "mockup", ["box", "bag", "card"]
         elif "直播" in positive:
             workflow, roles = "live", ["announcement", "livecover", "livebackground", "overlay"]
@@ -68,6 +75,8 @@ def factual_lines(brief, extra, profile):
     values = []
     for text, confirmed in ((profile.get("facts", ""), True), (extra, True), (brief, False)):
         for clause in re.split(r"[。；;\n，,]", text):
+            # Canvas dimensions are a delivery requirement, never a product specification.
+            clause = PIXELS.sub("", clause)
             clause = clause.strip(" ·")
             if not clause or LOCKED.search(clause):
                 continue
@@ -97,7 +106,7 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         raise ValueError("请选择有效的数量和画幅。")
     if route.get("unsupported"):
         return dict(ready=False, message=route["unsupported"], questions=[])
-    if mode:
+    if mode and not (mode == "image" and route.get("workflow") in SHOP_PAGES):
         route = dict(workflow=None, roles=["copy", "motion"] if mode == "video" else ["copy", "poster", "alternate"][:count + 1])
     if agent_context is not None and agent_context["kind"] == "copy":
         route = dict(workflow=None, roles=["copy"])
@@ -109,7 +118,7 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     visual = roles != ["copy"]
     fidelity = visual and services["FIDELITY"].search(brief)
     confirmed = v.get("assetConfirmed") is True
-    if not asset and (fidelity or route["workflow"] in ("launch", "mockup", "live")):
+    if not asset and (fidelity or route["workflow"] in {"launch", "mockup", "live", *SHOP_PAGES}):
         return dict(ready=False, message="请上传能看清商品外观与标识的照片。", questions=[])
     if visual and asset.get("risk"):
         return dict(ready=False, message=asset["detail"], questions=[], action="review-asset")
@@ -123,6 +132,8 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     lines = factual_lines(brief, extra, profile)
     facts = "；".join(lines)
     questions = []
+    if route["workflow"] in SHOP_PAGES and not lines:
+        questions.append("请补充这款商品的一项已确认细节、用途或规格，供卖点和选购资料使用。")
     if route["workflow"] == "promotion" or re.search(r"促销|优惠|折扣|满减", visual_requests(brief)):
         if not OFFER.search(facts) and not re.search(r"[￥¥]\s*\d|买.{1,4}送|满.{1,6}减", facts):
             questions.append("请补充实际价格或优惠内容。")
@@ -154,12 +165,15 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
             asset_mode = "processed"
     if "white" in roles and not cutout:
         return dict(ready=False, message="制作白底图需要合格的透明底商品图，请更换图片；也可以先制作主图、卖点图或海报。", questions=[])
+    if route["workflow"] == "ecommerce_listing" and "白底" in visual_requests(brief) and not cutout:
+        return dict(ready=False, message="你指定了白底主图，请提供已确认的透明商品图，或改为保留实拍背景。", questions=[])
     if route["workflow"] == "launch" and cutout and all(role in roles for role in ("hero", "benefit", "scene")) and "white" not in roles:
         roles.insert(roles.index("scene") + 1, "white")
     common_request = dict(
         brief=brief, facts=facts, kind="poster" if visual else "copy", asset=asset_id,
         assetMode=asset_mode, assetConfirmed=confirmed or bool(asset.get("suppliedTransparency") and not fidelity and not v.get("identityRegion")),
-        identityRegion=v.get("identityRegion"), ratio=v["ratio"] if mode else "portrait", resolution=1080,
+        identityRegion=v.get("identityRegion"), visualDetail=v.get("visualDetail") if visual else None,
+        ratio=v["ratio"] if mode else "portrait", resolution=1080,
         promotedItem=v.get("promotedItem"), businessGoal=v.get("businessGoal"),
         lettering=v.get("lettering") or "off", posterStyle=v.get("posterStyle") or "auto",
         fontId=v.get("fontId") or kit.get("font") or "profile",
@@ -214,13 +228,13 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
             if re.search(pattern,positive): ratio=requested
         if mode:
             ratio = v["ratio"]
+        if route["workflow"] == "ecommerce_listing" and not re.search(r"[13-9][:：]|横版|竖屏|方形", positive):
+            ratio = "square"
         spec["ratio"]=ratio
         p=spec["plan"]
         p.update(kind=kind,autoCreation=True,coordination=common,brandKit=kit)
         if mode and kind == "video" and v.get("references"):
             raise ValueError("配色与构图参考图当前用于图文作品。")
-        if role == "motion" and v.get("visualDetail") is not None:
-            p["markedDetail"] = merchant_detail(v, DATA / tenant / "assets" / asset_id / "original.png" if asset_id else None)
         p["output"]=output_spec(kind,ratio,720 if kind=="video" else 1080)
         if mode == "video" and kind == "video":
             duration = v.get("duration", 15)
@@ -247,9 +261,11 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
             spec["variant"] = 1
             p["design"] = layout_alternative(p, cp, kind)
             p["layoutOverride"] = True
-        optimize(spec,infer=False)
         if role not in ("copy","poster","alternate"):
             p["bundleRole"]=role
+        if route["workflow"] in SHOP_PAGES and kind == "poster":
+            prepare_page(spec, route["workflow"], role, brief, lines)
+        optimize(spec,infer=False)
         spec["replacement"]=copy.deepcopy(cp)
         if role in ("scene","white","livebackground","box","bag","card"):
             spec["replacement"]["title"]=""
@@ -259,16 +275,21 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
             spec["replacement"]["title"]=cp["cta"] or product
         if role=="motion":
             spec["replacement"]["storyboard"]=storyboard(p,spec["replacement"])
+        clean_listing_copy(spec, spec["replacement"])
         if kind == "poster":
             apply_poster_layout(p, spec["replacement"])
         seconds = p["output"].get("duration",9)
         pricing.snapshot(spec, rates, f"video{seconds}" if kind == "video" and seconds > 15 else kind)
-        label = f"{seconds} 秒商品短片" if mode == "video" and role == "motion" else "另一版海报" if role == "alternate" else LABELS[role]
+        label = f"{seconds} 秒商品短片" if mode == "video" and role == "motion" else "另一版海报" if role == "alternate" else (LABELS.get(role) or ROLE_NAMES[role])
         if p.get("productNarration"):
             label = f"{seconds} 秒商品口播短片"
         specs.append(dict(role=role,label=label,spec=spec))
     from . import model
     notes = ["已采用商家提供的商品图与资料。" if asset else "根据经营需求与已确认资料创作，配图使用示意场景或文字构图。"]
+    if route["workflow"] in SHOP_PAGES:
+        item = next(i for i in specs if i["spec"]["kind"] == "poster")
+        out = item["spec"]["plan"]["output"]
+        notes.append(f"{SKILLS[route['workflow']]['name']}按 {out['width']} × {out['height']} 像素导出。")
     if model.route("text")["model"]:
         notes.append("文案由后台所选模型制作，并统一用于图片和短片。")
     if "motion" in roles:

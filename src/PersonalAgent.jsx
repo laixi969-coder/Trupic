@@ -1127,7 +1127,7 @@ export default function PersonalAgent({
             <img src="/favicon.svg" alt="" />
             <span>
               <b>响指出片</b>
-              <small>懂生意的随身老师傅</small>
+              <small>懂生意的随身助理</small>
             </span>
           </button>
           <button
@@ -1451,7 +1451,7 @@ export default function PersonalAgent({
             )}
             <div className="pa-topbar-title">
               <strong>{showWelcome ? "响指出片" : chat?.title || "响指出片"}</strong>
-              {showWelcome && <span className="da-slogan-pill">懂生意的随身老师傅</span>}
+              {showWelcome && <span className="da-slogan-pill">懂生意的随身助理</span>}
               {projectName && projectName !== chat?.title && !chat?.title?.startsWith(projectName.slice(0, 12)) && (
                 <button
                   type="button"
@@ -1540,39 +1540,32 @@ export default function PersonalAgent({
                 />
               )}
 
-              {home.weekStrip?.length > 0 && (
-                <div className="da-week-strip" aria-label="近七天节点与建议">
-                  {home.weekStrip.map((day) => (
-                    <button
-                      key={day.date}
-                      type="button"
-                      className={
-                        "da-day-chip" +
-                        (day.isToday ? " today" : "") +
-                        (day.badge ? " has-badge" : "")
-                      }
-                      disabled={!!busy || !ready}
-                      title={day.hint}
-                      onClick={() =>
-                        runConsult({
-                          mode: day.mode || "knowledge",
-                          query: day.query,
-                        })
-                      }
-                    >
-                      <span className="da-day-top">
-                        <b>{day.dayLabel}</b>
-                        <small>{day.shortDate}</small>
-                      </span>
-                      {day.badge ? (
-                        <em className="da-day-badge">{day.badge}</em>
-                      ) : (
-                        <em className="da-day-normal">日常</em>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              )}
+              {(() => {
+                const upcoming = (home.weekStrip || [])
+                  .slice(0, 5)
+                  .find((d) => d.badge && d.badge !== "周末");
+                if (!upcoming) return null;
+                return (
+                  <button
+                    type="button"
+                    className="da-node-banner"
+                    disabled={!!busy || !ready}
+                    title={upcoming.hint}
+                    onClick={() =>
+                      runConsult({
+                        mode: upcoming.mode || "knowledge",
+                        query: upcoming.query,
+                      })
+                    }
+                  >
+                    <span>
+                      📅 {upcoming.isToday ? "今天" : `${upcoming.shortDate} `}
+                      <b>{upcoming.badge}</b> · 提前备条应景内容
+                    </span>
+                    <ChevronRight size={14} />
+                  </button>
+                );
+              })()}
 
               {home.recommendations?.length > 0 && (() => {
                 const lead = home.recommendations[0];

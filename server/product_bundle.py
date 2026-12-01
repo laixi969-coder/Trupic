@@ -15,6 +15,7 @@ from .store import db, DATA, ident, now, dump
 from .skill_catalog import SKILLS, ROLE_NAMES, VIDEO_ROLES
 from .copy_choices import selected_copy, apply_choice
 from .formats import output_spec
+from .catalog_photos import SHOP_PAGES, clean_listing_copy, prepare_page
 from .skill_library import attach as attach_skills, effective_versions
 
 ROLES = {"hero": "主图", "benefit": "卖点图", "scene": "场景图", "white": "白底图"}
@@ -231,6 +232,11 @@ def register(app, services):
             else:
                 spec["assetMode"] = "cutout" if white else "original"
             spec["plan"]["bundleRole"] = role
+            if skill in SHOP_PAGES:
+                requirements = services["string"](v.get("requirements"), 250)
+                prepare_page(spec, skill, role, requirements, re.split(r"[。；;·\n]", benefits))
+                if skill == "ecommerce_listing" and "白底" in requirements and not white:
+                    raise ValueError("指定白底主图需要已确认的透明商品图。")
             spec["plan"]["promptBrief"] = {"source": "商品上新素材包"}
             spec["replacement"] = dict(
                 title=title
@@ -281,6 +287,7 @@ def register(app, services):
                 )
                 spec["replacement"]["offer"] = price.group() if price else ""
             attach_skills(spec["plan"], spec["kind"], workflow=skill, overrides=overrides)
+            clean_listing_copy(spec, spec["replacement"])
             specs.append(spec)
         note = SKILLS[skill]["description"]
         if skill == "launch":

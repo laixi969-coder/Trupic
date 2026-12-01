@@ -47,12 +47,29 @@
 }
 .mp-wx-title {
   text-align: center;
-  font-size: 15.5px;
+  font-size: 15px;
   font-weight: 650;
   color: #173424;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.mp-wx-brand-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+}
+.mp-wx-brand-stack b {
+  font-size: 15px;
+  font-weight: 700;
+  color: #143322;
+}
+.mp-wx-brand-stack small {
+  font-size: 11px;
+  font-weight: 500;
+  color: #4a6654;
+  margin-top: 2px;
 }
 .mp-back-btn {
   display: inline-flex;

@@ -647,7 +647,7 @@ export default function MiniProgramPreview({
   return (
     <div className="mp-stage">
       <div className="mp-desktop-bar">
-        <span>响指出片小程序实时体验 · 懂生意的随身老师傅（390 × 844 · 连接本机真实后端）</span>
+        <span>响指出片小程序实时体验 · 懂生意的随身助理（390 × 844 · 连接本机真实后端）</span>
         <button type="button" onClick={() => onGo("home")}>
           切换到桌面网页版
         </button>
@@ -678,13 +678,18 @@ export default function MiniProgramPreview({
             )}
           </div>
           <strong className="mp-wx-title">
-            {tab === "works"
-              ? "我的作品"
-              : tab === "mine"
-                ? "我的"
-                : screen === "chat"
-                  ? "随身老师傅"
-                  : "响指出片 · 随身老师傅"}
+            {tab === "works" ? (
+              "我的作品"
+            ) : tab === "mine" ? (
+              "我的"
+            ) : screen === "chat" ? (
+              "懂生意的随身助理"
+            ) : (
+              <span className="mp-wx-brand-stack">
+                <b>响指出片</b>
+                <small>懂生意的随身助理</small>
+              </span>
+            )}
           </strong>
           <div className="mp-wx-capsule" aria-hidden="true">
             <MoreHorizontal size={15} />
@@ -789,36 +794,31 @@ export default function MiniProgramPreview({
                 </div>
               )}
 
-              {home.weekStrip?.length > 0 && (
-                <div className="da-week-strip mp-week-strip" aria-label="近七天节点">
-                  {home.weekStrip.map((day) => (
-                    <button
-                      key={day.date}
-                      type="button"
-                      className={
-                        "da-day-chip" +
-                        (day.isToday ? " today" : "") +
-                        (day.badge ? " has-badge" : "")
-                      }
-                      disabled={!!busy}
-                      onClick={() =>
-                        runConsult({
-                          mode: day.mode || "knowledge",
-                          query: day.query,
-                        })
-                      }
-                    >
-                      <span className="da-day-top">
-                        <b>{day.dayLabel}</b>
-                        <small>{day.shortDate}</small>
-                      </span>
-                      <em className={day.badge ? "da-day-badge" : "da-day-normal"}>
-                        {day.badge || "日常"}
-                      </em>
-                    </button>
-                  ))}
-                </div>
-              )}
+              {(() => {
+                const upcoming = (home.weekStrip || [])
+                  .slice(0, 5)
+                  .find((d) => d.badge && d.badge !== "周末");
+                if (!upcoming) return null;
+                return (
+                  <button
+                    type="button"
+                    className="da-node-banner"
+                    disabled={!!busy}
+                    onClick={() =>
+                      runConsult({
+                        mode: upcoming.mode || "knowledge",
+                        query: upcoming.query,
+                      })
+                    }
+                  >
+                    <span>
+                      📅 {upcoming.isToday ? "今天" : `${upcoming.shortDate} `}
+                      <b>{upcoming.badge}</b> · 提前备条应景内容
+                    </span>
+                    <ChevronRight size={14} />
+                  </button>
+                );
+              })()}
 
               {home.recommendations?.length > 0 && (() => {
                 const lead = home.recommendations[0];

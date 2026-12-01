@@ -2,7 +2,10 @@
 
 import re
 
-from PIL import Image, ImageDraw, ImageFilter, ImageOps
+from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageOps
+from .product_feature import draw_feature, located_feature
+from .poster_composition import pixel_box
+from .posters import luminance
 
 
 def brand_logo(asset, kit):
@@ -19,6 +22,7 @@ def render_product(plan, cp, asset, dims, ts, background=None):
     kit = plan.get("brandKit", {})
     color = kit.get("color", "#315744")
     ink, paper = "#202c25", "#f4f1e9"
+    brand_ink = color if (luminance(ImageColor.getrgb(paper)) + .05) / (luminance(ImageColor.getrgb(color)) + .05) >= 4.5 else ink
     image = Image.new("RGB", dims, paper)
     with Image.open(asset) as source:
         photo = source.convert("RGBA")
@@ -47,7 +51,7 @@ def render_product(plan, cp, asset, dims, ts, background=None):
             align,
         )
 
-    def place(source, box, shadow=False):
+    def place(source, box, shadow=False, align="center"):
         # Fit the visible alpha bounds, not the transparent margins. Return the
         # transform of the entire original canvas so pixel auditing stays exact.
         alpha = source.getchannel("A")
@@ -61,7 +65,8 @@ def render_product(plan, cp, asset, dims, ts, background=None):
             max(1, round(visible.height * scale)),
         )
         visible = visible.resize((vw, vh), Image.Resampling.LANCZOS)
-        x, y = round((x0 + x1 - vw) / 2), round((y0 + y1 - vh) / 2)
+        x = round(x0 if align == "left" else (x0 + x1 - vw) / 2)
+        y = round((y0 + y1 - vh) / 2)
         if shadow and alpha.getextrema()[0] < 240:
             shade = Image.new("RGBA", dims)
             ImageDraw.Draw(shade).ellipse(
@@ -92,11 +97,48 @@ def render_product(plan, cp, asset, dims, ts, background=None):
             kit.get("name") or plan.get("profile", {}).get("name") or "",
             (0.06, 0.035, 0.72, 0.09),
             0.025,
-            color,
+            brand_ink,
         )
 
     def facts(box, size=0.037):
         text(cp["body"], box, size)
+
+    def show_detail(detail, box):
+        region = detail["region"]
+        mapping = draw_feature(image, photo, region, pixel_box(box, dims))
+        ts.feature_proof = (mapping, region)
+
+    if role == "longpage":
+        # Work in screen coordinates so the real glyph positions and the source
+        # transform remain valid for the final, single PNG and its export review.
+        def screen(index, box):
+            l, t, r, b = box
+            return (l, (index + t) / 3, r, (index + b) / 3)
+
+        confirmed = plan.get("productFacts") or []
+        text(kit.get("name"), screen(0, (.07, .035, .90, .095)), .032, brand_ink)
+        text(cp["title"], screen(0, (.07, .115, .93, .34)), .085, brand_ink, "serif")
+        primary = place(photo, screen(0, (.08, .38, .92, .96)), shadow=True)
+        rect(screen(1, (0, 0, 1, 1)), "#ffffff")
+        detail = located_feature(plan, asset)
+        text(detail["label"] if detail else "商品介绍", screen(1, (.07, .08, .93, .20)), .065, brand_ink, "serif")
+        description = cp.get("posterDeck") or cp.get("body") or ""
+        text(description, screen(1, (.07, .23, .92, .46 if detail else .82)), .045)
+        if detail:
+            show_detail(detail, screen(1, (.07, .49, .93, .91)))
+        rect(screen(2, (.07, .08, .93, .086)), color)
+        text("选购信息", screen(2, (.07, .12, .93, .25)), .065, brand_ink, "serif")
+        lines = list(dict.fromkeys([*confirmed, *(v for v in (cp.get("offer"), cp.get("terms")) if v)]))
+        text("\n".join(lines), screen(2, (.07, .29, .93, .80)), .046)
+        text(cp.get("cta"), screen(2, (.07, .84, .93, .94)), .035, brand_ink)
+        return image, primary
+
+    if role == "listing_info":
+        brand()
+        text(cp["title"], (.07, .12, .93, .28), .073, brand_ink, "serif")
+        text("\n".join(plan.get("productFacts") or [cp["body"]]), (.07, .33, .49, .79), .047)
+        text(" ".join(filter(None, (cp.get("offer"), cp.get("terms")))), (.07, .82, .93, .95), .033)
+        return image, place(photo, (.54, .32, .93, .79), shadow=True)
 
     if role == "overlay":
         image = Image.new("RGBA", dims)
@@ -108,7 +150,7 @@ def render_product(plan, cp, asset, dims, ts, background=None):
         text(cp["body"], (0.08, 0.82, 0.92, 0.94), 0.037, ink if light else "white")
         return image, None
 
-    if role in ("white", "front", "side", "back"):
+    if role in ("white", "listing_main", "front", "side", "back"):
         image.paste("white", (0, 0, w, h))
         return image, place(photo, (0.12, 0.10, 0.88, 0.90))
 
@@ -171,8 +213,11 @@ def render_product(plan, cp, asset, dims, ts, background=None):
         return image, box
 
     if role == "guideline":
-        text(cp["title"], (0.06, 0.04, 0.94, 0.14), 0.055, color, "serif")
-        box = place(photo, (0.28, 0.20, 0.72, 0.41))
+        if path := brand_logo(asset, kit):
+            with Image.open(path) as logo:
+                place(logo.convert("RGBA"), (.06, .06, .32, .16), align="left")
+        text(cp["title"], (.06, .20, .49, .43), .065, brand_ink, "serif")
+        box = place(photo, (.54, .19, .94, .45))
         rect((0.06, 0.49, 0.48, 0.65), color, 0.01)
         rect((0.51, 0.49, 0.94, 0.65), "#e3e6d9", 0.01)
         # The same brand data is visible, with swatches and a type specimen.
@@ -181,14 +226,23 @@ def render_product(plan, cp, asset, dims, ts, background=None):
         return image, box
 
     if role in ("brandcard", "brandbanner"):
-        rect((0, 0.89, 1, 1), color)
-        text(cp["title"], (0.06, 0.06, 0.94, 0.16), 0.045, color, "serif")
-        box = place(photo, (0.24, 0.24, 0.76, 0.65))
-        facts((0.08, 0.73, 0.92, 0.84), 0.027)
+        if path := brand_logo(asset, kit):
+            with Image.open(path) as logo:
+                place(logo.convert("RGBA"), (.06, .06, .32, .16), align="left")
+        else:
+            text(kit.get("name"), (.06, .06, .67, .16), .035, brand_ink)
+        rect((.06, .91, .94, .92), color)
+        if w > h:
+            text(cp["title"], (.06, .23, .47, .53), .081, brand_ink, "serif")
+            facts((.06, .57, .47, .85), .040)
+            return image, place(photo, (.54, .15, .94, .85))
+        text(cp["title"], (.06, .20, .94, .32), .067, brand_ink, "serif")
+        box = place(photo, (.06, .37, .94, .72), align="left")
+        facts((.06, .75, .94, .87), .039)
         return image, box
 
     brand()
-    if w > h:
+    if w > h and role not in ("benefit", "detail"):
         # Banners have a separate horizontal composition and retain readable terms.
         text(cp["title"], (0.06, 0.16, 0.56, 0.40), 0.072, color, "serif")
         facts((0.06, 0.43, 0.54, 0.66), 0.036)
@@ -202,7 +256,14 @@ def render_product(plan, cp, asset, dims, ts, background=None):
         return image, place(photo, (0.19, 0.48, 0.81, 0.91), shadow=True)
 
     if role in ("benefit", "detail"):
-        text(cp["title"], (0.06, 0.13, 0.94, 0.27), 0.074, color, "serif")
+        text(cp["title"], (0.06, 0.13, 0.94, 0.27), 0.074, brand_ink, "serif")
+        detail = located_feature(plan, asset)
+        if detail:
+            primary = place(photo, (.06, .34, .46, .85), shadow=True)
+            text(detail["label"], (.52, .30, .94, .39), .034, brand_ink)
+            show_detail(detail, (.52, .42, .94, .69))
+            facts((.52, .72, .94, .94), .038)
+            return image, primary
         clauses = [c.strip() for c in re.split(r"[；;·\n]", cp["body"]) if c.strip()]
         # Keep all supplied facts; use separate rows only for explicit separators.
         if 1 < len(clauses) <= 4:

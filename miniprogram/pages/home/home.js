@@ -429,7 +429,7 @@ Page({
   },
   acceptPhoto() {
     if (!this.data.assetImage || this.data.firstCorner) return;
-    if (this.data.kind === "video" && this.data.visualDetail && !this.data.visualDetail.label.trim()) {
+    if (this.data.kind !== "copy" && this.data.visualDetail && !this.data.visualDetail.label.trim()) {
       return wx.showToast({ title: "请填写框内可见的细节", icon: "none" });
     }
     this.setData({ assetConfirmed: true, sheet: "" });

@@ -2697,3 +2697,22 @@ html[data-large-text="1"] .da-role-card b {
     padding: 2px 7px;
   }
 }
+
+.da-node-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  border: 1px solid #d5e4d6;
+  background: #edf5ef;
+  color: #194d31;
+  font-size: 13px;
+  text-align: left;
+}
+.da-node-banner b {
+  font-weight: 700;
+}

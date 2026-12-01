@@ -100,6 +100,11 @@ def full_poster_prompt(plan, copy):
             brief.append("三级标题逐字写作「" + third + "」，排在末层，用较小的字。")
     if requirements := plan.get("promptBrief", {}).get("visualConstraints"):
         brief.append("遵守商家要求 " + "。".join(requirements))
+    if guidance := plan.get("skillPlan", {}).get("instructions", {}).get("image"):
+        brief.append("本次匹配的画面方法：" + "。".join(guidance))
+    if art.get("modelConcept") and art.get("productLight"):
+        from .art_direction import PRODUCT_LIGHTS
+        brief.append(PRODUCT_LIGHTS[art["productLight"]])
     return "\n".join(brief)
 
 

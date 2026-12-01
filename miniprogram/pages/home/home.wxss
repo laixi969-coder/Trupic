@@ -257,3 +257,22 @@
 .assistant-home.large-text .rec-btn-primary,
 .assistant-home.large-text .rec-btn-ghost { font-size: 32rpx; }
 .assistant-home.large-text .assistant-input { font-size: 34rpx; }
+
+.node-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16rpx 22rpx;
+  margin: 0 0 18rpx;
+  border-radius: 18rpx;
+  background: #edf5ef;
+  border: 1px solid #d5e4d6;
+  color: #194d31;
+  font-size: 26rpx;
+  line-height: 1.35;
+}
+.node-arrow {
+  color: #194d31;
+  font-size: 30rpx;
+}

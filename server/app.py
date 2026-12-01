@@ -668,7 +668,7 @@ def plan_spec(c, t, v, *, original_photo=False, agent_profile=None):
         plan["briefGoal"] = plan["businessGoal"]
     plan["output"] = output
     plan["kind"] = kind
-    if kind == "video" and v.get("visualDetail") is not None:
+    if kind in ("poster", "video") and v.get("visualDetail") is not None:
         plan["markedDetail"] = merchant_detail(v, DATA / t / "assets" / asset / "original.png" if asset else None)
     if kind in ("poster", "video"):
         plan["visualSource"] = (
@@ -1170,7 +1170,7 @@ def produce_job(id):
             background, visual_engine = None, cfg["model"]
         elif s.get("regionEdit"):
             background, visual_engine = None, "海报局部修图"
-        elif p.get("autoCreation") and s["kind"] != "copy" and p.get("bundleRole") not in ("white","overlay","box","bag","card"):
+        elif p.get("autoCreation") and s["kind"] != "copy" and p.get("bundleSkill") not in ("ecommerce_listing", "detail_page") and p.get("bundleRole") not in ("white","overlay","box","bag","card"):
             background, visual_engine = None, "本地商品素材排版"
             if s["kind"] == "video" and model.route("video")["model"]:
                 from .video_api import prepare_background

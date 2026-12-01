@@ -82,6 +82,22 @@ def mean_color(photo):
 
 
 def stage(treatment, size, pigment, lighting):
+    if lighting in ("gloss", "raking", "soft", "rim"):
+        # Shape the set behind the original photograph. Its label and surface pixels
+        # are composited afterwards, including when the delivery contains editable layers.
+        y, x = np.mgrid[0:1:160j, 0:1:160j]
+        if lighting == "soft":
+            wash = np.exp(-((x - .67) / .56) ** 2 - ((y - .36) / .54) ** 2)
+            base, highlight = .22 * pigment + (151, 148, 144), (43, 44, 44)
+        elif lighting == "raking":
+            wash = np.exp(-((x + .64 * y - .77) / .23) ** 2)
+            base, highlight = .31 * pigment + (73, 68, 60), (68, 65, 57)
+        else:
+            width = .14 if lighting == "gloss" else .23
+            wash = np.exp(-((x - .80 + .16 * y) / width) ** 2 - ((y - .38) / .60) ** 2)
+            base, highlight = .18 * pigment + (15, 21, 22), (98, 96, 79)
+        rgb = np.clip(base + wash[:, :, None] * highlight, 0, 255).astype(np.uint8)
+        return Image.fromarray(rgb).resize(size, Image.Resampling.BILINEAR)
     if treatment == "photo-grid":
         paper = np.array((245, 241, 228)) * 0.93 + pigment * 0.07
         return Image.new("RGB", size, tuple(np.uint8(paper)))
@@ -176,7 +192,7 @@ def picture_layout(treatment, size, photo, lighting, layers, photo_area=None, re
         )
 
     px, py, pr, pb = map(round, visible)
-    if photo_area and not framed and not background and not reference_color and not custom_plate and (not alpha or alpha.getextrema() == (255, 255)):
+    if photo_area and not framed and not lighting and not background and not reference_color and not custom_plate and (not alpha or alpha.getextrema() == (255, 255)):
         plate = edge_light(photo, size, (px, py, max(px + 1, pr), max(py + 1, pb)), repair)
     if layers is not None:
         layers.append(("stage", plate.copy(), (0, 0)))

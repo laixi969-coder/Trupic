@@ -6,6 +6,32 @@ from .design import requested_style, visual_requests
 REVISION = "46994ee264893a0d22608b78cda2333bcfbb6ce2"
 
 
+PRODUCT_LIGHTS = {
+    "rim": "预热画面用侧后方的窄亮边托出一处识别轮廓，型号和标签留在原片上。",
+    "gloss": "亮面材质用一道连续的长条反光交代曲面，避开包装字。",
+    "raking": "用斜侧光带出表面细纹的起伏，细节从同款原片取景。",
+    "soft": "哑光表面用宽柔光和低反差背景，保留商品本色。",
+}
+
+
+def product_light(plan):
+    ids = {item["id"] for item in plan.get("skillPlan", {}).get("skills", [])}
+    if not ids.intersection({"poster_design", "paid_social", "launch", "detail_page", "ecommerce_listing"}):
+        return ""
+    original = plan.get("original", "")
+    if (plan.get("layoutOverride") or plan.get("references") or "moment" in plan
+            or re.search(r"(?:只用|保持|沿用).{0,4}(?:原光|原片光|自然光)|(?:不要|避免|不用|禁止).{0,5}(?:逆光|侧光|改光|暗底|暗调)", original)):
+        return ""
+    brief = visual_requests(original + "。" + plan.get("facts", ""))
+    for pattern, light in ((r"亮面|镜面|釉面|抛光|长条反光", "gloss"),
+                           (r"细纹|拉丝|编织纹|斜侧光", "raking"),
+                           (r"哑光|雾面|磨砂", "soft"),
+                           (r"新品预热|预热海报|预热.{0,5}广告|逆光剪影|侧逆光", "rim")):
+        if re.search(pattern, brief):
+            return light
+    return ""
+
+
 def direct(plan, style, product, focus):
     profile = plan["profile"]
     facts = "。".join(filter(None, (plan.get("facts"), profile.get("facts"))))
@@ -164,11 +190,15 @@ def direct(plan, style, product, focus):
     if reading:
         methods.append("hiccai-poster-taste")
         concept += reading["direction"] + reading.get("layoutReason", "")
+    light = product_light(plan) if style in ("photo-grid", "product", "quiet-light", "editorial") else ""
+    if light:
+        concept += PRODUCT_LIGHTS[light] + "保留完整原片时，只在商品之外延续光色。"
     return {
         "skill": "hiccai-poster",
         "methods": methods,
         "composition": composition,
         "lighting": lighting,
+        "productLight": light,
         "modelMark": mark,
         "print": print_palette,
         "story": story,

@@ -1,6 +1,6 @@
 <view wx:if="{{!homeVerified}}" class="page home-connection">
   <view class="heading">响指出片</view>
-  <view class="sub">懂生意的随身老师傅</view>
+  <view class="sub">懂生意的随身助理</view>
   <view class="note" aria-live="polite">{{momentError || '正在连接工作区…'}}</view>
   <button wx:if="{{momentError}}" class="secondary" bindtap="onShow">重新连接</button>
 </view>
@@ -49,12 +49,10 @@
       </view>
     </view>
 
-    <scroll-view wx:if="{{homeWeekStrip.length}}" class="week-strip" scroll-x enable-flex>
-      <button wx:for="{{homeWeekStrip}}" wx:key="date" class="day-chip {{item.isToday?'today':''}} {{item.badge?'has-badge':''}}" data-item="{{item}}" bindtap="homeTapWeekDay" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
-        <view class="day-top"><text class="day-label">{{item.dayLabel}}</text><text class="day-date">{{item.shortDate}}</text></view>
-        <view class="{{item.badge?'day-badge':'day-normal'}}">{{item.badge || '日常'}}</view>
-      </button>
-    </scroll-view>
+    <button wx:if="{{homeUpcomingNode}}" class="node-banner" data-item="{{homeUpcomingNode}}" bindtap="homeTapWeekDay" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
+      <text>📅 {{homeUpcomingNode.isToday ? '今天' : homeUpcomingNode.shortDate + ' '}}{{homeUpcomingNode.badge}} · 提前备条应景内容</text>
+      <text class="node-arrow">›</text>
+    </button>
 
     <view wx:if="{{homeLeadRec}}" class="rec-section">
       <view class="rec-head">
@@ -211,15 +209,15 @@
       <view wx:else class="photo-status">正在加载商品图…</view>
       <view class="line between">使用上传原图<switch checked="{{assetMode==='original'}}" bindchange="togglePhoto" color="#184b32"/></view>
       <button wx:if="{{!asset.risk}}" class="link" bindtap="startMark">{{identityRegion?'重新标注原图区域':'标注需保真的标识或包装文字'}}</button>
-      <button wx:if="{{kind==='video' && !asset.risk}}" class="link" bindtap="startMark" data-target="detail">{{visualDetail?'重新框选中镜细节':'指定短片中镜的细节（选填）'}}</button>
+      <button wx:if="{{kind!=='copy' && !asset.risk}}" class="link" bindtap="startMark" data-target="detail">{{visualDetail?'重新框选商品细节':(kind==='video'?'指定短片中镜的细节（选填）':'框选要放大的商品细节')}}</button>
       <block wx:if="{{marking}}">
-        <view class="note">{{firstCorner?'再点选区对角':markingDetail?'在原图上框住第 3–6 秒要展示的细节。':'在原图上点选标识的一角，再点对角。'}}</view>
+        <view class="note">{{firstCorner?'再点选区对角':markingDetail?'在原图上框住需要看清的商品细节。':'在原图上点选标识的一角，再点对角。'}}</view>
         <view class="region-wrap"><image class="region-image" src="{{regionImage}}" mode="widthFix" bindtap="markPoint"/><view wx:if="{{regionStyle}}" class="region-outline" style="{{regionStyle}}"/></view>
       </block>
       <button wx:if="{{identityRegion}}" class="link" bindtap="clearRegion">清除标识选区</button>
-      <block wx:if="{{kind==='video' && visualDetail}}">
+      <block wx:if="{{kind!=='copy' && visualDetail}}">
         <input class="line" maxlength="20" placeholder="框内可见的卖点，如杯壁刻度" value="{{visualDetail.label}}" bindinput="detailLabel"/>
-        <button class="link" bindtap="clearRegion" data-target="detail">清除中镜细节</button>
+        <button class="link" bindtap="clearRegion" data-target="detail">清除商品细节选区</button>
       </block>
       <view wx:if="{{asset.risk}}" class="error">图片质量不足，建议移除后更换清晰原图。</view>
       <button class="primary spaced" disabled="{{!assetImage || firstCorner || asset.risk}}" bindtap="acceptPhoto">确认素材</button>

@@ -6,7 +6,7 @@ from .visual_review import LayoutOverflow
 from .campaign import poster_footer
 
 
-def grid_layout(size, ts, brand, copy, detail, mode, first, *, body="", logo=False, has_picture=True):
+def grid_layout(size, ts, brand, copy, detail, mode, first, *, body="", logo=False, has_picture=True, group_offer=False):
     w, h = size
     unit = min(size)
     margin = round(unit * 0.05)
@@ -47,7 +47,7 @@ def grid_layout(size, ts, brand, copy, detail, mode, first, *, body="", logo=Fal
     groups = [(brand, "body", 0.029, 0)]
     if logo:
         groups.insert(0, ("logo", "logo", 0.065, 0))
-    if copy.get("writingSkill", {}).get("posterHeadings"):
+    if copy.get("writingSkill", {}).get("posterHeadings") and not group_offer:
         groups.extend([heading, (support, "body", 0.040, 0.015),
                        (poster_footer(copy, offer, terms), "body", 0.032, 0.018)])
     else:
@@ -60,6 +60,8 @@ def grid_layout(size, ts, brand, copy, detail, mode, first, *, body="", logo=Fal
             groups.extend(deal)
         groups.extend([(support, "body", 0.036, 0.015), (copy.get("cta"), "display", 0.033, 0.027)])
     available = h - 2 * margin if wide or not has_picture else round(h * 0.55) - margin
+    if group_offer and not wide:
+        available = max(available, round(h * 0.66) - margin)
 
     def measure(scale):
         lines = []
@@ -68,6 +70,9 @@ def grid_layout(size, ts, brand, copy, detail, mode, first, *, body="", logo=Fal
             if not value:
                 continue
             points = max(7, round(unit * ratio * scale))
+            if group_offer and value in (offer, terms):
+                # Reserve actual phone-readable type before fitting the other groups.
+                points = max(points, round(w * (0.029 if value == offer else 0.022)))
             if role == "logo":
                 block = points
             else:

@@ -45,10 +45,10 @@ export default function ProductRegion({
             ? "框选要修改的海报背景"
             : region
               ? detail
-                ? "重新框选中镜细节"
+                ? "重新框选商品细节"
                 : "重新标注原图区域"
               : detail
-                ? "指定短片中镜的细节（选填）"
+                ? (detail === "poster" ? "框选要放大的商品细节" : "指定短片中镜的细节（选填）")
                 : "标注需保真的标识或包装文字"}
       </button>
       {region && (
@@ -77,7 +77,7 @@ export default function ProductRegion({
               : background
                 ? "已选中背景区域。"
                 : detail
-                  ? "第 3–6 秒会推近框内的细节。"
+                  ? (detail === "poster" ? "制图时可从原片放大这一处。" : "第 3–6 秒会推近框内的细节。")
                   : "请确认框内文字或标识清晰、无遮挡。"}
           </p>
           <div className="region-stage" onClick={editing ? point : undefined}>

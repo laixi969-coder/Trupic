@@ -194,6 +194,22 @@ def text_check(image, samples, crop, original_size):
             return "文字与邻近背景对比不足"
 
 
+def mobile_offer_check(samples, width, offer, terms):
+    """Check the final glyphs at a 360-pixel display width, including wrapped offers."""
+    clean = lambda value: re.sub(r"\s+", "", value)
+    blocks = {clean(value): (box, size) for box, _, size, value in samples}
+    price, limits = blocks.get(clean(offer)), blocks.get(clean(terms))
+    if not price or not limits:
+        return "活动价和适用条件须完整排在同一读区"
+    if price[1] * 360 / width < 9 or limits[1] * 360 / width < 7:
+        return "手机尺寸下活动价或适用条件字号过小"
+    if price == limits:
+        return None
+    a, b = price[0], limits[0]
+    if b[1] < a[1] or b[1] - a[3] > width * .09 or min(a[2], b[2]) <= max(a[0], b[0]):
+        return "活动价与适用条件在手机上分属两个读区"
+
+
 def exported_frame(path, number):
     # Accurate seek decodes from the previous keyframe to this presentation time.
     proc = subprocess.run(
@@ -391,6 +407,10 @@ def inspect_export(dest, layout, original, asset, region, copy, output):
                         break
     for index, entry in enumerate(frames):
         dims = entry["size"]
+        if entry.get("offerGroup"):
+            issue = mobile_offer_check(entry["text"], dims[0], *entry["offerGroup"])
+            if issue:
+                issues.append("海报 · " + issue)
         actual_text = "".join(s[3] for s in entry["text"]) + "".join(c["text"] for c in entry.get("spoken", ()))
         expected_lines = (
             [copy["title"], copy.get("terms")]
@@ -452,6 +472,8 @@ def inspect_export(dest, layout, original, asset, region, copy, output):
                 reason = package_check(image, box, source, alpha, None, index in (0, 3))
                 if not reason and region:
                     reason = package_check(image, box, source, alpha, region, True)
+                if not reason and (feature := entry.get("featureProof")):
+                    reason = package_check(image, feature[0], source, alpha, feature[1], True, feature=True)
                 if not reason and index == 2 and (evidence := copy["storyboard"][1].get("evidence")):
                     reason = package_check(image, box, source, alpha, evidence["region"], True, feature=True)
                     if reason:

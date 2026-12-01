@@ -69,7 +69,7 @@ def edit_request(spec, cp, instruction, field):
             for k in fields:
                 if k in cp:
                     cp[k] = replace(cp[k])
-            for k in ("facts", "profile", "coordination", "original", "promptBrief"):
+            for k in ("facts", "productFacts", "profile", "coordination", "original", "promptBrief"):
                 if k in plan:
                     plan[k] = replace(plan[k])
             cp.pop("fullPosterPrompt", None)
@@ -175,6 +175,8 @@ def prepare(spec, cp, action, ratio=None, option=0, instruction=None, field=None
             **previous,
             **output_spec(spec["kind"], ratio, previous["resolution"], previous["dpi"]),
         }
+        if plan.get("bundleRole") == "longpage":
+            plan["output"]["height"] *= 3
     elif action == "edit":
         edit_request(spec, cp, instruction, field)
     elif action == "moment-copy" and "moment" in plan:

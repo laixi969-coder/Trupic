@@ -390,12 +390,15 @@ def render(
 
     def draw_frame(index, shot=None, movement=0):
         typesetter.audit_text = [] if kind != "copy" else None
+        typesetter.offer_group = None
+        typesetter.feature_proof = None
         box = original_box
         layer_info = {}
         directed_cover = plan.get("design", {}).get("id") in ("photo-grid", "quiet-light", "riso") and plan.get("bundleRole") in (
             "hero", "cover", "campaign", "promotion", "price", "banner"
         )
-        if plan.get("bundleRole") and kind == "poster" and asset_path and not (plan.get("layoutOverride") or directed_cover):
+        catalog_page = plan.get("bundleSkill") in ("detail_page", "ecommerce_listing")
+        if plan.get("bundleRole") and kind == "poster" and asset_path and (catalog_page or not (plan.get("layoutOverride") or directed_cover)):
             from .product_bundle import render_product
             image, box = render_product(plan, copy, asset_path, dims, typesetter, background)
         elif directed:
@@ -459,6 +462,8 @@ def render(
             frames.append(
                 {
                     "text": typesetter.audit_text,
+                    "offerGroup": typesetter.offer_group,
+                    "featureProof": typesetter.feature_proof,
                     "size": dims,
                     "product": box,
                     "subjectBounds": tuple(

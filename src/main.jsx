@@ -1427,10 +1427,10 @@ function App() {
               }
             />
           )}
-          {modal === "checkAsset" && !assetItem.risk && editingVideo && (
+          {modal === "checkAsset" && !assetItem.risk && draft.kind !== "copy" && (
             <ProductRegion
               key={assetItem.id + "-detail"}
-              detail
+              detail={editingVideo ? "video" : "poster"}
               asset={assetItem}
               region={draft.visualDetail?.region}
               change={(region) => patch({
@@ -1499,7 +1499,7 @@ function App() {
             ) : (
               <button
                 className="primary"
-                disabled={Boolean(editingVideo && draft.visualDetail && !draft.visualDetail.label.trim())}
+                disabled={Boolean(draft.kind !== "copy" && draft.visualDetail && !draft.visualDetail.label.trim())}
                 onClick={() => {
                   patch({ assetConfirmed: true });
                   close();

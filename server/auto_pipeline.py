@@ -72,4 +72,6 @@ def shared_copy(spec):
     elif role == 'closing':
         result['title'] = approved['cta'] or approved['title']
     result['detailLine'] = result.get('detailLine') or result['body']
+    from .catalog_photos import clean_listing_copy
+    clean_listing_copy(spec, result)
     return result

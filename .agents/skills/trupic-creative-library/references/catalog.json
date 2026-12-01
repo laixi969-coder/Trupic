@@ -25,10 +25,11 @@
       "name": "海报设计",
       "category": "基础设计",
       "status": "integrated",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "source": {
         "url": "https://www.lovart.ai/zh/skills",
         "title": "海报设计",
+        "additionalReference": "2026-12-01 补充，刺猬星球《逆光剪影》 https://www.super-i.cn/info-2747.html",
         "kind": "本地适配；非原始技能导入",
         "definitionAvailable": false,
         "observed": "2026-11-22"
@@ -41,7 +42,7 @@
       "output": "完整海报 PNG；原有分层路径支持 SVG",
       "instructions": {
         "copy": "先提炼一个传播命题，再写主标题、支持信息及行动。指定标题逐字保留，价格和限定条件独立保存；根据画面文字空间调整表达。",
-        "image": "比较以商品用途和以实物形态为起点的两种构想，选与卖点联系更紧的一种。确定第一眼落点、商品与标题的共同边界、字体层级和光色。每种画幅重新构图，文字与真实包装分层。上新先安排商品的可见细节，促销将已确认的优惠及适用条件成组排印，保留商家指定版式。",
+        "image": "比较以商品用途和以实物形态为起点的两种构想，选与卖点联系更紧的一种。确定第一眼落点、商品与标题的共同边界、字体层级和光色。每种画幅重新构图，文字与真实包装分层。商品预热可用侧逆光勾出一处可辨结构，型号和包装字保留原图。上新先安排商品的可见细节，促销将已确认的优惠及适用条件成组排印，保留商家指定版式。",
         "video": "",
         "qa": "核对标题、价格条件、商品轮廓与标识；手机缩略图能识别主诉求；检查原尺寸字形、边距和最终像素。"
       },
@@ -54,10 +55,11 @@
       "name": "商品上新",
       "category": "商品图",
       "status": "workflow",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "source": {
         "url": "https://www.lovart.ai/zh/skills",
         "title": "商品上新",
+        "additionalReference": "2026-12-01 补充，刺猬星球《亚马逊产品头图》 https://www.super-i.cn/info-2801.html",
         "kind": "本地适配；非原始技能导入",
         "definitionAvailable": false,
         "observed": "2026-11-22"
@@ -68,8 +70,8 @@
       ],
       "output": "主图、卖点图、场景图，合格抠图另出白底图。",
       "instructions": {
-        "copy": "主图强调识别，卖点页每段交代一项事实，场景页展示用途。",
-        "image": "整套统一品牌与商品尺度；合格透明主体才生成白底图，其他情况保留原环境。",
+        "copy": "主图让人认出商品，卖点图用一处可见细节或已确认参数回答购买疑问，场景图只说明实际用途。",
+        "image": "先给主图、卖点图和场景图各分配一个画面任务。主图保留全貌，细节从同款实拍取材。全套统一商品色与尺度基准，明确放大的局部可以单独取景。合格透明主体才生成白底图，其他情况保留原环境。",
         "video": "",
         "qa": "核对商品像素、主图与卖点图区分、白底角点和整套下载。"
       },
@@ -168,10 +170,11 @@
       "name": "品牌识别",
       "category": "品牌",
       "status": "workflow",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "source": {
         "url": "https://www.lovart.ai/zh/skills",
         "title": "品牌识别",
+        "additionalReference": "2026-12-01 补充，刺猬星球《企业二十四节气海报》 https://www.super-i.cn/info-2783.html",
         "kind": "本地适配；非原始技能导入",
         "definitionAvailable": false,
         "observed": "2026-11-22"
@@ -185,7 +188,7 @@
       "output": "保存品牌名称、Logo、色板和字体，交付品牌规范卡与应用示例。",
       "instructions": {
         "copy": "解释品牌名称、色值和选定字体，避免把品牌愿景写成产品事实。",
-        "image": "保留 Logo 比例与透明度，输出规范卡、应用卡和横幅；同套沿用字体与色彩。",
+        "image": "保留 Logo 原比例与透明度，输出规范卡、应用卡和横幅。同一系列沿用主色、字体、标志对齐边和留白规则。各载体按画幅调整取景，节令物料选与品牌业务有关系的一种季节现象。",
         "video": "",
         "qa": "核对色值、字体、Logo 完整性，避免白色底块。"
       },
@@ -374,10 +377,11 @@
       "name": "投放广告创意",
       "category": "营销",
       "status": "integrated",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "source": {
         "url": "https://www.lovart.ai/zh/skills",
         "title": "Meta广告创意",
+        "additionalReference": "2026-12-01 补充，刺猬星球《产品卖点海报》 https://www.super-i.cn/info-2732.html",
         "kind": "本地适配；非原始技能导入",
         "definitionAvailable": false,
         "observed": "2026-11-22"
@@ -390,7 +394,7 @@
       "output": "单张广告海报",
       "instructions": {
         "copy": "围绕一个购买理由写标题和行动。区分受众角度与事实承诺，未经验证不声称投放效果。",
-        "image": "同一 SKU 的商品、标题、价格与行动有明确阅读顺序；每次对比只改变一个创意变量。",
+        "image": "给标题中的购买理由配一处同款实物细节或使用场景。安排商品、标题、价格与行动的阅读顺序。把促销文字排在包装标识之外。做对照稿时每次只换一个变量，如取景远近。",
         "video": "",
         "qa": "检查声明依据、视觉焦点与行动一致性；不把设计验收当作投放成效。"
       },
@@ -408,11 +412,11 @@
       "name": "商品广告分镜",
       "category": "视频",
       "status": "integrated",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "source": {
         "url": "https://www.lovart.ai/zh/skills",
         "title": "产品电视广告",
-        "additionalReference": "《电商TVC广告SKILL.md》中的原图特征锁定、可见卖点与单一运镜",
+        "additionalReference": "《电商TVC广告SKILL.md》中的原图特征锁定、可见卖点与单一运镜。2026-12-01 补充，刺猬星球《全球储能广告片》 https://www.super-i.cn/info-3127.html",
         "kind": "本地适配；非原始技能导入",
         "definitionAvailable": false,
         "observed": "2026-11-22"
@@ -425,9 +429,9 @@
       "output": "现有九秒短片的逐镜脚本和成品",
       "instructions": {
         "copy": "首镜提出观察，中镜用一句短字幕说清原图中能看见的卖点，末镜回到商品和行动信息。",
-        "image": "先为每镜确定画面、景别、转场承接和文字区域。只有实拍素材支持时才描述真实搅拌、倾倒等动作。",
+        "image": "先为每镜确定画面、景别、转场承接和文字区域。涉及开合或换角度时，标明相邻两镜各用哪张实拍作为状态参考。只有实拍素材支持时才描述真实搅拌、倾倒等动作。",
         "video": "0–3 秒交代主体，3–6 秒对准原图中支撑字幕的细节，只做一次缓推，6–9 秒回到完整商品并定住。各镜沿用原图的颜色、结构与标识。",
-        "qa": "检查中镜首、中、尾帧能否看清字幕所指的部位，并核对标识、交易条件、音轨和时长。"
+        "qa": "检查中镜首、中、尾帧能否看清字幕所指的部位。在相邻镜头的切点对照朝向、开合状态与配件数量，让变化对应实际动作。核对标识、交易条件、音轨和时长。"
       },
       "limits": "适配 Trupic 九秒短片；完整电视广告制作方法仅作扩展参考。",
       "match": [],
@@ -437,11 +441,12 @@
       "id": "ecommerce_listing",
       "name": "电商商品列表图片",
       "category": "商品图",
-      "status": "reserve",
-      "version": "1.0.0",
+      "status": "workflow",
+      "version": "2.0.0",
       "source": {
         "url": "https://www.lovart.ai/zh/skills",
         "title": "Amazon产品列表图片",
+        "additionalReference": "刺猬星球《亚马逊产品头图》 https://www.super-i.cn/info-2801.html",
         "kind": "本地适配；非原始技能导入",
         "definitionAvailable": false,
         "observed": "2026-11-22"
@@ -451,26 +456,27 @@
         "真实规格",
         "目标平台要求"
       ],
-      "output": "商品列表图制作方案",
+      "output": "无广告字主图、卖点图、商品资料图，独立 PNG 和整套 ZIP",
       "instructions": {
         "copy": "按商品识别、关键优势、规格和使用场景排序；比较数据必须有来源。",
         "image": "主图、细节、场景与尺寸图分工，保证 SKU 一致，按提供的平台规范排版。",
         "video": "",
         "qa": "核对商品数量、尺寸标注、图文事实及平台要求。"
       },
-      "limits": "尚未接入平台规范校验和完整列表成套执行。",
+      "limits": "按确认的像素尺寸验收，无具体尺寸时使用方案所示的画幅。指定纯白底主图时使用合格透明主体。平台的类目和发布审核另行核实。",
       "match": [],
-      "workflow": null
+      "workflow": "ecommerce_listing"
     },
     {
       "id": "detail_page",
       "name": "商品详情页编排",
       "category": "商品图",
-      "status": "reserve",
-      "version": "1.0.0",
+      "status": "workflow",
+      "version": "2.0.0",
       "source": {
         "url": "",
         "title": "Trupic 商家场景补充",
+        "additionalReference": "刺猬星球《音箱详情页》 https://www.super-i.cn/info-2333.html",
         "kind": "Trupic 自有方法",
         "definitionAvailable": false,
         "observed": "2026-11-22"
@@ -480,16 +486,16 @@
         "卖点证据",
         "规格与售后条件"
       ],
-      "output": "详情页内容及分屏设计方案",
+      "output": "商品首屏、实拍细节或商品介绍、选购信息连续排成一张 PNG",
       "instructions": {
         "copy": "先解决购买疑问，再给证据与规格；将确认参数原样保存。",
         "image": "按卖点、实拍细节、使用方式与规格分屏，连续页面保持品牌和阅读节奏。",
         "video": "",
         "qa": "逐屏核对证据、顺序、长文可读性及产品一致性。"
       },
-      "limits": "方法已保存，长页渲染与完整导出尚未接入。",
+      "limits": "使用商家实拍、定稿和已确认资料。缺少可定位的局部时保留商品介绍。",
       "match": [],
-      "workflow": null
+      "workflow": "detail_page"
     },
     {
       "id": "marketing_campaign",

@@ -448,6 +448,7 @@ def selected_copy(quotes, request):
 
 
 def apply_choice(spec, draft):
+    from .catalog_photos import clean_listing_copy
     role = spec["plan"].get("bundleRole")
     prior = spec.get("replacement", {})
     result = {**prior, **draft}
@@ -472,5 +473,6 @@ def apply_choice(spec, draft):
         result["title"] = draft["cta"] or draft["title"]
     elif role == "guideline":
         result["body"] = prior["body"]
+    clean_listing_copy(spec, result)
     spec["replacement"] = result
     spec["copySelected"] = True

@@ -6,6 +6,16 @@ SKILLS = {
         "description": "主图、卖点图、场景图，合格抠图另出白底图。",
         "roles": ["hero", "benefit", "scene"],
     },
+    "ecommerce_listing": {
+        "name": "商品列表套图",
+        "description": "同款实拍交付无广告字主图、卖点图和商品资料图。可在需求里指定每张导出的像素尺寸。",
+        "roles": ["listing_main", "benefit", "listing_info"],
+    },
+    "detail_page": {
+        "name": "商品详情长页",
+        "description": "把商品全貌、实拍细节和已确认的选购资料连续排成一张可下载的长图。",
+        "roles": ["longpage"],
+    },
     "promotion": {
         "name": "促销活动",
         "description": "统一活动主视觉、促销海报、价格图与横幅。填写已确认的优惠及有效期。",
@@ -48,6 +58,9 @@ SKILLS = {
     },
 }
 ROLE_NAMES = dict(
+    listing_main="商品列表主图",
+    listing_info="商品资料图",
+    longpage="商品详情长图",
     hero="主图",
     benefit="卖点图",
     scene="场景图",
