@@ -1,7 +1,7 @@
 """Product-specific art direction adapted from hiccai-poster, revision 46994ee."""
 
 import re
-from .design import requested_style, visual_requests
+from .design import KEEP_SOURCE_LIGHT, requested_style, visual_requests
 
 REVISION = "46994ee264893a0d22608b78cda2333bcfbb6ce2"
 
@@ -20,16 +20,19 @@ def product_light(plan):
         return ""
     original = plan.get("original", "")
     if (plan.get("layoutOverride") or plan.get("references") or "moment" in plan
-            or re.search(r"(?:只用|保持|沿用).{0,4}(?:原光|原片光|自然光)|(?:不要|避免|不用|禁止).{0,5}(?:逆光|侧光|改光|暗底|暗调)", original)):
+            or KEEP_SOURCE_LIGHT.search(original)
+            or re.search(r"(?:不要|避免|不用|禁止).{0,5}(?:逆光|侧光|暗底|暗调)", original)):
         return ""
     brief = visual_requests(original + "。" + plan.get("facts", ""))
     for pattern, light in ((r"亮面|镜面|釉面|抛光|长条反光", "gloss"),
                            (r"细纹|拉丝|编织纹|斜侧光", "raking"),
                            (r"哑光|雾面|磨砂", "soft"),
-                           (r"新品预热|预热海报|预热.{0,5}广告|逆光剪影|侧逆光", "rim")):
+                           (r"逆光剪影|侧逆光", "rim")):
         if re.search(pattern, brief):
             return light
-    return plan.get("skillPlan", {}).get("study", {}).get("light", "")
+    if light := plan.get("skillPlan", {}).get("study", {}).get("light"):
+        return light
+    return "rim" if re.search(r"新品预热|预热海报|预热.{0,5}广告", brief) else ""
 
 
 def direct(plan, style, product, focus):
@@ -285,6 +288,9 @@ def first_draft_treatment(plan, reading, *, transaction_copy=False, motif=None):
                 return "photo-grid", "reply", "让实拍水杯像在回消息，气泡尖角指向杯盖。"
         if detailed and energetic and not natural and not quiet and not re.search(negative + r"(?:双[色墨]|孔版|网点|印刷)", original):
             return "riso", None, "活动需要远看醒目，原片的明暗和边缘适合提取双色网点，旁边保留原色商品。"
+        if (plan.get("visualSource") == "photograph" and calm >= 0.48 and fit >= 0.58
+                and plan.get("skillPlan", {}).get("commercialVisuals", {}).get("mode") == "product"):
+            return "photo-grid", "bleed", "沿实拍已有的光色铺开画面，放大完整商品，在延展的色面排字。"
         if not re.search(negative + r"(?:留白|暗调|暗底|黑底|深色)", original):
             if quiet and (calm >= 0.12 or photo["tonalRange"] >= 80):
                 return "quiet-light", None, "给安静的场景留出空间，借原片的光色承托缩小后的商品。"

@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "skills": [
     {
+      "id": "trupic-commercial-visuals",
+      "name": "Trupic 商业视觉制作",
+      "category": "商业视觉",
+      "status": "integrated",
+      "version": "1.0.0",
+      "source": {"title": "Trupic 商业视觉学习手册", "kind": "项目内 Skill", "definitionAvailable": true, "observed": "2026-12-01"},
+      "inputs": ["交付目标", "商品或品牌资料", "相应实拍或参考"],
+      "output": "按用途选择的制作方法、画面与复核指令",
+      "instructions": {"copy": "", "image": "", "video": "", "qa": "按实际投放大小读第一眼信息，按原尺寸核对实物细节与定稿文字。"},
+      "limits": "按交付用途选择一个方向，具体课例须与需求和媒介相符。",
+      "match": [],
+      "workflow": null
+    },
+    {
       "id": "moments_poster",
       "name": "今天的朋友圈图文",
       "category": "商家社交",

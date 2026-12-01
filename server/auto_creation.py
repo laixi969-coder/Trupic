@@ -273,6 +273,8 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
                 common["videoMotion"] = motion
             elif v.get("videoMotion") == "economy" and agent_context:
                 raise ValueError("H3 经济背景用于上传商品图的 15 秒口播短片。")
+        if role not in ("copy","poster","alternate"):
+            p["bundleRole"]=role
         attach(p,kind,workflow=route["workflow"], overrides=overrides)
         # Recompile the visual brief for each output, retaining the shared facts
         # and exact copy. No model/API calls are needed for this path.
@@ -280,8 +282,6 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
             spec["variant"] = 1
             p["design"] = layout_alternative(p, cp, kind)
             p["layoutOverride"] = True
-        if role not in ("copy","poster","alternate"):
-            p["bundleRole"]=role
         if route["workflow"] in SHOP_PAGES and kind == "poster":
             prepare_page(spec, route["workflow"], role, brief, lines)
         if route["workflow"] == "brand" and kind == "poster":

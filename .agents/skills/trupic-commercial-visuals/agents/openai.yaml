@@ -1,0 +1,4 @@
+interface:
+  display_name: "Trupic 商业视觉制作"
+  short_description: "根据商品实拍与经营事实，制作和验收产品图、电商套图、品牌物料与广告海报"
+  default_prompt: "用 $trupic-commercial-visuals 根据我的商品实拍和资料制作上架套图，让每张图回答一个不同的购买问题。"

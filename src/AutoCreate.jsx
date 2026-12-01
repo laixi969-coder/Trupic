@@ -303,6 +303,7 @@ export default function AutoCreate({ assets, draft, patch, refresh, textRef, che
         <h4>{item.label}</h4>
         {item.modelPoster && <button type="button" className="bundle-image" onClick={() => setZoom({label:"模型创意稿", preview:item.modelPoster})}><img src={item.modelPoster} alt="模型整张创意稿" /><span>模型创意稿</span></button>}
         {item.modelPosterReview && item.modelPosterReview.status !== "matched" && <p>创意稿读字 · {item.modelPosterReview.reason}</p>}
+        {item.modelPosterReview?.appearance && item.modelPosterReview.appearance.status !== "pass" && <p>创意稿画面对照 · {item.modelPosterReview.appearance.reason}</p>}
         {item.text ? <p className="auto-copy-text">{item.text}</p> : item.preview ? <button type="button" className="bundle-image" onClick={() => setZoom(item)} aria-label={"预览" + item.label}><img src={item.preview} alt={item.label} />{item.video && <span className="auto-video-tag">▶ 播放短片</span>}</button> : <div className="bundle-placeholder" role="status">{statusText[item.state]}</div>}
         {item.directions && <details className="auto-facts"><summary>查看创作提示词与模型</summary>
           {item.copyEngine && <p>文案来源 · {item.copyEngine}</p>}<p>提示词来源 · {item.promptEngine}</p>

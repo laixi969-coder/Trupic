@@ -4022,6 +4022,11 @@ class WorkflowTests(unittest.TestCase):
 
             before = reservations()
             self.assertEqual(before, {copy_job: 0, poster_job: 1})
+            # A restarted worker can legitimately claim a job older than its own process.
+            with studio.db(True) as c:
+                c.execute("UPDATE job SET state='running',worker_pid=?,worker_started=?,created=? WHERE id=?",
+                          (os.getppid(), studio.now(), "2000-01-01T00:00:00+00:00", copy_job))
+            self.assertEqual(studio.recover_jobs(), [])
             with studio.db(True) as c:
                 c.execute("UPDATE job SET state='running',worker_pid=NULL,stage='正在准备素材和文案' WHERE id=?",
                           (copy_job,))
@@ -4271,6 +4276,9 @@ class WorkflowTests(unittest.TestCase):
         with patch("server.model.route", return_value=dict(model="writer", url="", provider="test")), patch("server.model.ask", side_effect=replies) as ask:
             response = post(self.c, "copy-options", quote=q["quote"])
         self.assertEqual(response.status_code, 200, response.json)
+        quoted = studio.quotes.loads(q["quote"])
+        plan = next(i["spec"]["plan"] for i in quoted["items"] if i["spec"]["kind"] == "poster")
+        self.assertEqual(ask.call_args_list[0].args[1]["本件物料的选稿要求"], plan["skillPlan"]["commercialVisuals"]["copy"])
         self.assertIn("接收人", ask.call_args_list[1].args[1]["改写要求"])
         self.assertNotIn("shareTo", ask.call_args.args[1]["候选"][0])
         self.assertNotIn("socialPost", response.json["options"][0])
@@ -4293,6 +4301,13 @@ class WorkflowTests(unittest.TestCase):
                              asset=asset_id, assetConfirmed=True, assetMode="original",
                              deliveryMode="image", imageCount=1, ratio="portrait").json
                 self.assertTrue(quote["ready"], quote)
+                plans = {i["role"]: i["spec"]["plan"]["skillPlan"] for i in studio.quotes.loads(quote["quote"])["items"]}
+                self.assertNotIn("commercialVisuals", plans["copy"])
+                for role in roles:
+                    self.assertEqual(plans[role]["commercialVisuals"]["mode"], "brand" if "品牌" in brief else "ecommerce")
+                if "listing_main" in roles:
+                    self.assertNotIn("study", plans["listing_main"])
+                    self.assertIn("原包装", plans["listing_main"]["commercialVisuals"]["visual"])
                 run = submit_with_copy(self.c, "creations", quote=quote["quote"], confirmedCost=quote["cost"], requestKey=uuid.uuid4().hex).json
                 self.assertEqual([i["role"] for i in run["items"] if i["kind"]=="poster"], roles)
                 for item in run["items"]:
@@ -4344,24 +4359,31 @@ class WorkflowTests(unittest.TestCase):
         from server import model_poster
         package, _ = self.bundle_plan()
         asset_id = studio.quotes.loads(package["quote"])["specs"][0]["asset"]
-        qargs = dict(brief="请为抹茶粉制作一张广告海报，模型直出。参考课程2747。主标题用「茶香在这里」。",
+        qargs = dict(brief="请为抹茶粉制作一张新品预热海报，希望用逆光剪影。主标题用「茶香在这里」。",
                      asset=asset_id, assetMode="original", assetConfirmed=True,
                      deliveryMode="image", imageCount=1, ratio="portrait")
         connection = ("edit", {"model":"fixture-editor", "url":"https://example.invalid/edits", "provider":"test", "key":""})
         def editor(cfg, reference, prompt, fields, timeout):
             self.assertGreater(min(reference.size), 200)
             self.assertIn("茶香在这里", prompt)
+            self.assertIn(method["visual"], prompt)
             self.assertNotIn("空背景", prompt)
             out = io.BytesIO()
             Image.new("RGB", (600,800), "#ecbb5d").save(out, "PNG")
             return out.getvalue()
         audits = [dict(status="review",reason="读到额外文字",correction="让背景保持无字",readback=["额外文字"]),
                   dict(status="matched",reason="已从成图读到确认文案。",readback=["茶香在这里"])]
+        appearances = [dict(status="repair", reason="罐盖右侧多出卡扣，恢复原图的平滑边缘。"),
+                       dict(status="pass", reason="罐盖与原图一致。")]
         with patch.object(model_poster, "connection", return_value=connection), patch.object(
-                model_poster, "request_edit", side_effect=editor) as sent, patch.object(model_poster, "review_words", side_effect=audits):
+                model_poster, "request_edit", side_effect=editor) as sent, patch.object(
+                model_poster, "review_words", side_effect=audits), patch.object(
+                model_poster, "review_appearance", side_effect=appearances) as compare:
             quote = post(self.c, "creations/plan", **qargs).json
             self.assertIn("整张创意稿", "".join(quote["notes"]))
             spec = next(i["spec"] for i in studio.quotes.loads(quote["quote"])["items"] if i["spec"]["kind"] == "poster")
+            method = spec["plan"]["skillPlan"]["commercialVisuals"]
+            self.assertIn("trupic-commercial-visuals", [s["id"] for s in spec["plan"]["skillPlan"]["skills"]])
             self.assertEqual(spec["plan"]["skillPlan"]["study"]["id"], "2747")
             self.assertIn("侧逆光", spec["plan"]["promptBrief"]["prompts"]["image"])
             run = submit_with_copy(self.c, "creations", quote=quote["quote"], confirmedCost=quote["cost"],
@@ -4371,9 +4393,12 @@ class WorkflowTests(unittest.TestCase):
                 self.assertEqual(job["state"], "complete", job.get("error"))
         self.assertEqual(sent.call_count, 2)
         self.assertIn("让背景保持无字", sent.call_args.args[2])
+        self.assertIn(appearances[0]["reason"], sent.call_args.args[2])
+        self.assertEqual(compare.call_args.args[2], method)
         self.assertNotIn("额外文字", sent.call_args.args[2])
         output = self.c.get("/api/creations/"+run["id"]).json["items"][-1]
         self.assertEqual(output["modelPosterReview"]["status"], "matched")
+        self.assertEqual(output["modelPosterReview"]["appearance"], appearances[1])
         with self.c.get(output["modelPoster"]) as response, Image.open(io.BytesIO(response.data)) as im:
             self.assertEqual(im.size, (1080, 1440))
         with self.c.get(run["download"]) as response, zipfile.ZipFile(io.BytesIO(response.data)) as package:
@@ -4391,3 +4416,4 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn("一杯抹茶", regenerated.call_args.args[2])
         versions = self.c.get(f"/api/works/{work}").json["versions"]
         self.assertEqual({v["n"] for v in versions if v["modelPoster"]}, {1, 2})
+        self.assertTrue(all(v["plan"]["skillPlan"]["commercialVisuals"] == method for v in versions))

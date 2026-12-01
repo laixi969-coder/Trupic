@@ -13,7 +13,7 @@ description: 为 Trupic 商家创作选择海报、商品图、广告、社交�
 
 海报任务使用 [海报设计](../trupic-poster-design/SKILL.md)，商品保真与排版执行规则使用 [商业海报](../trupic-commercial-poster/SKILL.md)。列表套图用 ecommerce_listing，详情长页用 detail_page，品牌规范、应用卡和横幅用 brand。其他业务按目录中的交付规格和适用范围选择。
 
-安排商品布光、电商套图、品牌系列或广告海报时，按交付物查阅[刺猬星球四类教程学习手册](../../../docs/research/super-i-commercial-visuals.md)。97 篇已发布教程分别写入[可执行方法表](references/super-i-methods.json)。按媒介、简报与商家标注选一条，将取景或分镜决策带入选稿、制图和复核。适用的布光与原图特写还控制分层排版器。手册提供逐课来源、真实导出与返修对照。短片分镜仅在商家需要动态内容时使用。
+安排商品布光、电商套图、品牌系列或广告海报时，使用商业视觉制作 Skill。它按交付物选择选稿、取景及验收要求，再按媒介、简报和商家标注选取课例。白底图、列表主图和品牌规范卡按各自的交付规格制作。适用的布光与原图特写也控制分层排版器。[商业视觉制作](../trupic-commercial-visuals/SKILL.md) · [课例索引](../trupic-commercial-visuals/references/cases.json) · [学习手册与实测](../../../docs/research/super-i-commercial-visuals.md)
 
 文案和画面共用商品事实、目标受众、核心命题及版式约束。文案为画面保留可读空间，画面反馈标题长度与遮挡问题。价格、规格和限定条件不参与创意改写。视频增加统一的镜头编号、时间、画面动作、字幕与声音指令。
 

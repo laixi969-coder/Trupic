@@ -94,8 +94,15 @@ def photograph(plan, asset, background, size, index, image_layers, repair, ts, d
         if source:
             with Image.open(source) as opened:
                 photo = opened.convert("RGBA" if "A" in opened.getbands() else "RGB")
+        light = art.get("productLight") or art.get("lighting")
+        if (treatment == "photo-grid" and plan.get("design", {}).get("photoLayout") == "bleed"
+                and plan.get("visualSource") == "photograph"
+                and plan.get("skillPlan", {}).get("commercialVisuals", {}).get("mode") == "product"):
+            # Continue the actual light at the edges of an opaque product photograph.
+            # A separate studio plate would leave a visible rectangle around the original.
+            light = ""
         return picture_layout(
-            treatment, size, photo, art.get("productLight") or art.get("lighting"), image_layers, photo_area, repair,
+            treatment, size, photo, light, image_layers, photo_area, repair,
             reference_color=next((r["color"] for r in plan.get("references",[]) if r["role"]=="color"),None),
             framed=plan.get("design", {}).get("photoLayout", "framed") == "framed" if treatment == "photo-grid" else None,
             background=background if asset and treatment == "photo-grid" and not repair else None,

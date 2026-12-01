@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from .design import visual_requests
+from .design import KEEP_SOURCE_LIGHT, direction, visual_requests
 
 CATALOG_PATH = (
     Path(__file__).resolve().parents[1]
@@ -13,7 +13,11 @@ CATALOG_PATH = (
 )
 CATALOG = json.loads(CATALOG_PATH.read_text())["skills"]
 BY_ID = {item["id"]: item for item in CATALOG}
-STUDIES = json.loads(CATALOG_PATH.with_name("super-i-methods.json").read_text(encoding="utf-8"))
+COMMERCIAL_SKILL = "trupic-commercial-visuals"
+COMMERCIAL_REFS = CATALOG_PATH.parents[2] / COMMERCIAL_SKILL / "references"
+VISUAL_MODES = json.loads((COMMERCIAL_REFS / "production.json").read_text(encoding="utf-8"))
+STUDIES = [case for case in json.loads((COMMERCIAL_REFS / "cases.json").read_text(encoding="utf-8"))
+           if case["status"] == "tutorial"]
 STUDY_ID = re.compile(r"(?:课程|课例|案例|教程)[#编号第：:\s]*(\d{4})(?!\d)")
 FORMAT_TERMS = {"新品预热", "列表套图", "商品列表图", "电商套图", "商品详情长页", "详情长图",
                 "卖点海报", "卖点图", "品牌物料", "品牌规范", "品牌识别", "产品片"}
@@ -25,6 +29,7 @@ def study_for(plan, kind):
         return None
     original = plan.get("original", "")
     positive = visual_requests(original)
+    keep_light = KEEP_SOURCE_LIGHT.search(original)
     rejected = re.findall(r"(?:不要|避免|禁止|不用|别用|不想|不需要|不使用|不采用)([^，,。；;！？\n]*)", original)
     def normalize(value):
         return re.sub(r"\s+", "", value).casefold()
@@ -39,15 +44,16 @@ def study_for(plan, kind):
     ])))
     best, best_score = None, (0, 0, 0)
     for study in STUDIES:
-        if study["media"] not in (media, "both"):
+        if study["media"] not in (media, "both") or (keep_light and study.get("light")):
+            continue
+        title = normalize(study["title"])
+        terms = [normalize(tag) for tag in study["keywords"]]
+        if any(term in clause or (len(clause) >= 2 and clause in term)
+               for clause in exclusions for term in [title, *terms]):
             continue
         if explicit:
             if study["id"] == explicit.group(1):
                 return study
-            continue
-        title = normalize(study["title"])
-        terms = [normalize(tag) for tag in study["match"]]
-        if any(term in clause for clause in exclusions for term in [title, *terms]):
             continue
         # A named product or technique is more informative than the output format.
         hits = [term for term in terms if term in brief or term in context]
@@ -56,6 +62,33 @@ def study_for(plan, kind):
         if score > best_score:
             best, best_score = study, score
     return best
+
+
+def commercial_mode(plan, kind, workflow, brief, study):
+    """Prefer the requested deliverable. A course can refine it but cannot change the medium."""
+    if kind not in ("poster", "video"):
+        return None
+    if not workflow and re.search(r"生日(?:邀请函|请柬)|婚礼请柬|家庭相册|家庭合照", brief) and not re.search(
+        r"商品|产品|促销|品牌|广告|门店|课例|教程|课程", brief
+    ):
+        return None
+    for mode, guide in VISUAL_MODES.items():
+        if workflow in guide["workflows"]:
+            if kind == "video":
+                return "motion"
+            return "product" if mode == "motion" else mode
+    for mode, guide in VISUAL_MODES.items():
+        if guide.get("match") and re.search(guide["match"], brief, re.I):
+            return "motion" if kind == "video" else mode
+    if study:
+        if kind == "video":
+            return "motion"
+        return next(mode for mode, guide in VISUAL_MODES.items() if guide["label"] == study["categories"][0])
+    if (re.search(r"商品|产品|新品|上新|推广|营销|宣传|广告|品牌|卖点|门店|顾客|带货", brief)
+            or plan.get("promotedItem") or direction(brief, plan.get("profile") or {})[0] != "general"
+            or (plan.get("profile") or {}).get("product")):
+        return "motion" if kind == "video" else "advertising"
+    return None
 
 
 def packages(c):
@@ -383,6 +416,10 @@ def attach(plan, kind, workflow=None, overrides=None):
                 and any(word.lower() in brief for word in item["match"])
             )
     brief = visual_requests(plan.get("original", "")).lower()
+    study = study_for(plan, kind)
+    mode = commercial_mode(plan, kind, workflow, brief, study)
+    if mode:
+        ids.append(COMMERCIAL_SKILL)
     for item in (overrides or {}).values():
         if (
             item.get("enabled", True)
@@ -395,10 +432,19 @@ def attach(plan, kind, workflow=None, overrides=None):
         ):
             ids.extend([*item["requires"], item["id"]])
     chosen = snapshot(ids, overrides)
-    if chosen["skills"] and (study := study_for(plan, kind)):
-        chosen["study"] = {k: study[k] for k in ("id", "title", "source", "direction", "light", "detail") if k in study}
+    if mode and any(item["id"] == COMMERCIAL_SKILL for item in chosen["skills"]):
+        guide = VISUAL_MODES[mode]
+        role = guide.get("roles", {}).get(plan.get("bundleRole"), {})
+        method = {key: role.get(key, guide[key]) for key in ("label", "copy", "visual", "qa")}
+        if study and role.get("useCase", True):
+            chosen["study"] = {k: study[k] for k in ("id", "title", "source", "direction", "light", "detail") if k in study}
+            method["visual"] = study["direction"]
+        elif mode == "product" and KEEP_SOURCE_LIGHT.search(plan.get("original", "")):
+            method["visual"] = guide["sourceLight"]
+        chosen["commercialVisuals"] = {"mode": mode, **method}
         stage = "image" if kind == "poster" else "video"
-        chosen["instructions"][stage].append(study["direction"])
-        chosen["instructions"]["qa"].append("在交付画面核对本次取景与商品原始资料。" + study["direction"])
+        chosen["instructions"]["copy"].append(method["copy"])
+        chosen["instructions"][stage].append(method["visual"])
+        chosen["instructions"]["qa"].append(method["qa"] + (method["visual"] if "study" in chosen else ""))
     plan["skillPlan"] = chosen
     return chosen

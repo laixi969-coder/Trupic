@@ -9,6 +9,7 @@ RULES = (
     / ".agents/skills/trupic-commercial-poster/references/directions.json"
 )
 DIRECTIONS = json.loads(RULES.read_text())
+KEEP_SOURCE_LIGHT = re.compile(r"(?:只用|保持|沿用|保留).{0,4}(?:原光|原片光|原图光|自然光)|(?:不要|避免|不用|禁止|别).{0,4}(?:改光|重打光|重新布光)")
 
 
 def direction(brief, profile):

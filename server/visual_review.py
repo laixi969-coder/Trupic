@@ -648,6 +648,10 @@ def compact_review(dest, spec, cfg, layout):
             schema["properties"]["defects"] = {"type": "array", "items": {"type": "string", "enum": [
                 "text_outside_canvas", "text_over_product", "product", "background", "legibility", "other"]}}
             schema["required"].append("defects")
+        if method := spec["plan"].get("skillPlan", {}).get("commercialVisuals"):
+            system += "本次物料的复核重点为「" + method["qa"] + "」。"
+            if study := spec["plan"]["skillPlan"].get("study"):
+                system += "对照本次取景要求，指出成品上的依据。" + study["direction"]
         observation = model.chat_request(
             review_cfg,
             cfg["model"],

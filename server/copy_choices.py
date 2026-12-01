@@ -94,6 +94,8 @@ def write_options(spec, tenant, previous=()):
         "已知事实": plan["facts"],
         "原图观察": wenan.photo_observation(plan),
     }
+    if method := plan.get("skillPlan", {}).get("commercialVisuals"):
+        inputs["本件物料的选稿要求"] = method["copy"]
     if study := plan.get("skillPlan", {}).get("study"):
         inputs["画面构思可用的取景方法（商品事实仍取自商家资料）"] = study["direction"]
     if plan.get("moment"):

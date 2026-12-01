@@ -1006,7 +1006,7 @@ def produce(id):
         model_job.reset(token)
 
 
-def worker_alive(pid, created=None):
+def worker_alive(pid, claimed=None):
     """A recycled process ID must not keep a job from an earlier process running forever."""
     if not pid:
         return False
@@ -1016,7 +1016,7 @@ def worker_alive(pid, created=None):
         return False
     except PermissionError:
         return True
-    if created is None:
+    if claimed is None:
         return True
     try:
         started = subprocess.run(
@@ -1024,7 +1024,7 @@ def worker_alive(pid, created=None):
             env={**os.environ, "LC_ALL": "C"}, timeout=5,
         ).stdout.strip()
         boot = dt.datetime.strptime(started, "%a %b %d %H:%M:%S %Y").astimezone(dt.UTC)
-        return boot <= dt.datetime.fromisoformat(created)
+        return boot <= dt.datetime.fromisoformat(claimed)
     except (OSError, ValueError, subprocess.SubprocessError):
         return True
 
@@ -1033,7 +1033,7 @@ def recover_jobs():
     """Requeue running jobs whose worker died before settling. Credits stay reserved once."""
     with db() as c:
         rows = c.execute(
-            "SELECT id,tenant,work,cost,worker_pid,created FROM job WHERE state='running'"
+            "SELECT id,tenant,worker_pid,worker_started,created FROM job WHERE state='running'"
         ).fetchall()
         with ACTIVE_LOCK:
             tracked = set(RECOVERIES)
@@ -1056,19 +1056,20 @@ def recover_jobs():
     for j in rows:
         if j["id"] in active:
             continue
-        if j["worker_pid"] != os.getpid() and worker_alive(j["worker_pid"], j["created"]):
+        if j["worker_pid"] != os.getpid() and worker_alive(j["worker_pid"], j["worker_started"] or j["created"]):
             continue
+        owner = (j["id"], j["worker_pid"], j["worker_started"])
         if RECOVERIES.get(j["id"], 0) >= 2:
             # The same job keeps losing its worker: release the reservation instead of re-running.
             with db(True) as c:
-                if c.execute("UPDATE job SET state='failed',error=?,stage=NULL WHERE id=? AND state='running'",
-                             ("制作中断，预占积分已退回。请重试。", j["id"])).rowcount:
+                if c.execute("UPDATE job SET state='failed',error=?,stage=NULL WHERE id=? AND state='running' AND worker_pid IS ? AND worker_started IS ?",
+                             ("制作中断，预占积分已退回。请重试。", *owner)).rowcount:
                     wallet.finish(c, j["tenant"], j["id"], False)
             RECOVERIES.pop(j["id"], None)
             continue
-        RECOVERIES[j["id"]] = RECOVERIES.get(j["id"], 0) + 1
         with db(True) as c:
-            if c.execute("UPDATE job SET state='queued',stage=NULL WHERE id=? AND state='running'", (j["id"],)).rowcount:
+            if c.execute("UPDATE job SET state='queued',stage=NULL WHERE id=? AND state='running' AND worker_pid IS ? AND worker_started IS ?", owner).rowcount:
+                RECOVERIES[j["id"]] = RECOVERIES.get(j["id"], 0) + 1
                 recovered.append(j["id"])
     for id in recovered:
         pool.submit(produce, id)
@@ -1083,7 +1084,7 @@ def produce_job(id):
         if not j:
             return
         c.execute(
-            "UPDATE job SET state='running',worker_pid=? WHERE id=?", (os.getpid(), id)
+            "UPDATE job SET state='running',worker_pid=?,worker_started=? WHERE id=?", (os.getpid(), now(), id)
         )
     t, work, n = j["tenant"], j["work"], j["version"]
     s = json.loads(j["spec"])
@@ -1484,6 +1485,10 @@ def produce_job(id):
                     + art["concept"],
                 }
             )
+        if method := p.get("skillPlan", {}).get("commercialVisuals"):
+            study = p["skillPlan"].get("study")
+            title = f" · {study['title']}（{study['id']}）" if study else ""
+            checks.append({"label": "商业视觉制作方法", "detail": method["label"] + title + " · " + method["visual"]})
         if reference := p.get("learnedMethod"):
             checks.append(
                 {
@@ -1558,6 +1563,8 @@ def produce_job(id):
             cp["modelPosterReview"] = model_poster.deliver(dest, selection, p, cp, ap.with_name("original.png") if ap else None)
             cp["modelPosterEngine"] = selection["model"]
             checks.append(dict(label="模型创意稿读字", detail=cp["modelPosterReview"]["reason"]))
+            if appearance := cp["modelPosterReview"].get("appearance"):
+                checks.append(dict(label="模型创意稿画面对照", detail=appearance["reason"]))
         with db(True) as c:
             object_storage.enqueue(c,dest,["poster.png","model-poster.png","offer-poster.png","copy.txt","poster.svg","video.mp4","edit.zip","open-design.zip","captions.srt"])
             if n == 1:
@@ -2335,9 +2342,9 @@ def start():
     # Nothing can still be running on a host where this process is the only producer.
     with db(True) as c:
         for j in c.execute(
-            "SELECT id,worker_pid,created FROM job WHERE state='running'"
+            "SELECT id,worker_pid,COALESCE(worker_started,created) AS claimed FROM job WHERE state='running'"
         ).fetchall():
-            if not worker_alive(j["worker_pid"], j["created"]):
+            if not worker_alive(j["worker_pid"], j["claimed"]):
                 c.execute("UPDATE job SET state='queued',stage=NULL WHERE id=?", (j["id"],))
         pending = [
             row[0] for row in c.execute("SELECT id FROM job WHERE state='queued'")

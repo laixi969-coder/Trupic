@@ -124,6 +124,7 @@ def init():
             ("cases", "scenario", "TEXT DEFAULT ''"),
             ("rules", "case_id", "TEXT DEFAULT ''"),
             ("job", "worker_pid", "INTEGER"),
+            ("job", "worker_started", "TEXT"),
             ("job", "copy_checkpoint", "TEXT"),
             ("job", "visual_review", "TEXT"),
             ("job", "stage", "TEXT"),

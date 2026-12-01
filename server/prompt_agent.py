@@ -81,18 +81,22 @@ def full_poster_prompt(plan, copy):
     subject = reading.get("product") or plan["subject"]
     brief = [f"为「{subject}」设计一张完整的中文广告海报，{ratio}，目标尺寸 {output['width']} × {output['height']}。"]
     if plan.get("visualSource") in ("cutout", "photograph"):
-        brief.append("以参考原图为准，保留这款商品的外形、原色、结构和实物标识。")
+        brief.append("以参考原图为准，逐处保留这款商品的轮廓、原色、部件与实物标识，光影沿原有表面延展。")
     else:
         brief.append("依照简报创作概念画面，品牌及商品信息以已确认资料为准。")
     detail = plan.get("markedDetail") or (plan.get("sourceReview") or {}).get("visualDetail") or {}
     if label := detail.get("label"):
         brief.append("原图取景重点为「" + label + "」。")
-    study = plan.get("skillPlan", {}).get("study", {})
+    skill_plan = plan.get("skillPlan") or {}
+    study = skill_plan.get("study", {})
+    method = (skill_plan.get("commercialVisuals") or {}).get("visual") or study.get("direction")
     idea = (copy.get("visualIdea") or art.get("modelConcept") or reading.get("visual")
-            or study.get("direction") or reading.get("focus"))
+            or reading.get("focus"))
     if idea:
         brief.append(idea)
-    if (light := PRODUCT_LIGHTS.get(art.get("productLight"))) and not (idea == study.get("direction") and study.get("light") == art.get("productLight")):
+    if method and method not in (idea or ""):
+        brief.append(method)
+    if (light := PRODUCT_LIGHTS.get(art.get("productLight"))) and study.get("light") != art["productLight"]:
         brief.append(light)
     design = plan.get("design") or {}
     if plan.get("layoutOverride") or design.get("selection", "auto") != "auto" or requested_style(plan["original"]):
@@ -177,8 +181,8 @@ def optimize(spec, *, infer=True, previous=None):
     refinements = {}
     constraints = [
         v.strip()
-        for v in re.split("[，。；！\n]", plan["original"])
-        if re.search("不要|必须|保留|禁止|不能|只用|避免", v)
+        for v in re.split(r"[，,。；;！？\n]", plan["original"])
+        if re.search("不要|必须|保留|禁止|不能|只用|避免|不用|别(?:用|加|画|写|放|做|公布|显示)|不(?:公布|显示|添加|展示)", v)
     ]
     if previous:
         reading.update(previous["reading"])

@@ -7,6 +7,7 @@
 <button wx:if="{{version.modelPoster}}" class="secondary" bindtap="previewModelPoster">查看模型创意稿</button>
 <button wx:if="{{version.modelPoster}}" class="secondary" disabled="{{busy}}" data-model="1" bindtap="save">保存模型创意稿到相册</button>
 <view wx:if="{{version.modelPosterReview && version.modelPosterReview.status !== 'matched'}}" class="note">{{version.modelPosterReview.reason}}</view>
+<view wx:if="{{version.modelPosterReview.appearance && version.modelPosterReview.appearance.status !== 'pass'}}" class="note">创意稿画面对照 · {{version.modelPosterReview.appearance.reason}}</view>
 <button class="secondary spaced" bindtap="copy">复制文案</button>
 <button wx:if="{{!isMoment && version.fullPosterPrompt}}" class="link" bindtap="copyPosterPrompt">复制整张海报直出提示词</button>
 <view wx:if="{{isMoment}}" class="row spaced">

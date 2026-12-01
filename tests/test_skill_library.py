@@ -26,7 +26,41 @@ class SkillLibraryTests(unittest.TestCase):
         self.assertNotIn("banner_design", selected)
         self.assertEqual(attach(plan, "copy")["skills"], [])
         selected = {item["id"] for item in attach(plan, "video")["skills"]}
-        self.assertEqual(selected, {"poster_design", "video_storyboard"})
+        self.assertEqual(selected, {"poster_design", "video_storyboard", "trupic-commercial-visuals"})
+
+    def test_commercial_skill_routes_the_requested_output_and_honors_its_switch(self):
+        from server.skill_library import COMMERCIAL_SKILL, VISUAL_MODES
+
+        for brief, kind, expected in (
+            ("汽车棚拍，想让人看见车漆。", "poster", "product"),
+            ("用磁吸充电宝照片做商品详情长页。", "poster", "ecommerce"),
+            ("品牌规范卡和应用横幅。", "poster", "brand"),
+            ("给门店做一张到店海报。", "poster", "advertising"),
+            ("用商品实拍做只拍外观的短片。", "video", "motion"),
+        ):
+            with self.subTest(brief=brief):
+                selected = attach({"original": brief}, kind)
+                method = selected["commercialVisuals"]
+                self.assertEqual(method["mode"], expected)
+                self.assertIn(method["copy"], selected["instructions"]["copy"])
+                stage = "image" if kind == "poster" else "video"
+                self.assertIn(method["visual"], selected["instructions"][stage])
+                self.assertTrue(any(method["qa"] in s for s in selected["instructions"]["qa"]))
+        no_case = attach({"original": "给门店做一张到店海报。"}, "poster")
+        self.assertEqual(no_case["commercialVisuals"]["visual"], VISUAL_MODES["advertising"]["visual"])
+        self.assertNotIn("study", no_case)
+        for brief, kind in (("给朋友画一张生日邀请函，不要广告海报。", "poster"), ("汽车棚拍", "copy")):
+            self.assertNotIn("commercialVisuals", attach({"original": brief}, kind))
+        plan = {"original": "汽车棚拍，要看车漆。"}
+        disabled = attach(plan, "poster", overrides={COMMERCIAL_SKILL: {"enabled": False}})
+        self.assertNotIn("study", disabled)
+        self.assertNotIn("commercialVisuals", disabled)
+        self.assertNotIn(COMMERCIAL_SKILL, [s["id"] for s in disabled["skills"]])
+        personal = {"original": "给家人做张生日邀请函，不要商品海报。", "profile": {"product": "磁吸充电宝"}}
+        self.assertNotIn("commercialVisuals", attach(personal, "poster"))
+        original_light = attach({"original": "拍车漆特写，保留原图光。"}, "poster")
+        self.assertNotIn("study", original_light)
+        self.assertEqual(original_light["commercialVisuals"]["visual"], VISUAL_MODES["product"]["sourceLight"])
 
     def test_reserves_cannot_be_submitted_as_execution_plans(self):
         for item in catalog():

@@ -4,6 +4,7 @@ import tempfile
 import re
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
@@ -22,7 +23,7 @@ class SkillLayoutTests(unittest.TestCase):
         self.assertEqual({s["id"] for s in STUDIES}, documented - {"2735"})
         self.assertEqual(len(STUDIES), 97)
         for study in STUDIES:
-            self.assertIn(study["method"], index)
+            self.assertIn(study["observation"], index)
             self.assertIn(study["source"], index)
             for kind, media in (("poster", "image"), ("video", "video")):
                 if study["media"] in (media, "both"):
@@ -42,14 +43,80 @@ class SkillLayoutTests(unittest.TestCase):
         direction = selected["study"]["direction"]
         self.assertIn(direction, selected["instructions"]["image"])
         self.assertTrue(any(direction in s for s in selected["instructions"]["qa"]))
-        self.assertIn(direction, full_poster_prompt(plan, {"title": "听听这一段"}))
+        approved = "把耳机递给桌对面的同事，让两个人的视线落在耳罩上。"
+        prompt = full_poster_prompt(plan, {"title": "听听这一段", "visualIdea": approved})
+        self.assertIn(approved, prompt)
+        self.assertEqual(prompt.count(direction), 1)
+        self.assertEqual(full_poster_prompt(plan, {"title": "听听这一段", "visualIdea": direction}).count(direction), 1)
         self.assertEqual(study_for(dict(original="请做商品详情长页，商品是磁吸充电宝。"), "poster")["id"], "2780")
         self.assertIsNone(study_for(dict(original="耳机新品预热，不要逆光剪影。"), "poster"))
+        self.assertIsNone(study_for(dict(original="参考课程2747，但不要逆光。"), "poster"))
         self.assertIsNone(study_for(dict(original="请给耳机做张海报。"), "poster"))
         self.assertIsNone(study_for(dict(original="参考穿搭快切"), "poster"))
         self.assertIsNone(study_for(dict(original="这件商品标价2747元。"), "poster"))
         plan["original"] += "只用原片光。"
         self.assertEqual(product_light(plan), "")
+
+    def test_whole_product_photo_uses_its_own_light_and_keeps_source_pixels(self):
+        from PIL import ImageChops
+        from server.art_direction import first_draft_treatment, product_light
+        from server.campaign_frame import photograph
+        from server.media import photo_layout_features
+        from server.skill_library import attach
+
+        photo = Path(__file__).resolve().parents[1] / "server/scenes/auto.webp"
+        plan = dict(original="给轿车做新品预热海报，要看见车漆和车身线条。", visualSource="photograph",
+                    design={"selection": "auto"}, photoFeatures=photo_layout_features(photo))
+        attach(plan, "poster")
+        self.assertEqual(product_light(plan), "gloss")
+        style, mode, _ = first_draft_treatment(plan, {"first": "product"})
+        self.assertEqual((style, mode), ("photo-grid", "bleed"))
+        plan["design"]["photoLayout"] = mode
+        plan["posterArt"] = {"composition": style, "productLight": "gloss"}
+        scene, box = photograph(plan, photo, None, (405,540), 0, [], False, None,
+                                photo_area=(0,0,405,400))
+        left, top, right, bottom = box
+        with Image.open(photo) as original:
+            placed = original.convert("RGB").resize((right-left, bottom-top), Image.Resampling.LANCZOS)
+            self.assertIsNone(ImageChops.difference(placed, scene.crop(box)).getbbox())
+        self.assertGreater(right - left, scene.width * .6)
+        y = top + (bottom - top) // 6
+        inner = scene.getpixel((left, y))
+        outer = scene.getpixel((left-1, y))
+        self.assertLess(max(abs(a-b) for a, b in zip(inner, outer)), 8)
+
+    def test_visible_product_defect_repairs_the_model_export_even_when_ocr_matches(self):
+        from server import model_poster
+        from server.skill_library import attach
+
+        plan = {"original": "汽车棚拍，要能看清车漆。", "profile": {}, "output": {"width": 400, "height": 480}}
+        method = attach(plan, "poster")["commercialVisuals"]
+        copy = {"title": "看侧影猜车", "fullPosterPrompt": method["visual"]}
+        feedback = "前轮上方多出标记，请恢复原图连续的车漆面。"
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            photo = folder / "original.png"
+            Image.new("RGB", (400, 480), "silver").save(photo)
+
+            def render(stage, selection, prompt, original, output):
+                stage.mkdir()
+                Image.new("RGB", (400, 480), "blue").save(stage / "model-poster.png")
+
+            with patch.object(model_poster, "render_draft", side_effect=render) as rendered, patch.object(
+                model_poster, "review_words", side_effect=lambda *args: {"status": "matched", "reason": "文字齐全。"}
+            ), patch.object(model_poster.model, "route", return_value={"model": "reviewer"}), patch.object(
+                model_poster.model, "routed_chat", side_effect=[
+                    ({"status": "repair", "reason": feedback}, "reviewer"),
+                    ({"status": "pass", "reason": "车漆面连续。"}, "reviewer"),
+                ]
+            ) as reviewed:
+                report = model_poster.deliver(folder, {}, plan, copy, photo)
+            content = reviewed.call_args.args[1][-1]["content"]
+            self.assertEqual(len([v for v in content if v["type"] == "image_url"]), 2)
+            self.assertIn(method["qa"], content[0]["text"])
+            self.assertIn(feedback, rendered.call_args.args[2])
+            self.assertEqual((report["attempts"], report["appearance"]["status"]), (2, "pass"))
+            self.assertTrue((folder / "model-poster.png").is_file())
 
     def test_confirmed_information_is_visible_in_each_applicable_layout(self):
         with tempfile.TemporaryDirectory() as folder:

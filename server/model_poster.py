@@ -174,8 +174,40 @@ def review_words(target, original, expected):
                 correction="".join(corrections), readback=visible)
 
 
+def review_appearance(target, original, method):
+    """Compare the actual model export to its reference and the signed visual direction."""
+    from .visual_review import compact_local_vision, image_message, review_schema, source_images
+
+    cfg = model.route("vision")
+    if not cfg.get("model"):
+        return None
+    content = [{"type": "text", "text": method["visual"] + "\n复核重点为" + method["qa"]}]
+    if original:
+        content.extend(source_images(original, None))
+    with Image.open(target) as image:
+        content.extend(image_message("本次模型海报成图", image))
+    task = ("对照原图与海报，沿商品轮廓逐段核对零部件、孔位与标记的数量、形状和位置。允许背景、取景和光线变化。"
+            if original else "这是依简报制作的概念海报。根据可见的主体、光影与文字位置审核构图。")
+    task += ("指出本次构图方法在成图中的依据。有确切偏差时返回 repair，reason 点明位置、依据和应调整的外观。"
+             '通过时返回 pass 并描述所见。顾客看到的文字已另行核对。只返回一个 JSON 对象，格式为 {"status":"pass 或 repair","reason":"中文观察"}。')
+    messages = [{"role": "system", "content": task}, {"role": "user", "content": content}]
+    settings = review_schema(cfg, "status") if compact_local_vision(cfg) else cfg
+    try:
+        try:
+            result, engine = model.routed_chat(settings, messages, 768, "vision")
+        except model.InvalidModelOutput:
+            if settings.get("backup"):
+                raise
+            result, engine = model.routed_chat(settings, messages, 768, "vision")
+        if result.get("status") not in ("pass", "repair") or not isinstance(result.get("reason"), str) or not result["reason"].strip():
+            raise model.InvalidModelOutput("缺少画面对照结果。")
+        return dict(status=result["status"], reason=result["reason"][:240], model=engine)
+    except (OSError, ValueError) as exc:
+        return dict(status="unavailable", reason=model.vision_failure_message(exc))
+
+
 def deliver(folder, selection, plan, copy, original):
-    """Correct one concrete lettering defect. The editable master is checked separately."""
+    """Use one repair pass for observed lettering or visual defects in the model export."""
     prompt, output = copy["fullPosterPrompt"], plan["output"]
     words = poster_words(plan, copy)
     attempts = []
@@ -192,15 +224,30 @@ def deliver(folder, selection, plan, copy, original):
             break
         path = stage / "model-poster.png"
         report = review_words(path, original, words)
+        corrections = [report["correction"]] if report["status"] == "review" else []
+        if method := plan.get("skillPlan", {}).get("commercialVisuals"):
+            appearance = review_appearance(path, original, method)
+            if appearance:
+                report["appearance"] = appearance
+                if appearance["status"] == "repair":
+                    corrections.append(appearance["reason"])
         attempts.append(report)
-        if report["status"] != "review":
+        if not corrections:
             break
-        prompt = copy["fullPosterPrompt"] + "\n返修要求：" + report["correction"]
-    chosen = next((i for i, attempt in enumerate(attempts) if attempt["status"] == "matched"),
-                  0 if attempts[0]["status"] == "unread" else len(attempts) - 1)
+        prompt = copy["fullPosterPrompt"] + "\n返修要求：" + "\n".join(corrections)
+    def outstanding(index):
+        attempt = attempts[index]
+        visual = attempt.get("appearance", {}).get("status")
+        return (int(attempt["status"] != "matched") + int(visual in ("repair", "unavailable")),
+                attempt["status"] != "matched", -index)
+
+    chosen = min(range(len(attempts)), key=outstanding)
     stage = folder / ("model-draft" if chosen == 0 else "model-repair")
     pending = folder / "model-final.tmp"
     pending.unlink(missing_ok=True)
     os.link(stage / "model-poster.png", pending)
     pending.replace(folder / "model-poster.png")
-    return {**attempts[chosen], "attempts": len(attempts), "firstReview": attempts[0]["reason"]}
+    result = {**attempts[chosen], "attempts": len(attempts), "firstReview": attempts[0]["reason"]}
+    if "appearance" in attempts[0]:
+        result["firstAppearance"] = attempts[0]["appearance"]
+    return result

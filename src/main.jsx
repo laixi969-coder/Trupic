@@ -135,6 +135,7 @@ function OptimizedBrief({ plan, fullPosterPrompt }) {
       <summary>查看优化后的创作指令</summary>
       <p className="fineprint">{brief.engine}</p>
       {plan.posterArt?.reference && <p>{plan.posterArt.reference}</p>}
+      {plan.skillPlan?.commercialVisuals && <p>商业视觉制作 · {plan.skillPlan.commercialVisuals.label} · {plan.skillPlan.commercialVisuals.visual}</p>}
       {plan.skillPlan?.study && <p className="fineprint">本次取景参考 · <a href={plan.skillPlan.study.source} target="_blank" rel="noreferrer">{plan.skillPlan.study.title}</a></p>}
       {Object.entries(brief.prompts).map(([k, v]) => (
         <div key={k}>
@@ -1079,6 +1080,7 @@ function App() {
                   <div className="resultvisual">
                     {versionData.modelPoster && <details open className="model-poster"><summary>模型创意稿</summary><img src={versionData.modelPoster} alt="模型创意稿" />
                       {versionData.modelPosterReview?.status !== "matched" && <p>{versionData.modelPosterReview?.reason}</p>}
+                      {versionData.modelPosterReview?.appearance && versionData.modelPosterReview.appearance.status !== "pass" && <p>创意稿画面对照 · {versionData.modelPosterReview.appearance.reason}</p>}
                     </details>}
                     {versionData.modelPoster && <p>可编辑的分层交付稿</p>}
                     {work.kind === "video" ? (
