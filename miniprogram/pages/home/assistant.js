@@ -50,10 +50,14 @@ module.exports = {
     homeOnboardStep: 1,
     homeLargeText: false,
     homeDraftIndustry: "",
+    homeDraftProduct: "",
     homeDraftRole: "store_owner",
+    homeRecognizingPhoto: false,
+    homePhotoRecHint: "",
     homeIndustryPresets: [],
     homeBusinessRoles: [],
     homeRecommendations: [],
+    homeWeekStrip: [],
     homeLeadRec: null,
     homeRestRecs: [],
     homeScenarios: [],
@@ -63,6 +67,13 @@ module.exports = {
     homeConsultQuota: null,
     homeRefreshOffset: 0,
     homeSavingProfile: false,
+    homeMaterialPlaces: [
+      { id: "door", label: "门口立着（展架/易拉宝）", text: "我要做一张放店门口立着的 X 展架宣传图" },
+      { id: "table", label: "桌上摆着（桌牌/台卡）", text: "我要做一张摆在桌上的小桌牌" },
+      { id: "wall", label: "贴墙上（墙贴/玻璃贴）", text: "我要做一张贴在墙上或玻璃门上的宣传贴" },
+      { id: "floor", label: "贴地上（活动地贴）", text: "我要做一张贴在地上的活动地贴" },
+      { id: "phone", label: "发手机（朋友圈海报）", text: "我要做一张发朋友圈的手机宣传海报" },
+    ],
   },
   methods: {
     homeIsReady() {
@@ -158,6 +169,7 @@ module.exports = {
           homeIndustryPresets: result.industryPresets || [],
           homeBusinessRoles: result.businessRoles || [],
           homeRecommendations: recs,
+          homeWeekStrip: result.weekStrip || [],
           homeLeadRec: recs[0] || null,
           homeRestRecs: recs.slice(1),
           homeScenarios: result.scenarios || [],
@@ -285,6 +297,7 @@ module.exports = {
         const res = await api.request("agent/profile/quick", "POST", {
           industry,
           businessRole: this.data.homeDraftRole || "store_owner",
+          product: this.data.homeDraftProduct || "",
         });
         const recs = res.recommendations || [];
         const role = res.businessRole || "store_owner";
@@ -294,7 +307,9 @@ module.exports = {
           homeRoleLabel: roleLabels[role] || roleLabels.store_owner,
           homeNeedsOnboarding: false,
           homeShowProfile: false,
+          homePhotoRecHint: "",
           homeRecommendations: recs,
+          homeWeekStrip: res.weekStrip || this.data.homeWeekStrip,
           homeLeadRec: recs[0] || null,
           homeRestRecs: recs.slice(1),
           homeScenarios: res.scenarios || this.data.homeScenarios,
@@ -317,6 +332,7 @@ module.exports = {
         this.setData({
           homeRefreshOffset: next,
           homeRecommendations: recs,
+          homeWeekStrip: result.weekStrip || [],
           homeLeadRec: recs[0] || null,
           homeRestRecs: recs.slice(1),
           homeConsultQuota: result.consultQuota || this.data.homeConsultQuota,
@@ -348,20 +364,66 @@ module.exports = {
     homeTapScenario(e) {
       const sc = e.currentTarget.dataset.item;
       if (!sc) return;
-      if (sc.action === "material") {
-        this.setData({ homeActiveScenario: "", homeActivePicks: [], homeActiveMode: "" });
-        this.openHomeAgent("mode=new", {
-          workspace: this.workspace,
-          text: "我想做一张门店展架或宣传海报",
-          send: true,
-        });
-        return;
-      }
       const next = this.data.homeActiveScenario === sc.id ? "" : sc.id;
       this.setData({
         homeActiveScenario: next,
         homeActivePicks: next ? sc.picks || [] : [],
         homeActiveMode: next ? sc.mode || "" : "",
+      });
+    },
+    homeTapMaterialPlace(e) {
+      const place = e.currentTarget.dataset.item;
+      if (!place) return;
+      this.setData({ homeActiveScenario: "", homeActivePicks: [] });
+      this.openHomeAgent("mode=new", {
+        workspace: this.workspace,
+        text: place.text,
+        send: true,
+      });
+    },
+    homeTapWeekDay(e) {
+      const day = e.currentTarget.dataset.item;
+      if (!day) return;
+      this.openHomeAgent("mode=new", {
+        workspace: this.workspace,
+        consult: {
+          mode: day.mode || "knowledge",
+          query: day.query,
+          assetId: "",
+        },
+      });
+    },
+    homeRecognizePhoto() {
+      if (!this.homeIsReady() || this.data.homeRecognizingPhoto) return;
+      wx.chooseMedia({
+        count: 1,
+        mediaType: ["image"],
+        sourceType: ["camera", "album"],
+        sizeType: ["compressed"],
+        success: async ({ tempFiles }) => {
+          const path = tempFiles?.[0]?.tempFilePath;
+          if (!path) return;
+          this.setData({ homeRecognizingPhoto: true, homePhotoRecHint: "", homeError: "" });
+          try {
+            const uploaded = await api.upload(path);
+            const res = await api.request("agent/recognize-photo", "POST", { asset: uploaded.id });
+            if (res?.recognized && res.industry) {
+              this.setData({
+                homeDraftIndustry: res.industry,
+                homeDraftProduct: res.product || "",
+                homeDraftRole: res.businessRole || "store_owner",
+                homePhotoRecHint: res.summary || `看图猜你在做「${res.industry}」`,
+                homeOnboardStep: 2,
+              });
+            } else {
+              this.setData({ homePhotoRecHint: res?.summary || "没看清行业，直接点选就可以" });
+            }
+          } catch (_) {
+            this.setData({ homePhotoRecHint: "识别暂时不可用，直接点选行业就可以" });
+          } finally {
+            this.setData({ homeRecognizingPhoto: false });
+          }
+        },
       });
     },
     homeTapPick(e) {

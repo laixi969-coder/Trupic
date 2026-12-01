@@ -6,14 +6,16 @@ a separate configurable daily consult allowance (`consult_usage`). Turning any c
 plan item into images, posters, or videos routes back into the existing quoted production flow.
 """
 
+import base64
 import datetime as dt
+import io
 import json
 import os
 import re
 
 from flask import abort
 
-from . import commerce, model
+from . import commerce, model, pricing
 from .store import dump, ident, now
 
 BUSINESS_ROLES = [
@@ -1165,26 +1167,252 @@ def _synthesize_cold_consult(mode, query, profile, role, risk_level):
     }
 
 
-def _convert_actions_for(mode, role):
+def credit_guide(c):
+    rates = pricing.current(c)
+    return {
+        "copy": int(rates.get("copy", 0)),
+        "poster": int(rates.get("poster", 4)),
+        "video": int(rates.get("video", 12)),
+    }
+
+
+def _cost_tag(cost):
+    return "免费" if not cost else f"{cost} 积分"
+
+
+def _convert_actions_for(mode, role, rates=None):
+    r = rates or {"copy": 0, "poster": 4, "video": 12}
+    copy_cost = int(r.get("copy", 0))
+    poster_cost = int(r.get("poster", 4))
+    video_cost = int(r.get("video", 12))
     if mode == "sales_coach":
         return [
-            {"kind": "copy", "label": "转成朋友圈配文"},
-            {"kind": "poster", "label": "做成科普图"},
+            {"kind": "copy", "cost": copy_cost, "label": f"转成朋友圈配文 · {_cost_tag(copy_cost)}"},
+            {"kind": "poster", "cost": poster_cost, "label": f"配张科普图 · {_cost_tag(poster_cost)}"},
         ]
     if mode == "playbook":
         return [
-            {"kind": "copy", "label": "写活动预告配文"},
-            {"kind": "poster", "label": "做活动海报"},
-            {"kind": "video", "label": "拍 15 秒预热短片"},
+            {"kind": "copy", "cost": copy_cost, "label": f"写活动配文 · {_cost_tag(copy_cost)}"},
+            {"kind": "poster", "cost": poster_cost, "label": f"做活动海报 · {_cost_tag(poster_cost)}"},
+            {"kind": "video", "cost": video_cost, "label": f"拍预热短片 · {_cost_tag(video_cost)}"},
         ]
     actions = [
-        {"kind": "copy", "label": "生成朋友圈配文"},
-        {"kind": "poster", "label": "做成科普图"},
-        {"kind": "video", "label": "拍 15 秒口播视频"},
+        {"kind": "poster", "cost": poster_cost, "label": f"配张科普图 · {_cost_tag(poster_cost)}"},
+        {"kind": "video", "cost": video_cost, "label": f"拍 15 秒口播 · {_cost_tag(video_cost)}"},
     ]
     if role != "solo_advisor":
-        actions.append({"kind": "sales_coach", "label": "转成员工话术"})
+        actions.append({"kind": "sales_coach", "cost": 0, "label": "发给员工背 · 免费"})
+    else:
+        actions.append({"kind": "copy", "cost": copy_cost, "label": f"改写成发圈版 · {_cost_tag(copy_cost)}"})
     return actions
+
+
+# Fixed Gregorian holidays & approximate solar terms (MM-DD) for 7-day calendar strip.
+CALENDAR_NODES = {
+    "01-01": ("元旦", "节日问候与新年开门红"),
+    "01-05": ("小寒", "天冷保暖关怀与热饮/养生推荐"),
+    "01-20": ("大寒", "岁末暖心关怀与年货/礼盒推荐"),
+    "02-04": ("立春", "春日焕新与应季新品分享"),
+    "02-14": ("情人节", "送礼与双人同行小活动"),
+    "02-19": ("雨水", "换季小贴士与贴心科普"),
+    "03-05": ("惊蛰", "春季养生/唤醒消费小提醒"),
+    "03-08": ("妇女节", "致敬女性顾客的暖心福利"),
+    "03-20": ("春分", "踏青与春日应季推荐"),
+    "04-04": ("清明", "踏青出游与应季茶饮/轻体验"),
+    "04-20": ("谷雨", "春茶上新与应季好物推荐"),
+    "05-01": ("劳动节", "小长假到店体验与轻松互动"),
+    "05-05": ("立夏", "入夏清爽推荐与换季指南"),
+    "05-21": ("小满", "日常小确幸与老客回访"),
+    "06-01": ("儿童节", "亲子家庭轻松互动"),
+    "06-05": ("芒种", "初夏消暑与提神推荐"),
+    "06-21": ("夏至", "夏日纳凉与清凉福利"),
+    "07-07": ("小暑", "三伏天贴心提醒与消暑推荐"),
+    "07-22": ("大暑", "酷暑清凉体验与到店避暑"),
+    "08-07": ("立秋", "入秋第一杯/换季关怀"),
+    "08-23": ("处暑", "秋燥贴士与温和调理"),
+    "09-07": ("白露", "早晚添衣提醒与秋日好物"),
+    "09-10": ("教师节", "感恩送礼与贴心小礼"),
+    "09-23": ("秋分", "秋日氛围与应季推荐"),
+    "10-01": ("国庆", "假期到店打卡与亲友聚会"),
+    "10-08": ("寒露", "深秋暖饮与舒缓体验"),
+    "10-23": ("霜降", "天冷进补与热乎好物"),
+    "11-07": ("立冬", "立冬暖身与热气腾腾的推荐"),
+    "11-11": ("双十一", "老客回馈与实在不套路的小优惠"),
+    "11-22": ("小雪", "初冬暖心关怀与热饮/聚餐"),
+    "12-07": ("大雪", "寒冬进补与暖心到店体验"),
+    "12-21": ("冬至", "冬至团圆与暖身好物"),
+    "12-25": ("圣诞", "年末轻松小礼与朋友小聚"),
+    "12-31": ("跨年", "年度感谢与新年小约定"),
+}
+WEEKDAY_CN = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+
+
+def build_week_strip(c, tenant, profile, days=7):
+    today = dt.date.today()
+    industry = (profile or {}).get("industry") or ""
+    product = (profile or {}).get("product") or ""
+    role = infer_role(profile)
+    subject = subject_phrase(industry, product, role) or (
+        "我们的服务" if role == "solo_advisor" else "店里的招牌"
+    )
+    city = (profile or {}).get("city") or ""
+    end_date = today + dt.timedelta(days=max(days - 1, 0))
+    event_by_day = {}
+    try:
+        rows = c.execute(
+            """SELECT e.title, e.starts, e.ends FROM event e
+               LEFT JOIN event_feed f ON f.id=e.feed_id
+               WHERE (e.city=? OR (e.is_news AND e.city='全部地区'))
+                 AND e.ends>=? AND e.starts<=?
+                 AND (e.feed_id IS NULL OR (f.enabled=1 AND datetime(f.checked)>=datetime('now','-48 hours')))
+               ORDER BY e.starts""",
+            (city, today.isoformat(), end_date.isoformat()),
+        ).fetchall()
+        for r in rows:
+            for offset in range(days):
+                d = (today + dt.timedelta(days=offset)).isoformat()
+                if r["starts"] <= d <= r["ends"] and d not in event_by_day:
+                    event_by_day[d] = r["title"]
+    except Exception:
+        pass
+
+    strip = []
+    for i in range(days):
+        d = today + dt.timedelta(days=i)
+        iso = d.isoformat()
+        mmdd = d.strftime("%m-%d")
+        weekday = WEEKDAY_CN[d.weekday()]
+        day_label = "今天" if i == 0 else ("明天" if i == 1 else weekday)
+        node = CALENDAR_NODES.get(mmdd)
+        local_evt = event_by_day.get(iso)
+        if local_evt:
+            badge = local_evt[:6]
+            hint = f"本地热点：{local_evt}"
+            query = f"结合{mmdd}「{local_evt}」，围绕{subject}写一条自然不硬推的朋友圈内容"
+            mode = "knowledge"
+        elif node:
+            badge = node[0]
+            hint = f"{node[0]} · {node[1]}"
+            query = f"结合{node[0]}节气/节点（{node[1]}），围绕{subject}写一条应景又实用的朋友圈科普或问候"
+            mode = "knowledge"
+        elif d.weekday() in (5, 6):
+            badge = "周末"
+            hint = "周末人气旺，适合轻松互动"
+            query = (
+                f"周末适合围绕{subject}发什么轻松有趣的朋友圈内容"
+                if role == "solo_advisor"
+                else f"周末客人多，围绕{subject}推荐一个低成本门店小互动"
+            )
+            mode = "knowledge" if role == "solo_advisor" else "playbook"
+        else:
+            badge = ""
+            hint = "日常信任积累"
+            query = f"给{day_label}（{mmdd}）推荐一条围绕{subject}的自然朋友圈内容，不生硬"
+            mode = "knowledge"
+        strip.append(
+            {
+                "date": iso,
+                "shortDate": f"{d.month}/{d.day}",
+                "dayLabel": day_label,
+                "weekday": weekday,
+                "isToday": i == 0,
+                "badge": badge,
+                "hint": hint,
+                "mode": mode,
+                "query": query,
+            }
+        )
+    return strip
+
+
+PHOTO_INDUSTRY_HINTS = [
+    (r"茶|普洱|绿茶|红茶|铁观音|乌龙|tea|puer", "茶叶 / 普洱", "store_owner"),
+    (r"按摩|推拿|针灸|艾灸|养生|足疗|spa|massage", "按摩 / 针灸 / 养生", "store_owner"),
+    (r"火锅|串串|烧烤|餐|菜|面|咖啡|奶茶|蛋糕|烘焙|hotpot|food|coffee", "火锅 / 餐饮", "store_owner"),
+    (r"保险|保单|重疾|理赔|insurance", "保险经纪人", "solo_advisor"),
+    (r"美发|美容|美甲|护肤|理发|hair|beauty|nail", "美容美发", "store_owner"),
+    (r"水果|鲜花|花店|蛋糕|服装|鞋|fruit|flower|clothes", "零售 / 门店", "store_owner"),
+]
+
+
+def recognize_photo(image_path, filename=""):
+    """Identify merchant industry & featured product from a photo using vision model if connected,
+    with safe filename heuristic fallback and graceful unrecognized result."""
+    try:
+        cfg = model.route("vision")
+    except Exception:
+        cfg = None
+
+    if cfg and cfg.get("url") and cfg.get("model") and os.path.exists(image_path):
+        try:
+            from PIL import Image
+
+            with Image.open(image_path) as im:
+                im = im.convert("RGB")
+                im.thumbnail((512, 512))
+                buf = io.BytesIO()
+                im.save(buf, format="JPEG", quality=82)
+                b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+            messages = [
+                {
+                    "role": "system",
+                    "content": (
+                        "你是商家经营助理。观察商品或门店照片，识别商家所属行业和画面中的主打商品/服务。"
+                        "严格输出 JSON：{\"industry\":\"简洁中文行业名(如茶叶 / 普洱、火锅 / 餐饮、按摩 / 针灸 / 养生、美容美发、水果店等)\","
+                        "\"product\":\"画面里最显眼的商品或服务(10字以内，看不清留空)\","
+                        "\"businessRole\":\"store_owner 或 solo_advisor\","
+                        "\"summary\":\"一句大白话描述看到了什么(20字内)\"}。不要输出多余文字。"
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "请识别这张照片对应的行业和商品。"},
+                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+                    ],
+                },
+            ]
+            raw = model.routed_chat(cfg, messages, 240, "vision")
+            parsed = model.response_object(raw)
+            ind = (parsed.get("industry") or "").strip()
+            if ind:
+                canonical = normalize_industry_key(ind)
+                role = parsed.get("businessRole")
+                if role not in ROLE_IDS:
+                    role = "solo_advisor" if canonical == "保险经纪人" else "store_owner"
+                return {
+                    "recognized": True,
+                    "source": "vision",
+                    "industry": canonical,
+                    "product": (parsed.get("product") or "").strip()[:40],
+                    "businessRole": role,
+                    "summary": (parsed.get("summary") or f"识别为「{canonical}」").strip()[:60],
+                }
+        except Exception:
+            pass
+
+    # Deterministic keyword fallback from filename (helpful in local/offline tests)
+    name = (filename or "").strip()
+    for pat, ind, role in PHOTO_INDUSTRY_HINTS:
+        if re.search(pat, name, re.I):
+            stem = re.sub(r"\.[a-zA-Z0-9]{2,5}$", "", name)
+            clean_prod = re.sub(r"^[0-9a-f_-]{6,}$", "", stem).strip()
+            return {
+                "recognized": True,
+                "source": "hint",
+                "industry": ind,
+                "product": clean_prod[:20] if clean_prod and not re.fullmatch(r"[A-Za-z0-9_-]+", clean_prod) else "",
+                "businessRole": role,
+                "summary": f"根据图片猜你在做「{ind}」",
+            }
+    return {
+        "recognized": False,
+        "source": "none",
+        "industry": "",
+        "product": "",
+        "businessRole": "store_owner",
+        "summary": "暂未看清具体行业，直接在上面点选就可以",
+    }
 
 
 def run_consult(c, tenant, profile, mode, query, asset_id=None, recalled=None):
@@ -1234,7 +1462,7 @@ def run_consult(c, tenant, profile, mode, query, asset_id=None, recalled=None):
     card["query"] = (query or card.get("title") or "").strip()
     card["businessRole"] = role
     card = apply_compliance(card, risk, industry=industry, query=query, mode=mode)
-    card["convertActions"] = _convert_actions_for(mode, role)
+    card["convertActions"] = _convert_actions_for(mode, role, credit_guide(c))
     if mode == "playbook":
         card["campaignId"] = ident()
         is_jump = "跳远" in (card.get("title", "") + " " + query)

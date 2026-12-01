@@ -1,8 +1,9 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
   Calendar,
+  Camera,
   Check,
   ChevronDown,
   Copy,
@@ -117,6 +118,7 @@ export function QuickOnboardingCard({
   busy,
   onSubmit,
   onSkip,
+  onRecognizePhoto,
 }) {
   const [step, setStep] = useState(1);
   const [industry, setIndustry] = useState(initialIndustry || "");
@@ -127,6 +129,10 @@ export function QuickOnboardingCard({
       : "",
   );
   const [role, setRole] = useState(initialRole || "store_owner");
+  const [detectedProduct, setDetectedProduct] = useState("");
+  const [recognizing, setRecognizing] = useState(false);
+  const [photoHint, setPhotoHint] = useState("");
+  const photoInputRef = useRef(null);
 
   const effectiveIndustry = customIndustry.trim() || industry;
   const presets = [
@@ -149,8 +155,35 @@ export function QuickOnboardingCard({
     onSubmit({
       industry: effectiveIndustry,
       businessRole: pickedRole,
-      product: "",
+      product: detectedProduct,
     });
+  };
+
+  const handlePhotoFile = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f || !onRecognizePhoto) return;
+    setRecognizing(true);
+    setPhotoHint("");
+    try {
+      const res = await onRecognizePhoto(f);
+      if (res?.recognized && res.industry) {
+        setIndustry(res.industry);
+        setCustomIndustry(
+          presets.some((p) => p.label === res.industry) ? "" : res.industry,
+        );
+        if (res.product) setDetectedProduct(res.product);
+        if (res.businessRole) setRole(res.businessRole);
+        setPhotoHint(res.summary || `看图猜你在做「${res.industry}」`);
+        setStep(2);
+      } else {
+        setPhotoHint(res?.summary || "没看清具体行业，直接在上面点选就可以");
+      }
+    } catch {
+      setPhotoHint("照片识别暂时不可用，直接点选行业就可以");
+    } finally {
+      setRecognizing(false);
+    }
   };
 
   return (
@@ -236,31 +269,56 @@ export function QuickOnboardingCard({
               下一步
             </button>
           </div>
+
+          {onRecognizePhoto && (
+            <div className="da-photo-rec-row">
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                hidden
+                onChange={handlePhotoFile}
+              />
+              <button
+                type="button"
+                className="da-photo-rec-btn"
+                disabled={busy || recognizing}
+                onClick={() => photoInputRef.current?.click()}
+              >
+                <Camera size={15} />
+                {recognizing ? "正在看图识别行业…" : "懒得选？拍张店里商品图，我来认"}
+              </button>
+              {photoHint && <span className="da-photo-rec-hint">{photoHint}</span>}
+            </div>
+          )}
         </>
       ) : (
-        <div className="da-role-cards">
-          {roles.map((r) => {
-            const friendly = ROLE_FRIENDLY[r.id] || {
-              title: r.label,
-              desc: r.desc || "",
-            };
-            return (
-              <button
-                key={r.id}
-                type="button"
-                className={"da-role-card" + (role === r.id ? " active" : "")}
-                disabled={busy}
-                onClick={() => finishWith(r.id)}
-              >
-                <b>{friendly.title}</b>
-                <span>{friendly.desc}</span>
-              </button>
-            );
-          })}
-          {busy && (
-            <p className="da-onboard-loading">正在帮你备好今天的 3 条内容…</p>
-          )}
-        </div>
+        <>
+          {photoHint && <p className="da-photo-rec-hint">{photoHint}</p>}
+          <div className="da-role-cards">
+            {roles.map((r) => {
+              const friendly = ROLE_FRIENDLY[r.id] || {
+                title: r.label,
+                desc: r.desc || "",
+              };
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  className={"da-role-card" + (role === r.id ? " active" : "")}
+                  disabled={busy}
+                  onClick={() => finishWith(r.id)}
+                >
+                  <b>{friendly.title}</b>
+                  <span>{friendly.desc}</span>
+                </button>
+              );
+            })}
+            {busy && (
+              <p className="da-onboard-loading">正在帮你备好今天的 3 条内容…</p>
+            )}
+          </div>
+        </>
       )}
     </section>
   );
@@ -598,8 +656,11 @@ export function ConsultCard({
   );
 }
 
-export function ContentPlanCard({ plan, busy, onItemAction }) {
+export function ContentPlanCard({ plan, busy, onItemAction, creditGuide }) {
   if (!plan) return null;
+  const copyCost = creditGuide?.copy ?? 0;
+  const posterCost = creditGuide?.poster ?? 4;
+  const videoCost = creditGuide?.video ?? 12;
   return (
     <article className="da-card da-plan-card">
       <header className="da-card-head">
@@ -635,7 +696,7 @@ export function ContentPlanCard({ plan, busy, onItemAction }) {
                   disabled={busy}
                   onClick={() => onItemAction(plan.id, idx, "convert", "copy")}
                 >
-                  配文
+                  配文 · {copyCost ? `${copyCost}分` : "免费"}
                 </button>
                 <button
                   type="button"
@@ -643,7 +704,7 @@ export function ContentPlanCard({ plan, busy, onItemAction }) {
                   disabled={busy}
                   onClick={() => onItemAction(plan.id, idx, "convert", "poster")}
                 >
-                  做图
+                  做图 · {posterCost}分
                 </button>
                 <button
                   type="button"
@@ -651,7 +712,7 @@ export function ContentPlanCard({ plan, busy, onItemAction }) {
                   disabled={busy}
                   onClick={() => onItemAction(plan.id, idx, "convert", "video")}
                 >
-                  短片
+                  短片 · {videoCost}分
                 </button>
                 <button
                   type="button"
@@ -775,11 +836,61 @@ export function MaterialResultCard({ material }) {
   );
 }
 
+const MATERIAL_PLACEMENTS = [
+  {
+    id: "door",
+    emoji: "🚪",
+    label: "门口立着",
+    desc: "X展架 / 易拉宝 / 门口牌",
+    kinds: ["x_stand", "rollup", "board"],
+    defaultKind: "x_stand",
+  },
+  {
+    id: "table",
+    emoji: "🍽️",
+    label: "桌上摆着",
+    desc: "桌牌 / 收银台卡",
+    kinds: ["table_card"],
+    defaultKind: "table_card",
+  },
+  {
+    id: "wall",
+    emoji: "🧱",
+    label: "贴墙上",
+    desc: "墙贴 / 玻璃橱窗贴",
+    kinds: ["wall_sticker"],
+    defaultKind: "wall_sticker",
+  },
+  {
+    id: "floor",
+    emoji: "👣",
+    label: "贴地上",
+    desc: "跳远地贴 / 引导贴",
+    kinds: ["floor_sticker"],
+    defaultKind: "floor_sticker",
+  },
+  {
+    id: "phone",
+    emoji: "📱",
+    label: "发手机",
+    desc: "朋友圈 / 微信群海报",
+    kinds: [],
+    defaultKind: "phone",
+  },
+];
+
+function fmtCm(mm) {
+  if (!mm) return "";
+  return mm >= 1000 ? `${(mm / 1000).toFixed(mm % 1000 === 0 ? 0 : 1)}米` : `${Math.round(mm / 10)}厘米`;
+}
+
 export function MaterialBuilderForm({ specs = [], assets = [], busy, onQuote, onQuickPoster }) {
+  const [placement, setPlacement] = useState("door");
   const [specKind, setSpecKind] = useState(specs[0]?.kind || "x_stand");
   const activeSpec = specs.find((s) => s.kind === specKind) || specs[0];
   const [widthMm, setWidthMm] = useState(activeSpec?.widthMm || 600);
   const [heightMm, setHeightMm] = useState(activeSpec?.heightMm || 1600);
+  const [customSizeOpen, setCustomSizeOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
   const [details, setDetails] = useState("");
@@ -792,42 +903,93 @@ export function MaterialBuilderForm({ specs = [], assets = [], busy, onQuote, on
     setHeightMm(s.heightMm);
   };
 
+  const pickPlacement = (p) => {
+    if (p.id === "phone") {
+      onQuickPoster?.();
+      return;
+    }
+    setPlacement(p.id);
+    const matched = specs.find((s) => s.kind === p.defaultKind) || specs.find((s) => p.kinds.includes(s.kind));
+    if (matched) pickSpec(matched);
+    else setSpecKind(p.defaultKind);
+  };
+
+  const activePlaceObj = MATERIAL_PLACEMENTS.find((p) => p.id === placement) || MATERIAL_PLACEMENTS[0];
+  const subSpecs = specs.filter((s) => activePlaceObj.kinds.includes(s.kind));
+
   return (
     <div className="agent-fields">
-      <div className="da-pill-row">
-        {specs.map((s) => (
+      <div className="da-box-label">1. 你打算放在哪里用？</div>
+      <div className="da-place-grid">
+        {MATERIAL_PLACEMENTS.map((p) => (
           <button
-            key={s.id}
+            key={p.id}
             type="button"
-            className={"da-choice-pill" + (specKind === s.kind ? " active" : "")}
-            onClick={() => pickSpec(s)}
+            className={"da-place-card" + (placement === p.id ? " active" : "")}
+            onClick={() => pickPlacement(p)}
           >
-            {s.name}
+            <span aria-hidden="true">{p.emoji}</span>
+            <b>{p.label}</b>
+            <small>{p.desc}</small>
           </button>
         ))}
       </div>
-      <div className="da-dim-row">
-        <label>
-          宽 (mm)
-          <input
-            type="number"
-            min={80}
-            max={3000}
-            value={widthMm}
-            onChange={(e) => setWidthMm(Number(e.target.value) || 0)}
-          />
-        </label>
-        <label>
-          高 (mm)
-          <input
-            type="number"
-            min={100}
-            max={5000}
-            value={heightMm}
-            onChange={(e) => setHeightMm(Number(e.target.value) || 0)}
-          />
-        </label>
+
+      <div className="da-spec-summary">
+        <span>
+          已选：<b>{activeSpec?.name || "标准规格"}</b>（约宽 {fmtCm(widthMm)} × 高 {fmtCm(heightMm)}，拿给广告店就能印）
+        </span>
+        <button
+          type="button"
+          className="da-link-muted"
+          onClick={() => setCustomSizeOpen((v) => !v)}
+        >
+          {customSizeOpen ? "收起尺寸" : "换款式 / 改尺寸 ▾"}
+        </button>
       </div>
+
+      {customSizeOpen && (
+        <div className="da-custom-size-box">
+          {subSpecs.length > 1 && (
+            <div className="da-pill-row">
+              {subSpecs.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={"da-choice-pill" + (specKind === s.kind ? " active" : "")}
+                  onClick={() => pickSpec(s)}
+                >
+                  {s.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="da-dim-row">
+            <label>
+              宽 (mm)
+              <input
+                type="number"
+                min={80}
+                max={3000}
+                value={widthMm}
+                onChange={(e) => setWidthMm(Number(e.target.value) || 0)}
+              />
+            </label>
+            <label>
+              高 (mm)
+              <input
+                type="number"
+                min={100}
+                max={5000}
+                value={heightMm}
+                onChange={(e) => setHeightMm(Number(e.target.value) || 0)}
+              />
+            </label>
+          </div>
+        </div>
+      )}
+
+      <div className="da-box-label">2. 上面写什么字？</div>
       <input
         className="da-text-input"
         maxLength={40}
@@ -842,7 +1004,7 @@ export function MaterialBuilderForm({ specs = [], assets = [], busy, onQuote, on
       <input
         className="da-text-input"
         maxLength={80}
-        placeholder="利益点 / 副标题，如：最高 7.8 折（仅限菜品）"
+        placeholder="优惠或亮点，如：最高 7.8 折（仅限菜品）"
         value={subtitle}
         onChange={(e) => setSubtitle(e.target.value)}
       />
@@ -894,13 +1056,8 @@ export function MaterialBuilderForm({ specs = [], assets = [], busy, onQuote, on
             })
           }
         >
-          <Ruler size={14} /> 预览方案 · {activeSpec?.creditCost || 6} 积分
+          <Ruler size={14} /> 预览并生成 · {activeSpec?.creditCost || 6} 积分
         </button>
-        {onQuickPoster && (
-          <button type="button" className="da-mini-btn" onClick={onQuickPoster}>
-            改做手机海报
-          </button>
-        )}
       </div>
     </div>
   );

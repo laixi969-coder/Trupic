@@ -39,6 +39,9 @@ Page({
     loaded: false,
     error: "",
     largeText: false,
+    dailyReminder: false,
+    subscribeTemplateIds: [],
+    posterApprox: null,
     edit: false,
     saving: false,
     // History is deleted at once and restored from a short-lived undo notice.
@@ -57,15 +60,43 @@ Page({
     wx.setStorageSync("trupic.largeText", val);
     this.setData({ largeText: val });
   },
+  async toggleDailyReminder(e) {
+    const enable = !!e.detail.value;
+    if (enable && this.data.subscribeTemplateIds.length && wx.requestSubscribeMessage) {
+      try {
+        await new Promise((res) =>
+          wx.requestSubscribeMessage({
+            tmplIds: this.data.subscribeTemplateIds,
+            complete: () => res(),
+          }),
+        );
+      } catch (_) {}
+    }
+    this.setData({ dailyReminder: enable });
+    try {
+      await api.request("agent/preferences", "POST", { dailyReminder: enable });
+      if (wx.showToast) {
+        wx.showToast({
+          title: enable ? "已开启每日提醒，不打扰可随时关" : "已关闭每日提醒",
+          icon: "none",
+        });
+      }
+    } catch (err) {
+      this.setData({ dailyReminder: !enable, error: err?.message || "提醒设置未能保存。" });
+    }
+  },
   onHide() {
     clearTimeout(this.trashTimer);
   },
   async load() {
     try {
-      const [state, runs] = await Promise.all([
+      const [state, runs, agentHome] = await Promise.all([
         api.request("state"),
         api.request("creations").catch(() => []),
+        api.request("agent").catch(() => null),
       ]);
+      const posterCost = agentHome?.creditGuide?.poster || 0;
+      const posterApprox = posterCost > 0 ? Math.floor((state.credits || 0) / posterCost) : null;
       this.setData({
         works: state.works.map((w) => ({ ...w, label: labels[w.kind] })),
         runs: runs.map((run) => ({
@@ -75,6 +106,9 @@ Page({
         jobs: state.jobs,
         profile: state.profile,
         credits: state.credits,
+        posterApprox,
+        dailyReminder: !!agentHome?.reminders?.dailyReminder,
+        subscribeTemplateIds: agentHome?.reminders?.subscribeTemplateIds || [],
         ledger: state.ledger,
         trialNote: state.trialNote || "",
         account: state.login || "",

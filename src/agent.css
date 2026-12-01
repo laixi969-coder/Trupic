@@ -418,6 +418,7 @@
 .pa-welcome-wrap {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -425,6 +426,7 @@
 }
 .pa-welcome-inner {
   width: 100%;
+  min-width: 0;
   max-width: 720px;
   margin: auto 0;
   display: flex;
@@ -2397,13 +2399,205 @@ html[data-large-text="1"] .da-role-card b {
   font-size: 16.5px;
 }
 
+/* P2: 7-Day Strip, Placement Picker, Photo Recognition, Credit Equivalence */
+.da-credit-approx {
+  margin-left: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+.da-week-strip {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  margin-bottom: 10px;
+  scrollbar-width: none;
+}
+.da-week-strip::-webkit-scrollbar {
+  display: none;
+}
+.da-day-chip {
+  flex: 1 0 82px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px;
+  border-radius: 13px;
+  border: 1px solid #d7e3d5;
+  background: #fff;
+  color: #1c3d2a;
+  text-align: center;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.da-day-chip:hover {
+  border-color: #1a5837;
+  background: #f0f8f1;
+}
+.da-day-chip.today {
+  border-color: #1a5837;
+  background: #edf6ef;
+}
+.da-day-chip.has-badge {
+  border-color: #b8d8bf;
+}
+.da-day-top {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.da-day-top b {
+  font-size: 13px;
+  color: #143724;
+}
+.da-day-top small {
+  font-size: 11px;
+  color: #657b6a;
+}
+.da-day-badge {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  color: #175c37;
+  background: #dff2e4;
+  padding: 1px 7px;
+  border-radius: 999px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.da-day-normal {
+  font-style: normal;
+  font-size: 11px;
+  color: #7c9180;
+}
+.da-photo-rec-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.da-photo-rec-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 11px;
+  border: 1px dashed #8eb899;
+  background: #f4faf5;
+  color: #174c30;
+  font-size: 13px;
+  font-weight: 600;
+}
+.da-photo-rec-btn:hover {
+  background: #e7f4ea;
+  border-color: #1a5837;
+}
+.da-photo-rec-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: #1f623e;
+  font-weight: 600;
+}
+.da-place-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.da-place-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1.5px solid #d4e2d3;
+  background: #fff;
+  text-align: left;
+}
+.da-place-card:hover,
+.da-place-card.active {
+  border-color: #1a5837;
+  background: #eaf5ec;
+}
+.da-place-card span {
+  font-size: 18px;
+  line-height: 1;
+}
+.da-place-card b {
+  font-size: 14px;
+  color: #153724;
+}
+.da-place-card small {
+  font-size: 11.5px;
+  color: #5a715f;
+}
+.da-spec-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #f4f9f4;
+  border: 1px solid #dbe7da;
+  font-size: 12.5px;
+  color: #294c37;
+}
+.da-custom-size-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fafcfa;
+  border: 1px solid #e0eae0;
+}
+
 @media (max-width: 720px) {
+  .pa-topbar {
+    gap: 6px;
+  }
+  .pa-topbar-right {
+    gap: 5px;
+  }
+  .da-quota-badge {
+    font-size: 11.5px;
+    padding: 4px 8px;
+  }
+  .pa-welcome-wrap {
+    display: block;
+    padding: 18px 12px 32px;
+  }
+  .pa-welcome-inner {
+    max-width: 100%;
+    min-width: 0;
+    margin: 0 auto;
+  }
   .da-identity-strip,
   .da-scenario-row {
     justify-content: flex-start;
   }
-  .da-industry-grid {
+  .da-industry-tile,
+  .da-scenario-btn,
+  .da-pick-chip,
+  .da-primary-btn,
+  .da-ghost-btn,
+  .da-photo-rec-btn {
+    min-height: 44px;
+  }
+  .da-industry-grid,
+  .da-place-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .da-custom-row {
+    flex-direction: column;
+    align-items: stretch;
   }
   .da-rec-grid,
   .da-rec-subgrid,

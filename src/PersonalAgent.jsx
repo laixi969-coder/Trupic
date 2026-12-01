@@ -114,6 +114,9 @@ export default function PersonalAgent({
       industryPresets: [],
       scenarios: [],
       recommendations: [],
+      weekStrip: [],
+      creditGuide: { copy: 0, poster: 4, video: 12 },
+      reminders: null,
       consultQuota: null,
       contentPlans: [],
     }),
@@ -428,6 +431,7 @@ export default function PersonalAgent({
         needsOnboarding: false,
         scenarios: res.scenarios || h.scenarios,
         recommendations: res.recommendations,
+        weekStrip: res.weekStrip || h.weekStrip,
         consultQuota: res.consultQuota,
       }));
       setOnboardingDismissed(true);
@@ -435,6 +439,13 @@ export default function PersonalAgent({
       await refresh();
       tip?.("已更新你的行业与今日推荐");
     });
+  }
+  async function recognizeOnboardingPhoto(fileObj) {
+    const fd = new FormData();
+    fd.append("image", fileObj);
+    const uploaded = await api("/assets", "POST", fd);
+    await refresh();
+    return api("/agent/recognize-photo", "POST", { asset: uploaded.id });
   }
   async function refreshRecommendations() {
     const next = refreshOffset + 1;
@@ -1285,13 +1296,25 @@ export default function PersonalAgent({
             <button
               type="button"
               className="pa-credit-pill"
+              title={
+                home.creditGuide?.poster
+                  ? `${data.credits} 积分 ≈ ${Math.floor((data.credits || 0) / home.creditGuide.poster)} 张海报`
+                  : undefined
+              }
               onClick={() => {
                 setRailOpen(false);
                 onOpenCredits();
               }}
             >
               <Zap size={13} fill="currentColor" />
-              {data.credits}
+              <span>
+                {data.credits}
+                {home.creditGuide?.poster > 0 && (
+                  <small className="da-credit-approx">
+                    ≈{Math.floor((data.credits || 0) / home.creditGuide.poster)}张图
+                  </small>
+                )}
+              </span>
             </button>
           </div>
         </div>
@@ -1403,11 +1426,46 @@ export default function PersonalAgent({
                   initialProduct={home.product}
                   busy={!!busy || !ready}
                   onSubmit={saveQuickProfile}
+                  onRecognizePhoto={recognizeOnboardingPhoto}
                   onSkip={() => {
                     setOnboardingDismissed(true);
                     setEditingQuickProfile(false);
                   }}
                 />
+              )}
+
+              {home.weekStrip?.length > 0 && (
+                <div className="da-week-strip" aria-label="近七天节点与建议">
+                  {home.weekStrip.map((day) => (
+                    <button
+                      key={day.date}
+                      type="button"
+                      className={
+                        "da-day-chip" +
+                        (day.isToday ? " today" : "") +
+                        (day.badge ? " has-badge" : "")
+                      }
+                      disabled={!!busy || !ready}
+                      title={day.hint}
+                      onClick={() =>
+                        runConsult({
+                          mode: day.mode || "knowledge",
+                          query: day.query,
+                        })
+                      }
+                    >
+                      <span className="da-day-top">
+                        <b>{day.dayLabel}</b>
+                        <small>{day.shortDate}</small>
+                      </span>
+                      {day.badge ? (
+                        <em className="da-day-badge">{day.badge}</em>
+                      ) : (
+                        <em className="da-day-normal">日常</em>
+                      )}
+                    </button>
+                  ))}
+                </div>
               )}
 
               {home.recommendations?.length > 0 && (() => {
@@ -1807,6 +1865,7 @@ export default function PersonalAgent({
                           <ContentPlanCard
                             plan={livePlans[m.planId] || m.plan}
                             busy={!!busy}
+                            creditGuide={home.creditGuide}
                             onItemAction={actPlanItem}
                           />
                         </div>

@@ -58,7 +58,7 @@ def suggestion_list(c, services, tenant, cid, automatic=False):
     items = services["weekly"](c, tenant, profile, services["history"](c, tenant))[:3]
     message(c, cid, "assistant", "topics", {"items": items})
     c.execute(
-        """INSERT INTO agent_preferences VALUES(?,?,?) ON CONFLICT(tenant) DO UPDATE SET last_sent=excluded.last_sent""",
+        """INSERT INTO agent_preferences(tenant,weeks,last_sent) VALUES(?,?,?) ON CONFLICT(tenant) DO UPDATE SET last_sent=excluded.last_sent""",
         (tenant, pref["weeks"], today.isoformat()),
     )
 
@@ -380,6 +380,9 @@ def register(app, services):
             )
             quota = daily_assistant.consult_quota(c, t)
             plans = daily_assistant.list_content_plans(c, t, limit=5)
+            pref = preferences(c, t)
+            tpl_env = (os.getenv("TRUPIC_WX_SUBSCRIBE_TEMPLATES") or "").strip()
+            subscribe_tpls = [x.strip() for x in tpl_env.split(",") if x.strip()]
             return jsonify(
                 workspace=t,
                 pending={
@@ -394,7 +397,13 @@ def register(app, services):
                         (t,),
                     )
                 ],
-                weeks=preferences(c, t)["weeks"],
+                weeks=pref["weeks"],
+                reminders={
+                    "dailyReminder": pref.get("dailyReminder", False),
+                    "reminderTime": pref.get("reminderTime", "08:30"),
+                    "festivalReminder": pref.get("festivalReminder", True),
+                    "subscribeTemplateIds": subscribe_tpls,
+                },
                 candidateCount=cand_count,
                 businessRole=role,
                 industry=industry,
@@ -404,6 +413,8 @@ def register(app, services):
                 industryPresets=daily_assistant.INDUSTRY_PRESETS,
                 scenarios=daily_assistant.build_scenarios(profile),
                 recommendations=recommendations,
+                weekStrip=daily_assistant.build_week_strip(c, t, profile, days=7),
+                creditGuide=daily_assistant.credit_guide(c),
                 consultQuota=quota,
                 contentPlans=plans,
             )
@@ -443,8 +454,26 @@ def register(app, services):
                 needsOnboarding=False,
                 scenarios=daily_assistant.build_scenarios(profile),
                 recommendations=recommendations,
+                weekStrip=daily_assistant.build_week_strip(c, t, profile, days=7),
                 consultQuota=quota,
             )
+
+    @app.post("/api/agent/recognize-photo")
+    def agent_recognize_photo():
+        t, v = tenant(), body()
+        asset_id = (v.get("asset") or "").strip()
+        if not asset_id:
+            raise ValueError("请先上传一张商品或门店照片。")
+        with db() as c:
+            row = c.execute(
+                "SELECT id, name FROM asset WHERE id=? AND tenant=?",
+                (asset_id, t),
+            ).fetchone()
+            if not row:
+                abort(404)
+        asset_path = DATA / t / "assets" / row["id"] / "original.png"
+        result = daily_assistant.recognize_photo(str(asset_path), row["name"] or "")
+        return jsonify(**result)
 
     @app.post("/api/agent/consult")
     def agent_consult():
@@ -1194,16 +1223,33 @@ def register(app, services):
 
     @app.post("/api/agent/preferences")
     def agent_preferences():
-        t, weeks = tenant(), body().get("weeks")
-        if type(weeks) is not int or not 0 <= weeks <= 4:
-            raise ValueError("请选择推荐间隔。")
+        t, v = tenant(), body()
         with db(True) as c:
+            cur = preferences(c, t)
+            weeks = v.get("weeks", cur["weeks"])
+            if type(weeks) is not int or not 0 <= weeks <= 4:
+                raise ValueError("请选择推荐间隔。")
+            daily_rem = bool(v["dailyReminder"]) if "dailyReminder" in v else cur.get("dailyReminder", False)
+            fest_rem = bool(v["festivalReminder"]) if "festivalReminder" in v else cur.get("festivalReminder", True)
+            rem_time = str(v.get("reminderTime") or cur.get("reminderTime") or "08:30").strip()
+            if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", rem_time):
+                raise ValueError("请选择有效的提醒时间（如 08:30）。")
             c.execute(
-                """INSERT INTO agent_preferences VALUES(?,?,NULL) ON CONFLICT(tenant)
-                DO UPDATE SET weeks=excluded.weeks""",
-                (t, weeks),
+                """INSERT INTO agent_preferences(tenant,weeks,last_sent,daily_reminder,reminder_time,festival_reminder)
+                   VALUES(?,?,NULL,?,?,?)
+                   ON CONFLICT(tenant) DO UPDATE SET
+                     weeks=excluded.weeks,
+                     daily_reminder=excluded.daily_reminder,
+                     reminder_time=excluded.reminder_time,
+                     festival_reminder=excluded.festival_reminder""",
+                (t, weeks, int(daily_rem), rem_time, int(fest_rem)),
             )
-        return jsonify(weeks=weeks)
+        return jsonify(
+            weeks=weeks,
+            dailyReminder=daily_rem,
+            reminderTime=rem_time,
+            festivalReminder=fest_rem,
+        )
 
     @app.post("/api/agent/conversations")
     def agent_create():

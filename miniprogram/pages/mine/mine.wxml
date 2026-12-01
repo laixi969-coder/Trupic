@@ -2,11 +2,12 @@
 <view wx:if="{{!loaded && !error}}" class="note">正在加载作品…</view>
 <block wx:if="{{loaded}}">
 <view class="panel"><view class="between"><view class="heading">{{profile.name || '商家档案'}}</view><button class="link" bindtap="edit">编辑档案</button></view>
-<view class="sub">可用积分　{{credits}}</view>
+<view class="sub">可用积分　{{credits}}<text wx:if="{{posterApprox !== null}}">（约可做 {{posterApprox}} 张海报）</text></view>
 <view wx:if="{{trialNote}}" class="note">{{trialNote}}</view>
 <button class="link" bindtap="toggleLedger">{{showLedger?'收起积分明细':'积分明细'}}</button>
 <block wx:if="{{showLedger && ledger.length}}"><view wx:for="{{ledger}}" wx:key="id" class="line between"><text>{{item.note}}<view class="sub">{{item.created}}</view></text><text>{{item.delta>0?'+'+item.delta:item.delta}}</text></view></block>
 <button class="link" bindtap="shop">套餐与积分 ›</button>
+<view class="line between"><text>每天提醒我看今日 3 条</text><switch checked="{{dailyReminder}}" bindchange="toggleDailyReminder" color="#184b32"/></view>
 <view class="line between"><text>大字模式（看得更清）</text><switch checked="{{largeText}}" bindchange="toggleLargeText" color="#184b32"/></view></view>
 <view class="panel">
 <block wx:if="{{account}}"><view class="between"><view class="heading">{{account}}</view><button class="link" bindtap="logout" disabled="{{saving}}">退出账号</button></view></block>

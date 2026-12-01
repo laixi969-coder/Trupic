@@ -26,12 +26,15 @@
           <input class="onboard-input" value="{{homeDraftIndustry}}" maxlength="40" placeholder="其他行业直接写，如：水果店" bindinput="homeInputIndustry"/>
           <button class="onboard-next" bindtap="homeNextOnboardStep" disabled="{{!homeDraftIndustry}}">下一步</button>
         </view>
+        <button class="photo-rec-btn" bindtap="homeRecognizePhoto" disabled="{{homeRecognizingPhoto}}">{{homeRecognizingPhoto?'正在看图识别行业…':'📷 懒得选？拍张商品图，我来认'}}</button>
+        <view wx:if="{{homePhotoRecHint}}" class="photo-rec-hint">{{homePhotoRecHint}}</view>
       </view>
       <view wx:else>
         <view class="onboard-head onboard-step2-head">
           <text>第 2/2 步 · 你在「{{homeDraftIndustry}}」负责？</text>
           <button class="onboard-back" bindtap="homeBackOnboardStep">重选</button>
         </view>
+        <view wx:if="{{homePhotoRecHint}}" class="photo-rec-hint">{{homePhotoRecHint}}</view>
         <view class="role-stack">
           <button wx:for="{{homeBusinessRoles}}" wx:key="id" class="role-card {{homeDraftRole===item.id?'active':''}}" data-id="{{item.id}}" bindtap="homePickRole" disabled="{{homeSavingProfile}}">
             <view class="role-card-title">{{item.label}}</view>
@@ -41,6 +44,13 @@
         <view wx:if="{{homeSavingProfile}}" class="onboard-saving">正在帮你备好今天的 3 条…</view>
       </view>
     </view>
+
+    <scroll-view wx:if="{{homeWeekStrip.length}}" class="week-strip" scroll-x enable-flex>
+      <button wx:for="{{homeWeekStrip}}" wx:key="date" class="day-chip {{item.isToday?'today':''}} {{item.badge?'has-badge':''}}" data-item="{{item}}" bindtap="homeTapWeekDay" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
+        <view class="day-top"><text class="day-label">{{item.dayLabel}}</text><text class="day-date">{{item.shortDate}}</text></view>
+        <view class="{{item.badge?'day-badge':'day-normal'}}">{{item.badge || '日常'}}</view>
+      </button>
+    </scroll-view>
 
     <view wx:if="{{homeLeadRec}}" class="rec-section">
       <view class="rec-head">
@@ -80,6 +90,12 @@
           <button class="pick-chip" data-days="3" bindtap="homeStartPlan">先看 3 天</button>
           <button class="pick-chip" data-days="7" bindtap="homeStartPlan">这周 7 天</button>
           <button class="pick-chip" data-days="30" bindtap="homeStartPlan">整月 30 天</button>
+        </view>
+      </view>
+      <view wx:elif="{{homeActiveScenario==='material'}}" class="quick-panel">
+        <view class="quick-head">打算放在哪里用？点一下直接帮你配规格</view>
+        <view class="chip-wrap">
+          <button wx:for="{{homeMaterialPlaces}}" wx:key="id" class="pick-chip" data-item="{{item}}" bindtap="homeTapMaterialPlace">{{item.label}}</button>
         </view>
       </view>
       <view wx:elif="{{homeActivePicks.length}}" class="quick-panel">

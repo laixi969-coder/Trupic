@@ -487,3 +487,76 @@ class DailyAssistantV51Tests(TestCase):
         self.assertTrue(any("低于建议值" in w for w in pf["warnings"]))
         self.assertIn("sRGB", pf["colorSpace"])
 
+    def test_p2_week_strip_credit_guide_reminders_photo_recognition_and_u02_u03(self):
+        import io
+        from PIL import Image
+
+        home = self.c.get("/api/agent").json
+        # 7-day solar-term / festival strip
+        self.assertEqual(len(home["weekStrip"]), 7)
+        self.assertTrue(home["weekStrip"][0]["isToday"])
+        self.assertEqual(home["weekStrip"][0]["dayLabel"], "今天")
+
+        # Dynamic credit guide for spoken equivalence
+        guide = home["creditGuide"]
+        self.assertGreater(guide["poster"], 0)
+        self.assertGreater(guide["video"], 0)
+
+        # U02: zero technical jargon in home scenarios & recommendations
+        banned = ("AI", "提示词", "画幅", "DPI", "营销项目", "助理记忆", "新对话", "本店主打")
+        texts = [sc["label"] for sc in home["scenarios"]] + [
+            r["title"] for r in home["recommendations"]
+        ]
+        for txt in texts:
+            for word in banned:
+                self.assertNotIn(word, txt, f"Unexpected jargon '{word}' in '{txt}'")
+
+        # U03: every paid convert action exposes cost and displays credits in label
+        consult = post(
+            self.c,
+            "agent/consult",
+            mode="knowledge",
+            query="普洱为什么有几十块也有上千块",
+            requestKey="u03-" + uuid.uuid4().hex,
+        )
+        self.assertEqual(consult.status_code, 200, consult.json)
+        actions = consult.json["card"]["convertActions"]
+        self.assertTrue(actions)
+        for act in actions:
+            self.assertIn("cost", act)
+            if act["cost"] > 0:
+                self.assertIn(f"{act['cost']} 积分", act["label"])
+            else:
+                self.assertIn("免费", act["label"])
+
+        # Opt-in daily reminder preference persistence (non-intrusive default off)
+        self.assertFalse(home["reminders"]["dailyReminder"])
+        pref = post(
+            self.c,
+            "agent/preferences",
+            dailyReminder=True,
+            reminderTime="09:00",
+            festivalReminder=True,
+        )
+        self.assertEqual(pref.status_code, 200, pref.json)
+        self.assertTrue(pref.json["dailyReminder"])
+        self.assertEqual(pref.json["reminderTime"], "09:00")
+        home_after = self.c.get("/api/agent").json
+        self.assertTrue(home_after["reminders"]["dailyReminder"])
+
+        # Photo recognition endpoint (deterministic fallback when vision model not configured)
+        buf = io.BytesIO()
+        Image.new("RGB", (320, 320), (95, 65, 35)).save(buf, format="PNG")
+        buf.seek(0)
+        up = self.c.post(
+            "/api/assets",
+            data={"image": (buf, "古树熟普洱饼.png"), "authorized": "true"},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(up.status_code, 200, up.json)
+        recog = post(self.c, "agent/recognize-photo", asset=up.json["id"])
+        self.assertEqual(recog.status_code, 200, recog.json)
+        self.assertTrue(recog.json["recognized"])
+        self.assertEqual(recog.json["industry"], "茶叶 / 普洱")
+
+
