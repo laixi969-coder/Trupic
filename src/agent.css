@@ -2609,3 +2609,91 @@ html[data-large-text="1"] .da-role-card b {
     grid-template-columns: 1fr;
   }
 }
+
+/* --- Batch 1/2/3 UX Polish & Slogan & Knowledge Cards & Screenshot Reply --- */
+.da-slogan-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #edf5ef;
+  color: #1c5736;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.da-badge.habit {
+  background: #f5f0e4;
+  color: #7c5210;
+}
+.da-reply-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.da-pairing-list {
+  margin-top: 6px;
+  padding-left: 18px;
+}
+.da-plan-photo-tip {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #4f6655;
+  background: #f6f9f4;
+  border-radius: 8px;
+  padding: 5px 9px;
+  margin: 4px 0 6px;
+}
+.da-quote-preview-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+.da-style-switch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+.da-qr-upload-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.da-quick-head-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+@media (max-width: 640px) {
+  .pa-welcome-inner {
+    padding-top: 10px;
+  }
+  .pa-welcome-inner .pa-emblem {
+    display: none;
+  }
+  .pa-welcome-inner h1 {
+    font-size: 20px;
+    margin: 4px 0 8px;
+  }
+  .da-week-strip {
+    margin-bottom: 10px;
+  }
+  .da-rec-subgrid {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .da-rec-card small {
+    display: none;
+  }
+  .da-rec-card {
+    padding: 9px 12px;
+  }
+  .da-slogan-pill {
+    font-size: 11px;
+    padding: 2px 7px;
+  }
+}

@@ -69,11 +69,11 @@ module.exports = {
     homeRefreshOffset: 0,
     homeSavingProfile: false,
     homeMaterialPlaces: [
-      { id: "door", label: "门口立着（展架/易拉宝）", text: "我要做一张放店门口立着的 X 展架宣传图" },
-      { id: "table", label: "桌上摆着（桌牌/台卡）", text: "我要做一张摆在桌上的小桌牌" },
-      { id: "wall", label: "贴墙上（墙贴/玻璃贴）", text: "我要做一张贴在墙上或玻璃门上的宣传贴" },
-      { id: "floor", label: "贴地上（活动地贴）", text: "我要做一张贴在地上的活动地贴" },
-      { id: "phone", label: "发手机（朋友圈海报）", text: "我要做一张发朋友圈的手机宣传海报" },
+      { id: "door", specKind: "x_stand", label: "门口立着（展架/易拉宝）", text: "我要做一张放店门口立着的 X 展架宣传图" },
+      { id: "table", specKind: "table_card", label: "桌上摆着（桌牌/台卡）", text: "我要做一张摆在桌上的小桌牌" },
+      { id: "wall", specKind: "wall_sticker", label: "贴墙上（墙贴/玻璃贴）", text: "我要做一张贴在墙上或玻璃门上的宣传贴" },
+      { id: "floor", specKind: "floor_sticker", label: "贴地上（活动地贴）", text: "我要做一张贴在地上的活动地贴" },
+      { id: "phone", specKind: "phone", label: "发手机（朋友圈海报）", text: "我要做一张发朋友圈的手机宣传海报" },
     ],
   },
   methods: {
@@ -122,11 +122,31 @@ module.exports = {
     },
     toggleHomeVoice() {
       if (!this.homeIsReady()) return;
+      if (this._holdingHomeVoice) {
+        this._holdingHomeVoice = false;
+        return;
+      }
       if (this.data.homeVoiceState === "listening") return this.homeVoice?.stop();
       if (this.data.homeVoiceState !== "idle") return;
       this.setData({ homeError: "" });
       this.startHomeVoiceController();
       this.homeVoice?.start();
+    },
+    holdHomeVoiceStart() {
+      if (!this.homeIsReady() || this.data.homeVoiceState !== "idle") return;
+      this._holdingHomeVoice = true;
+      this.setData({ homeError: "" });
+      this.startHomeVoiceController();
+      this.homeVoice?.start();
+    },
+    holdHomeVoiceEnd() {
+      if (!this._holdingHomeVoice) return;
+      if (this.data.homeVoiceState === "listening") {
+        this.homeVoice?.stop();
+      }
+      setTimeout(() => {
+        this._holdingHomeVoice = false;
+      }, 200);
     },
     homeInput(e) {
       if (!this.homeIsReady()) return;
@@ -330,6 +350,8 @@ module.exports = {
     async homeRefreshRecs() {
       if (!this.homeIsReady()) return;
       const next = (this.data.homeRefreshOffset || 0) + 1;
+      const leadKind = this.data.homeLeadRec?.kind || "";
+      if (leadKind) api.request("agent/signals", "POST", { signalType: "refresh_skip", kind: leadKind }).catch(() => {});
       try {
         const result = await api.request("agent?refresh=" + next);
         const recs = result.recommendations || [];
@@ -348,9 +370,35 @@ module.exports = {
     homeCopyRec(e) {
       const text = e.currentTarget.dataset.text;
       if (!text) return;
+      const leadKind = this.data.homeLeadRec?.kind || "knowledge";
+      api.request("agent/signals", "POST", { signalType: "copy", kind: leadKind }).catch(() => {});
       wx.setClipboardData({
         data: text,
         success: () => wx.showToast && wx.showToast({ title: "已复制，去发圈吧", icon: "none" }),
+      });
+    },
+    homeScreenshotReply() {
+      if (!this.homeIsReady()) return;
+      wx.chooseMedia({
+        count: 1,
+        mediaType: ["image"],
+        sourceType: ["album", "camera"],
+        sizeType: ["compressed"],
+        success: async ({ tempFiles }) => {
+          const path = tempFiles?.[0]?.tempFilePath;
+          if (!path) return;
+          this.setData({ homeError: "", homeActiveScenario: "", homeActivePicks: [] });
+          try {
+            const uploaded = await api.upload(path);
+            this.openHomeAgent("mode=new", {
+              workspace: this.workspace,
+              screenshotAsset: uploaded.id,
+              screenshotNote: this.data.homeText.trim(),
+            });
+          } catch (err) {
+            this.setData({ homeError: err?.message || "截图上传失败，请再试一次。" });
+          }
+        },
       });
     },
     homeTapRec(e) {
@@ -379,6 +427,13 @@ module.exports = {
       const place = e.currentTarget.dataset.item;
       if (!place) return;
       this.setData({ homeActiveScenario: "", homeActivePicks: [] });
+      if (place.specKind && place.specKind !== "phone") {
+        this.openHomeAgent("mode=new", {
+          workspace: this.workspace,
+          materialSpecKind: place.specKind,
+        });
+        return;
+      }
       this.openHomeAgent("mode=new", {
         workspace: this.workspace,
         text: place.text,

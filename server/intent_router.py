@@ -37,23 +37,43 @@ _FORGET_COLLOQUIAL = re.compile(
 
 # Clear fast-consult signals (zero production credits)
 _SALES_COACH_RE = re.compile(
-    r"(?:顾客|客户|客人|买家).{0,14}(?:嫌贵|嫌太贵|说贵|砍价|比价|网上便宜|别家便宜|犹豫|不买|不要|问.{1,12}怎么回)|"
-    r"(?:怎么回|咋回|怎么回复|怎么应对|怎么跟(?:顾客|客户|客人)说|话术怎么说|现场怎么答)"
+    r"(?:顾客|客户|客人|买家).{0,14}(?:嫌贵|嫌太贵|说贵|砍价|比价|网上便宜|别家便宜|犹豫|不买|不要|"
+    r"担心|怕疼|怕过敏|淤青|会不会|能不能|靠谱吗|问.{1,12}怎么回)|"
+    r"(?:怎么回|咋回|怎么回复|怎么应对|怎么跟(?:顾客|客户|客人)说|话术怎么说|现场怎么答|怎么自然介绍)"
 )
 _KNOWLEDGE_RE = re.compile(
     r"(?:给(?:顾客|客户|客人)科普|科普一下|讲讲.{1,14}(?:区别|原理|怎么选|怎么挑|误区)|"
-    r"为什么有的.{1,12}有的.{1,12}|生普.{0,4}熟普.{0,6}区别)"
+    r"为什么有的.{1,12}有的.{1,12}|生普.{0,4}熟普.{0,6}区别|"
+    r"今天(?:朋友圈)?发(?:啥|什么|点啥)|发点啥好|朋友圈(?:发什么|写点啥|怎么发))"
 )
 _PLAYBOOK_RE = re.compile(
     r"(?:最近(?:客人少|生意淡|没生意|没客流|进店少)|淡季怎么(?:引流|搞活动|拉新)|"
+    r"下雨没人进店|没人进店(?:怎么办|发点啥|搞啥)|"
     r"想个(?:低成本|简单|门店)?(?:活动|玩法)|怎么让老客带新客|门店.{0,8}引流玩法)"
 )
 _CONTENT_PLAN_RE = re.compile(
     r"(?:排个|出个|做个|规划).{0,8}(?:3天|三天|7天|七天|一周|这周|30天|一个月).{0,8}(?:发圈|朋友圈|内容|选题)计划"
 )
 _PRODUCTION_OVERRIDE_RE = re.compile(
-    r"(?:做张|做个|生成|拍条|拍个|出张|出一张|画一张|设计).{0,10}(?:海报|主图|配图|长图|视频|短片|口播|展架|易拉宝|地贴|墙贴|桌牌|展板|PDF)"
+    r"(?:做张|做个|生成|拍条|拍个|出张|出一张|画一张|设计|印个|打个).{0,12}(?:海报|主图|配图|长图|视频|短片|口播|展架|易拉宝|地贴|墙贴|玻璃贴|桌牌|台卡|展板|PDF)"
 )
+
+_OFFLINE_MATERIAL_PATTERNS = [
+    ("floor_sticker", re.compile(r"地贴|跳远(?:刻度|距离)?贴")),
+    ("rollup", re.compile(r"易拉宝")),
+    ("x_stand", re.compile(r"X\s*展架|展架", re.I)),
+    ("wall_sticker", re.compile(r"墙贴|玻璃贴|橱窗贴")),
+    ("table_card", re.compile(r"桌牌|台卡|桌面立牌|价目表")),
+    ("board", re.compile(r"展板|门口牌|促销牌|KT\s*板", re.I)),
+]
+
+
+def detect_material_kind(text):
+    raw = (text or "").strip()
+    for kind, pat in _OFFLINE_MATERIAL_PATTERNS:
+        if pat.search(raw):
+            return kind
+    return None
 
 DECISION_PROMPT = (
     "你是响指出片商家助理的极速意图路由器，只输出一行 JSON，不做业务回答。\n"
@@ -107,7 +127,15 @@ def classify_fast(text, *, has_active_task=False):
 
     # Explicit production artifact request always wins over consult heuristics
     if _PRODUCTION_OVERRIDE_RE.search(raw):
-        return dict(intent="production", mode=None, payload=raw, confidence=0.95, source="fast")
+        mat_kind = detect_material_kind(raw)
+        return dict(
+            intent="production",
+            mode=None,
+            materialKind=mat_kind,
+            payload=raw,
+            confidence=0.95,
+            source="fast",
+        )
 
     if not has_active_task:
         if _CONTENT_PLAN_RE.search(raw):
@@ -206,3 +234,26 @@ def route_message(text, *, has_active_task=False, llm_call=None):
     except Exception:
         pass
     return fast
+
+
+_HARD_PRODUCTION_WORD = re.compile(
+    r"海报|主图|配图|长图|视频|短片|口播|展架|易拉宝|地贴|墙贴|桌牌|台卡|展板|PDF|文案|推广|宣传|上新|促销|特价|打折|新品|招聘|换一张|短一点|照这个",
+    re.I,
+)
+_EVERYDAY_QUESTION_RE = re.compile(
+    r"(?:怎么办|咋办|咋整|如何|怎么卖|怎么留|怎么解释|怎么介绍|会不会|能不能|好不好|靠不靠谱|发点啥|发什么|聊点啥|怎么回复|怎么跟.+说)|[？?]\s*$"
+)
+
+
+def infer_everyday_consult_mode(text):
+    """For non-AI merchants typing casual questions with no production intent, avoid jumping into paid Task B."""
+    raw = (text or "").strip()
+    if not raw or len(raw) < 4 or _HARD_PRODUCTION_WORD.search(raw):
+        return None
+    if not _EVERYDAY_QUESTION_RE.search(raw):
+        return None
+    if re.search(r"顾客|客户|客人|嫌|贵|退|投诉|犹豫|问|怕|怎么回|咋回|怎么说", raw):
+        return "sales_coach"
+    if re.search(r"客流|没人|冷清|淡季|生意|拉新|回头|复购|活动|玩法|下雨", raw):
+        return "playbook"
+    return "knowledge"

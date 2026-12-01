@@ -73,6 +73,16 @@ Page({
     refreshOffset: 0,
     largeText: false,
     expandedSeqs: {},
+    apiBase: "",
+    campaignSeq: null,
+    campaignDraft: { discountCap: "", timeWindow: "", participationLimit: "每桌限 1 次", safetyConfirmed: false },
+    campaignSelectedMap: {},
+    campaignSelectedCount: 0,
+    showMaterialBuilder: false,
+    materialSpecs: [],
+    materialForm: { specKind: "x_stand", style: "editorial", title: "", subtitle: "", details: "", qrUrl: "", qrAsset: "" },
+    materialQrHint: "",
+    materialGuides: {},
   },
   onLoad(query = {}) {
     this.workspace = "";
@@ -89,6 +99,7 @@ Page({
     this.setData({
       workspaceReady: false,
       largeText: !!wx.getStorageSync("trupic.largeText"),
+      apiBase: (() => { try { return api.base(); } catch (_) { return ""; } })(),
     });
     const route = this.entryRoute || {};
     let scrollTask;
@@ -139,6 +150,10 @@ Page({
         );
       } else if (entry.planDays) {
         await this.generatePlan(Number(entry.planDays) || 7);
+      } else if (entry.screenshotAsset) {
+        await this.runScreenshotReply(entry.screenshotAsset, entry.screenshotNote || "");
+      } else if (entry.materialSpecKind) {
+        await this.openMaterialBuilder(entry.materialSpecKind);
       } else {
         this.setData({ text: entry.text || "", asset: entry.asset || null, assetPhoto: entry.photo || "",
           blindBriefId: entry.blindBriefId || "" });
@@ -230,6 +245,7 @@ Page({
     const sc = e.currentTarget.dataset.item;
     if (!sc) return;
     if (sc.action === "content_plan") return this.generatePlan(7);
+    if (sc.action === "material") return this.openMaterialBuilder("x_stand");
     if (sc.mode === "playbook") {
       return this.runConsult("playbook", "最近客人偏少，推荐一个低成本好执行的门店引流小玩法", "");
     }
@@ -249,44 +265,26 @@ Page({
     this.setData({ expandedSeqs: next });
   },
   tweakConsult(e) {
-    const { card, prompt } = e.currentTarget.dataset;
+    const { card, prompt, tweakKind } = e.currentTarget.dataset;
     if (!card || !prompt) return;
     return this.runConsult(
-      card.mode || "knowledge",
+      card.mode === "screenshot_reply" ? "sales_coach" : card.mode || "knowledge",
       `关于「${card.headline || card.title}」：${prompt}`,
       "",
+      {
+        previousText: card.sayDirectly || card.socialPost || "",
+        tweakKind: tweakKind || "",
+      },
     );
   },
-  saveAndCopyOffer(e) {
-    const { poster, post } = e.currentTarget.dataset;
-    return this.act(async (valid) => {
-      if (post) {
-        const postLocal = await api.download(post);
-        const text = wx.getFileSystemManager().readFileSync(postLocal, "utf8");
-        if (valid()) wx.setClipboardData({ data: text });
-      }
-      if (poster) {
-        const imgLocal = await api.download(poster);
-        if (valid() && wx.saveImageToPhotosAlbum) {
-          await new Promise((res) =>
-            wx.saveImageToPhotosAlbum({
-              filePath: imgLocal,
-              complete: () => res(),
-            }),
-          );
-        }
-      }
-      if (valid() && wx.showToast) {
-        wx.showToast({ title: "已存图并复制文案，去发朋友圈吧", icon: "none" });
-      }
-    });
-  },
-  runConsult(mode, query, assetId = "", { preserveDraft = false } = {}) {
+  runConsult(mode, query, assetId = "", { preserveDraft = false, previousText = "", tweakKind = "" } = {}) {
     return this.act(async (valid) => {
       const res = await api.request("agent/consult", "POST", {
         mode,
         query,
         assetId,
+        previousText,
+        tweakKind,
         conversation: this.data.chat?.id || null,
         requestKey: key(),
       });
@@ -297,6 +295,44 @@ Page({
         consultQuota: res.consultQuota || this.data.consultQuota,
       });
       return res.conversation;
+    });
+  },
+  runScreenshotReply(assetId, note = "") {
+    return this.act(async (valid) => {
+      const res = await api.request("agent/consult/screenshot", "POST", {
+        asset: assetId,
+        note,
+        conversation: this.data.chat?.id || null,
+        requestKey: key(),
+      });
+      if (!valid()) return;
+      this.display(res.conversation);
+      this.setData({ text: "", consultQuota: res.consultQuota || this.data.consultQuota });
+    });
+  },
+  uploadScreenshotReply() {
+    this.switchAudioOff();
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ["image"],
+      sourceType: ["album", "camera"],
+      sizeType: ["compressed"],
+      success: (r) =>
+        this.act(async (valid) => {
+          const path = r.tempFiles?.[0]?.tempFilePath;
+          if (!path) return;
+          const uploaded = await api.upload(path);
+          if (!valid()) return;
+          const res = await api.request("agent/consult/screenshot", "POST", {
+            asset: uploaded.id,
+            note: this.data.text.trim(),
+            conversation: this.data.chat?.id || null,
+            requestKey: key(),
+          });
+          if (!valid()) return;
+          this.display(res.conversation);
+          this.setData({ text: "", consultQuota: res.consultQuota || this.data.consultQuota });
+        }),
     });
   },
   convertConsult(e) {
@@ -310,6 +346,261 @@ Page({
       if (!valid()) return;
       this.display(res.conversation);
       if (res.consultQuota) this.setData({ consultQuota: res.consultQuota });
+    });
+  },
+  restyleKnowledgeCard(e) {
+    const { card, theme } = e.currentTarget.dataset;
+    if (!card) return;
+    return this.act(async (valid) => {
+      const res = await api.request("agent/consult/convert", "POST", {
+        card,
+        targetKind: "knowledge_card",
+        theme,
+        conversation: this.data.chat?.id || null,
+      });
+      if (!valid()) return;
+      this.display(res.conversation);
+    });
+  },
+  saveKnowledgeCard(e) {
+    const { url, post } = e.currentTarget.dataset;
+    return this.act(async (valid) => {
+      if (post) {
+        wx.setClipboardData({ data: post });
+        api.request("agent/signals", "POST", { signalType: "copy", kind: "knowledge" }).catch(() => {});
+      }
+      if (url) {
+        const local = await api.download(url);
+        if (valid() && wx.saveImageToPhotosAlbum) {
+          await new Promise((res) =>
+            wx.saveImageToPhotosAlbum({ filePath: local, complete: () => res() }),
+          );
+        }
+        api.request("agent/signals", "POST", { signalType: "download", kind: "knowledge" }).catch(() => {});
+      }
+      if (valid() && wx.showToast) {
+        wx.showToast({ title: post ? "已存干货图并复制配文" : "已保存到相册", icon: "none" });
+      }
+    });
+  },
+  previewServerImage(e) {
+    const url = e.currentTarget.dataset.url;
+    if (!url) return;
+    return this.act(async (valid) => {
+      const local = await api.download(url);
+      if (valid() && wx.previewImage) wx.previewImage({ urls: [local] });
+    });
+  },
+  // --- V5.2 Playbook Rule Confirmation & Selective Materials ---
+  openCampaignForm(e) {
+    const { seq, card } = e.currentTarget.dataset;
+    this.setData({
+      campaignSeq: seq,
+      campaignDraft: {
+        discountCap: "",
+        timeWindow: "",
+        participationLimit: "每桌限 1 次",
+        safetyConfirmed: !card?.requiresSafetyCheck,
+      },
+      campaignSelectedMap: {},
+      campaignSelectedCount: 0,
+    });
+  },
+  closeCampaignForm() {
+    this.setData({ campaignSeq: null });
+  },
+  campaignInput(e) {
+    const k = e.currentTarget.dataset.key;
+    this.setData({ ["campaignDraft." + k]: e.detail.value });
+  },
+  toggleCampaignSafety() {
+    this.setData({ "campaignDraft.safetyConfirmed": !this.data.campaignDraft.safetyConfirmed });
+  },
+  toggleCampaignMat(e) {
+    const id = e.currentTarget.dataset.id;
+    const next = { ...this.data.campaignSelectedMap };
+    if (next[id]) delete next[id];
+    else next[id] = true;
+    this.setData({
+      campaignSelectedMap: next,
+      campaignSelectedCount: Object.keys(next).length,
+    });
+  },
+  submitCampaignConfirm(e) {
+    const card = e.currentTarget.dataset.card;
+    const d = this.data.campaignDraft;
+    const selectedMaterials = Object.keys(this.data.campaignSelectedMap || {});
+    if (!d.discountCap.trim() || !d.timeWindow.trim()) {
+      this.setData({ error: "请先填好优惠上限和适用时段。" });
+      return;
+    }
+    if (card?.requiresSafetyCheck && !d.safetyConfirmed) {
+      this.setData({ error: "请先勾选确认场地安全与活动规则合规。" });
+      return;
+    }
+    if (!selectedMaterials.length) {
+      this.setData({ error: "请至少勾选一项要做的物料或话术。" });
+      return;
+    }
+    return this.act(async (valid) => {
+      const cidKey = card.campaignId || key();
+      const res = await api.request("agent/campaigns/" + cidKey + "/confirm", "POST", {
+        title: card.title,
+        requiresSafetyCheck: !!card.requiresSafetyCheck,
+        rules: {
+          discountCap: d.discountCap.trim(),
+          timeWindow: d.timeWindow.trim(),
+          participationLimit: d.participationLimit.trim() || "每桌限 1 次",
+          safetyConfirmed: !!d.safetyConfirmed,
+        },
+        selectedMaterials,
+        allMaterials: (card.selectableMaterials || []).map((m) => m.id),
+        conversation: this.data.chat?.id || null,
+      });
+      if (!valid()) return;
+      this.setData({ campaignSeq: null });
+      if (res.conversation) this.display(res.conversation);
+    });
+  },
+  // --- V5.3 Offline Material Builder + Preview + WeChat Share PDF to Print Shop ---
+  openMaterialBuilder(specKind = "x_stand") {
+    return this.act(async (valid) => {
+      let specs = this.data.materialSpecs;
+      if (!specs.length) {
+        const res = await api.request("agent/materials/specs");
+        specs = res.specs || [];
+      }
+      if (!valid()) return;
+      this.setData({
+        materialSpecs: specs,
+        showMaterialBuilder: true,
+        materialQrHint: "",
+        "materialForm.specKind": specKind || "x_stand",
+      });
+    });
+  },
+  closeMaterialBuilder() {
+    this.setData({ showMaterialBuilder: false });
+  },
+  pickMaterialSpec(e) {
+    this.setData({ "materialForm.specKind": e.currentTarget.dataset.kind || "x_stand" });
+  },
+  pickMaterialStyle(e) {
+    this.setData({ "materialForm.style": e.currentTarget.dataset.style || "editorial" });
+  },
+  materialInput(e) {
+    const k = e.currentTarget.dataset.key;
+    this.setData({ ["materialForm." + k]: e.detail.value });
+  },
+  uploadMaterialQr() {
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ["image"],
+      sourceType: ["album", "camera"],
+      sizeType: ["compressed"],
+      success: (r) =>
+        this.act(async (valid) => {
+          const path = r.tempFiles?.[0]?.tempFilePath;
+          if (!path) return;
+          const uploaded = await api.upload(path);
+          const dec = await api.request("agent/materials/decode-qr", "POST", { asset: uploaded.id });
+          if (!valid()) return;
+          this.setData({
+            "materialForm.qrUrl": dec.decoded ? dec.url || "" : "",
+            "materialForm.qrAsset": uploaded.id,
+            materialQrHint: dec.message || "已添加二维码",
+          });
+        }),
+    });
+  },
+  submitMaterialQuote() {
+    const f = this.data.materialForm;
+    if (!f.title.trim()) return;
+    return this.act(async (valid) => {
+      const res = await api.request("agent/materials/quote", "POST", {
+        specKind: f.specKind,
+        style: f.style,
+        title: f.title.trim(),
+        subtitle: (f.subtitle || "").trim(),
+        details: (f.details || "").trim(),
+        qrUrl: (f.qrUrl || "").trim(),
+        qrAsset: f.qrAsset || "",
+        openChat: true,
+        conversation: this.data.chat?.id || null,
+      });
+      if (!valid()) return;
+      this.setData({ showMaterialBuilder: false });
+      if (res.conversation) this.display(res.conversation);
+    });
+  },
+  restyleMaterialQuote(e) {
+    const { quote, style } = e.currentTarget.dataset;
+    const p = quote?.params || quote?.preflight || {};
+    return this.act(async (valid) => {
+      const res = await api.request("agent/materials/quote", "POST", {
+        specKind: quote.spec?.kind || p.kind || "x_stand",
+        widthMm: p.widthMm,
+        heightMm: p.heightMm,
+        style,
+        title: p.title,
+        subtitle: p.subtitle || "",
+        details: p.details || "",
+        qrUrl: p.qrUrl || "",
+        qrAsset: p.qrAsset || "",
+        asset: p.asset || "",
+        openChat: true,
+        conversation: this.data.chat?.id || null,
+      });
+      if (!valid()) return;
+      if (res.conversation) this.display(res.conversation);
+    });
+  },
+  produceMaterial(e) {
+    const quote = e.currentTarget.dataset.quote;
+    if (!quote) return;
+    return this.act(async (valid) => {
+      const res = await api.request("agent/materials/produce", "POST", {
+        quote: quote.quote,
+        confirmedCost: quote.cost,
+        requestKey: "mat-" + (quote.quoteId || key()),
+        conversation: this.data.chat?.id || null,
+      });
+      if (!valid()) return;
+      if (res.conversation) this.display(res.conversation);
+      if (wx.showToast) wx.showToast({ title: "PDF 已就绪，可直发广告店", icon: "none" });
+    });
+  },
+  toggleMaterialGuide(e) {
+    const id = e.currentTarget.dataset.id;
+    const next = { ...this.data.materialGuides };
+    next[id] = !next[id];
+    this.setData({ materialGuides: next });
+  },
+  shareMaterialPdf(e) {
+    const mat = e.currentTarget.dataset.material;
+    if (!mat) return;
+    const r = mat.report || {};
+    const printNote = `老板帮我印一下这个：${r.specName || mat.title}，成品尺寸 ${r.widthMm}×${r.heightMm}mm（含出血 ${r.bleedMm}mm），文字已转曲，${r.printShopNotes || "按实际材质转 CMYK 喷绘"}。`;
+    wx.setClipboardData({ data: printNote });
+    api.request("agent/signals", "POST", { signalType: "download", kind: "material" }).catch(() => {});
+    return this.act(async (valid) => {
+      const localPath = await api.download(mat.pdfUrl);
+      if (!valid()) return;
+      const fileName = `${mat.specKind || "material"}_${r.widthMm || 600}x${r.heightMm || 1600}mm.pdf`;
+      if (typeof wx.shareFileMessage === "function") {
+        wx.shareFileMessage({
+          filePath: localPath,
+          fileName,
+          fail: () => {
+            if (typeof wx.openDocument === "function") {
+              wx.openDocument({ filePath: localPath, fileType: "pdf", showMenu: true });
+            }
+          },
+        });
+      } else if (typeof wx.openDocument === "function") {
+        wx.openDocument({ filePath: localPath, fileType: "pdf", showMenu: true });
+      }
+      if (wx.showToast) wx.showToast({ title: "已复制印刷说明，可直接发给广告店", icon: "none" });
     });
   },
   generatePlan(days = 7) {
@@ -566,7 +857,33 @@ Page({
     });
   },
   copy(e) {
-    wx.setClipboardData({ data: e.currentTarget.dataset.text });
+    const { text, kind } = e.currentTarget.dataset;
+    wx.setClipboardData({ data: text });
+    if (kind) api.request("agent/signals", "POST", { signalType: "copy", kind }).catch(() => {});
+  },
+  saveAndCopyOffer(e) {
+    const { poster, post } = e.currentTarget.dataset;
+    return this.act(async (valid) => {
+      if (post) {
+        const postLocal = await api.download(post);
+        const text = wx.getFileSystemManager().readFileSync(postLocal, "utf8");
+        if (valid()) wx.setClipboardData({ data: text });
+      }
+      if (poster) {
+        const imgLocal = await api.download(poster);
+        if (valid() && wx.saveImageToPhotosAlbum) {
+          await new Promise((res) =>
+            wx.saveImageToPhotosAlbum({
+              filePath: imgLocal,
+              complete: () => res(),
+            }),
+          );
+        }
+      }
+      if (valid() && wx.showToast) {
+        wx.showToast({ title: "已存图并复制文案，去发朋友圈吧", icon: "none" });
+      }
+    });
   },
   quickRevise(e) {
     const { work, version, text } = e.currentTarget.dataset;

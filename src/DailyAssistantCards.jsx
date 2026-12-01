@@ -104,10 +104,10 @@ const ROLE_FRIENDLY = {
 };
 
 const TWEAK_CHIPS = [
-  { label: "说软一点", prompt: "把上面这段改得更温和、客气一点，不要像推销" },
-  { label: "说短一点", prompt: "把上面这段改得更简短，两三句话说完，方便直接发微信" },
-  { label: "更像我平时说话", prompt: "把上面这段改得更口语、更像熟人聊天，去掉书面语" },
-  { label: "换一个角度", prompt: "换一个完全不同的角度重新给一版" },
+  { kind: "softer", label: "说软一点", prompt: "把上面这段改得更温和、客气一点，不要像推销" },
+  { kind: "shorter", label: "说短一点", prompt: "把上面这段改得更简短，两三句话说完，方便直接发微信" },
+  { kind: "casual", label: "更像我平时说话", prompt: "把上面这段改得更口语、更像熟人聊天，去掉书面语" },
+  { kind: "angle", label: "换一个角度", prompt: "换一个完全不同的角度重新给一版" },
 ];
 
 export function QuickOnboardingCard({
@@ -330,6 +330,7 @@ export function ConsultCard({
   onConvert,
   onConfirmCampaign,
   onTweak,
+  onSignal,
   tip,
 }) {
   if (!card) return null;
@@ -343,6 +344,7 @@ export function ConsultCard({
   const [selectedMats, setSelectedMats] = useState([]);
   const [campaignOpen, setCampaignOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [pairingOpen, setPairingOpen] = useState(false);
 
   const toggleMat = (id) =>
     setSelectedMats((old) =>
@@ -350,13 +352,20 @@ export function ConsultCard({
     );
 
   const badgeText =
-    mode === "sales_coach"
-      ? "对客话术"
-      : mode === "playbook"
-        ? "门店玩法"
-        : isFictional
-          ? "虚构情景示例"
-          : "教顾客懂行";
+    mode === "screenshot_reply"
+      ? "看截图回复"
+      : mode === "sales_coach"
+        ? "对客话术"
+        : mode === "playbook"
+          ? "门店玩法"
+          : isFictional
+            ? "虚构情景示例"
+            : "教顾客懂行";
+
+  const copyAndLog = (text, kind) => {
+    safeCopy(text, tip);
+    onSignal?.("copy", kind || mode);
+  };
 
   return (
     <article className={"da-card da-mode-" + mode}>
@@ -371,11 +380,68 @@ export function ConsultCard({
               {risk === "L3" ? "合规提示" : "服务边界"}
             </span>
           )}
+          {card.learnedHabitHint && (
+            <span className="da-badge habit">
+              <Sparkles size={11} /> {card.learnedHabitHint}
+            </span>
+          )}
         </div>
         <span className="da-free-tag">免费</span>
       </header>
 
       <h3 className="da-card-title">{card.headline || card.title}</h3>
+
+      {mode === "screenshot_reply" && (
+        <div className="da-sales-body">
+          {card.customerConcern && (
+            <div className="da-detail-block">
+              <b>顾客在顾虑什么</b>
+              <p>{card.customerConcern}</p>
+            </div>
+          )}
+          <div className="da-reply-stack">
+            {(card.replies || []).map((rep, idx) => (
+              <div key={rep.style || idx} className="da-say-box">
+                <div className="da-box-label">
+                  <MessageCircle size={13} />
+                  {rep.label || `回复版本 ${idx + 1}`}
+                </div>
+                <p className="da-say-text">{rep.text}</p>
+                <div className="da-inline-tools">
+                  <button
+                    type="button"
+                    className="da-primary-btn da-compact-btn"
+                    onClick={() => copyAndLog(rep.text, "sales_coach")}
+                  >
+                    <Copy size={14} /> 复制这句发微信
+                  </button>
+                  {typeof window !== "undefined" && window.speechSynthesis && (
+                    <button
+                      type="button"
+                      className="da-ghost-btn da-compact-btn"
+                      onClick={() => speakText(rep.text)}
+                    >
+                      <Volume2 size={14} /> 听一遍
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+          {card.followUp && (
+            <div className="da-detail-block">
+              <b>顺势接着问一句</b>
+              <p>{card.followUp}</p>
+            </div>
+          )}
+          {card.caution && (
+            <div className="da-caution-box">
+              <AlertTriangle size={13} />
+              <span>{card.caution}</span>
+            </div>
+          )}
+        </div>
+      )}
 
       {mode === "sales_coach" && (
         <div className="da-sales-body">
@@ -389,7 +455,7 @@ export function ConsultCard({
               <button
                 type="button"
                 className="da-primary-btn da-compact-btn"
-                onClick={() => safeCopy(card.sayDirectly, tip)}
+                onClick={() => copyAndLog(card.sayDirectly, "sales_coach")}
               >
                 <Copy size={14} /> 复制这句话
               </button>
@@ -460,7 +526,7 @@ export function ConsultCard({
                 <button
                   type="button"
                   className="da-primary-btn da-compact-btn"
-                  onClick={() => safeCopy(card.socialPost, tip)}
+                  onClick={() => copyAndLog(card.socialPost, "knowledge")}
                 >
                   <Copy size={14} /> 复制配文
                 </button>
@@ -474,6 +540,33 @@ export function ConsultCard({
                 <li key={i}>{pt}</li>
               ))}
             </ul>
+          )}
+
+          {Array.isArray(card.photoPairing) && card.photoPairing.length > 0 && (
+            <div className="da-fold-wrap">
+              <button
+                type="button"
+                className="da-fold-toggle"
+                aria-expanded={pairingOpen}
+                onClick={() => setPairingOpen((v) => !v)}
+              >
+                <span>{pairingOpen ? "收起配图建议" : "📷 朋友圈凑图搭子：手机随手拍哪 3 张更好看？"}</span>
+                <ChevronDown
+                  size={15}
+                  style={{
+                    transform: pairingOpen ? "rotate(180deg)" : "none",
+                    transition: "transform .15s ease",
+                  }}
+                />
+              </button>
+              {pairingOpen && (
+                <ul className="da-points da-pairing-list">
+                  {card.photoPairing.map((tipItem, i) => (
+                    <li key={i}>{tipItem}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -617,7 +710,7 @@ export function ConsultCard({
 
       {onTweak && (mode === "sales_coach" || mode === "knowledge") && (
         <div className="da-tweak-bar">
-          <span>不合心意？点一下改：</span>
+          <span>不合心意？点一下直接改刚才这段：</span>
           <div className="da-tweak-chips">
             {TWEAK_CHIPS.map((tw) => (
               <button
@@ -625,7 +718,7 @@ export function ConsultCard({
                 type="button"
                 className="da-tweak-chip"
                 disabled={busy}
-                onClick={() => onTweak(card, tw.prompt)}
+                onClick={() => onTweak(card, tw.prompt, tw.kind)}
               >
                 {tw.label}
               </button>
@@ -638,7 +731,7 @@ export function ConsultCard({
         <div className="da-convert-bar">
           <span>顺手还能做：</span>
           <div className="da-convert-btns">
-            {card.convertActions.slice(0, 3).map((act) => (
+            {card.convertActions.slice(0, 4).map((act) => (
               <button
                 key={act.kind}
                 type="button"
@@ -652,6 +745,83 @@ export function ConsultCard({
           </div>
         </div>
       )}
+    </article>
+  );
+}
+
+const KC_THEMES = [
+  { id: "paper", label: "纸感墨绿" },
+  { id: "warm", label: "暖橘日常" },
+  { id: "slate", label: "清爽灰蓝" },
+];
+
+export function KnowledgeCardResult({ knowledgeCard, busy, onRestyle, onSignal, tip }) {
+  if (!knowledgeCard) return null;
+  return (
+    <article className="da-card da-material-card">
+      <header className="da-card-head">
+        <span className="da-badge">
+          <Sparkles size={11} /> 干货知识卡 · 3:4 朋友圈图
+        </span>
+        <span className="da-free-tag">免费</span>
+      </header>
+      <h3 className="da-card-title">{knowledgeCard.headline}</h3>
+      <div className="da-mat-preview-wrap">
+        <img
+          src={knowledgeCard.imageUrl}
+          alt={knowledgeCard.headline}
+          className="da-mat-preview"
+        />
+        <div className="da-mat-meta">
+          {onRestyle && knowledgeCard.sourceCard && (
+            <div className="da-pill-row">
+              {KC_THEMES.map((th) => (
+                <button
+                  key={th.id}
+                  type="button"
+                  disabled={busy}
+                  className={
+                    "da-choice-pill" + (knowledgeCard.theme === th.id ? " active" : "")
+                  }
+                  onClick={() => onRestyle(knowledgeCard.sourceCard, th.id)}
+                >
+                  {th.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="da-inline-tools">
+            <a
+              className="da-primary-btn"
+              href={knowledgeCard.imageUrl}
+              download
+              onClick={() => onSignal?.("download", "knowledge")}
+            >
+              <Download size={14} /> 保存干货图
+            </a>
+            {knowledgeCard.socialPost && (
+              <button
+                type="button"
+                className="da-ghost-btn da-compact-btn"
+                onClick={() => {
+                  safeCopy(knowledgeCard.socialPost, tip);
+                  onSignal?.("copy", "knowledge");
+                }}
+              >
+                <Copy size={14} /> 复制配文
+              </button>
+            )}
+          </div>
+          {Array.isArray(knowledgeCard.photoPairing) &&
+            knowledgeCard.photoPairing.length > 0 && (
+              <ul className="da-points da-pairing-list">
+                {knowledgeCard.photoPairing.map((p, i) => (
+                  <li key={i}>{p}</li>
+                ))}
+              </ul>
+            )}
+        </div>
+      </div>
     </article>
   );
 }
@@ -688,6 +858,9 @@ export function ContentPlanCard({ plan, busy, onItemAction, creditGuide }) {
               )}
             </div>
             <div className="da-plan-item-title">{item.title}</div>
+            {item.photoTip && (
+              <div className="da-plan-photo-tip">📷 配图建议：{item.photoTip}</div>
+            )}
             {item.status !== "skipped" && (
               <div className="da-plan-actions">
                 <button
@@ -739,9 +912,17 @@ export function ContentPlanCard({ plan, busy, onItemAction, creditGuide }) {
   );
 }
 
-export function MaterialQuoteCard({ quoteData, busy, onProduce }) {
+const DEFAULT_MAT_STYLES = [
+  { id: "editorial", label: "高级质感风" },
+  { id: "promo_bright", label: "醒目促销风" },
+  { id: "clean_paper", label: "干净纸感风" },
+];
+
+export function MaterialQuoteCard({ quoteData, busy, onProduce, onRestyle }) {
   if (!quoteData) return null;
   const pf = quoteData.preflight || {};
+  const styles = quoteData.styles || pf.styles || DEFAULT_MAT_STYLES;
+  const activeStyle = pf.style || "editorial";
   return (
     <article className="da-card da-material-card">
       <header className="da-card-head">
@@ -749,10 +930,37 @@ export function MaterialQuoteCard({ quoteData, busy, onProduce }) {
           <Ruler size={11} /> {pf.specName}
         </span>
         <span className="da-free-tag">
-          {pf.widthMm}×{pf.heightMm}mm · 出血 {pf.bleedMm}mm
+          {pf.widthMm}×{pf.heightMm}mm · 预览免费
         </span>
       </header>
       <h3 className="da-card-title">{pf.title}</h3>
+      {quoteData.previewDataUrl && (
+        <div className="da-quote-preview-box">
+          <img
+            src={quoteData.previewDataUrl}
+            alt="线下物料样稿预览"
+            className="da-mat-preview"
+          />
+          {pf.kind !== "floor_sticker" && onRestyle && (
+            <div className="da-style-switch">
+              <span className="da-box-label">满意再扣积分 · 可先换风格看效果：</span>
+              <div className="da-pill-row">
+                {styles.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    disabled={busy}
+                    className={"da-choice-pill" + (activeStyle === st.id ? " active" : "")}
+                    onClick={() => onRestyle(quoteData, st.id)}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       {Array.isArray(pf.warnings) && pf.warnings.length > 0 && (
         <div className="da-caution-box">
           <AlertTriangle size={13} />
@@ -766,14 +974,14 @@ export function MaterialQuoteCard({ quoteData, busy, onProduce }) {
           disabled={busy}
           onClick={() => onProduce(quoteData)}
         >
-          <FileText size={14} /> 确认生成 · {quoteData.cost} 积分
+          <FileText size={14} /> 满意，导出高清 PDF · {quoteData.cost} 积分
         </button>
       </div>
     </article>
   );
 }
 
-export function MaterialResultCard({ material }) {
+export function MaterialResultCard({ material, onSignal }) {
   const [showGuide, setShowGuide] = useState(false);
   if (!material) return null;
   const r = material.report || {};
@@ -785,7 +993,10 @@ export function MaterialResultCard({ material }) {
             <Check size={11} /> 制作版 PDF 已就绪
           </span>
           {r.qrVerified === true && (
-            <span className="da-badge subtle">二维码已验证</span>
+            <span className="da-badge subtle">矢量二维码已验真</span>
+          )}
+          {r.qrMode === "embedded_image" && (
+            <span className="da-badge subtle">已嵌原二维码图</span>
           )}
         </div>
         <span className="da-free-tag">
@@ -819,8 +1030,13 @@ export function MaterialResultCard({ material }) {
               </div>
             )}
           <div className="da-inline-tools">
-            <a className="da-primary-btn" href={material.pdfUrl} download>
-              <Download size={14} /> 下载制作版 PDF
+            <a
+              className="da-primary-btn"
+              href={material.pdfUrl}
+              download
+              onClick={() => onSignal?.("download", "material")}
+            >
+              <Download size={14} /> 下载 PDF 发给广告店
             </a>
             <button
               type="button"
@@ -884,18 +1100,31 @@ function fmtCm(mm) {
   return mm >= 1000 ? `${(mm / 1000).toFixed(mm % 1000 === 0 ? 0 : 1)}米` : `${Math.round(mm / 10)}厘米`;
 }
 
-export function MaterialBuilderForm({ specs = [], assets = [], busy, onQuote, onQuickPoster }) {
+export function MaterialBuilderForm({
+  specs = [],
+  assets = [],
+  busy,
+  onQuote,
+  onQuickPoster,
+  onUploadQr,
+}) {
   const [placement, setPlacement] = useState("door");
   const [specKind, setSpecKind] = useState(specs[0]?.kind || "x_stand");
   const activeSpec = specs.find((s) => s.kind === specKind) || specs[0];
   const [widthMm, setWidthMm] = useState(activeSpec?.widthMm || 600);
   const [heightMm, setHeightMm] = useState(activeSpec?.heightMm || 1600);
+  const [style, setStyle] = useState("editorial");
   const [customSizeOpen, setCustomSizeOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
   const [details, setDetails] = useState("");
   const [qrUrl, setQrUrl] = useState("");
+  const [qrAsset, setQrAsset] = useState("");
+  const [qrHint, setQrHint] = useState("");
+  const [qrUrlOpen, setQrUrlOpen] = useState(false);
+  const [qrBusy, setQrBusy] = useState(false);
   const [asset, setAsset] = useState("");
+  const qrFileRef = useRef(null);
 
   const pickSpec = (s) => {
     setSpecKind(s.kind);
@@ -912,6 +1141,30 @@ export function MaterialBuilderForm({ specs = [], assets = [], busy, onQuote, on
     const matched = specs.find((s) => s.kind === p.defaultKind) || specs.find((s) => p.kinds.includes(s.kind));
     if (matched) pickSpec(matched);
     else setSpecKind(p.defaultKind);
+  };
+
+  const handleQrFile = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f || !onUploadQr) return;
+    setQrBusy(true);
+    setQrHint("");
+    try {
+      const res = await onUploadQr(f);
+      if (res?.decoded && res.url) {
+        setQrUrl(res.url);
+        setQrAsset(res.asset || "");
+        setQrHint(res.message || "已识别二维码，将生成矢量超清码");
+      } else if (res?.asset) {
+        setQrUrl("");
+        setQrAsset(res.asset);
+        setQrHint(res.message || "已保存二维码截图，将原样高清嵌入");
+      }
+    } catch (err) {
+      setQrHint(err?.message || "二维码读取失败，请换一张清晰截图");
+    } finally {
+      setQrBusy(false);
+    }
   };
 
   const activePlaceObj = MATERIAL_PLACEMENTS.find((p) => p.id === placement) || MATERIAL_PLACEMENTS[0];
@@ -989,7 +1242,25 @@ export function MaterialBuilderForm({ specs = [], assets = [], busy, onQuote, on
         </div>
       )}
 
-      <div className="da-box-label">2. 上面写什么字？</div>
+      {specKind !== "floor_sticker" && (
+        <>
+          <div className="da-box-label">2. 挑个喜欢的风格（免费看预览）</div>
+          <div className="da-pill-row">
+            {DEFAULT_MAT_STYLES.map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                className={"da-choice-pill" + (style === st.id ? " active" : "")}
+                onClick={() => setStyle(st.id)}
+              >
+                {st.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className="da-box-label">{specKind === "floor_sticker" ? "2. 上面写什么字？" : "3. 上面写什么字？"}</div>
       <input
         className="da-text-input"
         maxLength={40}
@@ -1016,13 +1287,56 @@ export function MaterialBuilderForm({ specs = [], assets = [], busy, onQuote, on
         value={details}
         onChange={(e) => setDetails(e.target.value)}
       />
-      <input
-        className="da-text-input"
-        maxLength={300}
-        placeholder="二维码链接 https://...（选填）"
-        value={qrUrl}
-        onChange={(e) => setQrUrl(e.target.value)}
-      />
+
+      {specKind !== "floor_sticker" && (
+        <div className="da-qr-upload-box">
+          <input
+            ref={qrFileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            hidden
+            onChange={handleQrFile}
+          />
+          <div className="da-inline-tools">
+            {onUploadQr && (
+              <button
+                type="button"
+                className="da-photo-rec-btn"
+                disabled={busy || qrBusy}
+                onClick={() => qrFileRef.current?.click()}
+              >
+                <Camera size={14} />
+                {qrBusy
+                  ? "正在识别二维码…"
+                  : qrAsset || qrUrl
+                    ? "已添加二维码（点此更换）"
+                    : "放微信 / 群二维码？直接传截图（选填）"}
+              </button>
+            )}
+            <button
+              type="button"
+              className="da-link-muted"
+              onClick={() => setQrUrlOpen((v) => !v)}
+            >
+              {qrUrlOpen ? "收起网址" : "手填网址"}
+            </button>
+          </div>
+          {qrHint && <span className="da-photo-rec-hint">{qrHint}</span>}
+          {qrUrlOpen && (
+            <input
+              className="da-text-input"
+              maxLength={300}
+              placeholder="网址 https://...（选填）"
+              value={qrUrl}
+              onChange={(e) => {
+                setQrUrl(e.target.value);
+                setQrAsset("");
+              }}
+            />
+          )}
+        </div>
+      )}
+
       {assets.length > 0 && specKind !== "floor_sticker" && (
         <select
           className="da-text-input"
@@ -1047,16 +1361,18 @@ export function MaterialBuilderForm({ specs = [], assets = [], busy, onQuote, on
               specKind,
               widthMm,
               heightMm,
+              style,
               title: title.trim(),
               subtitle: subtitle.trim(),
               details: details.trim(),
               qrUrl: qrUrl.trim(),
+              qrAsset,
               asset,
               openChat: true,
             })
           }
         >
-          <Ruler size={14} /> 预览并生成 · {activeSpec?.creditCost || 6} 积分
+          <Ruler size={14} /> 免费看样稿预览（满意再扣 {activeSpec?.creditCost || 6} 积分）
         </button>
       </div>
     </div>

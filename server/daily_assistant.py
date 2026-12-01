@@ -739,8 +739,70 @@ def query_assets(c, tenant, industry="", role="", kinds=None):
     return matched
 
 
+VALID_SIGNALS = {
+    "copy",
+    "download",
+    "convert",
+    "tweak",
+    "refresh_skip",
+    "playbook_confirm",
+    "screenshot_reply",
+    "knowledge_card",
+}
+
+TONE_LABELS = {
+    "shorter": "写得更简短",
+    "softer": "语气更温和客气",
+    "casual": "更像平时熟人聊天",
+}
+
+
+def record_signal(c, tenant, signal_type, kind="", meta=None):
+    """Silently log implicit merchant behavior (never asks for ratings or infers sales ROI)."""
+    stype = (signal_type or "").strip()
+    if stype not in VALID_SIGNALS:
+        return None
+    sid = ident()
+    c.execute(
+        "INSERT INTO merchant_signal(id, tenant, signal_type, kind, meta, created) VALUES(?,?,?,?,?,?)",
+        (sid, tenant, stype, (kind or "").strip()[:32], dump(meta or {}), now()),
+    )
+    return sid
+
+
+def infer_tone_preferences(c, tenant):
+    """Learn quiet writing-style preferences from repeated tweak taps (e.g., shorter / softer / casual)."""
+    counts = {"shorter": 0, "softer": 0, "casual": 0}
+    try:
+        rows = c.execute(
+            """SELECT meta FROM merchant_signal
+               WHERE tenant=? AND signal_type='tweak'
+               ORDER BY created DESC, rowid DESC LIMIT 24""",
+            (tenant,),
+        ).fetchall()
+    except Exception:
+        return {"flags": {}, "hint": ""}
+    for r in rows:
+        try:
+            meta = json.loads(r["meta"] or "{}")
+        except ValueError:
+            continue
+        tk = (meta.get("tweakKind") or "").strip()
+        if tk in counts:
+            counts[tk] += 1
+    flags = {k: True for k, v in counts.items() if v >= 2}
+    if not flags:
+        return {"flags": {}, "hint": ""}
+    ranked = sorted(flags.keys(), key=lambda k: -counts[k])
+    phrases = [TONE_LABELS[k] for k in ranked[:2]]
+    return {
+        "flags": flags,
+        "hint": "已按你平时习惯" + "、".join(phrases),
+    }
+
+
 def _implicit_kind_weights(c, tenant):
-    """Derive soft preference signals from recent consults & delivered works without forced ratings."""
+    """Derive soft preference signals from recent consults, silent signals & delivered works without forced ratings."""
     weights = {"science": 0, "fictional_case": 0, "sales_script": 0, "playbook": 0}
     rows = c.execute(
         """SELECT m.content FROM agent_message m
@@ -763,6 +825,35 @@ def _implicit_kind_weights(c, tenant):
             weights["fictional_case"] += 1
         elif mode == "playbook":
             weights["playbook"] += 2
+    try:
+        sig_rows = c.execute(
+            """SELECT signal_type, kind FROM merchant_signal
+               WHERE tenant=? ORDER BY created DESC, rowid DESC LIMIT 40""",
+            (tenant,),
+        ).fetchall()
+        kind_alias = {
+            "sales_coach": "sales_script",
+            "sales_script": "sales_script",
+            "knowledge": "science",
+            "science": "science",
+            "fictional_case": "fictional_case",
+            "playbook": "playbook",
+        }
+        delta_map = {
+            "copy": 3,
+            "convert": 4,
+            "download": 3,
+            "knowledge_card": 3,
+            "playbook_confirm": 4,
+            "screenshot_reply": 3,
+            "refresh_skip": -1,
+        }
+        for sr in sig_rows:
+            k = kind_alias.get(sr["kind"])
+            if k in weights:
+                weights[k] = max(0, weights[k] + delta_map.get(sr["signal_type"], 0))
+    except Exception:
+        pass
     work_count = c.execute(
         "SELECT COUNT(*) FROM work WHERE tenant=?", (tenant,)
     ).fetchone()[0]
@@ -771,12 +862,51 @@ def _implicit_kind_weights(c, tenant):
     return weights
 
 
+def photo_pairing_for(industry="", product="", role="store_owner", mode="knowledge"):
+    """Practical 3-shot WeChat Moments photo pairing tips so merchants know what to shoot with their phone."""
+    named = subject_phrase(industry, product, role)
+    subject = named or ("专业服务" if role == "solo_advisor" else "主打商品")
+    if role == "solo_advisor":
+        return [
+            f"图 1：用下方生成的「干货知识卡」当首图，大家刷到一眼能看懂重点",
+            f"图 2：拍一张自己手写笔记或桌面整理{subject}资料的真实一角，显得靠谱不生硬",
+            "图 3：可选配一张日常工作咖啡/通勤自然照，拉近熟人距离",
+        ]
+    if mode == "playbook":
+        return [
+            "图 1：拍一张门店门口/活动区域布置好的实景，有热闹氛围",
+            "图 2：放一张活动海报或立牌近景，让顾客一眼看到怎么玩",
+            f"图 3：拍一张{subject}实拍特写，勾起进店欲望",
+        ]
+    return [
+        f"图 1：手机贴近拍一张「{subject}」刚做好或细节最清楚的实拍特写（别加滤镜太重）",
+        "图 2：放一张下方生成的「干货知识卡」，顾客看不懂文字也能看图秒懂",
+        "图 3：拍一张店里干净整齐的环境或正在打包/准备的真实画面，最容易赢信任",
+    ]
+
+
 def _cold_start_recommendations(industry, role, product):
     named = subject_phrase(industry, product, role)
     subject = named or ("我的专业服务" if role == "solo_advisor" else "我们家的东西")
     risk = detect_risk_level(industry, subject)
     key = industry or ("advisor" if role == "solo_advisor" else "store")
     if role == "solo_advisor":
+        sci_copy = (
+            f"平时好多朋友私信问怎么选{subject}才不吃亏。其实别被一堆术语吓住，记住三件事就行："
+            f"先理清自己当下最在意的痛点、再看清费用和适用边界、最后把不急着配的项目先做减法。有疑问随时问我，能帮大家省一笔是一笔。"
+        )
+        sales_copy = (
+            f"完全理解，{subject}本来就不用急着马上做决定。我先把最核心的对比和您当下其实暂时不需要花钱的地方标成一页清单发您，"
+            "您有空慢慢看，觉得对路咱们再聊。"
+        )
+        case_copy = (
+            f"【虚构情景示例】假设两位同龄朋友预算一样，一个一上来只挑最贵的{subject}，另一个先盘点了自己已有配置再按缺口补，"
+            "结果后者省下近一半预算还更贴合需求。具体因人而异，选之前先做减法最实在。"
+        )
+        pitfall_copy = (
+            f"说句大实话：做{subject}这么久，最常看到大家踩的坑不是花少了，而是没看清适用范围就跟风下单。"
+            "下单前多问一句“什么情况其实用不上”，基本就能避开八成雷。"
+        )
         return [
             {
                 "id": f"cold-sci-{key}",
@@ -785,7 +915,8 @@ def _cold_start_recommendations(industry, role, product):
                 "kind": "science",
                 "title": f"客户选{named}最容易踩的 3 个误区" if named else "客户最容易踩的 3 个误区，一条讲清",
                 "summary": "从客户真实顾虑切入，自然建立专业信任，不做硬广告",
-                "preview": "从客户最常问的疑问讲起，发出去不像广告，反而有人主动来问。",
+                "preview": sci_copy[:108],
+                "copyText": sci_copy,
                 "query": f"围绕「{subject}」写一条抓住客户真实疑问的科普内容",
                 "riskLevel": risk,
             },
@@ -796,7 +927,8 @@ def _cold_start_recommendations(industry, role, product):
                 "kind": "sales_script",
                 "title": "客户说「我再考虑看看」，怎么温和跟进",
                 "summary": "直接可说的一句话 + 专业解释 + 顺势追问",
-                "preview": "给你一句能直接发过去的话，不催单、不尴尬，还能把话题接下去。",
+                "preview": sales_copy[:108],
+                "copyText": sales_copy,
                 "query": f"客户咨询{subject}时说再考虑看看，怎么温和自然地回应",
                 "riskLevel": risk,
             },
@@ -807,11 +939,64 @@ def _cold_start_recommendations(industry, role, product):
                 "kind": "fictional_case",
                 "title": f"【虚构情景示例】不同预算的人，怎么合理选{named or '适合自己的方案'}",
                 "summary": "用明确标注的虚构情景讲清适用边界，方便朋友圈分享",
-                "preview": "用一个标明「虚构」的小故事讲清楚什么情况适合、什么情况不适合。",
+                "preview": case_copy[:108],
+                "copyText": case_copy,
                 "query": f"用明确标注的虚构情景案例解释为什么需要提前了解{subject}，以及什么情况不适合",
                 "riskLevel": risk,
             },
+            {
+                "id": f"cold-pitfall-{key}",
+                "tag": "顾客痛点",
+                "mode": "knowledge",
+                "kind": "pain_point",
+                "title": f"大实话：什么情况下其实不急着买{named}" if named else "说句大实话：什么情况其实不用急着花钱",
+                "summary": "主动帮客户做减法，最容易赢信任和转介绍",
+                "preview": pitfall_copy[:108],
+                "copyText": pitfall_copy,
+                "query": f"从帮客户省钱避坑的角度，讲讲什么情况下其实不急着买{subject}",
+                "riskLevel": risk,
+            },
+            {
+                "id": f"cold-play-{key}",
+                "tag": "获客服务",
+                "mode": "playbook",
+                "kind": "playbook",
+                "title": f"10 分钟免费「{named or '现状'}避坑盘点」（不推销只理清）",
+                "summary": "用低门槛专业服务代替硬推销，让老友愿意主动私信",
+                "preview": f"朋友圈每周开放 5 个免费盘点名额，帮老友理清{subject}现状和避坑点。",
+                "copyText": "",
+                "query": f"围绕{subject}推荐一个不尴尬、低门槛的个人顾问获客服务玩法",
+                "riskLevel": risk,
+            },
+            {
+                "id": f"cold-sales-price-{key}",
+                "tag": "客户怎么说",
+                "mode": "sales_coach",
+                "kind": "sales_script",
+                "title": "客户觉得「网上自己查就行，干嘛找顾问」怎么回",
+                "summary": "平和讲清信息筛选与避坑价值，不硬杠",
+                "preview": "网上信息确实全，但最费时间的是分清哪些适合您家情况。我帮您把踩雷点先筛一遍，您省心做决定就行。",
+                "copyText": "网上信息确实全，但最费时间的是分清哪些适合您家情况。我帮您把容易踩雷和重复花钱的地方先筛一遍，您省心做决定就行。",
+                "query": f"客户说网上自己就能了解{subject}，怎么自然回应体现顾问价值",
+                "riskLevel": risk,
+            },
         ]
+
+    sci_copy = (
+        f"常有老客问挑{subject}怎么看才不花冤枉钱？其实记住三眼就行：一看新鲜/做工细节干不干净，"
+        f"二看适不适合自己平时用法，三看出了问题有没有人管。不用盲目买最贵，选透明靠谱的用着最顺心。"
+    )
+    sales_copy = (
+        f"您这个顾虑特别实在，买{subject}谁都想把钱花在明处。咱们家贵就贵在用料和手艺都看得见，"
+        "您先仔细看、试满意了再定，回去有任何不合适随时来找我处理，图的就是踏实省心。"
+    )
+    gap_copy = (
+        f"为什么同样叫{subject}，有的便宜一半、有的贵一截？差别往往藏在看不见的地方：原料批次、细节处理和售后兜底。"
+        "买之前别光看标价，上手摸一摸、试一试，差别一秒就出来。"
+    )
+    online_copy = (
+        f"网上确实有不少看着差不多的{subject}，但图看着像、拿到手体验往往差很远。在咱们店里您先亲眼看、亲手试，满意再带走，后续有啥事直接来店里找我，省得来回折腾。"
+    )
     return [
         {
             "id": f"cold-sci-{key}",
@@ -820,7 +1005,8 @@ def _cold_start_recommendations(industry, role, product):
             "kind": "science",
             "title": f"行家教你挑{named}：一眼能看懂的 3 个细节" if named else "行家教你挑好货：一眼能看懂的 3 个细节",
             "summary": "抓终端消费者真实痛点，发朋友圈有人看、愿意问",
-            "preview": "教顾客怎么挑、怎么看门道，发出去显得专业，顾客也愿意来问。",
+            "preview": sci_copy[:108],
+            "copyText": sci_copy,
             "query": f"围绕「{subject}」写一条顾客最关心的挑选避坑科普",
             "riskLevel": risk,
         },
@@ -831,7 +1017,8 @@ def _cold_start_recommendations(industry, role, product):
             "kind": "sales_script",
             "title": "顾客嫌贵，现场怎么自然接话",
             "summary": "不硬杠、不降价，3 秒拿到直接能开口的对客话术",
-            "preview": "不降价、不硬顶，给你一句当场就能说出口的话。",
+            "preview": sales_copy[:108],
+            "copyText": sales_copy,
             "query": f"顾客觉得我们{subject}有点贵，现场怎么自然回应",
             "riskLevel": risk,
         },
@@ -842,11 +1029,135 @@ def _cold_start_recommendations(industry, role, product):
             "kind": "playbook",
             "title": "最近客人少？花小钱的老带新小活动",
             "summary": "先看玩法与成本估算，确认规则后再按需选物料",
-            "preview": "3 步就能办起来的小活动，附大概要花多少钱。",
+            "preview": "3 步就能办起来的小活动，附大概要花多少钱，不靠亏本打折。",
+            "copyText": "",
             "query": f"最近店里客人少，围绕{subject}推荐一个低成本、好执行的门店引流小玩法",
             "riskLevel": risk,
         },
+        {
+            "id": f"cold-gap-{key}",
+            "tag": "行业科普",
+            "mode": "knowledge",
+            "kind": "pain_point",
+            "title": f"同样是{named}，为啥便宜和贵的差这么多？" if named else "同样看着差不多，为啥价格差这么多？",
+            "summary": "帮顾客看懂价值差，以后不用一遍遍解释贵在哪",
+            "preview": gap_copy[:108],
+            "copyText": gap_copy,
+            "query": f"通俗讲清楚为什么{subject}价格差这么多，怎么判断值不值",
+            "riskLevel": risk,
+        },
+        {
+            "id": f"cold-online-{key}",
+            "tag": "客户怎么说",
+            "mode": "sales_coach",
+            "kind": "sales_script",
+            "title": "顾客掏手机说「网上便宜一半」怎么回",
+            "summary": "把焦点拉回现场体验与本地售后，平和不尴尬",
+            "preview": online_copy[:108],
+            "copyText": online_copy,
+            "query": f"顾客看中{subject}但说网上便宜一半，现场怎么自然回应",
+            "riskLevel": risk,
+        },
+        {
+            "id": f"cold-return-{key}",
+            "tag": "门店玩法",
+            "mode": "playbook",
+            "kind": "playbook",
+            "title": f"熟客回头计划：围绕{named or '招牌'}做个 3 分钟趣味体验",
+            "summary": "用小体验代替生硬发券，让老客愿意顺手拍图发圈",
+            "preview": f"把「进店怕被推销」变成轻松 3 分钟体验，自然留人加微信。",
+            "copyText": "",
+            "query": f"想让老客多回头、顺便带朋友来，围绕{subject}设计一个轻松的门店互动小玩法",
+            "riskLevel": risk,
+        },
     ]
+
+
+def incubate_industry_assets(c, tenant, industry, role="store_owner", product=""):
+    """When a merchant picks ANY custom industry and a text model is connected, incubate 6
+    industry-authentic assets (with real jargon, pain points, and ready-to-copy posts) into
+    tenant-scoped `knowledge_asset` so non-seed industries feel just as impressive on day 1."""
+    ind = (industry or "").strip()
+    if not ind:
+        return 0
+    existing = query_assets(c, tenant, industry=ind, role=role)
+    if len(existing) >= 4:
+        return 0
+    cfg = model.route("text")
+    if not (cfg.get("url") and cfg.get("model")):
+        return 0
+    risk = detect_risk_level(ind, product)
+    role_desc = next((r["label"] for r in BUSINESS_ROLES if r["id"] == role), "门店老板")
+    prompt = (
+        "你是懂下沉市场和一线生意的行业经营顾问。为下面这个行业的普通商家生成 6 条高质日常素材，"
+        "必须用该行业真实消费者的痛点和行话，绝不要空泛套话。\n"
+        '只输出 JSON 对象：{"items":[...]}，共 6 条：\n'
+        "- 2 条 kind='science'（消费者挑品/避坑科普），payload 含 headline, painPoint, keyPoints(3条数组), socialPost(70-120字自然朋友圈文案), audienceAngle\n"
+        "- 2 条 kind='sales_script'（顾客高频异议/嫌贵/比价话术），payload 含 scenario, sayDirectly(40-85字直接说出口的话), whyExplain, followUp, caution\n"
+        "- 1 条 kind='playbook'（接地气低成本引流或获客玩法），payload 含 highlight, steps(3条数组), costEstimate, safetyAndCompliance, optionalMaterials(数组)\n"
+        "- 1 条 kind='fictional_case'（真实感场景小故事，如属保险/医疗必须标【虚构情景示例】），payload 含 isFictionalCase(bool), headline, painPoint, keyPoints(3条), socialPost\n"
+        "每条顶层含 kind, title(18字内), payload。\n"
+        + humanizer.PROMPT_GUIDANCE
+    )
+    try:
+        result, _ = model.ask(
+            prompt,
+            {"industry": ind, "product": product or "", "role": role_desc, "riskLevel": risk},
+            max_tokens=1600,
+        )
+    except Exception:
+        return 0
+    items = result.get("items") if isinstance(result, dict) else None
+    if not isinstance(items, list):
+        return 0
+    inserted = 0
+    ts = now()
+    for item in items[:6]:
+        if not isinstance(item, dict):
+            continue
+        kind = (item.get("kind") or "").strip()
+        title = (item.get("title") or "").strip()[:100]
+        payload = item.get("payload")
+        if kind not in ("science", "pain_point", "fictional_case", "sales_script", "playbook"):
+            continue
+        if not title or not isinstance(payload, dict):
+            continue
+        mode = "sales_coach" if kind == "sales_script" else ("playbook" if kind == "playbook" else "knowledge")
+        checked = apply_compliance(
+            {"title": title, "kind": kind, **payload},
+            risk,
+            industry=ind,
+            query=title,
+            mode=mode,
+        )
+        checked = humanizer.humanize_card(checked)
+        clean_title = checked.pop("title", title)
+        for meta_k in ("kind", "riskLevel"):
+            checked.pop(meta_k, None)
+        aid = "inc-" + ident()
+        c.execute(
+            """INSERT OR IGNORE INTO knowledge_asset(
+                id, tenant, industry, business_role, kind, title, payload,
+                evidence_type, source_url, risk_level, region, review_status, version, expires_at, updated
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1,NULL,?)""",
+            (
+                aid,
+                tenant,
+                ind,
+                role if role == "solo_advisor" else "all",
+                kind,
+                clean_title,
+                dump(checked),
+                "inferred",
+                "auto://incubated",
+                risk,
+                "",
+                "approved",
+                ts,
+            ),
+        )
+        inserted += 1
+    return inserted
 
 
 def build_recommendations(c, services, tenant, profile, offset=0, limit=3):
@@ -1018,7 +1329,18 @@ def build_campaign_staff_script(title, discount_cap, time_window, participation_
     return apply_compliance(card, risk, industry=industry, query=title, mode="sales_coach")
 
 
-def _try_model_consult(mode, query, profile, role, risk_level, recalled, seed_asset):
+def _try_model_consult(
+    mode,
+    query,
+    profile,
+    role,
+    risk_level,
+    recalled,
+    seed_asset,
+    previous_text="",
+    tweak_kind="",
+    tone_flags=None,
+):
     """Use configured external/local text model if explicitly connected; otherwise raise to fallback."""
     cfg = model.route("text")
     if not (cfg.get("url") and cfg.get("model")):
@@ -1045,6 +1367,15 @@ def _try_model_consult(mode, query, profile, role, risk_level, recalled, seed_as
             "optionalMaterials(3-5项可选配套物料名称数组)。不擅自替商家承诺具体折扣。"
         ),
     }[mode]
+    if previous_text:
+        rules += (
+            "\n重要：用户正在对上一版原文进行微调改写！请务必严格基于 previousText 的核心事实与意思按 query/tweakKind 要求重写，"
+            "不要脱离原意胡编，且输出必须明显区别于原文。"
+        )
+    if tone_flags:
+        habit_notes = [TONE_LABELS[k] for k in tone_flags if k in TONE_LABELS]
+        if habit_notes:
+            rules += "\n该商家平时的表达习惯偏向：" + "、".join(habit_notes) + "，请自然贴合。"
     rules = rules + "\n" + humanizer.PROMPT_GUIDANCE
     payload = {
         "industry": profile.get("industry", ""),
@@ -1053,6 +1384,8 @@ def _try_model_consult(mode, query, profile, role, risk_level, recalled, seed_as
         "role": role_desc,
         "riskLevel": risk_level,
         "query": query,
+        "previousText": previous_text or None,
+        "tweakKind": tweak_kind or None,
         "recalledMemories": [f"{m['name']}: {m['value']}" for m in (recalled or [])[:5]],
         "reference": seed_asset["payload"] if seed_asset else None,
     }
@@ -1066,6 +1399,78 @@ def _try_model_consult(mode, query, profile, role, risk_level, recalled, seed_as
     except Exception:
         return None
     return None
+
+
+def _infer_tweak_kind(tweak_kind, query):
+    tk = (tweak_kind or "").strip().lower()
+    if tk in ("shorter", "softer", "casual", "angle"):
+        return tk
+    q = (query or "").strip()
+    if re.search(r"短一点|简短|两三句", q):
+        return "shorter"
+    if re.search(r"软一点|温和|客气|不要像推销", q):
+        return "softer"
+    if re.search(r"口语|平时说话|熟人聊天|书面语", q):
+        return "casual"
+    if re.search(r"换一个角度|换个角度|换一版", q):
+        return "angle"
+    return ""
+
+
+def _rewrite_text_locally(text, tweak_kind, mode, subject):
+    """Deterministic rewrite of previousText when offline so tweak buttons always transform the actual text."""
+    raw = (text or "").strip()
+    if not raw:
+        return raw
+    sentences = [s.strip() for s in re.split(r"(?<=[。！？!?])", raw) if s.strip()]
+    if tweak_kind == "shorter":
+        core = "".join(sentences[:2]) if len(sentences) >= 2 else raw
+        if len(core) > 68:
+            core = core[:64].rstrip("，,、；; ") + "。"
+        return core
+    if tweak_kind == "softer":
+        body = re.sub(r"^(?:您眼光挺准的，|您问到点子上了！|完全理解，)", "", raw)
+        prefix = "慢慢来不着急，" if mode == "sales_coach" else "分享一点小经验供大家参考，"
+        suffix = " 您先看顺眼、觉得合适再决定就行。" if mode == "sales_coach" else " 有需要的朋友随时问我，不买聊聊也行。"
+        return (prefix + body[:90].rstrip("。！？") + "。" + suffix).strip()
+    if tweak_kind == "casual":
+        body = (
+            raw.replace("终端消费者", "大家")
+            .replace("核心差异", "真正差别")
+            .replace("性价比", "划算")
+            .replace("保障范围", "保啥不保啥")
+            .replace("您", "你")
+        )
+        if not body.startswith(("说实话", "其实", "真话")):
+            body = "说句实在话，" + body
+        return body
+    if tweak_kind == "angle":
+        if mode == "sales_coach":
+            return (
+                f"换个角度想，买{subject}最怕图便宜买回去闲置。咱们今天不急着成交，我先按你最在意的点给你挑一版对比，你心里有底再说。"
+            )
+        return (
+            f"换个角度聊{subject}：与其听别人吹得多好，不如先记住「什么情况千万别买」。先把坑排掉，剩下的怎么选都不容易后悔。"
+        )
+    return raw
+
+
+def _apply_tone_habit(card, mode, tone_flags):
+    """Quietly adapt fallback copy when merchant repeatedly asked for shorter/softer/casual tone."""
+    if not tone_flags:
+        return card
+    field = "sayDirectly" if mode == "sales_coach" else ("socialPost" if mode == "knowledge" else "")
+    if not field or not card.get(field):
+        return card
+    text = card[field]
+    if tone_flags.get("shorter") and len(text) > 72:
+        text = _rewrite_text_locally(text, "shorter", mode, "")
+    elif tone_flags.get("casual"):
+        text = _rewrite_text_locally(text, "casual", mode, "")
+    elif tone_flags.get("softer"):
+        text = _rewrite_text_locally(text, "softer", mode, "")
+    card[field] = text
+    return card
 
 
 def _synthesize_cold_consult(mode, query, profile, role, risk_level):
@@ -1198,6 +1603,7 @@ def _convert_actions_for(mode, role, rates=None):
             {"kind": "video", "cost": video_cost, "label": f"拍预热短片 · {_cost_tag(video_cost)}"},
         ]
     actions = [
+        {"kind": "knowledge_card", "cost": 0, "label": "生成干货知识卡 · 免费"},
         {"kind": "poster", "cost": poster_cost, "label": f"配张科普图 · {_cost_tag(poster_cost)}"},
         {"kind": "video", "cost": video_cost, "label": f"拍 15 秒口播 · {_cost_tag(video_cost)}"},
     ]
@@ -1416,35 +1822,72 @@ def recognize_photo(image_path, filename=""):
     }
 
 
-def run_consult(c, tenant, profile, mode, query, asset_id=None, recalled=None):
+def run_consult(
+    c,
+    tenant,
+    profile,
+    mode,
+    query,
+    asset_id=None,
+    recalled=None,
+    previous_text="",
+    tweak_kind="",
+):
     if mode not in ("sales_coach", "knowledge", "playbook"):
         raise ValueError("不支持的咨询模式。")
     role = infer_role(profile)
     industry = (profile or {}).get("industry") or ""
-    risk = detect_risk_level(industry, query)
+    product = (profile or {}).get("product") or ""
+    risk = detect_risk_level(industry, f"{query} {previous_text}")
+    tone_pref = infer_tone_preferences(c, tenant)
+    tone_flags = tone_pref.get("flags") or {}
+    inferred_tweak = _infer_tweak_kind(tweak_kind, query)
 
     chosen_asset = None
-    if asset_id:
-        row = c.execute(
-            "SELECT * FROM knowledge_asset WHERE id=? AND review_status='approved' AND (tenant='' OR tenant=?)",
-            (asset_id, tenant),
-        ).fetchone()
-        if row:
-            chosen_asset = _row_to_asset(row)
-    if not chosen_asset:
-        candidates = query_assets(c, tenant, industry=industry, role=role)
-        chosen_asset = _pick_best_asset(candidates, query, mode)
+    if not previous_text:
+        if asset_id:
+            row = c.execute(
+                "SELECT * FROM knowledge_asset WHERE id=? AND review_status='approved' AND (tenant='' OR tenant=?)",
+                (asset_id, tenant),
+            ).fetchone()
+            if row:
+                chosen_asset = _row_to_asset(row)
+        if not chosen_asset:
+            candidates = query_assets(c, tenant, industry=industry, role=role)
+            chosen_asset = _pick_best_asset(candidates, query, mode)
 
     if chosen_asset and chosen_asset["riskLevel"] == "L3":
         risk = "L3"
     elif chosen_asset and chosen_asset["riskLevel"] == "L2" and risk == "L1":
         risk = "L2"
 
-    # Try connected text model first; fall back cleanly to matched seed asset or cold-start synthesizer
-    card = _try_model_consult(mode, query, profile, role, risk, recalled, chosen_asset)
+    # Try connected text model first; fall back cleanly to local rewrite, matched seed asset, or cold-start synthesizer
+    card = _try_model_consult(
+        mode,
+        query,
+        profile,
+        role,
+        risk,
+        recalled,
+        chosen_asset,
+        previous_text=previous_text,
+        tweak_kind=inferred_tweak,
+        tone_flags=tone_flags,
+    )
     source = "model"
     if not card:
-        if chosen_asset:
+        if previous_text and inferred_tweak:
+            base = _synthesize_cold_consult(mode, query, profile, role, risk)
+            subject = subject_phrase(industry, product, role) or industry or "产品"
+            rewritten = _rewrite_text_locally(previous_text, inferred_tweak, mode, subject)
+            if mode == "sales_coach":
+                base["sayDirectly"] = rewritten
+            elif mode == "knowledge":
+                base["socialPost"] = rewritten
+            base["title"] = (query[:20] if query else "微调后的表达")
+            card = base
+            source = "tweak_rewrite"
+        elif chosen_asset:
             card = {
                 "title": chosen_asset["title"],
                 "kind": chosen_asset["kind"],
@@ -1457,11 +1900,17 @@ def run_consult(c, tenant, profile, mode, query, asset_id=None, recalled=None):
         else:
             card = _synthesize_cold_consult(mode, query, profile, role, risk)
             source = "cold_start"
+        if not previous_text and tone_flags:
+            card = _apply_tone_habit(card, mode, tone_flags)
 
     card["mode"] = mode
     card["source"] = source
     card["query"] = (query or card.get("title") or "").strip()
     card["businessRole"] = role
+    if tone_pref.get("hint") and mode in ("sales_coach", "knowledge"):
+        card["learnedHabitHint"] = tone_pref["hint"]
+    if mode in ("knowledge", "playbook") and not card.get("photoPairing"):
+        card["photoPairing"] = photo_pairing_for(industry, product, role, mode)
     card = apply_compliance(card, risk, industry=industry, query=query, mode=mode)
     card = humanizer.humanize_card(card)
     card["convertActions"] = _convert_actions_for(mode, role, credit_guide(c))
@@ -1488,6 +1937,140 @@ def run_consult(c, tenant, profile, mode, query, asset_id=None, recalled=None):
                 mats.append({"id": "table_card", "label": "桌面立牌（A5）", "track": "material"})
         card["selectableMaterials"] = mats
     return card
+
+
+def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None):
+    """Killer sales feature: read a WeChat chat or price-comparison screenshot and return
+    3 copy-ready replies (gentle / professional / relaxed) + follow-up, strictly within L1/L2/L3 guardrails."""
+    role = infer_role(profile)
+    industry = (profile or {}).get("industry") or ""
+    product = (profile or {}).get("product") or ""
+    subject = subject_phrase(industry, product, role) or ("我们的服务" if role == "solo_advisor" else "店里的产品")
+    risk = detect_risk_level(industry, f"{product} {note}")
+    tone_pref = infer_tone_preferences(c, tenant)
+    parsed = None
+    source = "fallback"
+
+    try:
+        cfg = model.route("vision")
+    except Exception:
+        cfg = None
+
+    if cfg and cfg.get("url") and cfg.get("model") and image_path and os.path.exists(image_path):
+        try:
+            from PIL import Image
+
+            with Image.open(image_path) as im:
+                im = im.convert("RGB")
+                im.thumbnail((1024, 1024))
+                buf = io.BytesIO()
+                im.save(buf, format="JPEG", quality=85)
+                b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+            sys_prompt = (
+                "你是商家和销售的微信随身军师。观察这张顾客微信聊天截图或比价截图，理解顾客的真实顾虑，"
+                "给出 3 句可以直接复制发给顾客的微信回复。\n"
+                '只输出 JSON：{"customerConcern":"一句话概括顾客在担心什么(25字内)",'
+                '"replies":['
+                '{"style":"gentle","label":"温和接话版","text":"40-80字自然口语回复"},'
+                '{"style":"pro","label":"专业干货版","text":"40-85字讲清价值的实在回复"},'
+                '{"style":"relaxed","label":"轻松破冰版","text":"30-65字像熟人聊天的轻松回复"}'
+                '],"followUp":"1句顺势追问顾客的话","caution":"1句避坑或合规提醒"}。\n'
+                "严禁 AI 腔、严禁虚构理赔或医疗疗效承诺。\n"
+                + humanizer.PROMPT_GUIDANCE
+            )
+            user_text = f"商家行业：{industry or '普通零售'}；主打：{subject}；角色：{role}。"
+            if note:
+                user_text += f" 商家补充说明：{note}"
+            if tone_pref.get("hint"):
+                user_text += f" 表达习惯：{tone_pref['hint']}。"
+            messages = [
+                {"role": "system", "content": sys_prompt},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": user_text},
+                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+                    ],
+                },
+            ]
+            raw = model.routed_chat(cfg, messages, 650, "vision")
+            obj = model.response_object(raw)
+            if isinstance(obj, dict) and isinstance(obj.get("replies"), list) and len(obj["replies"]) >= 2:
+                parsed = obj
+                source = "vision"
+        except Exception:
+            parsed = None
+
+    if not parsed:
+        concern = (
+            f"顾客重点在关心：{note[:36]}"
+            if note
+            else f"顾客在纠结{subject}的价格、真假或适不适合自己（未连接读图模型，先按高频比价/犹豫场景给出 3 句可直接复制的话）"
+        )
+        parsed = {
+            "customerConcern": concern,
+            "replies": [
+                {
+                    "style": "gentle",
+                    "label": "温和接话版",
+                    "text": (
+                        f"特别理解您的顾虑，买{subject}本来就该多对比、花明白钱。"
+                        "您先不用急着定，我把核心细节和您最关心的点讲清楚，觉得踏实咱们再继续。"
+                    ),
+                },
+                {
+                    "style": "pro",
+                    "label": "专业干货版",
+                    "text": (
+                        f"看着差不多的{subject}，真正拉开体验的往往是原料细节和后续兜底。"
+                        f"在咱们这儿所有细节明明白白，{'不适合您的项目我也会直接劝您别花冤枉钱' if role == 'solo_advisor' else '您先看实物试满意再带走，有事随时找我'}。"
+                    ),
+                },
+                {
+                    "style": "relaxed",
+                    "label": "轻松破冰版",
+                    "text": (
+                        f"哈哈您问得太细了，说明您是真的懂行！不买也没关系，您方便说说平时主要怎么用，我按实在话给您支两招。"
+                    ),
+                },
+            ],
+            "followUp": (
+                "您目前最在意的是预算控制，还是怕买回去不合适？告诉我我帮您精准筛一下。"
+                if role == "solo_advisor"
+                else f"方便问下您这次挑{subject}，是自己日常用还是送人？我按您的情况给您挑个最划算的。"
+            ),
+            "caution": "请结合顾客真实截图内容核对数字与承诺，不贬低同行、不夸大效果。",
+        }
+
+    replies = []
+    for idx, item in enumerate(parsed.get("replies") or []):
+        if not isinstance(item, dict) or not item.get("text"):
+            continue
+        txt = sanitize_efficacy(item["text"]) if risk in ("L2", "L3") else item["text"]
+        replies.append(
+            {
+                "style": item.get("style") or f"opt_{idx + 1}",
+                "label": item.get("label") or f"版本 {idx + 1}",
+                "text": humanizer.humanize_text(txt),
+            }
+        )
+
+    card = {
+        "mode": "screenshot_reply",
+        "source": source,
+        "businessRole": role,
+        "title": "看截图 · 3 句可直接复制回复",
+        "customerConcern": parsed.get("customerConcern") or "已根据截图整理顾客顾虑",
+        "replies": replies,
+        "sayDirectly": replies[0]["text"] if replies else "",
+        "followUp": parsed.get("followUp") or "",
+        "caution": parsed.get("caution") or "",
+        "note": note,
+        "convertActions": _convert_actions_for("sales_coach", role, credit_guide(c)),
+    }
+    if tone_pref.get("hint"):
+        card["learnedHabitHint"] = tone_pref["hint"]
+    return apply_compliance(card, risk, industry=industry, query=f"{note} {card['customerConcern']}", mode="sales_coach")
 
 
 def build_convert_brief(card, target_kind, profile):
@@ -1518,6 +2101,86 @@ PLAN_ANGLES = [
     ("专业观点", "knowledge", "video"),
     ("日常工作花絮", "knowledge", "copy"),
 ]
+
+
+PHOTO_TIPS_BY_ANGLE = {
+    "痛点科普": "图 1 放生成的干货知识卡，图 2 拍一张{s}细节近照",
+    "情景案例": "配一张平时真实工作/接待一角照片，或一张简洁文字卡片",
+    "客户高频疑问": "手机近拍实物对比细节，直接对着光线拍清楚最有说服力",
+    "产品/服务细节": "拍一张刚准备好的{s}特写，光线亮一点，别加厚滤镜",
+    "专业观点": "自己手拿{s}拍 15 秒自然口播，或配一张手写要点便签照",
+    "日常工作花絮": "随手拍一张今天店里/桌上真实干活的瞬间，越自然点赞越高",
+}
+
+
+def _try_model_content_plan(industry, product, role, risk, days, start_date, focus=""):
+    """Use connected text model to generate concrete, non-template daily topics with photo tips."""
+    cfg = model.route("text")
+    if not (cfg.get("url") and cfg.get("model")):
+        return None
+    role_desc = next((r["label"] for r in BUSINESS_ROLES if r["id"] == role), "门店老板")
+    gen_count = min(days, 14)
+    prompt = (
+        "你是懂一线生意的日常发圈策划助理。为这个行业生成具体、接地气、绝不套话的每日发圈选题。\n"
+        f"请输出 JSON 对象：{{\"items\":[...]}}，共 {gen_count} 条，每条包含：\n"
+        "angle(从 痛点科普/情景案例/客户高频疑问/产品细节/专业观点/日常花絮 中轮换), "
+        "title(18字内吸引点开的标题，带真实行业细节，绝不写'挑XX最容易踩的3个坑'这种空泛套话), "
+        "brief(35字内一句话核心观点), photoTip(28字内教商家手机随手拍什么配图), "
+        "suggestedKind(copy/poster/video)。\n"
+        "若是保险/医疗行业的情景案例，title 必须带【虚构情景示例】，严禁医疗疗效或理赔承诺。\n"
+        + humanizer.PROMPT_GUIDANCE
+    )
+    try:
+        result, _ = model.ask(
+            prompt,
+            {
+                "industry": industry,
+                "product": product,
+                "focus": focus,
+                "role": role_desc,
+                "riskLevel": risk,
+                "startDate": start_date.isoformat(),
+            },
+            max_tokens=1500,
+        )
+    except Exception:
+        return None
+    raw_items = result.get("items") if isinstance(result, dict) else None
+    if not isinstance(raw_items, list) or len(raw_items) < min(3, gen_count):
+        return None
+    ins = is_insurance_context(industry, f"{product} {focus}")
+    out = []
+    for idx in range(days):
+        src = raw_items[idx % len(raw_items)]
+        if not isinstance(src, dict) or not src.get("title"):
+            return None
+        angle = (src.get("angle") or PLAN_ANGLES[idx % len(PLAN_ANGLES)][0]).strip()
+        is_fictional = ("案例" in angle or "情景" in src["title"]) and (ins or risk == "L3")
+        title = humanizer.humanize_text(str(src["title"]).strip()[:48])
+        if risk in ("L2", "L3"):
+            title = sanitize_efficacy(title)
+        if is_fictional and "虚构情景" not in title:
+            title = "【虚构情景示例】" + title
+        sk = src.get("suggestedKind") if src.get("suggestedKind") in ("copy", "poster", "video") else "poster"
+        out.append(
+            {
+                "day": idx + 1,
+                "date": (start_date + dt.timedelta(days=idx)).isoformat(),
+                "angle": angle,
+                "title": title,
+                "brief": humanizer.humanize_text(str(src.get("brief") or title).strip()[:120]),
+                "photoTip": str(src.get("photoTip") or "配一张自然实拍近照或干货知识卡").strip()[:80],
+                "suggestedKind": sk,
+                "consultMode": "sales_coach" if "疑问" in angle else "knowledge",
+                "assetId": None,
+                "isFictionalCase": is_fictional,
+                "riskLevel": risk,
+                "status": "planned",
+                "taskId": None,
+                "variant": 0,
+            }
+        )
+    return out
 
 
 def _make_plan_item(day_index, start_date, angle_tuple, industry, product, role, risk, seed_pool, variant=0):
@@ -1573,12 +2236,14 @@ def _make_plan_item(day_index, start_date, angle_tuple, industry, product, role,
     if is_fictional and "虚构情景" not in title:
         title = "【虚构情景示例】" + title
 
+    photo_tip = PHOTO_TIPS_BY_ANGLE.get(angle_label, "配一张自然实拍照片或干货知识卡").format(s=subject)
     return {
         "day": day_index + 1,
         "date": target_date,
         "angle": angle_label,
         "title": title,
         "brief": brief,
+        "photoTip": photo_tip,
         "suggestedKind": suggest_kind,
         "consultMode": consult_mode,
         "assetId": asset_id,
@@ -1600,24 +2265,26 @@ def create_content_plan(c, tenant, profile, days=7, focus=""):
     seeds = query_assets(c, tenant, industry=industry, role=role)
     start = dt.date.today()
 
-    items = []
-    for i in range(days):
-        angle = PLAN_ANGLES[i % len(PLAN_ANGLES)]
-        # Match seed pool only for first few days when available and role-safe
-        seed_subset = [s for s in seeds if (s["kind"] == "fictional_case") == (angle[0] == "情景案例")] if i < len(seeds) else []
-        items.append(
-            _make_plan_item(
-                i,
-                start,
-                angle,
-                industry,
-                product,
-                role,
-                risk,
-                seed_subset if i < len(seeds) else [],
-                variant=i // len(PLAN_ANGLES),
+    items = _try_model_content_plan(industry, product, role, risk, days, start, focus=focus)
+    if not items:
+        items = []
+        for i in range(days):
+            angle = PLAN_ANGLES[i % len(PLAN_ANGLES)]
+            # Match seed pool only for first few days when available and role-safe
+            seed_subset = [s for s in seeds if (s["kind"] == "fictional_case") == (angle[0] == "情景案例")] if i < len(seeds) else []
+            items.append(
+                _make_plan_item(
+                    i,
+                    start,
+                    angle,
+                    industry,
+                    product,
+                    role,
+                    risk,
+                    seed_subset if i < len(seeds) else [],
+                    variant=i // len(PLAN_ANGLES),
+                )
             )
-        )
 
     pid = ident()
     ts = now()

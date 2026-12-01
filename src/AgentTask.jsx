@@ -205,8 +205,8 @@ export default function AgentTask({
               {o.cta && <span className="agent-choice-cta">{o.cta}</span>}
               {o.shareTo && (
                 <small className="agent-choice-social">
-                  社交货币：适合发给「{o.shareTo}」
-                  {o.reply ? ` · 对方会接「${o.reply}」` : ""}
+                  适合发给「{o.shareTo}」
+                  {o.reply ? ` · 对方可能会回「${o.reply}」` : ""}
                 </small>
               )}
             </button>
@@ -268,7 +268,7 @@ export default function AgentTask({
       )}
       {t.status === "quoted" && (
         <div className="agent-quote">
-          {t.videoMotion && <p>{t.videoMotion === "economy" ? "H3 经济动态背景 · 商品与字幕本地合成" : "本地商品运镜 · 无视频模型调用"}</p>}
+          {t.videoMotion && <p>{t.videoMotion === "economy" ? "动态氛围背景 · 商品与字幕合成（省积分）" : "商品实拍轻动效 · 画面清晰稳定"}</p>}
           {t.merchantOffer && (
             <div className="agent-offer-summary">
               <strong>{t.merchantOffer.product} · {t.merchantOffer.weekday}{t.merchantOffer.channel}价</strong>
@@ -331,7 +331,7 @@ export default function AgentTask({
         <div className="agent-links">
           {t.status === "planning" && (
             <button disabled={busy} onClick={() => action(t, "prepare")}>
-              恢复规划
+              继续整理
             </button>
           )}
           {t.status !== "planning" && (
@@ -347,7 +347,7 @@ export default function AgentTask({
               disabled={busy}
               onClick={() => sendAction("刷新报价", "refresh")}
             >
-              刷新报价
+              重新算积分
             </button>
           )}
           <button disabled={busy} onClick={() => action(t, "cancel")}>

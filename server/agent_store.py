@@ -141,6 +141,15 @@ def initialize():
             UNIQUE(tenant, request_key)
         );
         CREATE INDEX IF NOT EXISTS offline_material_tenant ON offline_material(tenant, created);
+        CREATE TABLE IF NOT EXISTS merchant_signal(
+            id TEXT PRIMARY KEY,
+            tenant TEXT NOT NULL,
+            signal_type TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT '',
+            meta TEXT NOT NULL DEFAULT '{}',
+            created TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS merchant_signal_tenant ON merchant_signal(tenant, created);
         CREATE TRIGGER IF NOT EXISTS agent_job_event AFTER UPDATE OF state,stage ON job
         WHEN (OLD.state IS NOT NEW.state OR OLD.stage IS NOT NEW.stage)
           AND json_extract(NEW.spec,'$.plan.agentTask') IS NOT NULL

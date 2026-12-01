@@ -127,4 +127,4 @@ function message(e) {
     showCancel: false,
   });
 }
-module.exports = { request, upload, download, transcribeVoice, prepareVoice, speakVoice, message };
+module.exports = { base, request, upload, download, transcribeVoice, prepareVoice, speakVoice, message };

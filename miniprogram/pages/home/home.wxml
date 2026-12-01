@@ -1,5 +1,6 @@
 <view wx:if="{{!homeVerified}}" class="page home-connection">
   <view class="heading">响指出片</view>
+  <view class="sub">懂生意的随身老师傅</view>
   <view class="note" aria-live="polite">{{momentError || '正在连接工作区…'}}</view>
   <button wx:if="{{momentError}}" class="secondary" bindtap="onShow">重新连接</button>
 </view>
@@ -102,8 +103,9 @@
         </view>
       </view>
       <view wx:elif="{{homeActivePicks.length}}" class="quick-panel">
-        <view class="quick-head">{{homeActiveScenario==='sales'?'点一下顾客刚才说的话（免费）':homeActiveScenario==='playbook'?'这次搞活动主要是为了？':'挑一个顾客常问的角度（免费）'}}</view>
+        <view class="quick-head">{{homeActiveScenario==='sales'?'点一下顾客刚才说的话，或直接传截图（免费）':homeActiveScenario==='playbook'?'这次搞活动主要是为了？':'挑一个顾客常问的角度（免费）'}}</view>
         <view class="chip-wrap">
+          <button wx:if="{{homeActiveScenario==='sales'}}" class="pick-chip active" bindtap="homeScreenshotReply" disabled="{{homeNavigating}}">📷 传顾客聊天/比价截图</button>
           <button wx:for="{{homeActivePicks}}" wx:key="label" class="pick-chip" data-item="{{item}}" bindtap="homeTapPick">{{item.label}}</button>
         </view>
       </view>
@@ -132,7 +134,7 @@
           <button wx:if="{{!homePhoto}}" class="attach-photo" bindtap="pickHomePhoto" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}"><image src="/images/assistant-camera.png" aria-hidden="true"/>发图</button>
           <view wx:else class="attached-label">{{homeAsset?'已加商品图':'商品图'}}</view>
           <view class="compose-right">
-            <button class="voice-pill {{homeVoiceState==='listening'?'is-listening':''}}" bindtap="toggleHomeVoice" disabled="{{homeNavigating || homeVoiceState==='authorizing' || homeVoiceState==='transcribing'}}"><image src="/images/assistant-mic.png" aria-hidden="true"/><text>{{homeVoiceLabel}}</text></button>
+            <button class="voice-pill {{homeVoiceState==='listening'?'is-listening':''}}" bindtap="toggleHomeVoice" bindlongpress="holdHomeVoiceStart" bindtouchend="holdHomeVoiceEnd" disabled="{{homeNavigating || homeVoiceState==='authorizing' || homeVoiceState==='transcribing'}}"><image src="/images/assistant-mic.png" aria-hidden="true"/><text>{{homeVoiceLabel}}</text></button>
             <button class="send-brief" bindtap="sendHome" disabled="{{homeNavigating || homeVoiceState !== 'idle' || homeUploading || (homePhoto && !homeAsset) || (!homeHasText && !homeAsset)}}"><text>{{homeAsset && !homeHasText?'做海报':'发送'}}</text><text class="send-arrow" aria-hidden="true">↑</text></button>
           </view>
         </view>

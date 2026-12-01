@@ -7,6 +7,7 @@ ISO PDF 1.4 files (all CJK/numeric glyphs converted to vector outlines via fontT
 plus matching high-resolution mobile preview and safe-zone guide PNGs.
 """
 
+import base64
 import io
 import json
 import re
@@ -542,9 +543,60 @@ def parse_floor_tiers(raw_tiers, height_mm, start_line_mm):
     return tiers
 
 
-def _art_direction(title, subtitle, details, kind):
+MATERIAL_STYLES = [
+    {"id": "editorial", "label": "高级质感风", "desc": "深底撞色，高级耐看"},
+    {"id": "promo_bright", "label": "醒目促销风", "desc": "大字高对比，路过一眼看到"},
+    {"id": "clean_paper", "label": "干净纸感风", "desc": "米白留白，清爽不土气"},
+]
+VALID_STYLE_IDS = {s["id"] for s in MATERIAL_STYLES}
+
+
+def decode_qr_image(image_path):
+    """Decode an uploaded WeChat / shop QR screenshot via OpenCV.
+    If it decodes to an http(s) URL we re-render crisp vector QR; otherwise allow lossless original embed."""
+    p = Path(image_path)
+    if not p.is_file():
+        raise ValueError("找不到上传的二维码图片。")
+    arr = np.fromfile(str(p), dtype=np.uint8)
+    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if img is None:
+        raise ValueError("无法读取二维码图片，请换一张清晰截图。")
+    detector = cv2.QRCodeDetector()
+    decoded, _, _ = detector.detectAndDecode(img)
+    decoded = (decoded or "").strip()
+    if decoded and re.match(r"^https?://\S{4,400}$", decoded):
+        return {
+            "decoded": True,
+            "url": decoded,
+            "canEmbedOriginal": True,
+            "message": "已自动识别二维码链接，将生成矢量超清二维码。",
+        }
+    return {
+        "decoded": False,
+        "url": "",
+        "canEmbedOriginal": True,
+        "message": "已保存您的二维码原图，将原样高清嵌入物料（建议印前试扫一次）。",
+    }
+
+
+def _prepare_qr_plate(qr_asset_path, size_px=560):
+    with Image.open(qr_asset_path) as raw:
+        im = raw.convert("RGB")
+        w, h = im.size
+        side = min(w, h)
+        left = (w - side) // 2
+        top = (h - side) // 2
+        im = im.crop((left, top, left + side, top + side))
+        im = im.resize((size_px, size_px), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, format="JPEG", quality=95)
+    return im, buf.getvalue()
+
+
+def _art_direction(title, subtitle, details, kind, style="editorial"):
     """Select commercial art direction (palette, typography personality, scene visual, hero hook)."""
     combined = f"{title} {subtitle} {details}"
+    style = style if style in VALID_STYLE_IDS else "editorial"
     # Extract oversized promotional numeral/offer hook (e.g. 7.8折, 29.9元, 满100减30, 免费试喝)
     hook_num = ""
     hook_unit = ""
@@ -563,7 +615,7 @@ def _art_direction(title, subtitle, details, kind):
         hook_kicker = "进店福利"
 
     if re.search(r"火锅|牛油|麻辣|烧烤|串串|餐饮|肥牛|毛肚|跳远", combined):
-        return {
+        base = {
             "theme": "food-promo",
             "titleFont": SANS_FONT_PATH,
             "bg": (28, 16, 14),
@@ -579,8 +631,8 @@ def _art_direction(title, subtitle, details, kind):
             "hookUnit": hook_unit,
             "hookKicker": hook_kicker,
         }
-    if re.search(r"茶|普洱|熟普|生普|抹茶|品鉴|茶馆", combined):
-        return {
+    elif re.search(r"茶|普洱|熟普|生普|抹茶|品鉴|茶馆", combined):
+        base = {
             "theme": "tea-editorial",
             "titleFont": SERIF_FONT_PATH,
             "bg": (23, 44, 34),
@@ -596,8 +648,8 @@ def _art_direction(title, subtitle, details, kind):
             "hookUnit": hook_unit,
             "hookKicker": hook_kicker,
         }
-    if re.search(r"按摩|推拿|针灸|养生|美容|护肤|肩颈|美业|理疗", combined):
-        return {
+    elif re.search(r"按摩|推拿|针灸|养生|美容|护肤|肩颈|美业|理疗", combined):
+        base = {
             "theme": "wellness-calm",
             "titleFont": SERIF_FONT_PATH,
             "bg": (44, 38, 34),
@@ -613,22 +665,57 @@ def _art_direction(title, subtitle, details, kind):
             "hookUnit": hook_unit,
             "hookKicker": hook_kicker,
         }
-    return {
-        "theme": "modern-retail",
-        "titleFont": SANS_FONT_PATH,
-        "bg": (20, 46, 35),
-        "panel": (28, 60, 46),
-        "card": (249, 247, 240),
-        "primary": (24, 68, 48),
-        "accent": (222, 92, 42),
-        "ink": (24, 42, 33),
-        "lightInk": (252, 250, 244),
-        "scene": SCENES_DIR / "retail.webp",
-        "tag": "门店精选 · 到店礼遇",
-        "hookNum": hook_num,
-        "hookUnit": hook_unit,
-        "hookKicker": hook_kicker,
-    }
+    else:
+        base = {
+            "theme": "modern-retail",
+            "titleFont": SANS_FONT_PATH,
+            "bg": (20, 46, 35),
+            "panel": (28, 60, 46),
+            "card": (249, 247, 240),
+            "primary": (24, 68, 48),
+            "accent": (222, 92, 42),
+            "ink": (24, 42, 33),
+            "lightInk": (252, 250, 244),
+            "scene": SCENES_DIR / "retail.webp",
+            "tag": "门店精选 · 到店礼遇",
+            "hookNum": hook_num,
+            "hookUnit": hook_unit,
+            "hookKicker": hook_kicker,
+        }
+
+    if style == "promo_bright":
+        base.update(
+            {
+                "theme": base["theme"] + "-promo",
+                "style": "promo_bright",
+                "titleFont": SANS_FONT_PATH,
+                "bg": (196, 34, 24),
+                "panel": (154, 24, 18),
+                "card": (255, 251, 240),
+                "primary": (154, 24, 18),
+                "accent": (250, 198, 48),
+                "ink": (36, 20, 16),
+                "lightInk": (255, 252, 244),
+            }
+        )
+    elif style == "clean_paper":
+        base.update(
+            {
+                "theme": base["theme"] + "-paper",
+                "style": "clean_paper",
+                "titleFont": SERIF_FONT_PATH,
+                "bg": (246, 242, 234),
+                "panel": (235, 228, 216),
+                "card": (255, 255, 255),
+                "primary": base["primary"],
+                "accent": base["accent"],
+                "ink": (34, 34, 32),
+                "lightInk": (28, 36, 30),
+            }
+        )
+    else:
+        base["style"] = "editorial"
+    return base
 
 
 def _split_rule_bullets(details):
@@ -676,12 +763,15 @@ def _prepare_art_plate(src_path, target_w_px, target_h_px, tint_rgb, dark_streng
     return out, buf.getvalue()
 
 
-def preflight_material(spec, params, asset_path=None):
-    """Validate physical dimensions, safe zones, QR target, and honest raster DPI before quoting."""
+def preflight_material(spec, params, asset_path=None, qr_asset_path=None):
+    """Validate physical dimensions, safe zones, QR target/screenshot, and honest raster DPI before quoting."""
     kind = spec["kind"]
     width_mm = int(params.get("widthMm") or spec["widthMm"])
     height_mm = int(params.get("heightMm") or spec["heightMm"])
     bleed_mm = int(params.get("bleedMm") if params.get("bleedMm") is not None else spec["bleedMm"])
+    style = (params.get("style") or "editorial").strip()
+    if style not in VALID_STYLE_IDS:
+        style = "editorial"
     if not (80 <= width_mm <= 3000 and 100 <= height_mm <= 5000):
         raise ValueError("成品物理尺寸需在 80–3000mm（宽）× 100–5000mm（高）范围内。")
     if not (0 <= bleed_mm <= 20):
@@ -693,8 +783,18 @@ def preflight_material(spec, params, asset_path=None):
     subtitle = (params.get("subtitle") or "").strip()[:80]
     details = (params.get("details") or "").strip()[:240]
     qr_url = (params.get("qrUrl") or "").strip()
-    if qr_url and not re.match(r"^https?://\S{4,400}$", qr_url):
-        raise ValueError("二维码目标链接必须是以 http:// 或 https:// 开头的真实网址。")
+    qr_mode = "none"
+    if qr_url:
+        if not re.match(r"^https?://\S{4,400}$", qr_url):
+            raise ValueError("二维码目标链接必须是以 http:// 或 https:// 开头的真实网址。")
+        qr_mode = "vector_url"
+    elif qr_asset_path and Path(qr_asset_path).is_file():
+        dec = decode_qr_image(qr_asset_path)
+        if dec["decoded"] and dec["url"]:
+            qr_url = dec["url"]
+            qr_mode = "vector_decoded"
+        else:
+            qr_mode = "embedded_image"
 
     safe = dict(spec["safeZones"])
     top_mm = min(safe.get("top_mm", 25), max(10, int(height_mm * 0.08)))
@@ -729,10 +829,12 @@ def preflight_material(spec, params, asset_path=None):
     if kind == "floor_sticker" and height_mm < 1800:
         warnings.append("地贴高度低于 1800mm，建议 2400–2500mm 覆盖 2.0m 刻度。")
 
-    art = _art_direction(title, subtitle, details, kind)
+    art = _art_direction(title, subtitle, details, kind, style=style)
     return {
         "kind": kind,
         "specName": spec["name"],
+        "style": style,
+        "styles": MATERIAL_STYLES,
         "widthMm": width_mm,
         "heightMm": height_mm,
         "bleedMm": bleed_mm,
@@ -755,6 +857,7 @@ def preflight_material(spec, params, asset_path=None):
         "colorSpace": "sRGB 制作版 PDF（待广告店转 CMYK）",
         "textMode": "文字已转曲（防缺字）",
         "qrUrl": qr_url,
+        "qrMode": qr_mode,
         "warnings": warnings,
         "printShopNotes": spec["notes"],
         "title": title,
@@ -773,9 +876,9 @@ def _pil_font(path, size_px):
         return ImageFont.load_default()
 
 
-def generate_material(tenant, spec, params, asset_path=None):
+def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None):
     """Produce art-directed physical-size vector PDF, mobile preview PNG, and safe-zone guide PNG."""
-    pf = preflight_material(spec, params, asset_path=asset_path)
+    pf = preflight_material(spec, params, asset_path=asset_path, qr_asset_path=qr_asset_path)
     mid = ident()
     out_dir = DATA / tenant / "materials" / mid
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -784,7 +887,7 @@ def generate_material(tenant, spec, params, asset_path=None):
     w_mm, h_mm, bl = pf["widthMm"], pf["heightMm"], pf["bleedMm"]
     pw_mm, ph_mm = pf["mediaWidthMm"], pf["mediaHeightMm"]
     sb = pf["safeBoxMm"]
-    art = _art_direction(pf["title"], pf["subtitle"], pf["details"], kind)
+    art = _art_direction(pf["title"], pf["subtitle"], pf["details"], kind, style=pf.get("style", "editorial"))
 
     ops = []
     image_xobjects = []
@@ -797,15 +900,20 @@ def generate_material(tenant, spec, params, asset_path=None):
     safe_top = sb["top"]
     safe_bottom = sb["bottom"]
 
-    # Optional QR matrix & real OpenCV decode verification
+    # Optional QR matrix (vector) OR embedded original QR screenshot
     qr_matrix = None
     qr_verified = None
     qr_box_trim = None
+    qr_pil = None
     if pf["qrUrl"]:
         qr_matrix = _generate_qr_matrix(pf["qrUrl"])
         qr_verified, _ = _verify_qr_decode(qr_matrix, pf["qrUrl"])
         if not qr_verified:
             raise ValueError("二维码生成后解码验证未通过，请核对目标链接。")
+    elif pf.get("qrMode") == "embedded_image" and qr_asset_path and Path(qr_asset_path).is_file():
+        qr_pil, qr_jpg = _prepare_qr_plate(qr_asset_path, size_px=560)
+        image_xobjects.append(("ImQr", qr_pil.width, qr_pil.height, qr_jpg))
+        qr_verified = False
 
     # Choose focal photographic visual (merchant HD photo first; else curated industry scene plate)
     plate_pil = None
@@ -823,8 +931,8 @@ def generate_material(tenant, spec, params, asset_path=None):
                 src_img,
                 target_w_px=1200,
                 target_h_px=960,
-                tint_rgb=art["bg"],
-                dark_strength=0.34 if used_merchant_photo else 0.45,
+                tint_rgb=art["bg"] if art.get("style") != "clean_paper" else (24, 34, 28),
+                dark_strength=0.18 if art.get("style") == "clean_paper" else (0.34 if used_merchant_photo else 0.45),
             )
             image_xobjects.append(("Im1", plate_pil.width, plate_pil.height, plate_jpg))
 
@@ -1097,24 +1205,29 @@ def generate_material(tenant, spec, params, asset_path=None):
         _pdf_rect(ops, ix, pdf_y(card_top + card_h), iw, card_h, fill_rgb=art["card"])
         _pdf_rect(ops, ix, pdf_y(card_top + max(4.0, card_h * 0.022)), iw, max(4.0, card_h * 0.022), fill_rgb=art["accent"])
 
-        # Allocate QR column on right when qr_matrix present
+        # Allocate QR column on right when qr_matrix or qr_pil present
         qr_col_w = 0.0
-        if qr_matrix:
+        if qr_matrix or qr_pil is not None:
             qr_size = max(26.0, min(115.0, iw * 0.27, card_h * 0.56))
             qr_col_w = qr_size + 22.0
             qr_x_trim = (sb["left"] + safe_w - inner_pad) - qr_size - 12.0
             qr_y_top = card_top + (card_h - qr_size) * 0.42
             qr_box_trim = (qr_x_trim, qr_y_top, qr_size, qr_size)
             _pdf_rect(ops, bl + qr_x_trim - 2.5, pdf_y(qr_y_top + qr_size + 2.5), qr_size + 5, qr_size + 5, fill_rgb=(255, 255, 255), stroke_rgb=art["primary"], line_mm=0.6)
-            n = len(qr_matrix)
-            cell = qr_size / n
-            ops.append(_rgb_ops((16, 24, 20), stroke=False))
-            for r_idx, row in enumerate(qr_matrix):
-                for c_idx, val in enumerate(row):
-                    if val:
-                        mx = bl + qr_x_trim + c_idx * cell
-                        my = pdf_y(qr_y_top + (r_idx + 1) * cell)
-                        ops.append(f"{_mm(mx):.2f} {_mm(my):.2f} {_mm(cell + 0.08):.2f} {_mm(cell + 0.08):.2f} re f")
+            if qr_matrix:
+                n = len(qr_matrix)
+                cell = qr_size / n
+                ops.append(_rgb_ops((16, 24, 20), stroke=False))
+                for r_idx, row in enumerate(qr_matrix):
+                    for c_idx, val in enumerate(row):
+                        if val:
+                            mx = bl + qr_x_trim + c_idx * cell
+                            my = pdf_y(qr_y_top + (r_idx + 1) * cell)
+                            ops.append(f"{_mm(mx):.2f} {_mm(my):.2f} {_mm(cell + 0.08):.2f} {_mm(cell + 0.08):.2f} re f")
+            else:
+                ops.append(
+                    f"q {_mm(qr_size):.2f} 0 0 {_mm(qr_size):.2f} {_mm(bl + qr_x_trim):.2f} {_mm(pdf_y(qr_y_top + qr_size)):.2f} cm /ImQr Do Q"
+                )
             _pdf_text_outlined(
                 ops,
                 "扫码了解详情",
@@ -1194,6 +1307,7 @@ def generate_material(tenant, spec, params, asset_path=None):
         qr_box_trim,
         preview_path,
         guide_path,
+        qr_pil=qr_pil,
     )
 
     report = {
@@ -1217,7 +1331,7 @@ def generate_material(tenant, spec, params, asset_path=None):
 
 
 def _render_preview_pngs(
-    pf, art, plate_pil, plate_box_trim, used_merchant_photo, qr_matrix, qr_box_trim, preview_path, guide_path
+    pf, art, plate_pil, plate_box_trim, used_merchant_photo, qr_matrix, qr_box_trim, preview_path, guide_path, qr_pil=None
 ):
     w_mm, h_mm, bl = pf["widthMm"], pf["heightMm"], pf["bleedMm"]
     pw_mm, ph_mm = pf["mediaWidthMm"], pf["mediaHeightMm"]
@@ -1374,19 +1488,23 @@ def _render_preview_pngs(
         draw.rectangle([px(bl + ix_trim), px(bl + card_top), px(bl + ix_trim + iw), px(bl + card_top + max(4.0, card_h * 0.022))], fill=art["accent"])
 
         qr_col_w = 0.0
-        if qr_matrix and qr_box_trim:
+        if (qr_matrix or qr_pil is not None) and qr_box_trim:
             qx, qy, qs, _ = qr_box_trim
             qr_col_w = qs + 22.0
             draw.rectangle([px(bl + qx - 2.5), px(bl + qy - 2.5), px(bl + qx + qs + 2.5), px(bl + qy + qs + 2.5)], fill=(255, 255, 255), outline=art["primary"], width=1)
-            n = len(qr_matrix)
-            cell = qs / n
-            for r_idx, row in enumerate(qr_matrix):
-                for c_idx, val in enumerate(row):
-                    if val:
-                        draw.rectangle(
-                            [px(bl + qx + c_idx * cell), px(bl + qy + r_idx * cell), px(bl + qx + (c_idx + 1) * cell), px(bl + qy + (r_idx + 1) * cell)],
-                            fill=(16, 24, 20),
-                        )
+            if qr_matrix:
+                n = len(qr_matrix)
+                cell = qs / n
+                for r_idx, row in enumerate(qr_matrix):
+                    for c_idx, val in enumerate(row):
+                        if val:
+                            draw.rectangle(
+                                [px(bl + qx + c_idx * cell), px(bl + qy + r_idx * cell), px(bl + qx + (c_idx + 1) * cell), px(bl + qy + (r_idx + 1) * cell)],
+                                fill=(16, 24, 20),
+                            )
+            elif qr_pil is not None:
+                q_resized = qr_pil.resize((max(16, px(qs)), max(16, px(qs))), Image.Resampling.LANCZOS)
+                im.paste(q_resized, (px(bl + qx), px(bl + qy)))
             qf = _pil_font(SANS_FONT_PATH, max(10, px(max(6.5, min(14.0, qs * 0.14)))))
             draw.text((px(bl + qx + qs / 2), px(bl + qy + qs + max(9.0, qs * 0.16))), "扫码了解详情", fill=art["ink"], font=qf, anchor="mm")
 
@@ -1433,3 +1551,231 @@ def _render_preview_pngs(
     if kind == "rollup" and sb["bottom"] >= 150:
         gdraw.rectangle([px(bl), px(bl + h_mm - sb["bottom"]), px(bl + w_mm), px(bl + h_mm)], outline=(230, 50, 50), width=2)
     guide.save(guide_path, format="PNG")
+    return im
+
+
+def render_quote_preview_data_url(spec, params, asset_path=None, qr_asset_path=None):
+    """Render a lightweight watermarked preview JPEG data URL BEFORE charging credits so merchants
+    can inspect layout & switch styles with zero blind-box anxiety."""
+    import tempfile
+
+    pf = preflight_material(spec, params, asset_path=asset_path, qr_asset_path=qr_asset_path)
+    art = _art_direction(pf["title"], pf["subtitle"], pf["details"], pf["kind"], style=pf.get("style", "editorial"))
+
+    qr_matrix = _generate_qr_matrix(pf["qrUrl"]) if pf.get("qrUrl") else None
+    qr_pil = None
+    if not qr_matrix and pf.get("qrMode") == "embedded_image" and qr_asset_path and Path(qr_asset_path).is_file():
+        qr_pil, _ = _prepare_qr_plate(qr_asset_path, size_px=360)
+
+    plate_pil = None
+    plate_box_trim = None
+    used_merchant_photo = False
+    if pf["kind"] != "floor_sticker":
+        src_img = None
+        if asset_path and Path(asset_path).is_file() and pf["imageResolutionOk"]:
+            src_img = Path(asset_path)
+            used_merchant_photo = True
+        elif art["scene"].is_file():
+            src_img = art["scene"]
+        if src_img:
+            plate_pil, _ = _prepare_art_plate(
+                src_img,
+                target_w_px=640,
+                target_h_px=520,
+                tint_rgb=art["bg"] if art.get("style") != "clean_paper" else (24, 34, 28),
+                dark_strength=0.18 if art.get("style") == "clean_paper" else (0.34 if used_merchant_photo else 0.45),
+            )
+            sb = pf["safeBoxMm"]
+            inner_pad = max(12.0, sb["width"] * 0.055)
+            iw = sb["width"] - 2 * inner_pad
+            plate_y = sb["top"] + sb["height"] * 0.34
+            plate_h = sb["height"] * 0.36
+            plate_box_trim = (sb["left"] + inner_pad, plate_y, iw, plate_h)
+
+    qr_box_trim = None
+    if (qr_matrix or qr_pil is not None) and pf["kind"] != "floor_sticker":
+        sb = pf["safeBoxMm"]
+        inner_pad = max(12.0, sb["width"] * 0.055)
+        iw = sb["width"] - 2 * inner_pad
+        card_top = sb["top"] + sb["height"] * 0.74
+        card_h = max(48.0, (pf["heightMm"] - sb["bottom"] - 4.0) - card_top)
+        qs = max(26.0, min(115.0, iw * 0.27, card_h * 0.56))
+        qx = (sb["left"] + sb["width"] - inner_pad) - qs - 12.0
+        qy = card_top + (card_h - qs) * 0.42
+        qr_box_trim = (qx, qy, qs, qs)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        p1 = Path(tmp) / "p.png"
+        p2 = Path(tmp) / "g.png"
+        im = _render_preview_pngs(
+            pf, art, plate_pil, plate_box_trim, used_merchant_photo, qr_matrix, qr_box_trim, p1, p2, qr_pil=qr_pil
+        )
+        im.thumbnail((420, 620), Image.Resampling.LANCZOS)
+        w, h = im.size
+        overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        od = ImageDraw.Draw(overlay)
+        band_h = 34
+        od.rectangle([0, h // 2 - band_h // 2, w, h // 2 + band_h // 2], fill=(20, 24, 22, 138))
+        wf = _pil_font(SANS_FONT_PATH, 14)
+        od.text((w // 2, h // 2), "样稿预览 · 确认后导出高清矢量 PDF", fill=(255, 250, 238, 235), font=wf, anchor="mm")
+        combined = Image.alpha_composite(im.convert("RGBA"), overlay).convert("RGB")
+        buf = io.BytesIO()
+        combined.save(buf, format="JPEG", quality=78)
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        return f"data:image/jpeg;base64,{b64}"
+
+
+KNOWLEDGE_CARD_THEMES = {
+    "paper": {
+        "bg": (248, 244, 236),
+        "card": (255, 255, 255),
+        "accent": (24, 75, 50),
+        "accentSoft": (232, 241, 236),
+        "ink": (28, 32, 30),
+        "muted": (106, 112, 108),
+        "border": (228, 221, 208),
+    },
+    "warm": {
+        "bg": (253, 246, 236),
+        "card": (255, 253, 249),
+        "accent": (186, 72, 36),
+        "accentSoft": (252, 236, 226),
+        "ink": (38, 28, 22),
+        "muted": (122, 102, 92),
+        "border": (238, 222, 204),
+    },
+    "slate": {
+        "bg": (242, 245, 248),
+        "card": (255, 255, 255),
+        "accent": (36, 68, 106),
+        "accentSoft": (228, 237, 248),
+        "ink": (24, 34, 46),
+        "muted": (96, 108, 122),
+        "border": (214, 222, 232),
+    },
+}
+
+
+def _wrap_px(text, font, max_w_px, max_lines=4):
+    dummy = Image.new("RGB", (10, 10))
+    d = ImageDraw.Draw(dummy)
+    lines = []
+    for para in (text or "").splitlines():
+        para = para.strip()
+        if not para:
+            continue
+        cur = ""
+        for ch in para:
+            cand = cur + ch
+            w = d.textbbox((0, 0), cand, font=font)[2]
+            if cur and w > max_w_px and ch not in NO_LINE_START:
+                lines.append(cur)
+                cur = ch
+                if len(lines) >= max_lines:
+                    return lines
+            else:
+                cur = cand
+        if cur:
+            lines.append(cur)
+            if len(lines) >= max_lines:
+                return lines
+    return lines
+
+
+def render_knowledge_card(tenant, card, profile=None, theme="paper"):
+    """Render a crisp 900×1200 (3:4) shareable Moments/Xiaohongshu '干货知识卡' PNG — clean
+    editorial paper feel, zero cheesy ad-banner clutter, designed for customers to save & share."""
+    pal = KNOWLEDGE_CARD_THEMES.get(theme) or KNOWLEDGE_CARD_THEMES["paper"]
+    W, H = 900, 1200
+    im = Image.new("RGB", (W, H), pal["bg"])
+    draw = ImageDraw.Draw(im)
+
+    # Top thin editorial bar
+    draw.rectangle([0, 0, W, 14], fill=pal["accent"])
+
+    pad = 64
+    y = 66
+    is_fictional = bool(card.get("isFictionalCase"))
+    badge_text = "虚构情景示例 · 懂行笔记" if is_fictional else "行家干货 · 一图看懂"
+    f_badge = _pil_font(SANS_FONT_PATH, 26)
+    bw = draw.textbbox((0, 0), badge_text, font=f_badge)[2] + 44
+    draw.rounded_rectangle([pad, y, pad + bw, y + 50], radius=25, fill=pal["accentSoft"])
+    draw.text((pad + 22, y + 11), badge_text, fill=pal["accent"], font=f_badge)
+
+    industry_label = ((profile or {}).get("industry") or "").strip()
+    if industry_label:
+        f_ind = _pil_font(SANS_FONT_PATH, 24)
+        iw_txt = draw.textbbox((0, 0), industry_label, font=f_ind)[2]
+        draw.text((W - pad - iw_txt, y + 13), industry_label, fill=pal["muted"], font=f_ind)
+
+    # Headline
+    y += 80
+    headline = (card.get("headline") or card.get("title") or "行家挑选指南").strip()
+    f_title = _pil_font(SERIF_FONT_PATH, 54)
+    for ln in _wrap_px(headline, f_title, W - 2 * pad, max_lines=3):
+        draw.text((pad, y), ln, fill=pal["ink"], font=f_title)
+        y += 72
+
+    # Pain point lead
+    pain = (card.get("painPoint") or card.get("audienceAngle") or "").strip()
+    if pain:
+        y += 10
+        f_sub = _pil_font(SANS_FONT_PATH, 28)
+        for ln in _wrap_px(pain, f_sub, W - 2 * pad, max_lines=2):
+            draw.text((pad, y), ln, fill=pal["muted"], font=f_sub)
+            y += 40
+
+    y += 28
+    draw.line([pad, y, W - pad, y], fill=pal["border"], width=2)
+    y += 30
+
+    # Key points numbered cards
+    points = card.get("keyPoints") or []
+    if not points and card.get("socialPost"):
+        points = [s.strip() for s in re.split(r"(?<=[。！？])", card["socialPost"]) if s.strip()][:3]
+    points = [str(p).strip() for p in points if str(p).strip()][:3]
+
+    f_num = _pil_font(NUM_FONT_PATH, 38)
+    f_pt = _pil_font(SANS_FONT_PATH, 30)
+    card_w = W - 2 * pad
+    for idx, pt in enumerate(points):
+        lines = _wrap_px(pt, f_pt, card_w - 118, max_lines=3)
+        box_h = max(126, 44 + len(lines) * 44)
+        if y + box_h > H - 170:
+            break
+        draw.rounded_rectangle([pad, y, W - pad, y + box_h], radius=22, fill=pal["card"], outline=pal["border"], width=2)
+        draw.rounded_rectangle([pad + 22, y + 26, pad + 78, y + 82], radius=16, fill=pal["accent"])
+        draw.text((pad + 50, y + 54), f"0{idx + 1}", fill=(255, 255, 255), font=f_num, anchor="mm")
+        ty = y + 26
+        for ln in lines:
+            draw.text((pad + 98, ty), ln, fill=pal["ink"], font=f_pt)
+            ty += 44
+        y += box_h + 22
+
+    # Bottom takeaway / compliance footer
+    footer_y = H - 148
+    draw.line([pad, footer_y, W - pad, footer_y], fill=pal["border"], width=2)
+    notice = (card.get("complianceNotice") or "").strip() if card.get("riskLevel") in ("L2", "L3") else ""
+    if not notice:
+        shop = ((profile or {}).get("name") or "").strip()
+        notice = f"整理分享：{shop} · 有疑问随时私信聊" if shop else "觉得有用欢迎收藏转发，有疑问随时私信聊"
+    f_foot = _pil_font(SANS_FONT_PATH, 23)
+    fy = footer_y + 22
+    for ln in _wrap_px(notice, f_foot, W - 2 * pad, max_lines=2):
+        draw.text((pad, fy), ln, fill=pal["muted"], font=f_foot)
+        fy += 34
+
+    cid = ident()
+    out_dir = DATA / tenant / "knowledge_cards"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f"{cid}.png"
+    im.save(out_path, format="PNG")
+    return {
+        "id": cid,
+        "path": str(out_path),
+        "imageUrl": f"/api/agent/knowledge-cards/{cid}",
+        "theme": theme,
+        "width": W,
+        "height": H,
+        "headline": headline,
+    }

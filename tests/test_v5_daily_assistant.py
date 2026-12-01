@@ -559,4 +559,181 @@ class DailyAssistantV51Tests(TestCase):
         self.assertTrue(recog.json["recognized"])
         self.assertEqual(recog.json["industry"], "茶叶 / 普洱")
 
+    def test_batch1_2_3_full_industry_routing_qr_screenshot_knowledge_card_and_tone_learning(self):
+        import io
+        import qrcode
+        from PIL import Image
+
+        # 1. Non-seed custom industry gets rich recommendations WITH ready-to-copy copyText & real refresh rotation
+        res = post(
+            self.c,
+            "agent/profile/quick",
+            industry="社区水果店",
+            businessRole="store_owner",
+            product="现切车厘子与应季柑橘",
+        )
+        self.assertEqual(res.status_code, 200, res.json)
+        recs0 = res.json["recommendations"]
+        self.assertEqual(len(recs0), 3)
+        self.assertTrue(recs0[0].get("copyText"), "Custom industry lead recommendation must include copyText")
+        recs1 = self.c.get("/api/agent?refresh=3").json["recommendations"]
+        self.assertNotEqual([r["id"] for r in recs0], [r["id"] for r in recs1])
+
+        # 2. Everyday colloquial free-text chat routes to FREE fast_consult (0 production credits, 0 paid tasks)
+        before_credits = self.credits()
+        conv = post(self.c, "agent/conversations").json
+        cid = conv["id"]
+        r_rain = post(
+            self.c,
+            f"agent/conversations/{cid}/messages",
+            text="今天下雨没人进店咋办？",
+            requestKey="b1-rain-" + uuid.uuid4().hex,
+        )
+        self.assertEqual(r_rain.status_code, 200, r_rain.json)
+        self.assertEqual(self.credits(), before_credits)
+        self.assertEqual(r_rain.json["tasks"], [])
+        self.assertEqual(r_rain.json["messages"][-1]["kind"], "consult")
+
+        # 3. Free-text offline material request routes straight to physical material_quote with free preview
+        r_mat_chat = post(
+            self.c,
+            f"agent/conversations/{cid}/messages",
+            text="给我做个门口X展架宣传车厘子试吃",
+            requestKey="b1-xstand-" + uuid.uuid4().hex,
+        )
+        self.assertEqual(r_mat_chat.status_code, 200, r_mat_chat.json)
+        mat_msg = r_mat_chat.json["messages"][-1]
+        self.assertEqual(mat_msg["kind"], "material_quote")
+        self.assertTrue(mat_msg["quote"].get("previewDataUrl", "").startswith("data:image/jpeg;base64,"))
+        self.assertEqual(self.credits(), before_credits)
+
+        # 4. Tweak with previousText genuinely rewrites original text & trains silent tone preference
+        orig = "您这个担心很正常，买车厘子谁都想把钱花在明处。咱们家贵就贵在每天清晨冷链直采、坏果包退，您先尝两颗满意再称，后续有问题随时找我处理，图的就是踏实省心。"
+        tw1 = post(
+            self.c,
+            "agent/consult",
+            mode="sales_coach",
+            query="改短一点",
+            previousText=orig,
+            tweakKind="shorter",
+            conversation=cid,
+            requestKey="tw1-" + uuid.uuid4().hex,
+        )
+        self.assertEqual(tw1.status_code, 200, tw1.json)
+        rewritten = tw1.json["card"]["sayDirectly"]
+        self.assertNotEqual(rewritten, orig)
+        self.assertLess(len(rewritten), len(orig))
+
+        # Second shorter tweak crosses threshold -> next consult quietly learns habit
+        post(
+            self.c,
+            "agent/consult",
+            mode="sales_coach",
+            query="再短一点",
+            previousText=orig,
+            tweakKind="shorter",
+            conversation=cid,
+            requestKey="tw2-" + uuid.uuid4().hex,
+        )
+        next_c = post(
+            self.c,
+            "agent/consult",
+            mode="knowledge",
+            query="车厘子JJ和JJJ有什么区别",
+            conversation=cid,
+            requestKey="tw3-" + uuid.uuid4().hex,
+        )
+        self.assertEqual(next_c.status_code, 200, next_c.json)
+        self.assertIn("简短", next_c.json["card"].get("learnedHabitHint", ""))
+        self.assertTrue(len(next_c.json["card"].get("photoPairing", [])) >= 2)
+
+        # 5. Free 3:4 Knowledge Card PNG generation (0 production credits)
+        kc_res = post(
+            self.c,
+            "agent/consult/convert",
+            card=next_c.json["card"],
+            targetKind="knowledge_card",
+            theme="warm",
+            conversation=cid,
+        )
+        self.assertEqual(kc_res.status_code, 200, kc_res.json)
+        self.assertEqual(self.credits(), before_credits)
+        kc = kc_res.json["knowledgeCard"]
+        self.assertEqual(kc["theme"], "warm")
+        img_resp = self.c.get(kc["imageUrl"])
+        self.assertEqual(img_resp.status_code, 200)
+        self.assertEqual(img_resp.mimetype, "image/png")
+        with Image.open(io.BytesIO(img_resp.data)) as im:
+            self.assertEqual(im.size, (900, 1200))
+        img_resp.close()
+
+        # 6. Screenshot Reply: upload WeChat chat screenshot -> 3 copy-ready reply styles, 0 production credits
+        sbuf = io.BytesIO()
+        Image.new("RGB", (360, 640), (242, 242, 242)).save(sbuf, format="PNG")
+        sbuf.seek(0)
+        up_s = self.c.post(
+            "/api/assets",
+            data={"image": (sbuf, "wechat_chat.png"), "authorized": "true"},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(up_s.status_code, 200)
+        sr = post(
+            self.c,
+            "agent/consult/screenshot",
+            asset=up_s.json["id"],
+            note="顾客截图说拼多多只要一半价钱",
+            conversation=cid,
+            requestKey="scr-" + uuid.uuid4().hex,
+        )
+        self.assertEqual(sr.status_code, 200, sr.json)
+        self.assertEqual(self.credits(), before_credits)
+        scard = sr.json["card"]
+        self.assertEqual(scard["mode"], "screenshot_reply")
+        self.assertEqual(len(scard["replies"]), 3)
+
+        # 7. QR screenshot upload decode + 3 visual styles quote preview (free) -> produce PDF with vector QR
+        qr_img = qrcode.make("https://trupic.example.com/fruit-vip").convert("RGB")
+        qbuf = io.BytesIO()
+        qr_img.save(qbuf, format="PNG")
+        qbuf.seek(0)
+        up_qr = self.c.post(
+            "/api/assets",
+            data={"image": (qbuf, "shop_qr.png"), "authorized": "true"},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(up_qr.status_code, 200)
+        dec = post(self.c, "agent/materials/decode-qr", asset=up_qr.json["id"])
+        self.assertEqual(dec.status_code, 200, dec.json)
+        self.assertTrue(dec.json["decoded"])
+        self.assertEqual(dec.json["url"], "https://trupic.example.com/fruit-vip")
+
+        q_promo = post(
+            self.c,
+            "agent/materials/quote",
+            specKind="x_stand",
+            style="promo_bright",
+            title="智利车厘子免费试吃",
+            subtitle="满 100 立减 20 元",
+            qrAsset=up_qr.json["id"],
+        )
+        q_paper = post(
+            self.c,
+            "agent/materials/quote",
+            specKind="x_stand",
+            style="clean_paper",
+            title="智利车厘子免费试吃",
+            subtitle="满 100 立减 20 元",
+            qrAsset=up_qr.json["id"],
+        )
+        self.assertEqual(q_promo.status_code, 200)
+        self.assertEqual(q_paper.status_code, 200)
+        self.assertNotEqual(q_promo.json["previewDataUrl"], q_paper.json["previewDataUrl"])
+        self.assertEqual(q_promo.json["preflight"]["qrUrl"], "https://trupic.example.com/fruit-vip")
+
+        # 8. Silent signal endpoint works without friction
+        sig = post(self.c, "agent/signals", signalType="copy", kind="knowledge")
+        self.assertEqual(sig.status_code, 200)
+        self.assertTrue(sig.json["ok"])
+
+
 

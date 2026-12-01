@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   BookOpen,
+  Camera,
   Check,
   ChevronDown,
   ChevronRight,
@@ -39,6 +40,7 @@ import AgentMemory from "./AgentMemory.jsx";
 import {
   ContentPlanCard,
   ConsultCard,
+  KnowledgeCardResult,
   MaterialBuilderForm,
   MaterialQuoteCard,
   MaterialResultCard,
@@ -157,6 +159,7 @@ export default function PersonalAgent({
   );
   const textarea = useRef(null),
     file = useRef(null),
+    screenshotFile = useRef(null),
     live = useRef(true),
     current = useRef(null),
     generation = useRef(0),
@@ -447,19 +450,26 @@ export default function PersonalAgent({
     await refresh();
     return api("/agent/recognize-photo", "POST", { asset: uploaded.id });
   }
+  function sendSignal(signalType, kind = "", meta = {}) {
+    api("/agent/signals", "POST", { signalType, kind, meta }).catch(() => {});
+  }
   async function refreshRecommendations() {
     const next = refreshOffset + 1;
     setRefreshOffset(next);
+    const leadKind = home.recommendations?.[0]?.kind || "";
+    if (leadKind) sendSignal("refresh_skip", leadKind);
     await perform("refresh", async () => {
       await syncHome(next);
     });
   }
-  async function runConsult({ mode, query, assetId }) {
+  async function runConsult({ mode, query, assetId, previousText, tweakKind }) {
     await perform("send", async () => {
       const res = await api("/agent/consult", "POST", {
         mode: mode || "knowledge",
         query: (query || "").trim(),
         assetId: assetId || "",
+        previousText: previousText || "",
+        tweakKind: tweakKind || "",
         conversation: chat?.id || null,
         project: chat?.project || project || null,
         requestKey: choiceKey(),
@@ -474,11 +484,61 @@ export default function PersonalAgent({
       scroll();
     });
   }
-  async function convertConsult(card, targetKind) {
+  async function handleScreenshotReply(e) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    await perform("upload", async () => {
+      const fd = new FormData();
+      fd.append("image", f);
+      const uploaded = await api("/assets", "POST", fd);
+      const res = await api("/agent/consult/screenshot", "POST", {
+        asset: uploaded.id,
+        note: input.trim(),
+        conversation: chat?.id || null,
+        project: chat?.project || project || null,
+        requestKey: choiceKey(),
+      });
+      if (!live.current) return;
+      setInput("");
+      setActiveScenario("");
+      setConsultMode("");
+      display(res.conversation);
+      if (res.consultQuota) setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
+      await refresh();
+      await syncHome();
+      scroll();
+    });
+  }
+  async function uploadMaterialQr(fileObj) {
+    const fd = new FormData();
+    fd.append("image", fileObj);
+    const uploaded = await api("/assets", "POST", fd);
+    await refresh();
+    return api("/agent/materials/decode-qr", "POST", { asset: uploaded.id });
+  }
+  async function restyleMaterial(quoteData, nextStyle) {
+    const p = quoteData.params || quoteData.preflight || {};
+    await quoteMaterial({
+      specKind: quoteData.spec?.kind || p.kind || "x_stand",
+      widthMm: p.widthMm,
+      heightMm: p.heightMm,
+      style: nextStyle,
+      title: p.title,
+      subtitle: p.subtitle || "",
+      details: p.details || "",
+      qrUrl: p.qrUrl || "",
+      qrAsset: p.qrAsset || "",
+      asset: p.asset || "",
+      openChat: true,
+    });
+  }
+  async function convertConsult(card, targetKind, extra = {}) {
     await perform("send", async () => {
       const res = await api("/agent/consult/convert", "POST", {
         card,
         targetKind,
+        ...extra,
         conversation: chat?.id || null,
         project: chat?.project || project || null,
       });
@@ -946,6 +1006,14 @@ export default function PersonalAgent({
         hidden
         onChange={upload}
       />
+      <input
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        aria-label="上传顾客微信聊天或比价截图"
+        ref={screenshotFile}
+        hidden
+        onChange={handleScreenshotReply}
+      />
 
       <div className="pa-composer-bar">
         <div className="pa-composer-left">
@@ -954,12 +1022,22 @@ export default function PersonalAgent({
             className="pa-tool-btn"
             disabled={!!busy}
             onClick={() => {
-              if (assetRights) file.current?.click();
-              else setPanel("asset");
+              confirmRights(true);
+              file.current?.click();
             }}
           >
             <ImagePlus size={17} />
             <span>{asset ? "换图" : "发图"}</span>
+          </button>
+          <button
+            type="button"
+            className="pa-tool-btn"
+            disabled={!!busy}
+            title="把顾客微信聊天或比价截图传上来，直接给 3 句回复"
+            onClick={() => screenshotFile.current?.click()}
+          >
+            <Camera size={16} />
+            <span>截屏求救</span>
           </button>
           {(!showWelcome || !!asset) && (
             <button
@@ -1049,7 +1127,7 @@ export default function PersonalAgent({
             <img src="/favicon.svg" alt="" />
             <span>
               <b>响指出片</b>
-              <small>营销助理</small>
+              <small>懂生意的随身老师傅</small>
             </span>
           </button>
           <button
@@ -1372,7 +1450,8 @@ export default function PersonalAgent({
               </button>
             )}
             <div className="pa-topbar-title">
-              <strong>{showWelcome ? "经营助理" : chat?.title || "经营助理"}</strong>
+              <strong>{showWelcome ? "响指出片" : chat?.title || "响指出片"}</strong>
+              {showWelcome && <span className="da-slogan-pill">懂生意的随身老师傅</span>}
               {projectName && projectName !== chat?.title && !chat?.title?.startsWith(projectName.slice(0, 12)) && (
                 <button
                   type="button"
@@ -1504,6 +1583,7 @@ export default function PersonalAgent({
                   try {
                     await navigator.clipboard.writeText(rec.copyText);
                     setCopiedRecId(rec.id);
+                    sendSignal("copy", rec.kind || rec.mode || "knowledge");
                     tip?.("已复制，可直接去发朋友圈或发给顾客");
                     setTimeout(() => setCopiedRecId((id) => (id === rec.id ? "" : id)), 1800);
                   } catch {
@@ -1713,19 +1793,31 @@ export default function PersonalAgent({
                                 ? "这次搞活动主要是为了？（免费出方案）"
                                 : "挑一个顾客常问的角度（免费）"}
                           </span>
-                          {canRecord && (
-                            <button
-                              type="button"
-                              className="da-quick-voice"
-                              disabled={!!busy || !ready}
-                              onClick={() => {
-                                setConsultMode(selectedScenario.mode || "sales_coach");
-                                voice();
-                              }}
-                            >
-                              <Mic size={14} /> 直接说原话
-                            </button>
-                          )}
+                          <div className="da-quick-head-tools">
+                            {selectedScenario.id === "sales" && (
+                              <button
+                                type="button"
+                                className="da-quick-voice"
+                                disabled={!!busy || !ready}
+                                onClick={() => screenshotFile.current?.click()}
+                              >
+                                <Camera size={14} /> 传顾客聊天截图
+                              </button>
+                            )}
+                            {canRecord && (
+                              <button
+                                type="button"
+                                className="da-quick-voice"
+                                disabled={!!busy || !ready}
+                                onClick={() => {
+                                  setConsultMode(selectedScenario.mode || "sales_coach");
+                                  voice();
+                                }}
+                              >
+                                <Mic size={14} /> 直接说原话
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <div className="da-quick-chips">
                           {selectedScenario.picks.map((pick) => (
@@ -1845,11 +1937,33 @@ export default function PersonalAgent({
                             busy={!!busy}
                             onConvert={convertConsult}
                             onConfirmCampaign={confirmCampaign}
-                            onTweak={(card, instruction) =>
+                            onSignal={sendSignal}
+                            onTweak={(card, instruction, tweakKind) =>
                               runConsult({
-                                mode: card.mode || "knowledge",
+                                mode: card.mode === "screenshot_reply" ? "sales_coach" : card.mode || "knowledge",
                                 query: `关于「${card.headline || card.title}」：${instruction}`,
+                                previousText: card.sayDirectly || card.socialPost || "",
+                                tweakKind: tweakKind || "",
                               })
+                            }
+                            tip={tip}
+                          />
+                        </div>
+                      </div>
+                    );
+                  if (m.kind === "knowledge_card")
+                    return (
+                      <div className="pa-turn assistant" key={m.seq}>
+                        <div className="pa-turn-mark">
+                          <img src="/favicon.svg" alt="" />
+                        </div>
+                        <div className="pa-turn-body">
+                          <KnowledgeCardResult
+                            knowledgeCard={m.knowledgeCard}
+                            busy={!!busy}
+                            onSignal={sendSignal}
+                            onRestyle={(sourceCard, theme) =>
+                              convertConsult(sourceCard, "knowledge_card", { theme })
                             }
                             tip={tip}
                           />
@@ -1867,6 +1981,7 @@ export default function PersonalAgent({
                             quoteData={m.quote}
                             busy={!!busy}
                             onProduce={produceMaterial}
+                            onRestyle={restyleMaterial}
                           />
                         </div>
                       </div>
@@ -1878,7 +1993,7 @@ export default function PersonalAgent({
                           <img src="/favicon.svg" alt="" />
                         </div>
                         <div className="pa-turn-body">
-                          <MaterialResultCard material={m.material} />
+                          <MaterialResultCard material={m.material} onSignal={sendSignal} />
                         </div>
                       </div>
                     );
@@ -2250,7 +2365,7 @@ export default function PersonalAgent({
                 </fieldset>
                 {activeKind === "video" && (options.duration || 15) === 15 && (
                   <fieldset className="spec-picker"><legend>商品图口播短片的画面</legend>
-                    {[["local","本地商品运镜"],["economy","H3 经济动态背景"]].map(([value,label])=>
+                    {[["local","商品实拍轻动效"],["economy","动态氛围背景（省积分）"]].map(([value,label])=>
                       <button type="button" key={value} aria-pressed={(options.videoMotion || "local")===value}
                         onClick={()=>change({videoMotion:value})}>{label}</button>)}
                   </fieldset>
@@ -2327,12 +2442,13 @@ export default function PersonalAgent({
       )}
 
       {panel === "material" && (
-        <Modal title="线下制作物料（制作版 PDF）" onClose={() => setPanel("")}>
+        <Modal title="线下门店物料（直接发广告店印）" onClose={() => setPanel("")}>
           <MaterialBuilderForm
             specs={materialSpecs}
             assets={data.assets}
             busy={!!busy}
             onQuote={quoteMaterial}
+            onUploadQr={uploadMaterialQr}
             onQuickPoster={() => {
               setPanel("");
               setOptions({ kind: "poster" });
