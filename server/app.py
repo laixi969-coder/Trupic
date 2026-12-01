@@ -297,7 +297,7 @@ def pack(c, w, all_versions=False):
                 editSource=base + "/edit-source"
                 if w["kind"] == "video" and (folder / "edit.zip").is_file()
                 else None,
-                subtitles=base + "/subtitles" if copy.get("narration") else None,
+                subtitles=base + "/subtitles" if copy.get("narration") or spec["plan"].get("knowledgeVisual") else None,
                 openDesignSource=base + "/open-design-source"
                 if w["kind"] == "video" and (folder / "open-design.zip").is_file()
                 else None,
@@ -1130,7 +1130,7 @@ def produce_job(id):
                 a = owner(c, "asset", s["asset"], t)
             filename = "original.png" if s.get("assetMode") == "original" else json.loads(a["info"])["file"]
             ap = DATA / t / "assets" / s["asset"] / filename
-        if n == 1 and s["kind"] in ("poster", "video") and not s.get("regionEdit"):
+        if n == 1 and s["kind"] in ("poster", "video") and not s.get("regionEdit") and not p.get("knowledgeVisual"):
             elevate_for_production(s, cp)
         if s["kind"] == "video" and not locked_background:
             if not (p.get("agentTask") and s.get("copySelected")) and (longer := long_form(p, cp)):
@@ -1174,6 +1174,8 @@ def produce_job(id):
             if not frames.is_relative_to(DATA / t / "works") or not (frames / "001.jpg").is_file():
                 raise ValueError("原动态背景文件不可用，请恢复原素材，或重新确认生成背景。")
             background, visual_engine = None, "复用已交付动态背景"
+        elif s["kind"] == "video" and p.get("knowledgeVisual"):
+            background, visual_engine = None, "手绘科普分镜"
         elif s["kind"] == "video" and p.get("videoMotion") == "local":
             background, visual_engine = None, "本地商品运镜"
         elif s["kind"] == "video" and p.get("videoMotion") == "economy":

@@ -396,7 +396,18 @@ def manage_version(c, actor, data):
     )
 
 
+def knowledge_methods(animation, overrides):
+    ids = ("knowledge_motion", "knowledge_film_edit") if animation else ("knowledge_drawing", "knowledge_vector")
+    selected = snapshot(ids, overrides)
+    if len(selected["skills"]) != len(ids):
+        raise ValueError("此科普形式已在技能库停用，请选择其他形式。")
+    return selected
+
+
 def attach(plan, kind, workflow=None, overrides=None):
+    if kind == "video" and plan.get("knowledgeVisual"):
+        plan["skillPlan"] = knowledge_methods(True, overrides)
+        return plan["skillPlan"]
     if workflow:
         ids = [workflow]
         if workflow in ("launch", "promotion", "social", "live", "motion"):

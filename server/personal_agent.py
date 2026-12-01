@@ -1,10 +1,12 @@
 """Merchant-facing conversation orchestration. Only a bound quote approval can start jobs."""
 
 import datetime as dt
+import fcntl
 import json
 import os
 import re
 import time
+from contextlib import contextmanager
 
 from flask import abort, jsonify, request, send_file
 
@@ -15,7 +17,9 @@ from . import (
     copy_choices,
     daily_assistant,
     intent_router,
+    knowledge_visuals,
     print_material,
+    skill_library,
     visual_review,
     wallet,
 )
@@ -103,6 +107,8 @@ def build_plan(services, tid, tenant):
                 locked = json.loads(task["locked"]) if task["locked"] else None
                 if result["ready"] and values.get("ownCopy"):
                     locked = planner.provided_copy(values["ownCopy"], result)
+                elif result["ready"] and values.get("knowledgeVisual") and values["kind"] == "video":
+                    locked = result["items"][0]["spec"]["replacement"]
         except ValueError as exc:
             result = dict(ready=False, message=str(exc))
     with db(True) as c:
@@ -294,6 +300,19 @@ def register(app, services):
                 "SELECT * FROM agent_message WHERE conversation=? ORDER BY seq", (cid,)
             )
         ]
+        # Actions are current offers. An older saved reply can be illustrated today too.
+        rates = specs = None
+        for turn in turns:
+            card = turn.get("card") or {}
+            if turn["kind"] != "consult":
+                continue
+            if card.get("mode") == "knowledge":
+                rates = rates or daily_assistant.credit_guide(c)
+                card["convertActions"] = daily_assistant.convert_actions_for("knowledge", card.get("businessRole"), rates)
+            if card.get("mode") == "playbook" and card.get("campaignId"):
+                if specs is None:
+                    specs = print_material.list_specs(c)
+                card["selectableMaterials"] = daily_assistant.campaign_materials(card, specs)
         tasks = [
             task_view(c, services, r)
             for r in c.execute(
@@ -319,6 +338,97 @@ def register(app, services):
             candidates=candidates,
             contextSummary=dict(summary_row) if summary_row else None,
         )
+
+    @contextmanager
+    def consult_lock(t):
+        # Serialize this merchant's pending consults across server processes.
+        # The database write lock is never held while the provider is running.
+        folder = DATA / t
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with (folder / ".consult.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+
+    def queue_consult(c, t, cid, user_seq, values):
+        message(c, cid, "assistant", "text", {"text": "正在准备回复，请稍候。"})
+        assistant_seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
+        c.execute(
+            """INSERT INTO agent_consult_request
+               (user_seq,assistant_seq,tenant,conversation,input,created)
+               VALUES(?,?,?,?,?,?)""",
+            (user_seq, assistant_seq, t, cid, dump(values), now()),
+        )
+
+    def consult_conversation(c, t, values, key):
+        if values.get("conversation"):
+            return values["conversation"]
+        if key:
+            old = c.execute(
+                """SELECT r.conversation FROM agent_consult_request r
+                   JOIN agent_message m ON m.seq=r.user_seq
+                   WHERE r.tenant=? AND m.request_key=? ORDER BY r.user_seq DESC LIMIT 1""",
+                (t, key),
+            ).fetchone()
+            if old:
+                return old["conversation"]
+        return new_conversation(c, t, project_for(c, t, values.get("project")))
+
+    def finish_consult(t, cid, user_seq):
+        card = resolve_consult(t, cid, user_seq)
+        if tid := card.get("visualTaskId"):
+            build_plan(services, tid, t)
+        return card
+
+    def resolve_consult(t, cid, user_seq):
+        with consult_lock(t):
+            with db() as c:
+                row = c.execute(
+                    "SELECT * FROM agent_consult_request WHERE user_seq=? AND tenant=? AND conversation=?",
+                    (user_seq, t, cid),
+                ).fetchone()
+                if not row:
+                    abort(404)
+                if row["result"]:
+                    return json.loads(row["result"])
+                values = json.loads(row["input"])
+                mode = values["mode"]
+                recalled = values.get("recalled") or []
+                card = daily_assistant.run_consult(
+                    c, t, values["profile"], mode=mode, query=values["query"],
+                    asset_id=values.get("assetId"), recalled=recalled,
+                    previous_text=values.get("previousText", ""),
+                    tweak_kind=values.get("tweakKind", ""),
+                )
+            payload = {
+                "mode": mode,
+                "card": card,
+                "recalled": [{"id": r["id"], "name": r["name"]} for r in recalled],
+            }
+            if values.get("routedBy"):
+                payload["routedBy"] = values["routedBy"]
+            with db(True) as c:
+                if fmt := values.get("visualFormat"):
+                    if fmt == knowledge_visuals.ANIMATION:
+                        card["visualTaskId"] = start_knowledge_film(c, t, cid, card)
+                    else:
+                        save_knowledge_image(c, t, cid, card, fmt, values["profile"])
+                c.execute(
+                    "UPDATE agent_message SET kind='consult',content=? WHERE seq=? AND conversation=?",
+                    (dump(payload), row["assistant_seq"], cid),
+                )
+                c.execute(
+                    "UPDATE agent_consult_request SET result=?,input='{}' WHERE user_seq=? AND tenant=?",
+                    (dump(card), user_seq, t),
+                )
+                title = card.get("title") or values["query"]
+                c.execute(
+                    "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
+                    (title[:28], cid),
+                )
+            return card
 
     @app.get("/api/agent")
     def agent_home():
@@ -412,8 +522,12 @@ def register(app, services):
                 product=product,
                 needsOnboarding=not bool(industry),
                 businessRoles=daily_assistant.BUSINESS_ROLES,
-                industryPresets=daily_assistant.INDUSTRY_PRESETS,
-                scenarios=daily_assistant.build_scenarios(profile),
+                industryPresets=[{**p, "riskLevel": daily_assistant.detect_risk_level(p["label"])}
+                                 for p in daily_assistant.INDUSTRY_PRESETS],
+                scenarios=daily_assistant.build_scenarios(
+                    profile, print_material.list_specs(c),
+                    daily_assistant.query_assets(c, t, industry, role=profile.get("businessRole"), kinds={"science"}),
+                ),
                 recommendations=recommendations,
                 weekStrip=daily_assistant.build_week_strip(c, t, profile, days=7),
                 creditGuide=daily_assistant.credit_guide(c),
@@ -432,36 +546,40 @@ def register(app, services):
             raise ValueError("请选择有效的经营身份。")
         product = (v.get("product") or "").strip()[:120]
         name = (v.get("name") or "").strip()[:60]
-        with db(True) as c:
-            profile = json.loads(
-                c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
-            )
-            profile["industry"] = industry
-            profile["businessRole"] = role or daily_assistant.infer_role({**profile, "industry": industry})
-            if product:
-                profile["product"] = product
-            if name:
-                profile["name"] = name
-            c.execute("UPDATE merchant SET profile=? WHERE id=?", (dump(profile), t))
-            invalidate_summaries(c, t)
-            daily_assistant.incubate_industry_assets(
-                c, t, industry, role=profile["businessRole"], product=profile.get("product", "")
-            )
-            recommendations = daily_assistant.build_recommendations(
-                c, services, t, profile, offset=0, limit=3
-            )
-            quota = daily_assistant.consult_quota(c, t)
-            return jsonify(
-                profile=profile,
-                businessRole=profile["businessRole"],
-                industry=profile["industry"],
-                product=profile.get("product", ""),
-                needsOnboarding=False,
-                scenarios=daily_assistant.build_scenarios(profile),
-                recommendations=recommendations,
-                weekStrip=daily_assistant.build_week_strip(c, t, profile, days=7),
-                consultQuota=quota,
-            )
+        with consult_lock(t):
+            with db(True) as c:
+                profile = json.loads(
+                    c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
+                )
+                previous_role = profile.get("businessRole") if industry == profile.get("industry") else None
+                profile["industry"] = industry
+                profile["businessRole"] = role or daily_assistant.infer_role({"industry": industry, "businessRole": previous_role})
+                if product:
+                    profile["product"] = product
+                if name:
+                    profile["name"] = name
+                c.execute("UPDATE merchant SET profile=? WHERE id=?", (dump(profile), t))
+                invalidate_summaries(c, t)
+            with db() as c:
+                daily_assistant.incubate_industry_assets(
+                    c, t, industry, role=profile["businessRole"], product=profile.get("product", "")
+                )
+                recommendations = daily_assistant.build_recommendations(c, services, t, profile, offset=0, limit=3)
+                quota = daily_assistant.consult_quota(c, t)
+                return jsonify(
+                    profile=profile,
+                    businessRole=profile["businessRole"],
+                    industry=profile["industry"],
+                    product=profile.get("product", ""),
+                    needsOnboarding=False,
+                    scenarios=daily_assistant.build_scenarios(
+                        profile, print_material.list_specs(c),
+                        daily_assistant.query_assets(c, t, industry, role=profile.get("businessRole"), kinds={"science"}),
+                    ),
+                    recommendations=recommendations,
+                    weekStrip=daily_assistant.build_week_strip(c, t, profile, days=7),
+                    consultQuota=quota,
+                )
 
     @app.post("/api/agent/recognize-photo")
     def agent_recognize_photo():
@@ -496,66 +614,39 @@ def register(app, services):
             raise ValueError("问题最多 1200 字。")
         key = v.get("requestKey")
         with db(True) as c:
-            cid = v.get("conversation")
-            if cid:
-                conv = conversation(c, cid, t)
-            else:
-                cid = new_conversation(c, t, project_for(c, t, v.get("project")))
-                conv = conversation(c, cid, t)
-            if key and c.execute(
-                "SELECT 1 FROM agent_message WHERE conversation=? AND request_key=?",
+            cid = consult_conversation(c, t, v, key)
+            conv = conversation(c, cid, t)
+            old = c.execute(
+                "SELECT seq FROM agent_message WHERE conversation=? AND request_key=?",
                 (cid, key),
-            ).fetchone():
-                return jsonify(
-                    conversation=detail(c, cid, t),
-                    consultQuota=daily_assistant.consult_quota(c, t),
-                )
-            quota = daily_assistant.consume_consult(c, t)
-            profile = json.loads(
-                c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
-            )
-            _, recalled = context_memory.select_memories(
-                c, t, conv["project"], query, limit=5
-            )
-            context_memory.touch_memories(c, [r["id"] for r in recalled])
-            inferred_tk = daily_assistant._infer_tweak_kind(tweak_kind, query)
-            if inferred_tk:
-                daily_assistant.record_signal(
-                    c, t, "tweak", kind=mode, meta={"tweakKind": inferred_tk}
-                )
-            card = daily_assistant.run_consult(
-                c,
-                t,
-                profile,
-                mode=mode,
-                query=query,
-                asset_id=asset_id,
-                recalled=recalled,
-                previous_text=previous_text,
-                tweak_kind=inferred_tk,
-            )
-            display_q = query or card.get("title") or "日常经营咨询"
-            message(c, cid, "user", "text", {"text": display_q}, key=key)
-            message(
-                c,
-                cid,
-                "assistant",
-                "consult",
-                {
-                    "mode": mode,
-                    "card": card,
-                    "recalled": [{"id": r["id"], "name": r["name"]} for r in recalled],
-                },
-            )
-            c.execute(
-                "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
-                ((card.get("title") or display_q)[:28], cid),
-            )
-            return jsonify(
-                conversation=detail(c, cid, t),
-                card=card,
-                consultQuota=quota,
-            )
+            ).fetchone() if key else None
+            if old:
+                queued = c.execute(
+                    "SELECT user_seq FROM agent_consult_request WHERE user_seq=? AND tenant=?",
+                    (old["seq"], t),
+                ).fetchone()
+                if not queued:
+                    return jsonify(conversation=detail(c, cid, t), consultQuota=daily_assistant.consult_quota(c, t))
+                user_seq = old["seq"]
+            else:
+                daily_assistant.consume_consult(c, t)
+                profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
+                _, recalled = context_memory.select_memories(c, t, conv["project"], query, limit=5)
+                context_memory.touch_memories(c, [r["id"] for r in recalled])
+                inferred_tk = daily_assistant._infer_tweak_kind(tweak_kind, query)
+                if inferred_tk:
+                    daily_assistant.record_signal(c, t, "tweak", kind=mode, meta={"tweakKind": inferred_tk})
+                display_q = query or "日常经营咨询"
+                message(c, cid, "user", "text", {"text": display_q}, key=key)
+                user_seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
+                queue_consult(c, t, cid, user_seq, {
+                    "mode": mode, "query": query, "profile": profile, "recalled": recalled,
+                    "assetId": asset_id, "previousText": previous_text, "tweakKind": inferred_tk,
+                    "visualFormat": knowledge_visuals.requested_format(query) if mode == "knowledge" and not previous_text else None,
+                })
+        card = finish_consult(t, cid, user_seq)
+        with db() as c:
+            return jsonify(conversation=detail(c, cid, t), card=card, consultQuota=daily_assistant.consult_quota(c, t))
 
     @app.post("/api/agent/consult/screenshot")
     def agent_consult_screenshot():
@@ -628,14 +719,42 @@ def register(app, services):
         return jsonify(ok=bool(sid), toneHint=tone.get("hint", ""))
 
     @app.get("/api/agent/knowledge-cards/<kcid>")
-    def agent_knowledge_card_file(kcid):
+    @app.get("/api/agent/knowledge-cards/<kcid>/source/<extension>")
+    def agent_knowledge_card_file(kcid, extension="png"):
         t = tenant()
-        if not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", kcid):
+        mime = {"png": "image/png", "svg": "image/svg+xml", "excalidraw": "application/json"}
+        if extension not in mime or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", kcid):
             abort(404)
-        path = DATA / t / "knowledge_cards" / f"{kcid}.png"
+        path = DATA / t / "knowledge_cards" / f"{kcid}.{extension}"
         if not path.is_file():
             abort(404)
-        return send_file(str(path), mimetype="image/png")
+        return send_file(path, mimetype=mime[extension], as_attachment=extension != "png")
+
+    def save_knowledge_image(c, t, cid, card, kind, profile, theme="paper"):
+        if kind == "knowledge_card":
+            image = print_material.render_knowledge_card(t, card, profile=profile, theme=theme)
+            payload = {key: image[key] for key in ("id", "imageUrl", "theme", "headline")}
+        else:
+            methods = skill_library.knowledge_methods(False, skill_library.effective_versions(c, t))
+            payload = knowledge_visuals.render_card(t, card, kind, profile, theme)
+            payload["skills"] = methods["skills"]
+        payload.update(socialPost=card.get("socialPost") or "", photoPairing=card.get("photoPairing") or [], sourceCard=card)
+        daily_assistant.record_signal(c, t, "knowledge_card", kind="knowledge", meta={"theme": theme, "format": kind})
+        message(c, cid, "assistant", "knowledge_card", {"knowledgeCard": payload})
+        return payload
+
+    def start_knowledge_film(c, t, cid, card):
+        content = knowledge_visuals.card_content(card)
+        skill_library.knowledge_methods(True, skill_library.effective_versions(c, t))
+        brief = f"制作手绘科普动画《{content['title']}》。" + "；".join(content["points"])
+        values = dict(kind="video", ratio="story", duration=15, brief=brief, knowledgeVisual=content)
+        tid = ident()
+        c.execute("INSERT INTO agent_task(id,tenant,conversation,revision,status,input,created) VALUES(?,?,?,1,'planning',?,?)",
+                  (tid, t, cid, dump(values), now()))
+        message(c, cid, "assistant", "task", {"task": tid})
+        event(c, owner(c, "agent_task", tid, t), "planning", {})
+        daily_assistant.record_signal(c, t, "convert", kind="knowledge", meta={"target": knowledge_visuals.ANIMATION})
+        return tid
 
     @app.post("/api/agent/consult/convert")
     def agent_consult_convert():
@@ -644,7 +763,7 @@ def register(app, services):
         card = v.get("card")
         if not isinstance(card, dict):
             raise ValueError("缺少要转换的内容卡片。")
-        if target_kind == "knowledge_card":
+        if target_kind == "knowledge_card" or target_kind in knowledge_visuals.LABELS:
             theme = (v.get("theme") or "paper").strip()
             with db(True) as c:
                 cid = v.get("conversation") or new_conversation(c, t, project_for(c, t, v.get("project")))
@@ -652,24 +771,20 @@ def register(app, services):
                 profile = json.loads(
                     c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
                 )
-                kc = print_material.render_knowledge_card(t, card, profile=profile, theme=theme)
-                daily_assistant.record_signal(c, t, "knowledge_card", kind="knowledge", meta={"theme": theme})
-                payload = {
-                    "id": kc["id"],
-                    "imageUrl": kc["imageUrl"],
-                    "theme": kc["theme"],
-                    "headline": kc["headline"],
-                    "socialPost": card.get("socialPost") or "",
-                    "photoPairing": card.get("photoPairing") or [],
-                    "sourceCard": card,
-                }
-                message(c, cid, "user", "text", {"text": f"生成干货知识卡：{kc['headline']}"})
-                message(c, cid, "assistant", "knowledge_card", {"knowledgeCard": payload})
+                headline = card.get("headline") or card.get("title") or "行家挑选指南"
+                label = knowledge_visuals.LABELS.get(target_kind, "干货知识卡")
+                message(c, cid, "user", "text", {"text": f"生成{label}：{headline}"})
                 c.execute(
                     "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
-                    (kc["headline"][:28], cid),
+                    (headline[:28], cid),
                 )
-                return jsonify(conversation=detail(c, cid, t), knowledgeCard=payload)
+                if target_kind != knowledge_visuals.ANIMATION:
+                    payload = save_knowledge_image(c, t, cid, card, target_kind, profile, theme)
+                    return jsonify(conversation=detail(c, cid, t), knowledgeCard=payload)
+                tid = start_knowledge_film(c, t, cid, card)
+            build_plan(services, tid, t)
+            with db() as c:
+                return jsonify(conversation=detail(c, cid, t), taskId=tid)
         if target_kind == "sales_coach":
             # Stay in Fast Consult track when turning a knowledge topic into staff sales script
             with db(True) as c:
@@ -989,6 +1104,8 @@ def register(app, services):
                 spec, quote_params, asset_path=asset_path, qr_asset_path=qr_asset_path
             )
         except Exception:
+            if spec["kind"] in print_material.PAPER_FORMATS:
+                raise
             preview_data_url = ""
         return {
             "quote": token,
@@ -1035,18 +1152,9 @@ def register(app, services):
         selected = v.get("selectedMaterials")
         if not isinstance(selected, list) or not selected:
             raise ValueError("请至少勾选一项需要生成的配套物料或话术。")
-        allowed_ids = {
-            "staff_script",
-            "social_copy",
-            "poster",
-            "video",
-            "x_stand",
-            "rollup",
-            "board",
-            "wall_sticker",
-            "floor_sticker",
-            "table_card",
-        }
+        with db() as c:
+            print_kinds = {s["kind"] for s in print_material.list_specs(c)}
+        allowed_ids = {"staff_script", "social_copy", "poster", "video", *print_kinds}
         chosen = []
         for item in selected:
             if isinstance(item, str) and item in allowed_ids and item not in chosen:
@@ -1135,7 +1243,7 @@ def register(app, services):
                     message(c, cid, "assistant", "task", {"task": tid})
                     event(c, owner(c, "agent_task", tid, t), "planning", {})
                     created_task_ids.append(tid)
-                elif mat_id in ("x_stand", "rollup", "board", "wall_sticker", "floor_sticker", "table_card"):
+                elif mat_id in print_kinds:
                     q_res = _quote_offline_material(
                         c,
                         t,
@@ -1661,11 +1769,16 @@ def register(app, services):
         text = checked_text(v.get("text"), 1200, "消息")
         key = checked_text(v.get("requestKey"), 90, "请求标识")
         old = c.execute(
-            "SELECT content FROM agent_message WHERE conversation=? AND request_key=?",
+            "SELECT seq,content FROM agent_message WHERE conversation=? AND request_key=?",
             (cid, key),
         ).fetchone()
         if old:
-            saved = json.loads(old[0])
+            pending = c.execute(
+                "SELECT user_seq FROM agent_consult_request WHERE user_seq=? AND tenant=?", (old["seq"], t),
+            ).fetchone()
+            if pending:
+                return cid, {"consult": old["seq"]}
+            saved = json.loads(old["content"])
             return saved.get("target", cid), saved.get("prepare") or saved.get(
                 "discussion"
             )
@@ -1821,45 +1934,38 @@ def register(app, services):
                     if routed["intent"] == "fast_consult"
                     else intent_router.infer_everyday_consult_mode(text)
                 )
-                daily_assistant.consume_consult(c, t)
                 profile = json.loads(
                     c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
                 )
+                fmt = routed.get("visualFormat")
+                if fmt and last and re.search(r"这[个张段条些份]|刚才|上[面述]|前面|上一[条张]", text):
+                    previous = json.loads(last["content"])
+                    source = previous.get("card") or (previous.get("knowledgeCard") or {}).get("sourceCard")
+                    if source and source.get("mode") == "knowledge":
+                        if fmt == knowledge_visuals.ANIMATION:
+                            # Store the task id on the user message so retries resume planning.
+                            seq = record()
+                            tid = start_knowledge_film(c, t, cid, source)
+                            c.execute("UPDATE agent_message SET content=? WHERE seq=?", (dump(dict(text=text, prepare=tid)), seq))
+                            return cid, tid
+                        record()
+                        save_knowledge_image(c, t, cid, source, fmt, profile)
+                        return cid, None
+                daily_assistant.consume_consult(c, t)
                 _, recalled = context_memory.select_memories(
                     c, t, conv["project"], text, limit=5
                 )
                 context_memory.touch_memories(c, [r["id"] for r in recalled])
-                card = daily_assistant.run_consult(
-                    c,
-                    t,
-                    profile,
-                    mode=consult_mode,
-                    query=text,
-                    recalled=recalled,
-                )
                 user_seq = record()
                 context_memory.propose_candidates(
                     c, t, conv["project"], text, source_seq=user_seq
                 )
-                message(
-                    c,
-                    cid,
-                    "assistant",
-                    "consult",
-                    {
-                        "mode": consult_mode,
-                        "card": card,
-                        "recalled": [
-                            {"id": r["id"], "name": r["name"]} for r in recalled
-                        ],
-                        "routedBy": routed.get("source", "fast"),
-                    },
-                )
-                c.execute(
-                    "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
-                    ((card.get("title") or text)[:28], cid),
-                )
-                return cid, None
+                queue_consult(c, t, cid, user_seq, {
+                    "mode": consult_mode, "query": text, "profile": profile,
+                    "recalled": recalled, "routedBy": routed.get("source", "fast"),
+                    "visualFormat": routed.get("visualFormat"),
+                })
+                return cid, {"consult": user_seq}
         if (action == "send" and task and task["status"] == "quoted"
                 and re.fullmatch(r"(?:请|帮我)?(?:确认制作|开始制作|确认扣积分|确认扣款|确认)", command)):
             record()
@@ -2175,7 +2281,9 @@ def register(app, services):
         t, v = tenant(), body()
         with db(True) as c:
             target, tid = answer(c, t, cid, v)
-        if isinstance(tid, int):
+        if isinstance(tid, dict) and "consult" in tid:
+            finish_consult(t, target, tid["consult"])
+        elif isinstance(tid, int):
             agent_dialogue.respond(services, t, target, tid)
         elif tid:
             build_plan(services, tid, t)

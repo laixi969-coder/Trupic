@@ -188,6 +188,13 @@
 .chip-wrap { display: flex; flex-wrap: wrap; gap: 12rpx; }
 .pick-chip { padding: 14rpx 22rpx; border-radius: 16rpx; border: 1px solid #c9dccb; background: #fff; color: #173a28; font-size: 27rpx; font-weight: 600; line-height: 1.25; }
 .pick-chip.active { background: #184b32; border-color: #184b32; color: #fff; }
+.industry-filters { display: flex; gap: 10rpx; align-items: center; margin-bottom: 16rpx; }
+.industry-filters .onboard-input { flex: 1; min-width: 0; margin: 0; font-size: 24rpx; }
+.industry-category { display: flex; align-items: center; height: 76rpx; box-sizing: border-box; border: 1px solid #cbdccd; border-radius: 14rpx; padding: 0 12rpx; color: #214731; background: #f6f9f5; font-size: 25rpx; }
+.industry-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10rpx; max-height: 510rpx; overflow-y: auto; }
+.industry-results .pick-chip { width: 100%; margin: 0; padding: 14rpx; text-align: left; }
+.industry-count { font-size: 24rpx; margin-bottom: 10rpx; color: #506457; }
+.use-industry { margin: 12rpx 0 0; padding: 8rpx 0; color: #185632; text-align: left; font-size: 26rpx; overflow-wrap: anywhere; }
 
 .rec-section { margin-top: 24rpx; }
 .rec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14rpx; }

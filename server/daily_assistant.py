@@ -12,10 +12,12 @@ import io
 import json
 import os
 import re
+from pathlib import Path
 
 from flask import abort
 
-from . import commerce, humanizer, model, pricing
+from . import commerce, humanizer, knowledge_visuals, material_formats, model, pricing, print_material
+from .industries import INDUSTRY_PRESETS, find_industry
 from .store import dump, ident, now
 
 BUSINESS_ROLES = [
@@ -31,18 +33,11 @@ BUSINESS_ROLES = [
     },
     {
         "id": "solo_advisor",
-        "label": "个人顾问",
-        "desc": "保险·房产·美业顾问，专业科普与情景案例",
+        "label": "独立从业者 / 个人顾问",
+        "desc": "自己接单、创作，或提供专业咨询",
     },
 ]
 ROLE_IDS = {r["id"] for r in BUSINESS_ROLES}
-
-INDUSTRY_PRESETS = [
-    {"id": "tea", "label": "茶叶 / 普洱", "defaultRole": "store_owner", "riskLevel": "L1"},
-    {"id": "wellness", "label": "按摩 / 针灸 / 养生", "defaultRole": "store_owner", "riskLevel": "L2"},
-    {"id": "hotpot", "label": "火锅 / 餐饮", "defaultRole": "store_owner", "riskLevel": "L1"},
-    {"id": "insurance", "label": "保险经纪人", "defaultRole": "solo_advisor", "riskLevel": "L3"},
-]
 
 SCENARIOS = [
     {
@@ -55,7 +50,7 @@ SCENARIOS = [
     {
         "id": "knowledge",
         "label": "教顾客懂行",
-        "desc": "讲清顾客最关心的问题",
+        "desc": "用问答、漫画和图解讲清顾客的问题",
         "icon": "knowledge",
         "action": "consult",
         "mode": "knowledge",
@@ -78,8 +73,8 @@ SCENARIOS = [
     },
     {
         "id": "material",
-        "label": "做展架海报",
-        "desc": "门口展架、桌牌、地贴",
+        "label": "做宣传物料",
+        "desc": "传单、菜单、价签、优惠券与店内展示",
         "icon": "material",
         "action": "material",
     },
@@ -167,7 +162,7 @@ def subject_phrase(industry="", product="", role=""):
     return (industry or "").strip()
 
 
-def build_scenarios(profile):
+def build_scenarios(profile, specs=None, knowledge=()):
     """Scenario entries with tap-only quick picks so merchants never face an empty input box."""
     profile = profile or {}
     industry = profile.get("industry") or ""
@@ -180,6 +175,9 @@ def build_scenarios(profile):
     playbook = ADVISOR_PLAYBOOK_PICKS if role == "solo_advisor" else PLAYBOOK_PICKS
     picks = {
         "knowledge": [
+            {"label": a["title"], "query": a["title"], "assetId": a["id"]}
+            for a in knowledge[:6]
+        ] + [
             {"label": label, "query": q.format(s=subject)} for label, q in KNOWLEDGE_PICKS
         ],
         "sales": [{"label": label, "query": q} for label, q in sales],
@@ -188,8 +186,10 @@ def build_scenarios(profile):
     out = []
     for sc in SCENARIOS:
         item = dict(sc)
+        if sc["id"] == "material":
+            item["placements"] = material_formats.placements(specs)
         if role == "solo_advisor" and sc["id"] == "material":
-            item["desc"] = "名片海报、讲座展架"
+            item["desc"] = "联系名片、服务价目表与讲座传单"
         if role == "solo_advisor" and sc["id"] == "playbook":
             item["label"] = "找客户"
             item["desc"] = "不尴尬地多认识人"
@@ -199,8 +199,8 @@ def build_scenarios(profile):
     return out
 
 L3_PATTERN = re.compile(
-    r"保险|重疾|寿险|医疗险|意外险|年金|理赔|保单|投保|核保|经纪人|理财|基金|股票|"
-    r"诊所|医院|门诊|处方|开药|中药治疗|保健品|医美注射|医疗"
+    r"保险|重疾|寿险|医疗险|意外险|年金|理赔|保单|投保|核保|理财|基金|股票|"
+    r"诊所|医院|门诊|处方|开药|中药治疗|保健品|医美注射|医疗|牙科|药房|药店|兽医"
 )
 L2_PATTERN = re.compile(
     r"按摩|推拿|针灸|艾灸|正骨|理疗|刮痧|拔罐|养生|美容|护肤|祛斑|抗衰|减肥|瘦身|健身|私教|足疗|采耳"
@@ -231,6 +231,18 @@ SEED_ASSETS = [
             "socialPost": "常有朋友问：同样一饼普洱，为啥有的几十块、有的要上千？其实核心就看三件事：原料从哪来、工艺干不干净、存得对不对。不用盲目追贵，先喝一口看喉咙舒不舒服、十泡以后还有没有甜韵，嘴巴最诚实。",
             "audienceAngle": "适合发朋友圈或拍 15 秒开汤对比，帮顾客建立「先试口感再看价」的信任感。",
             "evidenceNote": "基于普洱茶原料、工艺与仓储的行业通用常识整理。",
+        },
+    },
+    {
+        "id": "seed-green-tea-storage", "industry": "茶叶 / 普洱", "business_role": "all", "kind": "science",
+        "title": "开封的绿茶怎么保存？", "risk_level": "L1", "evidence_type": "public_source",
+        "source_url": "https://www.hc.gov.cn/bmjd/bm_100475/nyncw/zwxx_101376/dt_101378/202208/P020220822616092276582.pdf#page=113",
+        "payload": {
+            "headline": "开封的绿茶，怎么收？", "painPoint": "我每天都喝茶，茶袋要一直敞着吗？",
+            "keyPoints": ["取茶之后，把袋口封好。", "选个避光、干燥的位置放茶。", "香料和茶叶分开放，免得串味。"],
+            "socialPost": "每天取完绿茶，顺手把袋口封好。再看一眼茶放在哪儿：避开光照和潮气，跟香料分开。",
+            "evidenceNote": "依据重庆市农业农村委员会冷藏保鲜设施建设参考技术方案中绿茶的贮藏条件。",
+            "sourceCaption": "资料来源　重庆市农业农村委员会 · 绿茶贮藏条件",
         },
     },
     {
@@ -526,7 +538,23 @@ SEED_ASSETS = [
 
 def seed_assets(c):
     ts = now()
-    for item in SEED_ASSETS:
+    with (Path(__file__).parent / "data" / "industry_knowledge.json").open(encoding="utf-8") as f:
+        catalog = json.load(f)
+    extra = []
+    for preset in INDUSTRY_PRESETS:
+        for topic in catalog["topics"][preset["id"]]:
+            title, points = topic["title"], topic["points"]
+            source = catalog["sources"].get(topic.get("source"))
+            caption, url = source or ("TruPic 行业实务整理", "")
+            extra.append({
+                "id": f"topic-{preset['id']}-{topic['slug']}", "industry": preset["label"],
+                "business_role": "all", "kind": "science", "title": title,
+                "risk_level": detect_risk_level(preset["label"], title),
+                "evidence_type": "public_source" if source else "editorial", "source_url": url,
+                "payload": {"headline": title, "painPoint": title, "keyPoints": points,
+                            "socialPost": title + "\n" + "".join(points), "sourceCaption": caption},
+            })
+    for item in [*SEED_ASSETS, *extra]:
         c.execute(
             """INSERT OR IGNORE INTO knowledge_asset(
                 id, tenant, industry, business_role, kind, title, payload,
@@ -553,7 +581,7 @@ def seed_assets(c):
 
 
 def detect_risk_level(industry="", text=""):
-    combined = f"{industry or ''} {text or ''}"
+    combined = re.sub(r"(?:汽车|车辆|宠物)美容", "", f"{industry or ''} {text or ''}")
     if L3_PATTERN.search(combined):
         return "L3"
     if L2_PATTERN.search(combined):
@@ -562,7 +590,7 @@ def detect_risk_level(industry="", text=""):
 
 
 def is_insurance_context(industry="", text=""):
-    return bool(re.search(r"保险|重疾|寿险|医疗险|意外险|年金|理赔|保单|投保|核保|经纪人", f"{industry} {text}"))
+    return bool(re.search(r"保险|重疾|寿险|医疗险|意外险|年金|理赔|保单|投保|核保", f"{industry} {text}"))
 
 
 def is_medical_context(industry="", text=""):
@@ -602,6 +630,10 @@ def apply_compliance(card, risk_level, industry="", query="", mode=""):
                 if card.get("socialPost") and "虚构情景" not in card["socialPost"]:
                     card["socialPost"] = "【虚构情景示例】" + card["socialPost"]
             notice = "以上内容为通用科普与虚构情景示例，不构成针对个人的投保建议、收益或理赔承诺，具体以正式合同条款与核保结果为准。"
+        elif re.search(r"理财|基金|股票|金融", f"{industry} {query}"):
+            notice = "以上为金融常识介绍。产品风险、费用和适用条件请核对正式文件。"
+        elif re.search(r"宠物医院|动物医院|兽医|宠物诊所", f"{industry} {query}"):
+            notice = "具体诊疗和用药请由执业兽医根据宠物的实际情况评估。"
         else:
             notice = "以上内容仅作健康与专业常识参考，不代替执业医师面诊、诊疗方案或专业机构正式意见。"
         card["complianceNotice"] = notice
@@ -617,7 +649,7 @@ def apply_compliance(card, risk_level, industry="", query="", mode=""):
             if "医疗疗效" not in existing:
                 card["caution"] = f"{existing} {notice}".strip()
     else:
-        card.setdefault("complianceNotice", "可结合本店真实商品、价格与服务细节微调，不编造未确认的优惠。")
+        card.setdefault("complianceNotice", knowledge_visuals.MERCHANT_NOTE)
 
     return card
 
@@ -674,13 +706,24 @@ def normalize_industry_key(industry):
     text = (industry or "").strip()
     if not text:
         return ""
-    if re.search(r"茶|普洱|茶馆|茶室|茶行", text):
+    if preset := find_industry(text):
+        return preset["label"]
+    folded = text.casefold()
+    matches = [(len(term), p["label"]) for p in INDUSTRY_PRESETS
+               for term in (*p["aliases"], *p["label"].split(" / "))
+               if len(term) >= 2 and folded.endswith(term.casefold())]
+    if matches:
+        longest = max(length for length, _ in matches)
+        labels = {label for length, label in matches if length == longest}
+        if len(labels) == 1:
+            return labels.pop()
+    if re.search(r"茶叶|普洱|茶馆|茶室|茶行", text):
         return "茶叶 / 普洱"
     if re.search(r"按摩|推拿|针灸|艾灸|养生|理疗|足疗|美容|美业|护肤", text):
         return "按摩 / 针灸 / 养生"
     if re.search(r"火锅|餐饮|饭店|餐馆|烧烤|串串|奶茶|咖啡|小吃|面馆|烘焙|甜品", text):
         return "火锅 / 餐饮"
-    if re.search(r"保险|经纪人|保单|理财顾问", text):
+    if re.search(r"保险|保单", text):
         return "保险经纪人"
     return text
 
@@ -689,6 +732,8 @@ def infer_role(profile):
     role = (profile or {}).get("businessRole") or ""
     if role in ROLE_IDS:
         return role
+    if preset := find_industry((profile or {}).get("industry")):
+        return preset["defaultRole"]
     if is_insurance_context((profile or {}).get("industry", ""), (profile or {}).get("product", "")):
         return "solo_advisor"
     return "store_owner"
@@ -715,14 +760,23 @@ def _row_to_asset(row):
 
 
 def query_assets(c, tenant, industry="", role="", kinds=None):
-    canonical = normalize_industry_key(industry)
+    if not industry:
+        return []
+    names = {industry}
+    for part in industry.split("、"):
+        canonical = normalize_industry_key(part)
+        names.update((part.strip(), canonical))
+        if preset := find_industry(canonical):
+            names.update(preset["aliases"])
+    slots = ",".join("?" for _ in names)
     rows = c.execute(
-        """SELECT * FROM knowledge_asset
+        f"""SELECT * FROM knowledge_asset
            WHERE review_status='approved'
+             AND industry IN ({slots})
              AND (tenant='' OR tenant=?)
              AND (expires_at IS NULL OR expires_at='' OR expires_at>=?)
            ORDER BY (tenant=?) DESC, version DESC, updated DESC""",
-        (tenant, dt.date.today().isoformat(), tenant),
+        (*names, tenant, dt.date.today().isoformat(), tenant),
     ).fetchall()
     matched = []
     for r in rows:
@@ -732,10 +786,7 @@ def query_assets(c, tenant, industry="", role="", kinds=None):
             # solo_advisor should not inherit storefront-only playbooks
             if role == "solo_advisor" and r["business_role"] == "store_owner":
                 continue
-        if canonical and r["industry"] == canonical:
-            matched.append(_row_to_asset(r))
-        elif industry and (industry in r["industry"] or r["industry"] in industry):
-            matched.append(_row_to_asset(r))
+        matched.append(_row_to_asset(r))
     return matched
 
 
@@ -1216,8 +1267,10 @@ def build_recommendations(c, services, tenant, profile, offset=0, limit=3):
                     "riskLevel": a["riskLevel"],
                 }
             )
-    else:
-        pool.extend(_cold_start_recommendations(industry, role, product))
+    if len(pool) < limit:
+        present_modes = {item["mode"] for item in pool}
+        pool.extend(item for item in _cold_start_recommendations(industry, role, product)
+                    if item["mode"] not in present_modes)
 
     # Optionally mix in 1 verified real local event from existing weekly topics (when not solo_advisor storefront clash)
     try:
@@ -1244,7 +1297,7 @@ def build_recommendations(c, services, tenant, profile, offset=0, limit=3):
         pass
 
     # Balance preferred kind + exploration diversity (never lock into one single kind)
-    pool.sort(key=lambda x: (-weights.get(x["kind"], 0), x["id"]))
+    pool.sort(key=lambda x: (-weights.get(x["kind"], 0), not bool(x.get("assetId")), x["id"]))
     if len(pool) > 1 and offset:
         shift = offset % len(pool)
         pool = pool[shift:] + pool[:shift]
@@ -1284,6 +1337,23 @@ def _pick_best_asset(assets, query, mode):
     if not filtered:
         return None
     q = (query or "").strip()
+    if mode == "knowledge" and q:
+        if "案例" in q or "情景" in q:
+            filtered = [a for a in filtered if a["kind"] == "fictional_case"] or filtered
+        for asset in filtered:
+            if asset["title"] == q:
+                return asset
+        # A full sentence rarely equals a title. Match specific phrases before using industry defaults.
+        def phrases(text):
+            text = re.sub(r"为什么|怎样|什么|怎么|如何|科普|漫画|动画|图解|手绘|顾客|知识", " ", text)
+            return {word[i:i+n] for word in re.findall(r"[\w]+", text.lower())
+                    for n in (2, 3, 4) for i in range(len(word)-n+1)}
+        wanted = phrases(q)
+        def relevance(asset):
+            matched = wanted & phrases(asset["title"] + " " + (asset["payload"].get("headline") or ""))
+            return sum(len(term)**2 for term in matched)
+        best = max(filtered, key=relevance)
+        return best if relevance(best) or best["kind"] == "fictional_case" and ("案例" in q or "情景" in q) else None
     scored = []
     for a in filtered:
         score = 4
@@ -1324,7 +1394,7 @@ def build_campaign_staff_script(title, discount_cap, time_window, participation_
         "followUp": follow,
         "caution": caution,
         "evidenceNote": "基于商家已确认的活动规则自动生成，可直接用于员工接待与安全提醒。",
-        "convertActions": _convert_actions_for("sales_coach", role),
+        "convertActions": convert_actions_for("sales_coach", role),
     }
     return apply_compliance(card, risk, industry=industry, query=title, mode="sales_coach")
 
@@ -1573,6 +1643,22 @@ def _synthesize_cold_consult(mode, query, profile, role, risk_level):
     }
 
 
+def campaign_materials(card, specs):
+    role = card.get("businessRole")
+    mats = [
+        {"id": "staff_script", "label": "员工话术", "track": "consult"},
+        {"id": "social_copy", "label": "朋友圈配文", "track": "copy"},
+        {"id": "poster", "label": "活动海报", "track": "poster"},
+        {"id": "video", "label": "15秒短片", "track": "video"},
+    ]
+    if role == "solo_advisor":
+        specs = [s for s in specs if s["kind"] in ("flyer", "business_card", "menu", "rollup", "coupon")]
+    elif not re.search(r"跳远|地贴", " ".join([card.get("title", ""), card.get("query", ""), *(card.get("optionalMaterials") or [])])):
+        specs = [s for s in specs if s["kind"] != "floor_sticker"]
+    mats.extend(dict(id=s["kind"], label=s["name"], track="material") for s in specs)
+    return mats
+
+
 def credit_guide(c):
     rates = pricing.current(c)
     return {
@@ -1586,7 +1672,7 @@ def _cost_tag(cost):
     return "免费" if not cost else f"{cost} 积分"
 
 
-def _convert_actions_for(mode, role, rates=None):
+def convert_actions_for(mode, role, rates=None):
     r = rates or {"copy": 0, "poster": 4, "video": 12}
     copy_cost = int(r.get("copy", 0))
     poster_cost = int(r.get("poster", 4))
@@ -1604,6 +1690,9 @@ def _convert_actions_for(mode, role, rates=None):
         ]
     actions = [
         {"kind": "knowledge_card", "cost": 0, "label": "生成干货知识卡 · 免费"},
+        {"kind": "knowledge_comic", "cost": 0, "label": "画成问答漫画 · 免费"},
+        {"kind": "knowledge_diagram", "cost": 0, "label": "画成手绘图解 · 免费"},
+        {"kind": "knowledge_animation", "cost": video_cost + copy_cost, "label": f"做科普小动画 · {_cost_tag(video_cost + copy_cost)}"},
         {"kind": "poster", "cost": poster_cost, "label": f"配张科普图 · {_cost_tag(poster_cost)}"},
         {"kind": "video", "cost": video_cost, "label": f"拍 15 秒口播 · {_cost_tag(video_cost)}"},
     ]
@@ -1786,7 +1875,7 @@ def recognize_photo(image_path, filename=""):
                 canonical = normalize_industry_key(ind)
                 role = parsed.get("businessRole")
                 if role not in ROLE_IDS:
-                    role = "solo_advisor" if canonical == "保险经纪人" else "store_owner"
+                    role = infer_role({"industry": canonical})
                 return {
                     "recognized": True,
                     "source": "vision",
@@ -1800,9 +1889,12 @@ def recognize_photo(image_path, filename=""):
 
     # Deterministic keyword fallback from filename (helpful in local/offline tests)
     name = (filename or "").strip()
+    stem = re.sub(r"\.[a-zA-Z0-9]{2,5}$", "", name)
+    if preset := find_industry(stem):
+        return {"recognized": True, "source": "hint", "industry": preset["label"], "product": stem[:20],
+                "businessRole": preset["defaultRole"], "summary": f"根据图片猜你在做「{preset['label']}」"}
     for pat, ind, role in PHOTO_INDUSTRY_HINTS:
         if re.search(pat, name, re.I):
-            stem = re.sub(r"\.[a-zA-Z0-9]{2,5}$", "", name)
             clean_prod = re.sub(r"^[0-9a-f_-]{6,}$", "", stem).strip()
             return {
                 "recognized": True,
@@ -1847,8 +1939,9 @@ def run_consult(
     if not previous_text:
         if asset_id:
             row = c.execute(
-                "SELECT * FROM knowledge_asset WHERE id=? AND review_status='approved' AND (tenant='' OR tenant=?)",
-                (asset_id, tenant),
+                """SELECT * FROM knowledge_asset WHERE id=? AND review_status='approved' AND (tenant='' OR tenant=?)
+                   AND (expires_at IS NULL OR expires_at='' OR expires_at>=?)""",
+                (asset_id, tenant, dt.date.today().isoformat()),
             ).fetchone()
             if row:
                 chosen_asset = _row_to_asset(row)
@@ -1862,7 +1955,11 @@ def run_consult(
         risk = "L2"
 
     # Try connected text model first; fall back cleanly to local rewrite, matched seed asset, or cold-start synthesizer
-    card = _try_model_consult(
+    supplied = knowledge_visuals.supplied_card(query) if mode == "knowledge" and knowledge_visuals.requested_format(query) else None
+    direct = mode == "knowledge" and chosen_asset and chosen_asset["kind"] == "science" and (
+        asset_id == chosen_asset["id"] or chosen_asset["id"].startswith("topic-")
+    )
+    card = supplied or (None if direct else _try_model_consult(
         mode,
         query,
         profile,
@@ -1873,8 +1970,8 @@ def run_consult(
         previous_text=previous_text,
         tweak_kind=inferred_tweak,
         tone_flags=tone_flags,
-    )
-    source = "model"
+    ))
+    source = "merchant" if supplied else "model"
     if not card:
         if previous_text and inferred_tweak:
             base = _synthesize_cold_consult(mode, query, profile, role, risk)
@@ -1903,6 +2000,8 @@ def run_consult(
         if not previous_text and tone_flags:
             card = _apply_tone_habit(card, mode, tone_flags)
 
+    if card.get("sourceCaption") and str(card.get("sourceUrl") or "").startswith("https://"):
+        card["sourceLink"] = card["sourceUrl"]
     card["mode"] = mode
     card["source"] = source
     card["query"] = (query or card.get("title") or "").strip()
@@ -1913,7 +2012,7 @@ def run_consult(
         card["photoPairing"] = photo_pairing_for(industry, product, role, mode)
     card = apply_compliance(card, risk, industry=industry, query=query, mode=mode)
     card = humanizer.humanize_card(card)
-    card["convertActions"] = _convert_actions_for(mode, role, credit_guide(c))
+    card["convertActions"] = convert_actions_for(mode, role, credit_guide(c))
     if mode == "playbook":
         card["campaignId"] = ident()
         is_jump = "跳远" in (card.get("title", "") + " " + query)
@@ -1923,19 +2022,7 @@ def run_consult(
             "timeWindow": "例如：周一至周四全天 / 每日 14:00–21:00",
             "participationLimit": "例如：每桌限参与 1 次，不可与其他优惠同享",
         }
-        mats = [
-            {"id": "staff_script", "label": "员工话术", "track": "consult"},
-            {"id": "social_copy", "label": "朋友圈配文", "track": "copy"},
-            {"id": "poster", "label": "活动海报", "track": "poster"},
-            {"id": "video", "label": "15秒短片", "track": "video"},
-        ]
-        if role != "solo_advisor":
-            mats.append({"id": "x_stand", "label": "门口 X 展架（600×1600mm）", "track": "material"})
-            if is_jump or "地贴" in " ".join(card.get("optionalMaterials") or []):
-                mats.append({"id": "floor_sticker", "label": "跳远刻度地贴（600×2500mm）", "track": "material"})
-            else:
-                mats.append({"id": "table_card", "label": "桌面立牌（A5）", "track": "material"})
-        card["selectableMaterials"] = mats
+        card["selectableMaterials"] = campaign_materials(card, print_material.list_specs(c))
     return card
 
 
@@ -2066,7 +2153,7 @@ def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None):
         "followUp": parsed.get("followUp") or "",
         "caution": parsed.get("caution") or "",
         "note": note,
-        "convertActions": _convert_actions_for("sales_coach", role, credit_guide(c)),
+        "convertActions": convert_actions_for("sales_coach", role, credit_guide(c)),
     }
     if tone_pref.get("hint"):
         card["learnedHabitHint"] = tone_pref["hint"]

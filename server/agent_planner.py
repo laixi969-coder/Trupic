@@ -242,6 +242,12 @@ def assemble(c, tenant, project, values):
 
 def plan_task(services, c, tenant, project, values):
     source, profile = assemble(c, tenant, project, values)
+    agent_context = dict(kind=values["kind"], profile=profile)
+    if values["kind"] == "video" and values.get("knowledgeVisual"):
+        # A remembered product photo does not belong in a drawing of a concept.
+        source["asset"] = ""
+        source["_recalled"] = [m for m in source["_recalled"] if m.get("kind") != "asset"]
+        agent_context["knowledgeVisual"] = values["knowledgeVisual"]
     recalled = source.pop("_recalled", [])
     if values.get("facts"):
         combined = source["brief"] + "。" + values["facts"]
@@ -266,7 +272,7 @@ def plan_task(services, c, tenant, project, values):
         c,
         tenant,
         source,
-        agent_context=dict(kind=values["kind"], profile=profile),
+        agent_context=agent_context,
     )
     if result.get("shared") is not None:
         result["shared"]["recalledMemories"] = recalled

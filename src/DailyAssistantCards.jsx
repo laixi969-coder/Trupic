@@ -80,14 +80,6 @@ function speakText(text) {
   } catch {}
 }
 
-const INDUSTRY_ICONS = {
-  tea: "🍵",
-  wellness: "🌿",
-  hotpot: "🍲",
-  insurance: "🛡️",
-  beauty: "💇",
-};
-
 const ROLE_FRIENDLY = {
   store_owner: {
     title: "我是老板",
@@ -98,8 +90,8 @@ const ROLE_FRIENDLY = {
     desc: "接待顾客，需要顺口的对客话术",
   },
   solo_advisor: {
-    title: "我自己接单（顾问）",
-    desc: "靠专业科普和案例赢得客户信任",
+    title: "我独立接单 / 创作",
+    desc: "自己接项目、做内容，或提供专业咨询",
   },
 };
 
@@ -122,25 +114,32 @@ export function QuickOnboardingCard({
 }) {
   const [step, setStep] = useState(1);
   const [industry, setIndustry] = useState(initialIndustry || "");
-  const [customIndustry, setCustomIndustry] = useState(
-    initialIndustry &&
-      !industryPresets.some((p) => p.label === initialIndustry)
-      ? initialIndustry
-      : "",
-  );
+  const initialPreset = industryPresets.find((p) => p.label === initialIndustry);
+  const [category, setCategory] = useState(initialPreset?.category || "");
+  const [search, setSearch] = useState(initialPreset ? "" : initialIndustry);
   const [role, setRole] = useState(initialRole || "store_owner");
   const [detectedProduct, setDetectedProduct] = useState("");
   const [recognizing, setRecognizing] = useState(false);
   const [photoHint, setPhotoHint] = useState("");
   const photoInputRef = useRef(null);
 
-  const effectiveIndustry = customIndustry.trim() || industry;
-  const presets = [
-    ...industryPresets,
-    ...(industryPresets.some((p) => p.id === "beauty")
-      ? []
-      : [{ id: "beauty", label: "美容美发", defaultRole: "store_owner" }]),
-  ];
+  const categories = [...new Set(industryPresets.map((p) => p.category).filter(Boolean))];
+  const query = search.trim().toLowerCase();
+  const presets = industryPresets.filter((p) =>
+    query ? [p.label, p.category, ...(p.aliases || [])].some((v) => v?.toLowerCase().includes(query)) :
+      category ? p.category === category : p.featured || !p.category,
+  );
+  const exactMatch = query && presets.find((p) => p.label.toLowerCase() === query);
+  const pickIndustry = (label, defaultRole) => {
+    if (!label || busy) return;
+    if (industry !== label) {
+      setDetectedProduct("");
+      setPhotoHint("");
+      setRole(defaultRole || initialRole || "store_owner");
+    }
+    setIndustry(label);
+    setStep(2);
+  };
   const roles = businessRoles.length
     ? businessRoles
     : [
@@ -150,10 +149,10 @@ export function QuickOnboardingCard({
       ];
 
   const finishWith = (pickedRole) => {
-    if (!effectiveIndustry || busy) return;
+    if (!industry || busy) return;
     setRole(pickedRole);
     onSubmit({
-      industry: effectiveIndustry,
+      industry,
       businessRole: pickedRole,
       product: detectedProduct,
     });
@@ -169,10 +168,10 @@ export function QuickOnboardingCard({
       const res = await onRecognizePhoto(f);
       if (res?.recognized && res.industry) {
         setIndustry(res.industry);
-        setCustomIndustry(
-          presets.some((p) => p.label === res.industry) ? "" : res.industry,
-        );
-        if (res.product) setDetectedProduct(res.product);
+        const preset = industryPresets.find((p) => p.label === res.industry);
+        setCategory(preset?.category || "");
+        setSearch(preset ? "" : res.industry);
+        setDetectedProduct(res.product || "");
         if (res.businessRole) setRole(res.businessRole);
         setPhotoHint(res.summary || `看图猜你在做「${res.industry}」`);
         setStep(2);
@@ -192,7 +191,7 @@ export function QuickOnboardingCard({
         <strong>
           {step === 1
             ? "第 1/2 步 · 你是做什么生意的？"
-            : `第 2/2 步 · 你在「${effectiveIndustry}」里负责？`}
+            : `第 2/2 步 · 你在「${industry}」里负责？`}
         </strong>
         <div className="da-onboard-head-right">
           {step === 2 && (
@@ -220,55 +219,50 @@ export function QuickOnboardingCard({
 
       {step === 1 ? (
         <>
+          <div className="da-industry-filters">
+            <input
+              type="search" className="da-text-input" maxLength={80} disabled={busy}
+              aria-label="搜索或填写行业" placeholder="搜行业，如奶茶、汽修"
+              value={search} onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && query && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                  e.preventDefault();
+                  const match = exactMatch || (presets.length === 1 ? presets[0] : null);
+                  pickIndustry(match?.label || search.trim(), match?.defaultRole);
+                }
+              }}
+            />
+            <select aria-label="按类别浏览行业" className="da-category-select" disabled={busy}
+              value={category} onChange={(e) => { setCategory(e.target.value); setSearch(""); }}>
+              <option value="">更多行业</option>
+              {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+          {query && <p className="da-industry-count" role="status">
+            {presets.length ? `找到 ${presets.length} 个行业` : "还没有匹配的行业，可以直接使用你填的名称。"}
+          </p>}
           <div className="da-industry-grid">
             {presets.map((p) => {
-              const active = !customIndustry.trim() && industry === p.label;
+              const active = industry === p.label;
               return (
                 <button
                   key={p.id}
                   type="button"
                   className={"da-industry-tile" + (active ? " active" : "")}
                   disabled={busy}
-                  onClick={() => {
-                    setCustomIndustry("");
-                    setIndustry(p.label);
-                    if (p.defaultRole) setRole(p.defaultRole);
-                    setStep(2);
-                  }}
+                  onClick={() => pickIndustry(p.label, p.defaultRole)}
                 >
-                  <span className="da-industry-emoji" aria-hidden="true">
-                    {INDUSTRY_ICONS[p.id] || "🏪"}
-                  </span>
                   <b>{p.label}</b>
+                  {active && <Check size={15} aria-hidden="true" />}
                 </button>
               );
             })}
           </div>
 
-          <div className="da-custom-row">
-            <input
-              className="da-text-input"
-              maxLength={60}
-              disabled={busy}
-              placeholder="上面没有？直接写你的行业，比如：水果店、服装店…"
-              value={customIndustry}
-              onChange={(e) => setCustomIndustry(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && customIndustry.trim()) {
-                  e.preventDefault();
-                  setStep(2);
-                }
-              }}
-            />
-            <button
-              type="button"
-              className="da-primary-btn"
-              disabled={busy || !customIndustry.trim()}
-              onClick={() => setStep(2)}
-            >
-              下一步
-            </button>
-          </div>
+          {query && !exactMatch && (
+            <button type="button" className="da-use-industry" disabled={busy}
+              onClick={() => pickIndustry(search.trim())}>使用“{search.trim()}”作为我的行业</button>
+          )}
 
           {onRecognizePhoto && (
             <div className="da-photo-rec-row">
@@ -542,6 +536,10 @@ export function ConsultCard({
             </ul>
           )}
 
+          {card.sourceCaption && <p className="da-detail-block">
+            {card.sourceLink ? <a href={card.sourceLink} target="_blank" rel="noreferrer">{card.sourceCaption} ↗</a> : card.sourceCaption}
+          </p>}
+
           {Array.isArray(card.photoPairing) && card.photoPairing.length > 0 && (
             <div className="da-fold-wrap">
               <button
@@ -731,7 +729,7 @@ export function ConsultCard({
         <div className="da-convert-bar">
           <span>顺手还能做：</span>
           <div className="da-convert-btns">
-            {card.convertActions.slice(0, 4).map((act) => (
+            {card.convertActions.map((act) => (
               <button
                 key={act.kind}
                 type="button"
@@ -761,7 +759,7 @@ export function KnowledgeCardResult({ knowledgeCard, busy, onRestyle, onSignal, 
     <article className="da-card da-material-card">
       <header className="da-card-head">
         <span className="da-badge">
-          <Sparkles size={11} /> 干货知识卡 · 3:4 朋友圈图
+          <Sparkles size={11} /> {knowledgeCard.formatLabel || "干货知识卡"} · 3:4 朋友圈图
         </span>
         <span className="da-free-tag">免费</span>
       </header>
@@ -783,7 +781,7 @@ export function KnowledgeCardResult({ knowledgeCard, busy, onRestyle, onSignal, 
                   className={
                     "da-choice-pill" + (knowledgeCard.theme === th.id ? " active" : "")
                   }
-                  onClick={() => onRestyle(knowledgeCard.sourceCard, th.id)}
+                  onClick={() => onRestyle(knowledgeCard.sourceCard, th.id, knowledgeCard.format || "knowledge_card")}
                 >
                   {th.label}
                 </button>
@@ -797,8 +795,10 @@ export function KnowledgeCardResult({ knowledgeCard, busy, onRestyle, onSignal, 
               download
               onClick={() => onSignal?.("download", "knowledge")}
             >
-              <Download size={14} /> 保存干货图
+              <Download size={14} /> 保存图片
             </a>
+            {knowledgeCard.svgUrl && <a className="da-ghost-btn da-compact-btn" href={knowledgeCard.svgUrl} download>下载 SVG</a>}
+            {knowledgeCard.drawingUrl && <a className="da-ghost-btn da-compact-btn" href={knowledgeCard.drawingUrl} download>下载白板源稿</a>}
             {knowledgeCard.socialPost && (
               <button
                 type="button"
@@ -1052,64 +1052,22 @@ export function MaterialResultCard({ material, onSignal }) {
   );
 }
 
-const MATERIAL_PLACEMENTS = [
-  {
-    id: "door",
-    emoji: "🚪",
-    label: "门口立着",
-    desc: "X展架 / 易拉宝 / 门口牌",
-    kinds: ["x_stand", "rollup", "board"],
-    defaultKind: "x_stand",
-  },
-  {
-    id: "table",
-    emoji: "🍽️",
-    label: "桌上摆着",
-    desc: "桌牌 / 收银台卡",
-    kinds: ["table_card"],
-    defaultKind: "table_card",
-  },
-  {
-    id: "wall",
-    emoji: "🧱",
-    label: "贴墙上",
-    desc: "墙贴 / 玻璃橱窗贴",
-    kinds: ["wall_sticker"],
-    defaultKind: "wall_sticker",
-  },
-  {
-    id: "floor",
-    emoji: "👣",
-    label: "贴地上",
-    desc: "跳远地贴 / 引导贴",
-    kinds: ["floor_sticker"],
-    defaultKind: "floor_sticker",
-  },
-  {
-    id: "phone",
-    emoji: "📱",
-    label: "发手机",
-    desc: "朋友圈 / 微信群海报",
-    kinds: [],
-    defaultKind: "phone",
-  },
-];
-
 function fmtCm(mm) {
   if (!mm) return "";
-  return mm >= 1000 ? `${(mm / 1000).toFixed(mm % 1000 === 0 ? 0 : 1)}米` : `${Math.round(mm / 10)}厘米`;
+  return mm >= 1000 ? `${Number((mm / 1000).toFixed(3))}米` : `${Number((mm / 10).toFixed(2))}厘米`;
 }
 
 export function MaterialBuilderForm({
   specs = [],
+  placements = [],
+  initialKind,
   assets = [],
   busy,
   onQuote,
   onQuickPoster,
   onUploadQr,
 }) {
-  const [placement, setPlacement] = useState("door");
-  const [specKind, setSpecKind] = useState(specs[0]?.kind || "x_stand");
+  const [specKind, setSpecKind] = useState(initialKind || specs[0]?.kind);
   const activeSpec = specs.find((s) => s.kind === specKind) || specs[0];
   const [widthMm, setWidthMm] = useState(activeSpec?.widthMm || 600);
   const [heightMm, setHeightMm] = useState(activeSpec?.heightMm || 1600);
@@ -1137,10 +1095,8 @@ export function MaterialBuilderForm({
       onQuickPoster?.();
       return;
     }
-    setPlacement(p.id);
-    const matched = specs.find((s) => s.kind === p.defaultKind) || specs.find((s) => p.kinds.includes(s.kind));
+    const matched = specs.find((s) => s.kind === p.specKind);
     if (matched) pickSpec(matched);
-    else setSpecKind(p.defaultKind);
   };
 
   const handleQrFile = async (e) => {
@@ -1167,18 +1123,18 @@ export function MaterialBuilderForm({
     }
   };
 
-  const activePlaceObj = MATERIAL_PLACEMENTS.find((p) => p.id === placement) || MATERIAL_PLACEMENTS[0];
-  const subSpecs = specs.filter((s) => activePlaceObj.kinds.includes(s.kind));
+  const activePlace = placements.find((p) => p.kinds.includes(specKind));
+  const subSpecs = activePlace ? specs.filter((s) => activePlace.kinds.includes(s.kind)) : specs;
 
   return (
     <div className="agent-fields">
       <div className="da-box-label">1. 你打算放在哪里用？</div>
       <div className="da-place-grid">
-        {MATERIAL_PLACEMENTS.map((p) => (
+        {placements.map((p) => (
           <button
             key={p.id}
             type="button"
-            className={"da-place-card" + (placement === p.id ? " active" : "")}
+            className={"da-place-card" + (activePlace?.id === p.id ? " active" : "")}
             onClick={() => pickPlacement(p)}
           >
             <span aria-hidden="true">{p.emoji}</span>
@@ -1188,6 +1144,20 @@ export function MaterialBuilderForm({
         ))}
       </div>
 
+      {subSpecs.length > 1 && (
+        <div className="da-pill-row">
+          {subSpecs.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className={"da-choice-pill" + (specKind === s.kind ? " active" : "")}
+              onClick={() => pickSpec(s)}
+            >
+              {s.name}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="da-spec-summary">
         <span>
           已选：<b>{activeSpec?.name || "标准规格"}</b>（约宽 {fmtCm(widthMm)} × 高 {fmtCm(heightMm)}，拿给广告店就能印）
@@ -1197,26 +1167,12 @@ export function MaterialBuilderForm({
           className="da-link-muted"
           onClick={() => setCustomSizeOpen((v) => !v)}
         >
-          {customSizeOpen ? "收起尺寸" : "换款式 / 改尺寸 ▾"}
+          {customSizeOpen ? "收起尺寸" : "改尺寸 ▾"}
         </button>
       </div>
 
       {customSizeOpen && (
         <div className="da-custom-size-box">
-          {subSpecs.length > 1 && (
-            <div className="da-pill-row">
-              {subSpecs.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className={"da-choice-pill" + (specKind === s.kind ? " active" : "")}
-                  onClick={() => pickSpec(s)}
-                >
-                  {s.name}
-                </button>
-              ))}
-            </div>
-          )}
           <div className="da-dim-row">
             <label>
               宽 (mm)
@@ -1232,7 +1188,7 @@ export function MaterialBuilderForm({
               高 (mm)
               <input
                 type="number"
-                min={100}
+                min={activeSpec?.minHeightMm || 100}
                 max={5000}
                 value={heightMm}
                 onChange={(e) => setHeightMm(Number(e.target.value) || 0)}
@@ -1275,7 +1231,7 @@ export function MaterialBuilderForm({
       <input
         className="da-text-input"
         maxLength={80}
-        placeholder="优惠或亮点，如：最高 7.8 折（仅限菜品）"
+        placeholder="副标题、规格或价格（选填）"
         value={subtitle}
         onChange={(e) => setSubtitle(e.target.value)}
       />
@@ -1283,7 +1239,7 @@ export function MaterialBuilderForm({
         className="da-text-input"
         maxLength={240}
         rows={2}
-        placeholder="活动规则（选填，分号隔开更清晰）"
+        placeholder="项目与价格、使用说明或活动规则（每行一项）"
         value={details}
         onChange={(e) => setDetails(e.target.value)}
       />
@@ -1343,7 +1299,7 @@ export function MaterialBuilderForm({
           value={asset}
           onChange={(e) => setAsset(e.target.value)}
         >
-          <option value="">自动匹配商业主视觉（或选本店实拍）</option>
+          <option value="">选择本店配图（选填）</option>
           {assets.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}

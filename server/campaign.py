@@ -121,6 +121,9 @@ def poster_footer(copy, *details):
 
 
 def storyboard(plan, copy, asset=None):
+    if content := plan.get("knowledgeVisual"):
+        from .knowledge_visuals import storyboard as knowledge_storyboard
+        return knowledge_storyboard(content, copy, plan["output"]["duration"])
     if plan.get("bundleRole"):
         line = re.split(r"[。；;\n]", copy["body"], maxsplit=1)[0]
     else:

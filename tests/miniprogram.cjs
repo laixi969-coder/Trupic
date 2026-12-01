@@ -103,7 +103,7 @@ test(
             header: Object.fromEntries(res.headers),
           };
           if (type === "file") {
-            const path = join(temp, "file-" + downloads.length);
+            const path = join(temp, "file-" + require("node:crypto").randomUUID());
             require("node:fs").writeFileSync(
               path,
               Buffer.from(await res.arrayBuffer()),
@@ -183,7 +183,13 @@ test(
         ...pageDefinition,
         data: structuredClone(pageDefinition.data),
         setData(data) {
-          Object.assign(this.data, data);
+          for (const [path, value] of Object.entries(data)) {
+            const parts = path.split(".");
+            const field = parts.pop();
+            let target = this.data;
+            for (const name of parts) target = target[name] ??= {};
+            target[field] = value;
+          }
         },
       };
     }
@@ -617,6 +623,62 @@ test(
     const assistantHome = page("home");
     assistantHome.onLoad();
     await assistantHome.onShow();
+    assistantHome.homeToggleProfile();
+    const sector = assistantHome.data.homeIndustryCategories.indexOf("科技与互联网");
+    assert.ok(sector > 0);
+    assistantHome.homePickIndustryCategory({detail: {value: sector}});
+    assert.ok(assistantHome.data.homeIndustryResults.every((p) => p.category === "科技与互联网"));
+    assistantHome.homeInputIndustry(input("补胎"));
+    assistantHome.homeConfirmIndustry();
+    assert.equal(assistantHome.data.homeDraftIndustry, "汽车维修 / 保养");
+    assistantHome.homeBackOnboardStep();
+    assistantHome.homeInputIndustry(input("社区乐谱修复"));
+    assert.equal(assistantHome.data.homeIndustryResults.length, 0);
+    assistantHome.homeUseTypedIndustry();
+    assert.equal(assistantHome.data.homeDraftIndustry, "社区乐谱修复");
+    const previousProfile = (await api.request("state")).profile;
+    await assistantHome.homePickRole(click({id: "solo_advisor"}));
+    assert.equal((await api.request("agent")).industry, "社区乐谱修复");
+    const autoProfile = await api.request("agent/profile/quick", "POST", {industry: "汽车维修 / 保养", businessRole: "store_owner"});
+    const science = autoProfile.scenarios.find(s => s.id === "knowledge");
+    const tire = science.picks.find(p => p.assetId === "topic-auto_repair-pressure");
+    assert.ok(tire);
+    assistantHome.setData({homeActiveMode: "knowledge"});
+    assistantHome.homeTapPick(click({item: tire}));
+    assert.equal(app.globalData.agentEntry.consult.assetId, tire.assetId);
+    assistantHome.onHide();
+    const knowledgeChat = page("agent");
+    knowledgeChat.onLoad({mode: "new"});
+    await knowledgeChat.onShow();
+    const topic = knowledgeChat.data.turns.find(t => t.kind === "consult").card;
+    assert.equal(topic.assetId, tire.assetId);
+    assert.ok(topic.keyPoints.some(point => point.includes("冷胎")));
+    knowledgeChat.copy(click({text: topic.sourceLink}));
+    assert.match(clipboard, /nhtsa[.]gov/);
+    await knowledgeChat.convertConsult(click({card: topic, kind: "knowledge_comic"}));
+    const drawing = knowledgeChat.data.turns.find(turn => turn.kind === "knowledge_card").knowledgeCard;
+    assert.equal(drawing.format, "knowledge_comic");
+    assert.deepEqual(drawing.sourceCard.keyPoints, topic.keyPoints);
+    let sharedFile;
+    wx.shareFileMessage = async (options) => { sharedFile = options; };
+    await knowledgeChat.shareDrawing(click({url: drawing.drawingUrl, name: "胎压问答.excalidraw"}));
+    assert.equal(sharedFile.fileName, "胎压问答.excalidraw");
+    assert.equal(JSON.parse(readFileSync(sharedFile.filePath, "utf8")).type, "excalidraw");
+    await knowledgeChat.convertConsult(click({card: topic, kind: "knowledge_animation"}));
+    assert.equal(knowledgeChat.data.chat.tasks[0].status, "quoted");
+    await knowledgeChat.openMaterialBuilder("menu");
+    for (const kind of ["flyer", "menu", "coupon", "shelf_tag", "insert_card", "business_card"])
+      assert.ok(knowledgeChat.data.materialSpecs.some(spec => spec.kind === kind), kind);
+    knowledgeChat.materialInput({...click({key: "title"}), ...input("轮胎服务价目表")});
+    knowledgeChat.materialInput({...click({key: "details"}), ...input("胎压检查 10 元；补胎 50 元")});
+    await knowledgeChat.submitMaterialQuote();
+    const sheet = knowledgeChat.data.turns.find(turn => turn.kind === "material_quote").quote;
+    assert.equal(sheet.spec.kind, "menu");
+    assert.match(sheet.previewDataUrl, /^data:image[/]jpeg/);
+    knowledgeChat.onHide();
+    await assistantHome.onShow();
+    await api.request("profile", "POST", previousProfile);
+    await assistantHome.loadHomePending();
     assistantHome.setData({homeText: "给茶馆做一张海报，文案用「今晚来喝茶」", homeHasText: true});
     assistantHome.sendHome();
     assert.equal(route, "/pages/agent/agent?mode=new");

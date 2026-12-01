@@ -464,7 +464,7 @@ export default function PersonalAgent({
   }
   async function runConsult({ mode, query, assetId, previousText, tweakKind }) {
     await perform("send", async () => {
-      const res = await api("/agent/consult", "POST", {
+      const body = {
         mode: mode || "knowledge",
         query: (query || "").trim(),
         assetId: assetId || "",
@@ -472,8 +472,16 @@ export default function PersonalAgent({
         tweakKind: tweakKind || "",
         conversation: chat?.id || null,
         project: chat?.project || project || null,
-        requestKey: choiceKey(),
-      });
+      };
+      const key = storage + ".consult";
+      const signature = JSON.stringify(body);
+      let last = JSON.parse(sessionStorage.getItem(key) || "null");
+      if (last?.signature !== signature) {
+        last = { signature, key: choiceKey() };
+        sessionStorage.setItem(key, JSON.stringify(last));
+      }
+      const res = await api("/agent/consult", "POST", { ...body, requestKey: last.key });
+      sessionStorage.removeItem(key);
       if (!live.current) return;
       setInput("");
       setConsultMode("");
@@ -1717,7 +1725,7 @@ export default function PersonalAgent({
                       { id: "knowledge", label: "教顾客懂行", action: "consult", mode: "knowledge" },
                       { id: "sales", label: "顾客这么问", action: "consult", mode: "sales_coach" },
                       { id: "playbook", label: "搞个活动", action: "consult", mode: "playbook" },
-                      { id: "material", label: "做展架海报", action: "material" },
+                      { id: "material", label: "做宣传物料", action: "material" },
                     ];
                 const selectedScenario = scenarioList.find((s) => s.id === activeScenario);
                 return (
@@ -1823,6 +1831,7 @@ export default function PersonalAgent({
                                 runConsult({
                                   mode: selectedScenario.mode,
                                   query: pick.query,
+                                  assetId: pick.assetId,
                                 })
                               }
                             >
@@ -1955,8 +1964,8 @@ export default function PersonalAgent({
                             knowledgeCard={m.knowledgeCard}
                             busy={!!busy}
                             onSignal={sendSignal}
-                            onRestyle={(sourceCard, theme) =>
-                              convertConsult(sourceCard, "knowledge_card", { theme })
+                            onRestyle={(sourceCard, theme, format) =>
+                              convertConsult(sourceCard, format, { theme })
                             }
                             tip={tip}
                           />
@@ -2438,6 +2447,7 @@ export default function PersonalAgent({
         <Modal title="线下门店物料（直接发广告店印）" onClose={() => setPanel("")}>
           <MaterialBuilderForm
             specs={materialSpecs}
+            placements={home.scenarios?.find((s) => s.id === "material")?.placements}
             assets={data.assets}
             busy={!!busy}
             onQuote={quoteMaterial}

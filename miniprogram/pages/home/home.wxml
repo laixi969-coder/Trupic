@@ -23,13 +23,17 @@
           <text>第 1/2 步 · 你是做什么生意的？</text>
           <button class="onboard-back" bindtap="homeSkipOnboarding">先随便看看</button>
         </view>
-        <view class="chip-wrap">
-          <button wx:for="{{homeIndustryPresets}}" wx:key="id" class="pick-chip {{homeDraftIndustry===item.label?'active':''}}" data-label="{{item.label}}" data-role="{{item.defaultRole}}" bindtap="homePickIndustry">{{item.label}}</button>
+        <view class="industry-filters">
+          <input class="onboard-input" value="{{homeIndustrySearch}}" maxlength="80" placeholder="搜行业，如奶茶、汽修" aria-label="搜索或填写行业" confirm-type="search" bindinput="homeInputIndustry" bindconfirm="homeConfirmIndustry"/>
+          <picker mode="selector" range="{{homeIndustryCategories}}" value="{{homeCategoryIndex}}" bindchange="homePickIndustryCategory" aria-label="按类别浏览行业">
+            <view class="industry-category">{{homeIndustryCategory || '更多行业'}} ▾</view>
+          </picker>
         </view>
-        <view class="onboard-custom">
-          <input class="onboard-input" value="{{homeDraftIndustry}}" maxlength="40" placeholder="其他行业直接写，如：水果店" bindinput="homeInputIndustry"/>
-          <button class="onboard-next" bindtap="homeNextOnboardStep" disabled="{{!homeDraftIndustry}}">下一步</button>
+        <view wx:if="{{homeSearchLabel}}" class="industry-count">{{homeIndustryResults.length ? '找到 ' + homeIndustryResults.length + ' 个行业' : '还没有匹配的行业，可以直接使用你填的名称。'}}</view>
+        <view class="industry-results">
+          <button wx:for="{{homeIndustryResults}}" wx:key="id" class="pick-chip {{homeDraftIndustry===item.label?'active':''}}" data-label="{{item.label}}" data-role="{{item.defaultRole}}" bindtap="homePickIndustry">{{item.label}}</button>
         </view>
+        <button wx:if="{{homeSearchLabel && !homeIndustryExact}}" class="use-industry" bindtap="homeUseTypedIndustry">使用“{{homeSearchLabel}}”作为我的行业</button>
         <button class="photo-rec-btn" bindtap="homeRecognizePhoto" disabled="{{homeRecognizingPhoto}}">{{homeRecognizingPhoto?'正在看图识别行业…':'📷 懒得选？拍张商品图，我来认'}}</button>
         <view wx:if="{{homePhotoRecHint}}" class="photo-rec-hint">{{homePhotoRecHint}}</view>
       </view>
@@ -97,7 +101,7 @@
       <view wx:elif="{{homeActiveScenario==='material'}}" class="quick-panel">
         <view class="quick-head">打算放在哪里用？点一下直接帮你配规格</view>
         <view class="chip-wrap">
-          <button wx:for="{{homeMaterialPlaces}}" wx:key="id" class="pick-chip" data-item="{{item}}" bindtap="homeTapMaterialPlace">{{item.label}}</button>
+          <button wx:for="{{homeMaterialPlaces}}" wx:key="id" class="pick-chip" data-item="{{item}}" bindtap="homeTapMaterialPlace">{{item.label}} · {{item.desc}}</button>
         </view>
       </view>
       <view wx:elif="{{homeActivePicks.length}}" class="quick-panel">

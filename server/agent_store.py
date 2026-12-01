@@ -34,6 +34,11 @@ def initialize():
             role TEXT NOT NULL, kind TEXT NOT NULL, content TEXT NOT NULL, created TEXT NOT NULL, request_key TEXT,
             UNIQUE(conversation,request_key));
         CREATE INDEX IF NOT EXISTS message_history ON agent_message(conversation,seq);
+        CREATE TABLE IF NOT EXISTS agent_consult_request(
+            user_seq INTEGER PRIMARY KEY, assistant_seq INTEGER NOT NULL,
+            tenant TEXT NOT NULL, conversation TEXT NOT NULL, input TEXT NOT NULL,
+            result TEXT, created TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS agent_task(id TEXT PRIMARY KEY, tenant TEXT NOT NULL, conversation TEXT NOT NULL,
             revision INTEGER NOT NULL, status TEXT NOT NULL, input TEXT NOT NULL, brief TEXT NOT NULL DEFAULT '{}',
             quote TEXT, quote_id TEXT, cost INTEGER, options TEXT NOT NULL DEFAULT '[]', locked TEXT,
@@ -160,6 +165,9 @@ def initialize():
           FROM agent_task WHERE id=json_extract(NEW.spec,'$.plan.agentTask') AND tenant=NEW.tenant;
         END;
         """)
+        # Completed turns already retain their result in the conversation. Do
+        # not keep the temporary merchant profile and memory snapshot as well.
+        c.execute("UPDATE agent_consult_request SET input='{}' WHERE result IS NOT NULL AND input!='{}'")
         _ensure_column(c, "agent_memory", "status", "TEXT NOT NULL DEFAULT 'confirmed'")
         _ensure_column(c, "agent_memory", "source_message_id", "INTEGER")
         _ensure_column(c, "agent_memory", "expires_at", "TEXT")

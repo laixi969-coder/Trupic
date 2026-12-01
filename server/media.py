@@ -334,6 +334,10 @@ def render(
     custom_font=None,
     repair=False,
 ):
+    if kind == "video" and plan.get("knowledgeVisual"):
+        from .knowledge_film import render as render_knowledge_film
+        return render_knowledge_film(folder, plan, copy, custom_font)
+
     from .posters import poster
     from .motion import frame
     from .campaign import storyboard

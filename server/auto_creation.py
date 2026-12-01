@@ -102,7 +102,8 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     brief, extra = services["string"](v.get("brief"), 1200), services["string"](v.get("facts"), 400)
     if len(brief) < 2:
         raise ValueError("请用一句话描述想推广什么、希望得到什么。")
-    route = route_request(brief)
+    knowledge = (agent_context or {}).get("knowledgeVisual")
+    route = dict(workflow=None, roles=["copy", "motion"]) if knowledge else route_request(brief)
     mode = v.get("deliveryMode")
     if mode is not None and mode not in ("image", "video"):
         raise ValueError("请选择图文或视频。")
@@ -134,11 +135,11 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
             return dict(ready=False, message="请补充品牌名和主色，例如「品牌名为弦声，品牌色 #945138」，也可以使用已保存的品牌规范。", questions=[])
         asset_id = asset_id or kit.get("logo", "")
     asset = json.loads(services["owner"](c, "asset", asset_id, tenant)["info"]) if asset_id else {}
-    if agent_context and mode == "video" and not asset and re.search(r"商品图|单图带货|带货(?:短)?视频", brief):
+    if agent_context and not knowledge and mode == "video" and not asset and re.search(r"商品图|单图带货|带货(?:短)?视频", brief):
         return dict(ready=False, message="请上传这件商品的照片，我会用原图编排镜头和口播。", questions=[])
     roles = list(route["roles"])
     visual = roles != ["copy"]
-    fidelity = visual and services["FIDELITY"].search(brief)
+    fidelity = visual and not knowledge and services["FIDELITY"].search(brief)
     confirmed = v.get("assetConfirmed") is True
     if not asset and (fidelity or route["workflow"] in {"brand", "launch", "mockup", "live", *SHOP_PAGES}):
         return dict(ready=False, message="请上传能看清商品外观与标识的照片。", questions=[])
@@ -153,7 +154,7 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     questions = []
     if route["workflow"] in SHOP_PAGES and not lines:
         questions.append("请补充这款商品的一项已确认细节、用途或规格，供卖点和选购资料使用。")
-    if route["workflow"] == "promotion" or re.search(r"促销|优惠|折扣|满减", visual_requests(brief)):
+    if not knowledge and (route["workflow"] == "promotion" or re.search(r"促销|优惠|折扣|满减", visual_requests(brief))):
         if not OFFER.search(facts) and not re.search(r"[￥¥]\s*\d|买.{1,4}送|满.{1,6}减", facts):
             questions.append("请补充实际价格或优惠内容。")
         time_source = facts + " " + visual_requests(brief)
@@ -230,6 +231,9 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     elif price:
         cp["offer"] = price.group()
     cp["review"] = "文案、画面与分镜共用本次商品资料；原图像素和成品文字在导出后复检。"
+    if knowledge:
+        cp.update(title=knowledge["title"], body="\n".join(knowledge["points"]), cta="", terms="", offer="",
+                  engine="已选科普内容", review="画面、配文和字幕共用确认的科普要点。")
     shared_id = ident()
     common = dict(id=shared_id, product=product, request=brief, facts=lines, title=cp["title"], body=cp["body"], cta=cp["cta"], terms=cp["terms"], offer=cp["offer"], concept=base["plan"].get("posterArt",{}).get("concept",""), sourceAsset=asset_id, brand=kit, roles=roles)
     specs=[]
@@ -275,6 +279,8 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
                 raise ValueError("H3 经济背景用于上传商品图的 15 秒口播短片。")
         if role not in ("copy","poster","alternate"):
             p["bundleRole"]=role
+        if knowledge and kind == "video":
+            p["knowledgeVisual"] = knowledge
         attach(p,kind,workflow=route["workflow"], overrides=overrides)
         # Recompile the visual brief for each output, retaining the shared facts
         # and exact copy. No model/API calls are needed for this path.
@@ -309,6 +315,8 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         label = f"{seconds} 秒商品短片" if mode == "video" and role == "motion" else "另一版海报" if role == "alternate" else (LABELS.get(role) or ROLE_NAMES[role])
         if p.get("productNarration"):
             label = f"{seconds} 秒商品口播短片"
+        if knowledge and kind == "video":
+            label = f"{seconds} 秒手绘科普动画"
         specs.append(dict(role=role,label=label,spec=spec))
     from . import model
     notes = ["已采用商家提供的商品图与资料。" if asset else "根据经营需求与已确认资料创作，配图使用示意场景或文字构图。"]
@@ -321,7 +329,9 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     if model.route("text")["model"]:
         notes.append("文案由后台所选模型制作，并统一用于图片和短片。")
     if "motion" in roles:
-        if common.get("videoMotion") == "local":
+        if knowledge:
+            notes = ["按科普要点逐镜绘制，交付带配乐的动画、中文字幕与可编辑分镜。"]
+        elif common.get("videoMotion") == "local":
             notes.append("商品原图在本地编排运镜、字幕与声音。")
         elif common.get("videoMotion") == "economy":
             notes.append("H3 生成 9 秒动态环境，随后在本地编排成 15 秒商品口播片。")
@@ -363,7 +373,7 @@ def register(app, services):
                           "modelPosterReview": cp.get("modelPosterReview") if done else None,
                           "offerPoster": base + "/offer-poster" if done and spec["kind"] == "video" and cp.get("merchantOfferProof") else None,
                           "post": base + "/post" if done and spec["kind"] == "video" else None,
-                          "subtitles": base + "/subtitles" if done and spec["kind"] == "video" and cp.get("narration") else None,
+                          "subtitles": base + "/subtitles" if done and spec["kind"] == "video" and (cp.get("narration") or spec["plan"].get("knowledgeVisual")) else None,
                           "directions":spec["plan"].get("promptBrief", {}).get("prompts", {}),
                           "copyEngine":cp.get("engine") if cp else None, "kind":spec["kind"],"state":job["state"],"copyReady":bool(job["copy_checkpoint"]),"error":job["error"],"work":job["work"],"preview":base+"/poster" if done and spec["kind"]!="copy" else None,"video":base+"/video" if done and spec["kind"]=="video" else None,"text":"\n\n".join(cp[k] for k in ("title","body","cta") if cp.get(k)) if done and spec["kind"]=="copy" else None,"download":base+"/download" if done else None})
         complete=bool(items) and all(i["state"]=="complete" for i in items)

@@ -17,6 +17,28 @@ class DailyAssistantV51Tests(TestCase):
     def credits(self):
         return self.c.get("/api/state").json["credits"]
 
+    def test_industry_picker_keeps_selected_trade_and_custom_domain(self):
+        from server import daily_assistant
+
+        catalog = self.c.get("/api/agent").json["industryPresets"]
+        self.assertEqual(len({row["id"] for row in catalog}), len(catalog))
+        for row in catalog:
+            self.assertEqual(daily_assistant.normalize_industry_key(row["label"]), row["label"])
+        self.assertGreaterEqual(len({row["category"] for row in catalog}), 12)
+        self.assertLess(sum(row["featured"] for row in catalog), 12)
+        for alias, label in (("奶茶店", "奶茶 / 果饮"), ("补胎", "汽车维修 / 保养"), ("房产经纪人", "房产中介 / 租售")):
+            self.assertIn(alias, next(row["aliases"] for row in catalog if row["label"] == label))
+            self.assertEqual(daily_assistant.normalize_industry_key(alias), label)
+        self.assertFalse(daily_assistant.is_insurance_context("房产经纪人"))
+        self.assertEqual(daily_assistant.detect_risk_level("洗车 / 汽车美容"), "L1")
+        self.assertEqual(daily_assistant.detect_risk_level("口腔 / 牙科"), "L3")
+        for name in ("奶茶 / 果饮", "珐琅材料修复工作室"):
+            result = post(self.c, "agent/profile/quick", industry=name, businessRole="solo_advisor")
+            self.assertEqual(result.status_code, 200, result.json)
+            home = self.c.get("/api/agent").json
+            self.assertEqual((home["industry"], home["businessRole"]), (name, "solo_advisor"))
+            self.assertFalse(any("普洱" in item["title"] for item in home["recommendations"]))
+
     def test_c01_zero_ai_cold_start_and_one_tap_puerh_consult(self):
         home0 = self.c.get("/api/agent").json
         self.assertTrue(home0["needsOnboarding"])

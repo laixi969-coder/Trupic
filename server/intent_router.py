@@ -13,6 +13,9 @@ Design principles (fast/slow separation):
 import json
 import os
 import re
+from .design import visual_requests
+from .knowledge_visuals import requested_format
+from .material_formats import MATERIAL_PATTERN
 
 VALID_INTENTS = frozenset(
     {
@@ -55,25 +58,14 @@ _CONTENT_PLAN_RE = re.compile(
     r"(?:排个|出个|做个|规划).{0,8}(?:3天|三天|7天|七天|一周|这周|30天|一个月).{0,8}(?:发圈|朋友圈|内容|选题)计划"
 )
 _PRODUCTION_OVERRIDE_RE = re.compile(
-    r"(?:做张|做个|生成|拍条|拍个|出张|出一张|画一张|设计|印个|打个).{0,12}(?:海报|主图|配图|长图|品牌物料|品牌规范卡|品牌应用卡|品牌横幅|品牌识别|详情页|套图|视频|短片|口播|展架|易拉宝|地贴|墙贴|玻璃贴|桌牌|台卡|展板|PDF)"
+    r"(?:制作|做|生成|拍条|拍个|出张|出一张|画|设计|印|打个).{0,18}?"
+    rf"(?P<artifact>漫画|手绘图解|手绘科普|图解科普|科普图解|动画|海报|主图|配图|长图|品牌物料|品牌规范卡|品牌应用卡|品牌横幅|品牌识别|详情页|套图|视频|短片|口播|PDF|{MATERIAL_PATTERN.pattern})", re.I
 )
-
-_OFFLINE_MATERIAL_PATTERNS = [
-    ("floor_sticker", re.compile(r"地贴|跳远(?:刻度|距离)?贴")),
-    ("rollup", re.compile(r"易拉宝")),
-    ("x_stand", re.compile(r"X\s*展架|展架", re.I)),
-    ("wall_sticker", re.compile(r"墙贴|玻璃贴|橱窗贴")),
-    ("table_card", re.compile(r"桌牌|台卡|桌面立牌|价目表")),
-    ("board", re.compile(r"展板|门口牌|促销牌|KT\s*板", re.I)),
-]
 
 
 def detect_material_kind(text):
-    raw = (text or "").strip()
-    for kind, pat in _OFFLINE_MATERIAL_PATTERNS:
-        if pat.search(raw):
-            return kind
-    return None
+    match = MATERIAL_PATTERN.search(text or "")
+    return match.lastgroup if match else None
 
 DECISION_PROMPT = (
     "你是响指出片商家助理的极速意图路由器，只输出一行 JSON，不做业务回答。\n"
@@ -126,8 +118,19 @@ def classify_fast(text, *, has_active_task=False):
             )
 
     # Explicit production artifact request always wins over consult heuristics
-    if _PRODUCTION_OVERRIDE_RE.search(raw):
-        mat_kind = detect_material_kind(raw)
+    positive = visual_requests(raw)
+    artifact = _PRODUCTION_OVERRIDE_RE.search(positive)
+    visual = requested_format(raw)
+    if visual and not has_active_task and not (artifact and detect_material_kind(artifact["artifact"])):
+        return dict(intent="fast_consult", mode="knowledge", visualFormat=visual,
+                    payload=raw, confidence=.95, source="fast")
+    if artifact:
+        mat_kind = detect_material_kind(artifact["artifact"])
+        if mat_kind and (
+            re.search(r"(?:电子(?:版)?|数字版|手机(?:上发的|用的|版)|线上用的)\s*$", positive[:artifact.start("artifact")])
+            or re.match(r"(?:的)?(?:海报|宣传图|配图|电子版)", positive[artifact.end("artifact"):])
+        ):
+            mat_kind = None
         return dict(
             intent="production",
             mode=None,

@@ -22,6 +22,8 @@ from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 from .store import DATA, dump, ident
+from .material_formats import PAPER_FORMATS, paper_specs
+from . import paper_goods
 
 PT_PER_MM = 72.0 / 25.4
 ROOT_DIR = Path(__file__).resolve().parent
@@ -148,6 +150,7 @@ DEFAULT_SPECS = [
         "notes": "近看精印物料，配图建议 ≥200 DPI。",
         "credit_cost": 4,
     },
+    *paper_specs(),
 ]
 
 _FONT_CACHE = {}
@@ -198,6 +201,7 @@ def list_specs(c):
             "bleedMm": r["bleed_mm"],
             "safeZones": json.loads(r["safe_zones"]),
             "minDpi": r["min_dpi"],
+            "minHeightMm": 50 if r["kind"] in PAPER_FORMATS else 100,
             "viewingDistance": r["viewing_distance"],
             "notes": r["notes"],
             "creditCost": r["credit_cost"],
@@ -772,8 +776,9 @@ def preflight_material(spec, params, asset_path=None, qr_asset_path=None):
     style = (params.get("style") or "editorial").strip()
     if style not in VALID_STYLE_IDS:
         style = "editorial"
-    if not (80 <= width_mm <= 3000 and 100 <= height_mm <= 5000):
-        raise ValueError("成品物理尺寸需在 80–3000mm（宽）× 100–5000mm（高）范围内。")
+    min_height = 50 if kind in PAPER_FORMATS else 100
+    if not (80 <= width_mm <= 3000 and min_height <= height_mm <= 5000):
+        raise ValueError(f"成品物理尺寸需在 80–3000mm（宽）× {min_height}–5000mm（高）范围内。")
     if not (0 <= bleed_mm <= 20):
         raise ValueError("出血尺寸需在 0–20mm 范围内。")
 
@@ -805,7 +810,7 @@ def preflight_material(spec, params, asset_path=None, qr_asset_path=None):
     right_mm = min(safe.get("right_mm", 25), max(10, int(width_mm * 0.1)))
     content_w = width_mm - left_mm - right_mm
     content_h = height_mm - top_mm - bottom_mm
-    if content_w < 40 or content_h < 50:
+    if content_w < 40 or content_h < (34 if kind in PAPER_FORMATS else 50):
         raise ValueError("扣除安全边距后排版区过小，请调大尺寸。")
 
     warnings = []
@@ -816,6 +821,8 @@ def preflight_material(spec, params, asset_path=None, qr_asset_path=None):
             iw, ih = im.size
         box_w_mm = content_w * 0.92
         box_h_mm = content_h * 0.38
+        if kind in PAPER_FORMATS:
+            box_w_mm, box_h_mm = paper_goods.photo_area(dict(width=content_w, height=content_h), kind)
         scale = min(box_w_mm / max(1, iw), box_h_mm / max(1, ih))
         placed_w_mm = iw * scale
         placed_h_mm = ih * scale
@@ -919,7 +926,8 @@ def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None)
     plate_pil = None
     plate_box_trim = None
     used_merchant_photo = False
-    if kind != "floor_sticker":
+    paper_image = None
+    if kind not in PAPER_FORMATS and kind != "floor_sticker":
         src_img = None
         if asset_path and Path(asset_path).is_file() and pf["imageResolutionOk"]:
             src_img = Path(asset_path)
@@ -940,7 +948,9 @@ def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None)
     safe_zone_passed = True
     used_elements_bounds = []
 
-    if kind == "floor_sticker":
+    if kind in PAPER_FORMATS:
+        paper_image, ops, image_xobjects = paper_goods.compose(pf, asset_path, qr_matrix, qr_pil)
+    elif kind == "floor_sticker":
         # High-energy athletic track commercial floor sticker (exact 1:1 mm calibration!)
         track_bg = (26, 26, 28)
         lane_red = (206, 44, 30)
@@ -1297,18 +1307,11 @@ def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None)
 
     preview_path = out_dir / "preview.png"
     guide_path = out_dir / "preview_guides.png"
-    _render_preview_pngs(
-        pf,
-        art,
-        plate_pil,
-        plate_box_trim,
-        used_merchant_photo,
-        qr_matrix,
-        qr_box_trim,
-        preview_path,
-        guide_path,
-        qr_pil=qr_pil,
-    )
+    if paper_image is not None:
+        _save_guides(paper_image, pf, paper_image.width / pw_mm, preview_path, guide_path)
+    else:
+        _render_preview_pngs(pf, art, plate_pil, plate_box_trim, used_merchant_photo,
+                             qr_matrix, qr_box_trim, preview_path, guide_path, qr_pil=qr_pil)
 
     report = {
         **pf,
@@ -1529,8 +1532,16 @@ def _render_preview_pngs(
         if kind == "rollup" and sb["bottom"] >= 150:
             draw.rectangle([0, px(bl + h_mm - sb["bottom"] * 0.85), W, H], fill=art["panel"])
 
-    im.save(preview_path, format="PNG")
+    return _save_guides(im, pf, scale, preview_path, guide_path)
 
+
+def _save_guides(im, pf, scale, preview_path, guide_path):
+    w_mm, h_mm, bl = pf["widthMm"], pf["heightMm"], pf["bleedMm"]
+    sb, kind = pf["safeBoxMm"], pf["kind"]
+    def px(mm):
+        return round(mm * scale)
+
+    im.save(preview_path, format="PNG")
     guide = im.copy()
     gdraw = ImageDraw.Draw(guide)
     gdraw.rectangle([px(bl), px(bl), px(bl + w_mm), px(bl + h_mm)], outline=(30, 120, 210), width=2)
@@ -1566,6 +1577,10 @@ def render_quote_preview_data_url(spec, params, asset_path=None, qr_asset_path=N
     qr_pil = None
     if not qr_matrix and pf.get("qrMode") == "embedded_image" and qr_asset_path and Path(qr_asset_path).is_file():
         qr_pil, _ = _prepare_qr_plate(qr_asset_path, size_px=360)
+
+    if pf["kind"] in PAPER_FORMATS:
+        im, _, _ = paper_goods.compose(pf, asset_path, qr_matrix, qr_pil)
+        return _watermarked_preview(im)
 
     plate_pil = None
     plate_box_trim = None
@@ -1610,19 +1625,21 @@ def render_quote_preview_data_url(spec, params, asset_path=None, qr_asset_path=N
         im = _render_preview_pngs(
             pf, art, plate_pil, plate_box_trim, used_merchant_photo, qr_matrix, qr_box_trim, p1, p2, qr_pil=qr_pil
         )
-        im.thumbnail((420, 620), Image.Resampling.LANCZOS)
-        w, h = im.size
-        overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        od = ImageDraw.Draw(overlay)
-        band_h = 34
-        od.rectangle([0, h // 2 - band_h // 2, w, h // 2 + band_h // 2], fill=(20, 24, 22, 138))
-        wf = _pil_font(SANS_FONT_PATH, 14)
-        od.text((w // 2, h // 2), "样稿预览 · 确认后导出高清矢量 PDF", fill=(255, 250, 238, 235), font=wf, anchor="mm")
-        combined = Image.alpha_composite(im.convert("RGBA"), overlay).convert("RGB")
-        buf = io.BytesIO()
-        combined.save(buf, format="JPEG", quality=78)
-        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-        return f"data:image/jpeg;base64,{b64}"
+        return _watermarked_preview(im)
+
+
+def _watermarked_preview(im):
+    im.thumbnail((420, 620), Image.Resampling.LANCZOS)
+    w, h = im.size
+    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    od.rectangle([0, h // 2 - 17, w, h // 2 + 17], fill=(20, 24, 22, 138))
+    od.text((w // 2, h // 2), "样稿预览 · 确认后导出高清矢量 PDF", fill=(255, 250, 238, 235),
+            font=_pil_font(SANS_FONT_PATH, 14), anchor="mm")
+    combined = Image.alpha_composite(im.convert("RGBA"), overlay).convert("RGB")
+    buf = io.BytesIO()
+    combined.save(buf, format="JPEG", quality=78)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
 
 
 KNOWLEDGE_CARD_THEMES = {

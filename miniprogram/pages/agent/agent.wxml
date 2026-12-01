@@ -15,6 +15,9 @@
       <button wx:for="{{scenarios}}" wx:key="id" class="scenario-pill {{consultMode && item.mode===consultMode ? 'active' : ''}}" data-item="{{item}}" bindtap="tapScenario" disabled="{{busy}}">{{item.label}}</button>
     </view>
   </view>
+  <view wx:if="{{!turns.length && consultMode && consultPicks.length}}" class="quick-row">
+    <button wx:for="{{consultPicks}}" wx:key="label" class="scenario-pill" data-item="{{item}}" bindtap="tapConsultPick" disabled="{{busy}}">{{item.label}}</button>
+  </view>
   <view wx:for="{{turns}}" wx:key="seq" id="{{item.card ? 'task-' + item.card.id : 'turn-' + item.seq}}" class="turn {{item.role}} {{item.card ? 'task-card' : ''}} {{item.card && item.card.id === focusedTask ? 'focused-card' : ''}}">
     <block wx:if="{{item.kind==='consult' && item.card}}">
       <view class="between">
@@ -50,6 +53,8 @@
       </block>
 
       <view wx:for="{{item.card.keyPoints}}" wx:for-item="pt" wx:key="*this" class="sub">· {{pt}}</view>
+      <view wx:if="{{item.card.sourceCaption}}" class="sub">{{item.card.sourceCaption}}</view>
+      <button wx:if="{{item.card.sourceLink}}" class="small-action" data-text="{{item.card.sourceLink}}" bindtap="copy">复制资料链接</button>
       <view wx:if="{{item.card.photoPairing && item.card.photoPairing.length}}" class="pairing-box">
         <view class="sub">📷 朋友圈凑图建议：</view>
         <view wx:for="{{item.card.photoPairing}}" wx:for-item="pp" wx:key="*this" class="sub">{{pp}}</view>
@@ -91,16 +96,18 @@
       </view>
     </block>
     <block wx:elif="{{item.kind==='knowledge_card' && item.knowledgeCard}}">
-      <view class="between"><view class="card-state">干货知识卡 · 3:4 朋友圈图</view><text class="sub">免费</text></view>
+      <view class="between"><view class="card-state">{{item.knowledgeCard.formatLabel || "干货知识卡"}} · 3:4 朋友圈图</view><text class="sub">免费</text></view>
       <view class="request-line">{{item.knowledgeCard.headline}}</view>
-      <image class="mat-preview-img" src="{{apiBase + item.knowledgeCard.imageUrl}}" mode="widthFix" data-url="{{item.knowledgeCard.imageUrl}}" bindtap="previewServerImage"/>
+      <image class="mat-preview-img" src="{{previewFiles[item.knowledgeCard.id]}}" mode="widthFix" data-url="{{item.knowledgeCard.imageUrl}}" bindtap="previewServerImage"/>
       <view class="quick-row">
-        <button class="scenario-pill {{item.knowledgeCard.theme==='paper'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-theme="paper" bindtap="restyleKnowledgeCard" disabled="{{busy}}">纸感墨绿</button>
-        <button class="scenario-pill {{item.knowledgeCard.theme==='warm'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-theme="warm" bindtap="restyleKnowledgeCard" disabled="{{busy}}">暖橘日常</button>
-        <button class="scenario-pill {{item.knowledgeCard.theme==='slate'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-theme="slate" bindtap="restyleKnowledgeCard" disabled="{{busy}}">清爽灰蓝</button>
+        <button class="scenario-pill {{item.knowledgeCard.theme==='paper'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.knowledgeCard.format}}" data-theme="paper" bindtap="restyleKnowledgeCard" disabled="{{busy}}">纸感墨绿</button>
+        <button class="scenario-pill {{item.knowledgeCard.theme==='warm'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.knowledgeCard.format}}" data-theme="warm" bindtap="restyleKnowledgeCard" disabled="{{busy}}">暖橘日常</button>
+        <button class="scenario-pill {{item.knowledgeCard.theme==='slate'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.knowledgeCard.format}}" data-theme="slate" bindtap="restyleKnowledgeCard" disabled="{{busy}}">清爽灰蓝</button>
       </view>
       <view class="quick-row">
         <button class="primary" data-url="{{item.knowledgeCard.imageUrl}}" data-post="{{item.knowledgeCard.socialPost}}" bindtap="saveKnowledgeCard" disabled="{{busy}}">存图并复制配文</button>
+        <button wx:if="{{item.knowledgeCard.svgUrl}}" class="small-action" data-url="{{item.knowledgeCard.svgUrl}}" data-name="科普图.svg" bindtap="shareDrawing">导出 SVG</button>
+        <button wx:if="{{item.knowledgeCard.drawingUrl}}" class="small-action" data-url="{{item.knowledgeCard.drawingUrl}}" data-name="科普图.excalidraw" bindtap="shareDrawing">导出白板源稿</button>
       </view>
     </block>
     <block wx:elif="{{item.kind==='material_quote' && item.quote}}">
@@ -118,7 +125,7 @@
     <block wx:elif="{{item.kind==='material_result' && item.material}}">
       <view class="between"><view class="card-state">制作版 PDF 已就绪</view><text class="sub">{{item.material.report.widthMm}}×{{item.material.report.heightMm}}mm</text></view>
       <view class="request-line">{{item.material.title}}</view>
-      <image class="mat-preview-img" src="{{apiBase + (materialGuides[item.material.id] ? item.material.guideUrl : item.material.previewUrl)}}" mode="widthFix" data-url="{{materialGuides[item.material.id] ? item.material.guideUrl : item.material.previewUrl}}" bindtap="previewServerImage"/>
+      <image class="mat-preview-img" src="{{previewFiles[item.material.id + (materialGuides[item.material.id] ? '_guide' : '')]}}" mode="widthFix" data-url="{{materialGuides[item.material.id] ? item.material.guideUrl : item.material.previewUrl}}" bindtap="previewServerImage"/>
       <view class="sub">印前规格：{{item.material.report.textMode}} · {{item.material.report.colorSpace}}</view>
       <view class="quick-row">
         <button class="primary" data-material="{{item.material}}" bindtap="shareMaterialPdf" disabled="{{busy}}">直接微信发给广告店打印</button>
@@ -185,8 +192,8 @@
       <button class="scenario-pill {{materialForm.style==='clean_paper'?'active':''}}" data-style="clean_paper" bindtap="pickMaterialStyle">干净纸感风</button>
     </view>
     <input class="mp-field" maxlength="40" placeholder="主标题（必填），如：立定跳远赢折扣 / 古树熟普免费试喝" value="{{materialForm.title}}" data-key="title" bindinput="materialInput"/>
-    <input class="mp-field" maxlength="80" placeholder="优惠或亮点（选填），如：最高 7.8 折" value="{{materialForm.subtitle}}" data-key="subtitle" bindinput="materialInput"/>
-    <input class="mp-field" maxlength="200" placeholder="活动规则（选填，分号隔开）" value="{{materialForm.details}}" data-key="details" bindinput="materialInput"/>
+    <input class="mp-field" maxlength="80" placeholder="副标题、规格或价格（选填）" value="{{materialForm.subtitle}}" data-key="subtitle" bindinput="materialInput"/>
+    <input class="mp-field" maxlength="200" placeholder="项目与价格、使用说明或活动规则（分号隔开）" value="{{materialForm.details}}" data-key="details" bindinput="materialInput"/>
     <view wx:if="{{materialForm.specKind!=='floor_sticker'}}" class="quick-row">
       <button class="small-action" bindtap="uploadMaterialQr" disabled="{{busy}}">{{materialForm.qrAsset || materialForm.qrUrl ? '已加二维码（重传）' : '📷 传微信/群二维码截图'}}</button>
     </view>

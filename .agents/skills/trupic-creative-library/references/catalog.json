@@ -2,6 +2,34 @@
   "schemaVersion": 1,
   "skills": [
     {
+      "id": "knowledge_drawing", "name": "科普漫画与手绘图解", "category": "图画科普", "status": "integrated", "version": "1.0.0",
+      "source": {"title": "Excalidraw 场景与图元", "url": "https://github.com/excalidraw/excalidraw", "kind": "开放文件格式的本地适配", "definitionAvailable": true, "observed": "2026-12-01"},
+      "inputs": ["顾客问题", "已确认的科普要点"], "output": "漫画分格或关联图解、PNG 和 Excalidraw 源文件",
+      "instructions": {"copy": "提问使用顾客疑问，各格解释保留知识卡原意。", "image": "漫画先提出问题，再用人物对话与实物特写逐格解释。图解用独立插图和标注对应各个要点。", "video": "", "qa": "逐格核对阅读顺序、原文和插图对应关系，保留虚构情景及适用范围说明。"},
+      "limits": "使用 TruPic 原创图元与本地排版。", "match": [], "workflow": null
+    },
+    {
+      "id": "knowledge_vector", "name": "可编辑科普插图", "category": "图画科普", "status": "integrated", "version": "1.0.0",
+      "source": {"title": "Penpot 矢量设计", "url": "https://github.com/penpot/penpot", "kind": "SVG 图层适配", "definitionAvailable": true, "observed": "2026-12-01"},
+      "inputs": ["已排版的科普画面"], "output": "分组保留图形和文字的 SVG",
+      "instructions": {"copy": "", "image": "按标题、分格和来源分组，保留文字与插图的独立矢量对象。", "video": "", "qa": "逐格比较 SVG 与分享图的文字和元素位置。"},
+      "limits": "SVG 可置入设计画布编辑，中文显示使用设备字体。", "match": [], "workflow": null
+    },
+    {
+      "id": "knowledge_motion", "name": "逐笔科普动画", "category": "图画科普", "status": "integrated", "version": "1.0.0",
+      "source": {"title": "Motion Canvas 分镜与动画时序", "url": "https://github.com/motion-canvas/motion-canvas", "kind": "可编辑 Motion Canvas 工程", "definitionAvailable": true, "observed": "2026-12-01"},
+      "inputs": ["已确认的科普脚本和绘图分镜"], "output": "逐笔绘制的 MP4 与 Motion Canvas 工程",
+      "instructions": {"copy": "", "image": "", "video": "先显示本镜的问题或要点，再逐笔勾画相应插图，完成后留出阅读时间。", "qa": "检查每镜的首、中、尾帧以及解码帧数，核对工程内的线条与时长。"},
+      "limits": "成片由本地逐帧渲染，工程可在 Motion Canvas 继续编辑。", "match": [], "workflow": null
+    },
+    {
+      "id": "knowledge_film_edit", "name": "科普脚本配画与字幕", "category": "图画科普", "status": "integrated", "version": "1.0.0",
+      "source": {"title": "MoneyPrinterTurbo 视频制作流程", "url": "https://github.com/harry0703/MoneyPrinterTurbo", "kind": "公开工作流的本地适配", "definitionAvailable": true, "observed": "2026-12-01"},
+      "inputs": ["科普知识点", "时长", "原创插图"], "output": "同步的镜头、字幕文件与配乐轨",
+      "instructions": {"copy": "每镜解释一个知识点，保留关键条件。", "image": "", "video": "用同一镜头时间表组装画面、中文字幕和音乐。", "qa": "逐句核对 SRT 与成片用字，末条结束时间应与视频时长一致。"},
+      "limits": "此形式以字幕和配乐讲解。", "match": [], "workflow": null
+    },
+    {
       "id": "trupic-commercial-visuals",
       "name": "Trupic 商业视觉制作",
       "category": "商业视觉",

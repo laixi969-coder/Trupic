@@ -60,14 +60,6 @@ const scenarioIcons = {
   material: LayoutTemplate,
 };
 
-const mpMaterialPlaces = [
-  { id: "door", specKind: "x_stand", label: "门口立着（展架/易拉宝）", text: "我要做一张放店门口立着的 X 展架宣传图" },
-  { id: "table", specKind: "table_card", label: "桌上摆着（桌牌/台卡）", text: "我要做一张摆在桌上的小桌牌" },
-  { id: "wall", specKind: "wall_sticker", label: "贴墙上（墙贴/玻璃贴）", text: "我要做一张贴在墙上或玻璃门上的宣传贴" },
-  { id: "floor", specKind: "floor_sticker", label: "贴地上（活动地贴）", text: "我要做一张贴在地上的活动地贴" },
-  { id: "phone", specKind: "phone", label: "发手机（朋友圈海报）", text: "我要做一张发朋友圈的手机宣传海报" },
-];
-
 export default function MiniProgramPreview({
   data,
   refresh,
@@ -302,13 +294,13 @@ export default function MiniProgramPreview({
     });
   }
 
-  async function openMaterialBuilder() {
+  async function openMaterialBuilder(specKind) {
     await run("send", async () => {
       if (!materialSpecs.length) {
         const res = await api("/agent/materials/specs");
         if (live.current) setMaterialSpecs(res.specs || []);
       }
-      if (live.current) setShowMaterialModal(true);
+      if (live.current) setShowMaterialModal(specKind);
     });
   }
 
@@ -995,7 +987,7 @@ export default function MiniProgramPreview({
                           <span>打算放在哪里用？点一下配规格（免费先看预览）</span>
                         </div>
                         <div className="da-quick-chips">
-                          {mpMaterialPlaces.map((pl) => (
+                          {(selected.placements || []).map((pl) => (
                             <button
                               key={pl.id}
                               type="button"
@@ -1004,13 +996,13 @@ export default function MiniProgramPreview({
                               onClick={() => {
                                 setActiveScenario("");
                                 if (pl.specKind && pl.specKind !== "phone") {
-                                  openMaterialBuilder();
+                                  openMaterialBuilder(pl.specKind);
                                 } else {
                                   send(pl.text);
                                 }
                               }}
                             >
-                              {pl.label}
+                              {pl.label} · {pl.desc}
                             </button>
                           ))}
                         </div>
@@ -1048,6 +1040,7 @@ export default function MiniProgramPreview({
                                 runConsult({
                                   mode: selected.mode,
                                   query: pick.query,
+                                  assetId: pick.assetId,
                                 })
                               }
                             >
@@ -1254,8 +1247,8 @@ export default function MiniProgramPreview({
                         knowledgeCard={m.knowledgeCard}
                         busy={!!busy}
                         onSignal={sendSignal}
-                        onRestyle={(sourceCard, theme) =>
-                          convertConsult(sourceCard, "knowledge_card", { theme })
+                        onRestyle={(sourceCard, theme, format) =>
+                          convertConsult(sourceCard, format, { theme })
                         }
                         tip={tip}
                       />
@@ -1629,6 +1622,8 @@ export default function MiniProgramPreview({
         <Modal title="做线下门店物料（直接发广告店印）" onClose={() => setShowMaterialModal(false)}>
           <MaterialBuilderForm
             specs={materialSpecs}
+            placements={home.scenarios?.find((s) => s.id === "material")?.placements}
+            initialKind={showMaterialModal}
             assets={data.assets}
             busy={!!busy}
             onQuote={quoteMaterial}

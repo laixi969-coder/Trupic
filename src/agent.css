@@ -2231,7 +2231,14 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+  max-height: 310px;
+  overflow-y: auto;
 }
+.da-industry-filters { display: flex; gap: 8px; }
+.da-industry-filters .da-text-input { flex: 1; min-width: 0; }
+.da-category-select { max-width: 42%; padding: 0 8px; border: 1px solid #cbdccd; border-radius: 12px; background: #f6f9f5; color: #214731; font: inherit; }
+.da-industry-count { margin: 0; font-size: 13px; color: #506457; }
+.da-use-industry { justify-self: start; padding: 8px 0; color: #185632; font: inherit; text-align: left; overflow-wrap: anywhere; }
 .da-industry-tile {
   display: flex;
   align-items: center;
@@ -2249,10 +2256,6 @@
 .da-industry-tile.active {
   border-color: #1a5837;
   background: #eaf5ec;
-}
-.da-industry-emoji {
-  font-size: 18px;
-  line-height: 1;
 }
 .da-custom-row {
   display: flex;

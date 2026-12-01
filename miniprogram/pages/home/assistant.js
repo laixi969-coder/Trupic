@@ -33,6 +33,19 @@ const roleLabels = {
   solo_advisor: "个人顾问",
 };
 
+function industryList(presets, category = "", search = "") {
+  const categories = ["常用行业", ...new Set(presets.map((p) => p.category).filter(Boolean))];
+  const query = search.trim().toLowerCase();
+  const results = presets.filter((p) => query
+    ? [p.label, p.category, ...(p.aliases || [])].some((s) => s && s.toLowerCase().includes(query))
+    : category ? p.category === category : p.featured || !p.category);
+  return {
+    homeIndustrySearch: search, homeSearchLabel: search.trim(), homeIndustryCategories: categories,
+    homeIndustryCategory: category, homeCategoryIndex: Math.max(0, categories.indexOf(category)),
+    homeIndustryResults: results, homeIndustryExact: results.some((p) => p.label.toLowerCase() === query),
+  };
+}
+
 module.exports = {
   data: {
     ...emptyDraft,
@@ -56,6 +69,7 @@ module.exports = {
     homeRecognizingPhoto: false,
     homePhotoRecHint: "",
     homeIndustryPresets: [],
+    ...industryList([]),
     homeBusinessRoles: [],
     homeRecommendations: [],
     homeWeekStrip: [],
@@ -69,13 +83,7 @@ module.exports = {
     homeConsultQuota: null,
     homeRefreshOffset: 0,
     homeSavingProfile: false,
-    homeMaterialPlaces: [
-      { id: "door", specKind: "x_stand", label: "门口立着（展架/易拉宝）", text: "我要做一张放店门口立着的 X 展架宣传图" },
-      { id: "table", specKind: "table_card", label: "桌上摆着（桌牌/台卡）", text: "我要做一张摆在桌上的小桌牌" },
-      { id: "wall", specKind: "wall_sticker", label: "贴墙上（墙贴/玻璃贴）", text: "我要做一张贴在墙上或玻璃门上的宣传贴" },
-      { id: "floor", specKind: "floor_sticker", label: "贴地上（活动地贴）", text: "我要做一张贴在地上的活动地贴" },
-      { id: "phone", specKind: "phone", label: "发手机（朋友圈海报）", text: "我要做一张发朋友圈的手机宣传海报" },
-    ],
+    homeMaterialPlaces: [],
   },
   methods: {
     homeIsReady() {
@@ -87,7 +95,9 @@ module.exports = {
       this.homePhotoPicker = null;
       this.homePhotoVersion = (this.homePhotoVersion || 0) + 1;
       this.homeSummaryVersion = (this.homeSummaryVersion || 0) + 1;
-      this.setData({ ...emptyDraft, homePending: null, homePendingState: "loading", legacyMoment: false });
+      this.setData({ ...emptyDraft, ...industryList([]), homeShowProfile: false, homeNeedsOnboarding: false,
+        homeOnboardingDismissed: false, homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
+        homePending: null, homePendingState: "loading", legacyMoment: false });
     },
     startHomeVoiceController() {
       if (!this.homeIsReady() || this.homeVoice) return;
@@ -178,6 +188,8 @@ module.exports = {
         const recs = result.recommendations || [];
         const role = result.businessRole || "store_owner";
         const industry = result.industry || "";
+        const presets = result.industryPresets || [];
+        const editing = this.data.homeShowProfile || (this.data.homeNeedsOnboarding && !this.data.homeOnboardingDismissed);
         this.setData({
           homePending,
           homePendingState: "ready",
@@ -186,9 +198,10 @@ module.exports = {
           homeRole: role,
           homeRoleLabel: roleLabels[role] || roleLabels.store_owner,
           homeNeedsOnboarding: !!result.needsOnboarding,
-          homeDraftIndustry: this.data.homeShowProfile ? this.data.homeDraftIndustry : industry,
-          homeDraftRole: this.data.homeShowProfile ? this.data.homeDraftRole : role,
-          homeIndustryPresets: result.industryPresets || [],
+          homeDraftIndustry: editing ? this.data.homeDraftIndustry : industry,
+          homeDraftRole: editing ? this.data.homeDraftRole : role,
+          homeIndustryPresets: presets,
+          ...industryList(presets, this.data.homeIndustryCategory, this.data.homeIndustrySearch),
           homeBusinessRoles: result.businessRoles || [],
           homeRecommendations: recs,
           homeWeekStrip: result.weekStrip || [],
@@ -282,24 +295,44 @@ module.exports = {
     },
     homeToggleProfile() {
       if (!this.homeIsReady()) return;
+      const preset = this.data.homeIndustryPresets.find((p) => p.label === this.data.homeIndustry);
       this.setData({
         homeShowProfile: !this.data.homeShowProfile,
         homeOnboardStep: 1,
         homeDraftIndustry: this.data.homeIndustry,
         homeDraftRole: this.data.homeRole || "store_owner",
+        homeDraftProduct: "", homePhotoRecHint: "",
+        ...industryList(this.data.homeIndustryPresets, preset?.category || "", preset ? "" : this.data.homeIndustry),
       });
     },
     homePickIndustry(e) {
       const { label, role } = e.currentTarget.dataset;
+      this.setHomeIndustry(label, role);
+    },
+    setHomeIndustry(label, role) {
       this.setData({
         homeDraftIndustry: label || "",
-        homeDraftRole: role || this.data.homeDraftRole || "store_owner",
+        ...(label === this.data.homeDraftIndustry ? {} : {
+          homeDraftRole: role || this.data.homeRole || "store_owner", homeDraftProduct: "", homePhotoRecHint: "",
+        }),
         homeOnboardStep: 2,
       });
     },
-    homeNextOnboardStep() {
-      if (!(this.data.homeDraftIndustry || "").trim()) return;
-      this.setData({ homeOnboardStep: 2 });
+    homeUseTypedIndustry() {
+      if (!this.data.homeSearchLabel) return;
+      this.setHomeIndustry(this.data.homeSearchLabel);
+    },
+    homeConfirmIndustry() {
+      const results = this.data.homeIndustryResults;
+      const query = this.data.homeSearchLabel.toLowerCase();
+      if (!query) return;
+      const match = results.find((p) => p.label.toLowerCase() === query) || (results.length === 1 ? results[0] : null);
+      if (match) this.setHomeIndustry(match.label, match.defaultRole);
+      else this.homeUseTypedIndustry();
+    },
+    homePickIndustryCategory(e) {
+      const index = Number(e.detail.value);
+      this.setData(industryList(this.data.homeIndustryPresets, index ? this.data.homeIndustryCategories[index] : ""));
     },
     homeBackOnboardStep() {
       this.setData({ homeOnboardStep: 1 });
@@ -313,7 +346,7 @@ module.exports = {
       return this.homeSaveQuickProfile();
     },
     homeInputIndustry(e) {
-      this.setData({ homeDraftIndustry: e.detail.value });
+      this.setData(industryList(this.data.homeIndustryPresets, this.data.homeIndustryCategory, e.detail.value));
     },
     async homeSaveQuickProfile() {
       const industry = (this.data.homeDraftIndustry || "").trim();
@@ -424,6 +457,7 @@ module.exports = {
       this.setData({
         homeActiveScenario: next,
         homeActivePicks: next ? sc.picks || [] : [],
+        homeMaterialPlaces: next ? sc.placements || [] : [],
         homeActiveMode: next ? sc.mode || "" : "",
       });
     },
@@ -471,7 +505,9 @@ module.exports = {
             const uploaded = await api.upload(path);
             const res = await api.request("agent/recognize-photo", "POST", { asset: uploaded.id });
             if (res?.recognized && res.industry) {
+              const preset = this.data.homeIndustryPresets.find((p) => p.label === res.industry);
               this.setData({
+                ...industryList(this.data.homeIndustryPresets, preset?.category || "", preset ? "" : res.industry),
                 homeDraftIndustry: res.industry,
                 homeDraftProduct: res.product || "",
                 homeDraftRole: res.businessRole || "store_owner",
@@ -498,7 +534,7 @@ module.exports = {
         consult: {
           mode: this.data.homeActiveMode || "knowledge",
           query: pick.query,
-          assetId: "",
+          assetId: pick.assetId || "",
         },
       });
     },

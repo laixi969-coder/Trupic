@@ -70,10 +70,10 @@ Page({
     scenarios: [],
     consultQuota: null,
     consultMode: "",
+    consultPicks: [],
     refreshOffset: 0,
     largeText: false,
     expandedSeqs: {},
-    apiBase: "",
     campaignSeq: null,
     campaignDraft: { discountCap: "", timeWindow: "", participationLimit: "每桌限 1 次", safetyConfirmed: false },
     campaignSelectedMap: {},
@@ -83,6 +83,7 @@ Page({
     materialForm: { specKind: "x_stand", style: "editorial", title: "", subtitle: "", details: "", qrUrl: "", qrAsset: "" },
     materialQrHint: "",
     materialGuides: {},
+    previewFiles: {},
   },
   onLoad(query = {}) {
     this.workspace = "";
@@ -99,7 +100,6 @@ Page({
     this.setData({
       workspaceReady: false,
       largeText: !!wx.getStorageSync("trupic.largeText"),
-      apiBase: (() => { try { return api.base(); } catch (_) { return ""; } })(),
     });
     const route = this.entryRoute || {};
     let scrollTask;
@@ -109,7 +109,8 @@ Page({
       if (this.workspace !== home.workspace) {
         this.ref = null;
         this.workspace = home.workspace;
-        this.setData({ chat: null, turns: [], asset: null, assetPhoto: "", blindBriefId: "", text: "", focusedTask: "", showHistory: false });
+        this.previewRequests = new Set();
+        this.setData({ chat: null, turns: [], asset: null, assetPhoto: "", blindBriefId: "", text: "", focusedTask: "", showHistory: false, previewFiles: {}, materialGuides: {} });
       }
       this.setData({
         history: home.conversations,
@@ -199,6 +200,22 @@ Page({
       candidate: (c.candidates || [])[0] || null,
     });
     wx.setStorageSync("trupic.agent." + this.workspace, c.id);
+    this.loadPreviews(c);
+  },
+  loadPreviews(chat) {
+    const pending = this.previewRequests || (this.previewRequests = new Set());
+    for (const m of chat.messages) {
+      const card = m.knowledgeCard || m.material;
+      if (!card) continue;
+      const guide = m.material && this.data.materialGuides[card.id];
+      const id = card.id + (guide ? "_guide" : "");
+      const url = guide ? card.guideUrl : card.imageUrl || card.previewUrl;
+      if (!url || pending.has(id) || this.data.previewFiles[id]) continue;
+      pending.add(id);
+      api.download(url).then((file) => {
+        if (this.previewRequests === pending) this.setData({ ["previewFiles." + id]: file });
+      }).catch(() => {}).finally(() => pending.delete(id));
+    }
   },
   schedule() {
     clearTimeout(this.timer);
@@ -250,10 +267,14 @@ Page({
       return this.runConsult("playbook", "最近客人偏少，推荐一个低成本好执行的门店引流小玩法", "");
     }
     if (sc.action === "consult") {
-      this.setData({ consultMode: sc.mode || "sales_coach", error: "" });
+      this.setData({ consultMode: sc.mode || "sales_coach", consultPicks: sc.picks || [], error: "" });
       return;
     }
     this.setData({ consultMode: "", error: "" });
+  },
+  tapConsultPick(e) {
+    const pick = e.currentTarget.dataset.item;
+    return this.runConsult(this.data.consultMode, pick.query, pick.assetId || "");
   },
   exitConsultMode() {
     this.setData({ consultMode: "" });
@@ -279,15 +300,23 @@ Page({
   },
   runConsult(mode, query, assetId = "", { preserveDraft = false, previousText = "", tweakKind = "" } = {}) {
     return this.act(async (valid) => {
-      const res = await api.request("agent/consult", "POST", {
+      const payload = {
         mode,
         query,
         assetId,
         previousText,
         tweakKind,
         conversation: this.data.chat?.id || null,
-        requestKey: key(),
-      });
+      };
+      const storage = "trupic.agent.consult." + this.workspace;
+      const signature = JSON.stringify(payload);
+      let last = wx.getStorageSync(storage);
+      if (last?.signature !== signature) {
+        last = { signature, key: key() };
+        wx.setStorageSync(storage, last);
+      }
+      const res = await api.request("agent/consult", "POST", { ...payload, requestKey: last.key });
+      wx.setStorageSync(storage, null);
       if (!valid()) return;
       this.display(res.conversation);
       this.setData({
@@ -349,17 +378,26 @@ Page({
     });
   },
   restyleKnowledgeCard(e) {
-    const { card, theme } = e.currentTarget.dataset;
+    const { card, theme, format } = e.currentTarget.dataset;
     if (!card) return;
     return this.act(async (valid) => {
       const res = await api.request("agent/consult/convert", "POST", {
         card,
-        targetKind: "knowledge_card",
+        targetKind: format || "knowledge_card",
         theme,
         conversation: this.data.chat?.id || null,
       });
       if (!valid()) return;
       this.display(res.conversation);
+    });
+  },
+  shareDrawing(e) {
+    const { url, name } = e.currentTarget.dataset;
+    return this.act(async (valid) => {
+      const path = await api.download(url);
+      if (!valid()) return;
+      if (typeof wx.shareFileMessage !== "function") throw new Error("请在支持文件分享的微信版本中导出源稿。");
+      await wx.shareFileMessage({ filePath: path, fileName: name });
     });
   },
   saveKnowledgeCard(e) {
@@ -575,6 +613,7 @@ Page({
     const next = { ...this.data.materialGuides };
     next[id] = !next[id];
     this.setData({ materialGuides: next });
+    if (this.data.chat) this.loadPreviews(this.data.chat);
   },
   shareMaterialPdf(e) {
     const mat = e.currentTarget.dataset.material;
