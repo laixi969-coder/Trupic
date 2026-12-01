@@ -8,11 +8,11 @@
   <view class="assistant-bar">
     <button class="identity-pill" bindtap="homeToggleProfile" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
       <image src="/images/assistant-mark.png" aria-hidden="true"/>
-      <text class="identity-text">{{homeIndustry || '选行业'}} · {{homeRoleLabel}}</text>
-      <text class="identity-edit">换</text>
+      <text class="identity-text">{{homeIndustry ? homeIndustry + ' · ' + homeRoleLabel : '选择行业'}}</text>
+      <text wx:if="{{homeIndustry}}" class="identity-edit">换</text>
     </button>
     <view class="bar-right">
-      <text wx:if="{{homeConsultQuota}}" class="quota-pill">今日免费咨询剩 {{homeConsultQuota.remaining}}次</text>
+      <text wx:if="{{homeConsultQuota}}" class="quota-pill">还可免费问 {{homeConsultQuota.remaining}}次</text>
       <button class="assistant-history" bindtap="homeHistory" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}"><image src="/images/assistant-history.png" aria-hidden="true"/>做过的事</button>
     </view>
   </view>

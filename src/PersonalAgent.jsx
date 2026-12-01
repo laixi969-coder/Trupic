@@ -1471,7 +1471,7 @@ export default function PersonalAgent({
           <div className="pa-topbar-right">
             {home.consultQuota && (
               <span className="da-quota-badge">
-                今日免费咨询剩 <b>{home.consultQuota.remaining}</b> 次
+                还可免费问 <b>{home.consultQuota.remaining}</b> 次
               </span>
             )}
             <button
@@ -1519,10 +1519,9 @@ export default function PersonalAgent({
                   onClick={() => setEditingQuickProfile((v) => !v)}
                 >
                   <span>
-                    {home.industry || "选行业"} ·{" "}
-                    {roleLabels[home.businessRole] || "门店老板"}
+                    {home.industry ? `${home.industry} · ${roleLabels[home.businessRole] || "门店老板"}` : "选择行业"}
                   </span>
-                  <em>切换</em>
+                  {home.industry && <em>切换</em>}
                 </button>
               </div>
 

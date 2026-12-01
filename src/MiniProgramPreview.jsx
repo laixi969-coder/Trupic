@@ -714,15 +714,14 @@ export default function MiniProgramPreview({
                 >
                   <img src="/favicon.svg" alt="" />
                   <span>
-                    {home.industry || "选行业"} ·{" "}
-                    {roleLabels[home.businessRole] || "门店老板"}
+                    {home.industry ? `${home.industry} · ${roleLabels[home.businessRole] || "门店老板"}` : "选择行业"}
                   </span>
-                  <em>换</em>
+                  {home.industry && <em>换</em>}
                 </button>
                 <div className="mp-home-actions">
                   {home.consultQuota && (
                     <span className="mp-quota-pill">
-                      今日免费咨询剩 {home.consultQuota.remaining}次
+                      还可免费问 {home.consultQuota.remaining}次
                     </span>
                   )}
                   <button
