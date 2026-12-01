@@ -3,13 +3,20 @@ import {
   ArrowUp,
   BookOpen,
   Check,
+  ChevronDown,
   ChevronRight,
   Compass,
+  Copy,
   FolderKanban,
+  Gift,
   ImagePlus,
   Images,
+  LayoutTemplate,
+  Lightbulb,
   LoaderCircle,
+  Megaphone,
   Menu,
+  MessageCircleQuestion,
   MessageSquare,
   Mic,
   PanelLeftClose,
@@ -46,9 +53,17 @@ const choiceKey = () =>
   Date.now().toString(36) + Math.random().toString(36).slice(2);
 
 const consultLabels = {
-  sales_coach: "客户怎么说 · 对客话术",
-  knowledge: "行业痛点科普",
-  playbook: "门店 / 获客玩法",
+  sales_coach: "顾客这么问 · 对客话术",
+  knowledge: "教顾客懂行 · 行业科普",
+  playbook: "搞个活动 · 门店玩法",
+};
+
+const scenarioIcons = {
+  today: Megaphone,
+  knowledge: Lightbulb,
+  sales: MessageCircleQuestion,
+  playbook: Gift,
+  material: LayoutTemplate,
 };
 
 const roleLabels = {
@@ -107,7 +122,16 @@ export default function PersonalAgent({
   const [refreshOffset, setRefreshOffset] = useState(0);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [editingQuickProfile, setEditingQuickProfile] = useState(false);
-  const [planDaysOpen, setPlanDaysOpen] = useState(false);
+  const [activeScenario, setActiveScenario] = useState("");
+  const [moreToolsOpen, setMoreToolsOpen] = useState(false);
+  const [largeText, setLargeText] = useState(() => {
+    try {
+      return localStorage.getItem("trupic.largeText") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [copiedRecId, setCopiedRecId] = useState("");
   const [livePlans, setLivePlans] = useState({});
   const [materialSpecs, setMaterialSpecs] = useState([]);
   const [writing, setWriting] = useState({}),
@@ -382,6 +406,16 @@ export default function PersonalAgent({
       }
     });
   }
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      if (largeText) document.documentElement.dataset.largeText = "1";
+      else delete document.documentElement.dataset.largeText;
+    }
+    try {
+      localStorage.setItem("trupic.largeText", largeText ? "1" : "0");
+    } catch {}
+  }, [largeText]);
+
   async function saveQuickProfile(payload) {
     await perform("send", async () => {
       const res = await api("/agent/profile/quick", "POST", payload);
@@ -392,6 +426,7 @@ export default function PersonalAgent({
         industry: res.industry,
         product: res.product,
         needsOnboarding: false,
+        scenarios: res.scenarios || h.scenarios,
         recommendations: res.recommendations,
         consultQuota: res.consultQuota,
       }));
@@ -421,7 +456,7 @@ export default function PersonalAgent({
       if (!live.current) return;
       setInput("");
       setConsultMode("");
-      setPlanDaysOpen(false);
+      setActiveScenario("");
       display(res.conversation);
       setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
       await syncHome();
@@ -463,7 +498,7 @@ export default function PersonalAgent({
         project: chat?.project || project || null,
       });
       if (!live.current) return;
-      setPlanDaysOpen(false);
+      setActiveScenario("");
       setLivePlans((old) => ({ ...old, [res.plan.id]: res.plan }));
       if (res.conversation) display(res.conversation);
       setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
@@ -772,7 +807,7 @@ export default function PersonalAgent({
 
   const composerEl = (
     <form
-      className={"pa-composer " + (showWelcome ? "hero" : "")}
+      className={"pa-composer " + (showWelcome ? "is-home" : "")}
       onSubmit={(e) => {
         e.preventDefault();
         submitComposer();
@@ -861,20 +896,20 @@ export default function PersonalAgent({
         ref={textarea}
         aria-label="给营销助理发消息"
         maxLength={1200}
-        rows={showWelcome ? 3 : 2}
+        rows={2}
         placeholder={
           consultMode === "sales_coach"
             ? "直接说或输入顾客刚才问了什么，例如「客户嫌贵怎么回」…"
             : consultMode === "knowledge"
-              ? "输入顾客常问的行业疑问，我来拆成通俗科普…"
+              ? "输入顾客常问的问题，我来写成通俗好懂的内容…"
               : consultMode === "playbook"
-                ? "说说现在的经营难题，例如「最近工作日客人少，想做个低成本活动」…"
+                ? "说说现在的难题，例如「最近客人少，想搞个小活动」…"
                 : task
                   ? "想改哪里？比如「把19元改为29元」或「换横版」"
                   : showWelcome
                     ? home.businessRole === "solo_advisor"
-                      ? "直接说客户疑问、想发的朋友圈主题，或点上面卡片马上用…"
-                      : "说说今天想发什么、问顾客话术，或丢张商品图进来…"
+                      ? "有别的问题？直接打字或按右边「说需求」…"
+                      : "有别的事？直接打字、说需求，或传张商品图…"
                     : "继续告诉助理，或说「记住：…」"
         }
         value={input}
@@ -915,15 +950,17 @@ export default function PersonalAgent({
             <ImagePlus size={17} />
             <span>{asset ? "换图" : "发图"}</span>
           </button>
-          <button
-            type="button"
-            className="pa-tool-btn spec"
-            disabled={!!busy}
-            onClick={() => setPanel("spec")}
-          >
-            <SlidersHorizontal size={14} />
-            <span>{specBadge}</span>
-          </button>
+          {(!showWelcome || !!asset) && (
+            <button
+              type="button"
+              className="pa-tool-btn spec"
+              disabled={!!busy}
+              onClick={() => setPanel("spec")}
+            >
+              <SlidersHorizontal size={14} />
+              <span>{specBadge}</span>
+            </button>
+          )}
         </div>
         <div className="pa-composer-right">
           {canRecord && (
@@ -1029,20 +1066,20 @@ export default function PersonalAgent({
           onClick={() => startFresh("")}
         >
           <Plus size={17} />
-          <span>新对话</span>
+          <span>新开一条</span>
         </button>
 
         <div className="pa-rail-scroll">
           <div className="pa-rail-section">
             <div className="pa-section-head">
-              <span>营销项目</span>
+              <span>我的活动</span>
               <button
                 type="button"
                 onClick={() => {
                   setProject("+");
                   setPanel("project");
                 }}
-                title="新建活动项目"
+                title="新建活动"
               >
                 <Plus size={14} />
               </button>
@@ -1057,7 +1094,7 @@ export default function PersonalAgent({
                 }}
               >
                 <FolderKanban size={15} />
-                按活动建项目，价格不串用
+                按活动归类，价格不会搞混
               </button>
             ) : (
               home.projects.map((p) => (
@@ -1079,10 +1116,10 @@ export default function PersonalAgent({
 
           <div className="pa-rail-section">
             <div className="pa-section-head">
-              <span>最近对话</span>
+              <span>做过的事</span>
             </div>
             {home.conversations.length === 0 && (
-              <p className="pa-rail-empty">发第一句话后会自动保存</p>
+              <p className="pa-rail-empty">点开上面推荐后会自动存在这里</p>
             )}
             {home.conversations.map((c) => {
               const pTitle = home.projects.find((p) => p.id === c.project)?.title;
@@ -1136,20 +1173,16 @@ export default function PersonalAgent({
         </div>
 
         <div className="pa-rail-footer">
-          <a className="pa-rail-item" href="#blind-review"><BookOpen size={16}/><span>商家盲评</span></a>
           <button
             type="button"
             className="pa-rail-item"
             onClick={() => {
               setRailOpen(false);
-              setPanel("memory");
+              onGo("inspiration");
             }}
           >
-            <BookOpen size={16} />
-            <span>助理记忆</span>
-            {candidateTotal > 0 && (
-              <em className="pa-count-pill">{candidateTotal}</em>
-            )}
+            <Compass size={16} />
+            <span>同行在发</span>
           </button>
           <button
             type="button"
@@ -1168,6 +1201,20 @@ export default function PersonalAgent({
             className="pa-rail-item"
             onClick={() => {
               setRailOpen(false);
+              setPanel("memory");
+            }}
+          >
+            <BookOpen size={16} />
+            <span>记住的事</span>
+            {candidateTotal > 0 && (
+              <em className="pa-count-pill">{candidateTotal}</em>
+            )}
+          </button>
+          <button
+            type="button"
+            className="pa-rail-item"
+            onClick={() => {
+              setRailOpen(false);
               onGo("profile");
             }}
           >
@@ -1175,20 +1222,48 @@ export default function PersonalAgent({
             <span>店铺档案</span>
           </button>
 
-          <div className="pa-rail-sublinks">
-            <button type="button" onClick={() => { setRailOpen(false); onGo("mp"); }}>
-              小程序版
-            </button>
-            <button type="button" onClick={() => { setRailOpen(false); onGo("inspiration"); }}>
-              <Compass size={13} />灵感
-            </button>
-            <button type="button" onClick={() => { setRailOpen(false); onGo("studio"); }}>
-              原创作台
-            </button>
-            <button type="button" onClick={() => { setRailOpen(false); onOpenAdmin(); }}>
-              <Settings2 size={13} />后台
-            </button>
-          </div>
+          <button
+            type="button"
+            className="pa-rail-item"
+            aria-pressed={largeText}
+            onClick={() => setLargeText((v) => !v)}
+          >
+            <span className="da-aa-icon" aria-hidden="true">Aa</span>
+            <span>大字模式</span>
+            <small>{largeText ? "已开" : "关闭"}</small>
+          </button>
+
+          <button
+            type="button"
+            className="pa-more-toggle"
+            aria-expanded={moreToolsOpen}
+            onClick={() => setMoreToolsOpen((v) => !v)}
+          >
+            <span>更多工具</span>
+            <ChevronDown
+              size={14}
+              style={{
+                transform: moreToolsOpen ? "rotate(180deg)" : "none",
+                transition: "transform .15s ease",
+              }}
+            />
+          </button>
+          {moreToolsOpen && (
+            <div className="pa-rail-sublinks">
+              <button type="button" onClick={() => { setRailOpen(false); onGo("mp"); }}>
+                小程序版
+              </button>
+              <button type="button" onClick={() => { setRailOpen(false); onGo("studio"); }}>
+                原创作台
+              </button>
+              <a href="#blind-review" onClick={() => setRailOpen(false)}>
+                商家盲评
+              </a>
+              <button type="button" onClick={() => { setRailOpen(false); onOpenAdmin(); }}>
+                <Settings2 size={13} />后台
+              </button>
+            </div>
+          )}
 
           <div className="pa-account-strip">
             <button
@@ -1261,17 +1336,11 @@ export default function PersonalAgent({
           </div>
 
           <div className="pa-topbar-right">
-            <button
-              type="button"
-              className="pa-top-memory"
-              onClick={() => setPanel("memory")}
-              aria-label="助理记忆"
-              title="查看或编辑助理记忆"
-            >
-              <BookOpen size={16} />
-              <span className="desktop-only">记忆</span>
-              {candidateTotal > 0 && <i className="agent-dot" />}
-            </button>
+            {home.consultQuota && (
+              <span className="da-quota-badge">
+                今天免费问剩 <b>{home.consultQuota.remaining}</b> 次
+              </span>
+            )}
             <button
               type="button"
               className="pa-credit-pill mobile-only"
@@ -1284,8 +1353,8 @@ export default function PersonalAgent({
               <button
                 type="button"
                 className="pa-icon-btn"
-                aria-label="新对话"
-                title="新对话"
+                aria-label="新开一条"
+                title="新开一条"
                 disabled={!!busy || !ready}
                 onClick={() => startFresh("")}
               >
@@ -1341,110 +1410,261 @@ export default function PersonalAgent({
                 />
               )}
 
-              {home.recommendations?.length > 0 && (
-                <section className="da-rec-section" aria-label="今日推荐">
-                  <div className="da-rec-head">
-                    <strong>今天推荐</strong>
-                    <button
-                      type="button"
-                      className="da-refresh-btn"
-                      disabled={!!busy || !ready}
-                      onClick={refreshRecommendations}
-                    >
-                      <RefreshCw size={13} /> 换一批
-                    </button>
-                  </div>
-                  <div className="da-rec-grid">
-                    {home.recommendations.map((rec) => (
+              {home.recommendations?.length > 0 && (() => {
+                const lead = home.recommendations[0];
+                const rest = home.recommendations.slice(1);
+                const copyRec = async (e, rec) => {
+                  e.stopPropagation();
+                  if (!rec.copyText) return;
+                  try {
+                    await navigator.clipboard.writeText(rec.copyText);
+                    setCopiedRecId(rec.id);
+                    tip?.("已复制，可直接去发朋友圈或发给顾客");
+                    setTimeout(() => setCopiedRecId((id) => (id === rec.id ? "" : id)), 1800);
+                  } catch {
+                    tip?.("复制失败，请点开卡片长按复制");
+                  }
+                };
+                return (
+                  <section className="da-rec-section" aria-label="今日推荐">
+                    <div className="da-rec-head">
+                      <strong>今天给你备好了</strong>
                       <button
-                        key={rec.id}
                         type="button"
-                        className="da-rec-card"
+                        className="da-refresh-btn"
                         disabled={!!busy || !ready}
-                        onClick={() =>
-                          runConsult({
-                            mode: rec.mode,
-                            query: rec.query,
-                            assetId: rec.assetId,
-                          })
-                        }
+                        onClick={refreshRecommendations}
                       >
-                        <span className="da-rec-tag">{rec.tag}</span>
-                        <b>{rec.title}</b>
+                        <RefreshCw size={13} /> 换一批
                       </button>
-                    ))}
-                  </div>
-                </section>
-              )}
+                    </div>
 
-              <div className="da-scenario-row" aria-label="五大日常场景">
-                {(home.scenarios?.length
+                    <div
+                      className="da-rec-lead"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() =>
+                        !busy &&
+                        ready &&
+                        runConsult({
+                          mode: lead.mode,
+                          query: lead.query,
+                          assetId: lead.assetId,
+                        })
+                      }
+                      onKeyDown={(e) => {
+                        if ((e.key === "Enter" || e.key === " ") && !busy && ready) {
+                          e.preventDefault();
+                          runConsult({
+                            mode: lead.mode,
+                            query: lead.query,
+                            assetId: lead.assetId,
+                          });
+                        }
+                      }}
+                    >
+                      <div className="da-rec-lead-top">
+                        <span className="da-rec-tag">{lead.tag}</span>
+                        <span className="da-rec-free">免费查看</span>
+                      </div>
+                      <h3>{lead.title}</h3>
+                      {(lead.preview || lead.summary) && (
+                        <p className="da-rec-preview">{lead.preview || lead.summary}</p>
+                      )}
+                      <div className="da-rec-lead-actions">
+                        {lead.copyText ? (
+                          <>
+                            <button
+                              type="button"
+                              className="da-primary-btn"
+                              disabled={!!busy || !ready}
+                              onClick={(e) => copyRec(e, lead)}
+                            >
+                              {copiedRecId === lead.id ? <Check size={15} /> : <Copy size={15} />}
+                              {copiedRecId === lead.id ? "已复制" : "复制文案 · 免费"}
+                            </button>
+                            <button
+                              type="button"
+                              className="da-ghost-btn"
+                              disabled={!!busy || !ready}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                runConsult({
+                                  mode: lead.mode,
+                                  query: lead.query,
+                                  assetId: lead.assetId,
+                                });
+                              }}
+                            >
+                              展开详情 / 配张图
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="da-primary-btn"
+                            disabled={!!busy || !ready}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              runConsult({
+                                mode: lead.mode,
+                                query: lead.query,
+                                assetId: lead.assetId,
+                              });
+                            }}
+                          >
+                            打开马上用 · 免费
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {rest.length > 0 && (
+                      <div className="da-rec-subgrid">
+                        {rest.map((rec) => (
+                          <button
+                            key={rec.id}
+                            type="button"
+                            className="da-rec-card"
+                            disabled={!!busy || !ready}
+                            onClick={() =>
+                              runConsult({
+                                mode: rec.mode,
+                                query: rec.query,
+                                assetId: rec.assetId,
+                              })
+                            }
+                          >
+                            <div className="da-rec-lead-top">
+                              <span className="da-rec-tag">{rec.tag}</span>
+                              <span className="da-rec-free">免费</span>
+                            </div>
+                            <b>{rec.title}</b>
+                            {(rec.preview || rec.summary) && (
+                              <small>{rec.preview || rec.summary}</small>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
+
+              {(() => {
+                const scenarioList = home.scenarios?.length
                   ? home.scenarios
                   : [
-                      { id: "today", label: "今天发什么", action: "content_plan" },
-                      { id: "knowledge", label: "行业科普", action: "consult", mode: "knowledge" },
-                      { id: "sales", label: "客户怎么说", action: "consult", mode: "sales_coach" },
-                      { id: "playbook", label: "想个活动", action: "consult", mode: "playbook" },
-                      { id: "material", label: "做门店物料", action: "material" },
-                    ]
-                ).map((sc) => (
-                  <button
-                    key={sc.id}
-                    type="button"
-                    className={
-                      "da-scenario-btn" +
-                      ((sc.mode && consultMode === sc.mode) ||
-                      (sc.id === "today" && planDaysOpen)
-                        ? " active"
-                        : "")
-                    }
-                    disabled={!!busy || !ready}
-                    onClick={() => {
-                      if (sc.action === "content_plan") {
-                        setPlanDaysOpen((v) => !v);
-                      } else if (sc.mode === "playbook") {
-                        runConsult({
-                          mode: "playbook",
-                          query:
-                            home.businessRole === "solo_advisor"
-                              ? "推荐一个低门槛的个人获客服务玩法"
-                              : "最近店里客人少，推荐一个低成本门店引流玩法",
-                        });
-                      } else if (sc.action === "consult") {
-                        setPlanDaysOpen(false);
-                        setConsultMode(sc.mode);
-                        textarea.current?.focus();
-                      } else {
-                        setPlanDaysOpen(false);
-                        setConsultMode("");
-                        openMaterialBuilder();
-                      }
-                    }}
-                  >
-                    <Sparkles size={13} />
-                    {sc.label}
-                  </button>
-                ))}
-              </div>
+                      { id: "today", label: "今天发啥", action: "content_plan" },
+                      { id: "knowledge", label: "教顾客懂行", action: "consult", mode: "knowledge" },
+                      { id: "sales", label: "顾客这么问", action: "consult", mode: "sales_coach" },
+                      { id: "playbook", label: "搞个活动", action: "consult", mode: "playbook" },
+                      { id: "material", label: "做展架海报", action: "material" },
+                    ];
+                const selectedScenario = scenarioList.find((s) => s.id === activeScenario);
+                return (
+                  <>
+                    <div className="da-scenario-row" aria-label="五大日常场景">
+                      {scenarioList.map((sc) => {
+                        const Icon = scenarioIcons[sc.id] || Sparkles;
+                        const isActive = activeScenario === sc.id;
+                        return (
+                          <button
+                            key={sc.id}
+                            type="button"
+                            className={"da-scenario-btn" + (isActive ? " active" : "")}
+                            disabled={!!busy || !ready}
+                            onClick={() => {
+                              if (sc.action === "material") {
+                                setActiveScenario("");
+                                setConsultMode("");
+                                openMaterialBuilder();
+                              } else {
+                                const next = isActive ? "" : sc.id;
+                                setActiveScenario(next);
+                                setConsultMode(next && sc.mode ? sc.mode : "");
+                              }
+                            }}
+                          >
+                            <Icon size={15} />
+                            <span>{sc.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
 
-              {planDaysOpen && (
-                <div className="da-plan-picker">
-                  <span>选计划天数</span>
-                  <div>
-                    {[3, 7, 30].map((d) => (
-                      <button
-                        key={d}
-                        type="button"
-                        className="pa-inline-chip"
-                        disabled={!!busy || !ready}
-                        onClick={() => generatePlan(d)}
-                      >
-                        {d} 天
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
+                    {selectedScenario?.action === "content_plan" && (
+                      <div className="da-quick-panel">
+                        <div className="da-quick-head">
+                          <span>选一下要看几天的发圈选题（免费）</span>
+                        </div>
+                        <div className="da-quick-chips">
+                          {[
+                            { d: 3, label: "先看 3 天" },
+                            { d: 7, label: "这周 7 天" },
+                            { d: 30, label: "整月 30 天" },
+                          ].map((item) => (
+                            <button
+                              key={item.d}
+                              type="button"
+                              className="da-pick-chip"
+                              disabled={!!busy || !ready}
+                              onClick={() => generatePlan(item.d)}
+                            >
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {selectedScenario?.picks?.length > 0 && (
+                      <div className="da-quick-panel">
+                        <div className="da-quick-head">
+                          <span>
+                            {selectedScenario.id === "sales"
+                              ? "点一下顾客刚才说的话，马上教你回（免费）"
+                              : selectedScenario.id === "playbook"
+                                ? "这次搞活动主要是为了？（免费出方案）"
+                                : "挑一个顾客常问的角度（免费）"}
+                          </span>
+                          {canRecord && (
+                            <button
+                              type="button"
+                              className="da-quick-voice"
+                              disabled={!!busy || !ready}
+                              onClick={() => {
+                                setConsultMode(selectedScenario.mode || "sales_coach");
+                                voice();
+                              }}
+                            >
+                              <Mic size={14} /> 直接说原话
+                            </button>
+                          )}
+                        </div>
+                        <div className="da-quick-chips">
+                          {selectedScenario.picks.map((pick) => (
+                            <button
+                              key={pick.label}
+                              type="button"
+                              className="da-pick-chip"
+                              disabled={!!busy || !ready}
+                              onClick={() =>
+                                runConsult({
+                                  mode: selectedScenario.mode,
+                                  query: pick.query,
+                                })
+                              }
+                            >
+                              {pick.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
 
               {composerEl}
 
@@ -1540,6 +1760,12 @@ export default function PersonalAgent({
                             busy={!!busy}
                             onConvert={convertConsult}
                             onConfirmCampaign={confirmCampaign}
+                            onTweak={(card, instruction) =>
+                              runConsult({
+                                mode: card.mode || "knowledge",
+                                query: `关于「${card.headline || card.title}」：${instruction}`,
+                              })
+                            }
                             tip={tip}
                           />
                         </div>

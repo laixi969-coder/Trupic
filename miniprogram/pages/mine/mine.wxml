@@ -6,7 +6,8 @@
 <view wx:if="{{trialNote}}" class="note">{{trialNote}}</view>
 <button class="link" bindtap="toggleLedger">{{showLedger?'收起积分明细':'积分明细'}}</button>
 <block wx:if="{{showLedger && ledger.length}}"><view wx:for="{{ledger}}" wx:key="id" class="line between"><text>{{item.note}}<view class="sub">{{item.created}}</view></text><text>{{item.delta>0?'+'+item.delta:item.delta}}</text></view></block>
-<button class="link" bindtap="shop">套餐与积分 ›</button></view>
+<button class="link" bindtap="shop">套餐与积分 ›</button>
+<view class="line between"><text>大字模式（看得更清）</text><switch checked="{{largeText}}" bindchange="toggleLargeText" color="#184b32"/></view></view>
 <view class="panel">
 <block wx:if="{{account}}"><view class="between"><view class="heading">{{account}}</view><button class="link" bindtap="logout" disabled="{{saving}}">退出账号</button></view></block>
 <block wx:else><view class="label">绑定账号后，作品与积分会保存在账号里</view>

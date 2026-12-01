@@ -71,6 +71,8 @@ Page({
     consultQuota: null,
     consultMode: "",
     refreshOffset: 0,
+    largeText: false,
+    expandedSeqs: {},
   },
   onLoad(query = {}) {
     this.workspace = "";
@@ -84,7 +86,10 @@ Page({
   },
   async onShow() {
     this.visible = true;
-    this.setData({ workspaceReady: false });
+    this.setData({
+      workspaceReady: false,
+      largeText: !!wx.getStorageSync("trupic.largeText"),
+    });
     const route = this.entryRoute || {};
     let scrollTask;
     const ready = await this.act(async (valid) => {
@@ -126,9 +131,19 @@ Page({
     const entry = this.entryDraft;
     this.entryDraft = null;
     if (entry && entry.workspace === this.workspace) {
-      this.setData({ text: entry.text || "", asset: entry.asset || null, assetPhoto: entry.photo || "",
-        blindBriefId: entry.blindBriefId || "" });
-      if (entry.send && this.data.text.trim()) await this.send();
+      if (entry.consult) {
+        await this.runConsult(
+          entry.consult.mode || "knowledge",
+          entry.consult.query || "",
+          entry.consult.assetId || "",
+        );
+      } else if (entry.planDays) {
+        await this.generatePlan(Number(entry.planDays) || 7);
+      } else {
+        this.setData({ text: entry.text || "", asset: entry.asset || null, assetPhoto: entry.photo || "",
+          blindBriefId: entry.blindBriefId || "" });
+        if (entry.send && this.data.text.trim()) await this.send();
+      }
     }
     if (route.mode === "call" && this.visible && (!entry || entry.workspace === this.workspace))
       this.toggleCall();
@@ -226,6 +241,45 @@ Page({
   },
   exitConsultMode() {
     this.setData({ consultMode: "" });
+  },
+  toggleCardDetails(e) {
+    const seq = String(e.currentTarget.dataset.seq);
+    const next = { ...this.data.expandedSeqs };
+    next[seq] = !next[seq];
+    this.setData({ expandedSeqs: next });
+  },
+  tweakConsult(e) {
+    const { card, prompt } = e.currentTarget.dataset;
+    if (!card || !prompt) return;
+    return this.runConsult(
+      card.mode || "knowledge",
+      `关于「${card.headline || card.title}」：${prompt}`,
+      "",
+    );
+  },
+  saveAndCopyOffer(e) {
+    const { poster, post } = e.currentTarget.dataset;
+    return this.act(async (valid) => {
+      if (post) {
+        const postLocal = await api.download(post);
+        const text = wx.getFileSystemManager().readFileSync(postLocal, "utf8");
+        if (valid()) wx.setClipboardData({ data: text });
+      }
+      if (poster) {
+        const imgLocal = await api.download(poster);
+        if (valid() && wx.saveImageToPhotosAlbum) {
+          await new Promise((res) =>
+            wx.saveImageToPhotosAlbum({
+              filePath: imgLocal,
+              complete: () => res(),
+            }),
+          );
+        }
+      }
+      if (valid() && wx.showToast) {
+        wx.showToast({ title: "已存图并复制文案，去发朋友圈吧", icon: "none" });
+      }
+    });
   },
   runConsult(mode, query, assetId = "", { preserveDraft = false } = {}) {
     return this.act(async (valid) => {

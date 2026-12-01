@@ -45,38 +45,156 @@ INDUSTRY_PRESETS = [
 SCENARIOS = [
     {
         "id": "today",
-        "label": "今天发什么",
-        "desc": "直接给今日选题或 3/7 天发圈计划",
+        "label": "今天发啥",
+        "desc": "直接给今天能发的朋友圈",
+        "icon": "today",
         "action": "content_plan",
     },
     {
         "id": "knowledge",
-        "label": "行业科普",
-        "desc": "从顾客真实疑问切入，发出去有人看",
+        "label": "教顾客懂行",
+        "desc": "讲清顾客最关心的问题",
+        "icon": "knowledge",
         "action": "consult",
         "mode": "knowledge",
     },
     {
         "id": "sales",
-        "label": "客户怎么说",
-        "desc": "文字或语音随身问，秒出对客话术",
+        "label": "顾客这么问",
+        "desc": "点一下，马上知道怎么回",
+        "icon": "sales",
         "action": "consult",
         "mode": "sales_coach",
     },
     {
         "id": "playbook",
-        "label": "想个活动",
-        "desc": "低成本门店玩法，先定规则再选物料",
+        "label": "搞个活动",
+        "desc": "花小钱把人气聚起来",
+        "icon": "playbook",
         "action": "consult",
         "mode": "playbook",
     },
     {
         "id": "material",
-        "label": "做门店物料",
-        "desc": "海报、配图、短片与线下宣传物料",
+        "label": "做展架海报",
+        "desc": "门口展架、桌牌、地贴",
+        "icon": "material",
         "action": "material",
     },
 ]
+
+# Plain words merchants actually say; used when no product has been told yet,
+# so the UI never shows template placeholders like 「本店主打」.
+INDUSTRY_SUBJECTS = {
+    "茶叶 / 普洱": "普洱茶",
+    "按摩 / 针灸 / 养生": "调理",
+    "火锅 / 餐饮": "菜品",
+    "保险经纪人": "保险",
+}
+
+SALES_PICKS = {
+    "茶叶 / 普洱": [
+        ("嫌贵", "顾客嫌这饼普洱太贵，怎么自然回应"),
+        ("网上更便宜", "顾客说网上同款便宜一半，怎么回"),
+        ("喝不出区别", "顾客说喝不出好茶差茶的区别，怎么回"),
+        ("再看看", "顾客试喝完说再转转看看，怎么留住他"),
+        ("送礼怕不懂", "顾客想送礼但怕买错，怎么推荐"),
+        ("怕存不好", "顾客担心买回去不会存放，怎么回"),
+    ],
+    "按摩 / 针灸 / 养生": [
+        ("一次能好吗", "顾客问按一次能不能彻底好，怎么回"),
+        ("嫌贵", "顾客嫌办卡太贵，怎么自然回应"),
+        ("怕被推销", "顾客说只体验一次别推销办卡，怎么回"),
+        ("怕疼", "顾客怕疼不敢按，怎么沟通"),
+        ("别家更便宜", "顾客说隔壁店更便宜，怎么回"),
+        ("回去想想", "顾客体验完说回去考虑，怎么跟进"),
+    ],
+    "火锅 / 餐饮": [
+        ("不知道点啥", "顾客拿不定主意点什么，怎么推荐"),
+        ("嫌贵", "顾客嫌菜价贵，怎么自然回应"),
+        ("等位太久", "顾客嫌等位太久想走，怎么留住"),
+        ("太辣了", "顾客说太辣吃不了，怎么回"),
+        ("要打折", "老顾客要求打折，怎么回"),
+        ("菜上慢了", "顾客催菜不高兴，怎么安抚"),
+    ],
+    "保险经纪人": [
+        ("年轻不需要", "客户觉得年轻身体好不需要保险，怎么回"),
+        ("保险都是骗人的", "客户说保险都是骗人的，怎么回"),
+        ("太贵了", "客户嫌保费太贵，怎么回"),
+        ("已经有社保", "客户说有社保就够了，怎么回"),
+        ("再考虑看看", "客户说再考虑看看，怎么温和跟进"),
+        ("网上买更便宜", "客户说网上买更便宜，怎么回"),
+    ],
+}
+GENERIC_SALES_PICKS = [
+    ("嫌贵", "顾客嫌价格贵，怎么自然回应"),
+    ("网上更便宜", "顾客说网上更便宜，怎么回"),
+    ("再看看", "顾客说再看看、再考虑，怎么跟进"),
+    ("不信效果", "顾客怀疑效果不信任，怎么回"),
+    ("回去商量", "顾客说要回去跟家人商量，怎么回"),
+    ("你家有啥不同", "顾客问你家和别家有什么不一样，怎么说"),
+]
+KNOWLEDGE_PICKS = [
+    ("怎么挑不踩坑", "顾客挑{s}最容易踩的坑，写一条科普"),
+    ("贵和便宜差在哪", "为什么{s}价格差这么多，写一条通俗科普"),
+    ("常见误区", "关于{s}最常见的误区，写一条科普"),
+    ("新手入门", "第一次接触{s}的人需要知道什么，写一条科普"),
+]
+PLAYBOOK_PICKS = [
+    ("拉新客", "最近店里新客少，推荐一个低成本拉新玩法"),
+    ("老客回头", "想让老顾客多回来，推荐一个低成本复购玩法"),
+    ("老带新", "想让老客带朋友来，推荐一个老带新玩法"),
+    ("清库存", "有些货想尽快卖掉，推荐一个不伤价格的清库存玩法"),
+    ("过节做活动", "最近要过节，推荐一个应景的低成本小活动"),
+]
+ADVISOR_PLAYBOOK_PICKS = [
+    ("找新客户", "推荐一个低门槛的个人获客服务玩法"),
+    ("老客户转介绍", "想让老客户帮忙转介绍，推荐一个自然不尴尬的做法"),
+    ("激活沉默客户", "很久没联系的老客户，怎么自然重新联系上"),
+    ("办个小讲座", "想办一场小型线下或线上分享会，推荐一个方案"),
+]
+
+
+def subject_phrase(industry="", product="", role=""):
+    """Return a natural noun for titles, or '' when nothing concrete is known."""
+    if product:
+        return product.strip()
+    canonical = normalize_industry_key(industry)
+    if canonical in INDUSTRY_SUBJECTS:
+        return INDUSTRY_SUBJECTS[canonical]
+    return (industry or "").strip()
+
+
+def build_scenarios(profile):
+    """Scenario entries with tap-only quick picks so merchants never face an empty input box."""
+    profile = profile or {}
+    industry = profile.get("industry") or ""
+    role = infer_role(profile)
+    canonical = normalize_industry_key(industry)
+    subject = subject_phrase(industry, profile.get("product") or "", role) or (
+        "我们的服务" if role == "solo_advisor" else "我们家的东西"
+    )
+    sales = SALES_PICKS.get(canonical, GENERIC_SALES_PICKS)
+    playbook = ADVISOR_PLAYBOOK_PICKS if role == "solo_advisor" else PLAYBOOK_PICKS
+    picks = {
+        "knowledge": [
+            {"label": label, "query": q.format(s=subject)} for label, q in KNOWLEDGE_PICKS
+        ],
+        "sales": [{"label": label, "query": q} for label, q in sales],
+        "playbook": [{"label": label, "query": q} for label, q in playbook],
+    }
+    out = []
+    for sc in SCENARIOS:
+        item = dict(sc)
+        if role == "solo_advisor" and sc["id"] == "material":
+            item["desc"] = "名片海报、讲座展架"
+        if role == "solo_advisor" and sc["id"] == "playbook":
+            item["label"] = "找客户"
+            item["desc"] = "不尴尬地多认识人"
+        if sc["id"] in picks:
+            item["picks"] = picks[sc["id"]]
+        out.append(item)
+    return out
 
 L3_PATTERN = re.compile(
     r"保险|重疾|寿险|医疗险|意外险|年金|理赔|保单|投保|核保|经纪人|理财|基金|股票|"
@@ -652,69 +770,77 @@ def _implicit_kind_weights(c, tenant):
 
 
 def _cold_start_recommendations(industry, role, product):
-    subject = product or industry or ("我的专业服务" if role == "solo_advisor" else "本店主打")
+    named = subject_phrase(industry, product, role)
+    subject = named or ("我的专业服务" if role == "solo_advisor" else "我们家的东西")
     risk = detect_risk_level(industry, subject)
+    key = industry or ("advisor" if role == "solo_advisor" else "store")
     if role == "solo_advisor":
         return [
             {
-                "id": f"cold-sci-{industry or 'advisor'}",
+                "id": f"cold-sci-{key}",
                 "tag": "专业科普",
                 "mode": "knowledge",
                 "kind": "science",
-                "title": f"客户选「{subject}」最容易踩的 3 个误区，一文讲清",
+                "title": f"客户选{named}最容易踩的 3 个误区" if named else "客户最容易踩的 3 个误区，一条讲清",
                 "summary": "从客户真实顾虑切入，自然建立专业信任，不做硬广告",
+                "preview": "从客户最常问的疑问讲起，发出去不像广告，反而有人主动来问。",
                 "query": f"围绕「{subject}」写一条抓住客户真实疑问的科普内容",
                 "riskLevel": risk,
             },
             {
-                "id": f"cold-sales-{industry or 'advisor'}",
+                "id": f"cold-sales-{key}",
                 "tag": "销售救急",
                 "mode": "sales_coach",
                 "kind": "sales_script",
-                "title": f"客户说「我再考虑看看 / 以后再说」怎么温和跟进",
+                "title": "客户说「我再考虑看看」，怎么温和跟进",
                 "summary": "直接可说的一句话 + 专业解释 + 顺势追问",
+                "preview": "给你一句能直接发过去的话，不催单、不尴尬，还能把话题接下去。",
                 "query": f"客户咨询{subject}时说再考虑看看，怎么温和自然地回应",
                 "riskLevel": risk,
             },
             {
-                "id": f"cold-case-{industry or 'advisor'}",
+                "id": f"cold-case-{key}",
                 "tag": "情景案例",
                 "mode": "knowledge",
                 "kind": "fictional_case",
-                "title": f"【虚构情景示例】不同预算下，普通人怎么合理评估「{subject}」",
+                "title": f"【虚构情景示例】不同预算的人，怎么合理选{named or '适合自己的方案'}",
                 "summary": "用明确标注的虚构情景讲清适用边界，方便朋友圈分享",
+                "preview": "用一个标明「虚构」的小故事讲清楚什么情况适合、什么情况不适合。",
                 "query": f"用明确标注的虚构情景案例解释为什么需要提前了解{subject}，以及什么情况不适合",
                 "riskLevel": risk,
             },
         ]
     return [
         {
-            "id": f"cold-sci-{industry or 'store'}",
-            "tag": "行业科普",
+            "id": f"cold-sci-{key}",
+            "tag": "教顾客懂行",
             "mode": "knowledge",
             "kind": "science",
-            "title": f"行家教你挑「{subject}」：普通人一眼能看懂的 3 个细节",
+            "title": f"行家教你挑{named}：一眼能看懂的 3 个细节" if named else "行家教你挑好货：一眼能看懂的 3 个细节",
             "summary": "抓终端消费者真实痛点，发朋友圈有人看、愿意问",
+            "preview": "教顾客怎么挑、怎么看门道，发出去显得专业，顾客也愿意来问。",
             "query": f"围绕「{subject}」写一条顾客最关心的挑选避坑科普",
             "riskLevel": risk,
         },
         {
-            "id": f"cold-sales-{industry or 'store'}",
+            "id": f"cold-sales-{key}",
             "tag": "销售救急",
             "mode": "sales_coach",
             "kind": "sales_script",
-            "title": f"顾客嫌「{subject}」价格偏贵，现场怎么自然接话",
+            "title": "顾客嫌贵，现场怎么自然接话",
             "summary": "不硬杠、不降价，3 秒拿到直接能开口的对客话术",
+            "preview": "不降价、不硬顶，给你一句当场就能说出口的话。",
             "query": f"顾客觉得我们{subject}有点贵，现场怎么自然回应",
             "riskLevel": risk,
         },
         {
-            "id": f"cold-play-{industry or 'store'}",
+            "id": f"cold-play-{key}",
             "tag": "门店玩法",
             "mode": "playbook",
             "kind": "playbook",
-            "title": f"最近客流平淡？适合「{subject}」的低成本老带新小活动",
+            "title": "最近客人少？花小钱的老带新小活动",
             "summary": "先看玩法与成本估算，确认规则后再按需选物料",
+            "preview": "3 步就能办起来的小活动，附大概要花多少钱。",
             "query": f"最近店里客人少，围绕{subject}推荐一个低成本、好执行的门店引流小玩法",
             "riskLevel": risk,
         },
@@ -754,6 +880,14 @@ def build_recommendations(c, services, tenant, profile, offset=0, limit=3):
                 or payload.get("audienceAngle")
                 or "点击直接查看可直接使用的内容"
             )
+            direct_text = payload.get("socialPost") or payload.get("sayDirectly") or ""
+            steps = payload.get("steps") or []
+            preview = (
+                direct_text
+                or payload.get("highlight")
+                or (steps[0] if steps else "")
+                or summary
+            )
             pool.append(
                 {
                     "id": a["id"],
@@ -763,6 +897,8 @@ def build_recommendations(c, services, tenant, profile, offset=0, limit=3):
                     "kind": a["kind"],
                     "title": a["title"],
                     "summary": summary[:64],
+                    "preview": preview[:110],
+                    "copyText": direct_text,
                     "query": a["title"],
                     "riskLevel": a["riskLevel"],
                 }
@@ -775,6 +911,7 @@ def build_recommendations(c, services, tenant, profile, offset=0, limit=3):
         weekly = services["weekly"](c, tenant, profile, services["history"](c, tenant))
         for item in weekly[:1]:
             if item.get("eventId"):
+                basis = item.get("basis") or "结合本地近期节点做自然互动"
                 pool.append(
                     {
                         "id": "event-" + item["id"],
@@ -783,7 +920,9 @@ def build_recommendations(c, services, tenant, profile, offset=0, limit=3):
                         "mode": "knowledge",
                         "kind": "event",
                         "title": item["title"],
-                        "summary": item.get("basis") or "结合本地近期节点做自然互动",
+                        "summary": basis,
+                        "preview": basis[:110],
+                        "copyText": "",
                         "query": item.get("brief") or item["title"],
                         "riskLevel": detect_risk_level(industry, item["title"]),
                     }
@@ -1154,7 +1293,7 @@ PLAN_ANGLES = [
 def _make_plan_item(day_index, start_date, angle_tuple, industry, product, role, risk, seed_pool, variant=0):
     angle_label, consult_mode, suggest_kind = angle_tuple
     target_date = (start_date + dt.timedelta(days=day_index)).isoformat()
-    subject = product or industry or ("专业服务" if role == "solo_advisor" else "本店主打")
+    subject = subject_phrase(industry, product, role) or ("专业服务" if role == "solo_advisor" else "我们的招牌")
     ins = is_insurance_context(industry, subject)
     is_fictional = angle_label == "情景案例" and (ins or risk == "L3")
 

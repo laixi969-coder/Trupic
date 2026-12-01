@@ -402,7 +402,7 @@ def register(app, services):
                 needsOnboarding=not bool(industry),
                 businessRoles=daily_assistant.BUSINESS_ROLES,
                 industryPresets=daily_assistant.INDUSTRY_PRESETS,
-                scenarios=daily_assistant.SCENARIOS,
+                scenarios=daily_assistant.build_scenarios(profile),
                 recommendations=recommendations,
                 consultQuota=quota,
                 contentPlans=plans,
@@ -441,6 +441,7 @@ def register(app, services):
                 industry=profile["industry"],
                 product=profile.get("product", ""),
                 needsOnboarding=False,
+                scenarios=daily_assistant.build_scenarios(profile),
                 recommendations=recommendations,
                 consultQuota=quota,
             )

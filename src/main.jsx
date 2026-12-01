@@ -83,7 +83,7 @@ const navs = [
   ["home", "创作工作台", LayoutDashboard],
   ["works", "我的作品", Images],
   ["assets", "素材库", FolderOpen],
-  ["inspiration", "灵感广场", Compass],
+  ["inspiration", "同行在发", Compass],
   ["promotion","邀请与推广", Store],
   ["profile", "商家档案", Store],
 ];
@@ -734,12 +734,12 @@ function App() {
           {page === "inspiration" && (
             <>
               <PageHead
-                title="灵感广场"
-                desc="看看不同生意的创意方法，选一个角度开始。"
+                title="同行在发"
+                desc="看看同行都在发什么，喜欢哪张直接照着做一份。"
               />
               <div className="sectionhead">
-                <h2>本周营销主题</h2>
-                <small className="muted">选题免费</small>
+                <h2>本周热门选题</h2>
+                <small className="muted">免费看</small>
               </div>
               <div className="recgrid">
                 {data.recs.map((r, i) => (
@@ -762,7 +762,7 @@ function App() {
                     <h3>{r.title}</h3>
                     <p>{r.brief}</p>
                     <b>
-                      用这个主题 <ArrowUpRight size={14} />
+                      我也做一个 <ArrowUpRight size={14} />
                     </b>
                   </button>
                 ))}

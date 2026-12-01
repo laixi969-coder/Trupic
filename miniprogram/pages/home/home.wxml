@@ -3,53 +3,127 @@
   <view class="note" aria-live="polite">{{momentError || '正在连接工作区…'}}</view>
   <button wx:if="{{momentError}}" class="secondary" bindtap="onShow">重新连接</button>
 </view>
-<view wx:elif="{{personalAgent && !studio && !legacyMoment}}" class="assistant-home">
+<view wx:elif="{{personalAgent && !studio && !legacyMoment}}" class="assistant-home {{homeLargeText?'large-text':''}}">
   <view class="assistant-bar">
-    <view class="assistant-brand"><image src="/images/assistant-mark.png" aria-hidden="true"/>营销助理</view>
-    <button class="assistant-history" bindtap="homeHistory" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}"><image src="/images/assistant-history.png" aria-hidden="true"/>历史对话</button>
+    <button class="identity-pill" bindtap="homeToggleProfile" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
+      <image src="/images/assistant-mark.png" aria-hidden="true"/>
+      <text class="identity-text">{{homeIndustry || '选行业'}} · {{homeRoleLabel}}</text>
+      <text class="identity-edit">换</text>
+    </button>
+    <view class="bar-right">
+      <text wx:if="{{homeConsultQuota}}" class="quota-pill">免费剩{{homeConsultQuota.remaining}}次</text>
+      <button class="assistant-history" bindtap="homeHistory" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}"><image src="/images/assistant-history.png" aria-hidden="true"/>做过的事</button>
+    </view>
   </view>
   <view class="assistant-content">
-    <view class="assistant-intro">
-      <view class="assistant-lead">
-        <view class="assistant-heading">{{homePhoto?'这张图，':'今天想'}}</view>
-        <view class="assistant-heading">{{homePhoto?'想怎么发？':'推广什么？'}}</view>
-        <view class="assistant-hint" aria-live="polite">{{homeVoiceState==='listening'?'正在听，点一下结束。':homeVoiceState==='transcribing'?'正在把语音转成文字…':homeVoiceState==='authorizing'?'请允许使用麦克风。':'点麦克风，说完可以改字。'}}</view>
+    <view wx:if="{{homeNeedsOnboarding || homeShowProfile}}" class="onboard-card">
+      <view wx:if="{{homeOnboardStep===1}}">
+        <view class="onboard-head"><text>第 1/2 步 · 你是做什么生意的？</text></view>
+        <view class="chip-wrap">
+          <button wx:for="{{homeIndustryPresets}}" wx:key="id" class="pick-chip {{homeDraftIndustry===item.label?'active':''}}" data-label="{{item.label}}" data-role="{{item.defaultRole}}" bindtap="homePickIndustry">{{item.label}}</button>
+        </view>
+        <view class="onboard-custom">
+          <input class="onboard-input" value="{{homeDraftIndustry}}" maxlength="40" placeholder="其他行业直接写，如：水果店" bindinput="homeInputIndustry"/>
+          <button class="onboard-next" bindtap="homeNextOnboardStep" disabled="{{!homeDraftIndustry}}">下一步</button>
+        </view>
       </view>
-      <button class="mic-control {{homeVoiceState==='listening'?'is-listening':''}}" bindtap="toggleHomeVoice" aria-label="{{homeVoiceState==='listening'?'结束本次听写':homeVoiceLabel}}" disabled="{{homeNavigating || homeVoiceState==='authorizing' || homeVoiceState==='transcribing'}}">
-        <view class="mic-disc"><view wx:if="{{homeVoiceState==='listening'}}" class="mic-stop"></view><image wx:else src="/images/assistant-mic.png" aria-hidden="true"/><text>{{homeVoiceLabel}}</text></view>
-      </button>
-    </view>
-    <view wx:if="{{homePhoto}}" class="assistant-photo">
-      <button class="photo-preview" bindtap="previewHomePhoto" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}" aria-label="查看完整商品图"><image class="assistant-image" src="{{homePhoto}}" mode="aspectFit"/></button>
-      <view class="photo-tools"><button bindtap="pickHomePhoto" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">换图</button><button bindtap="removeHomePhoto" disabled="{{homeNavigating}}">移除</button></view>
-    </view>
-    <view wx:if="{{homePhoto && (homeUploading || homePhotoError)}}" class="photo-feedback" aria-live="polite">
-      <text>{{homeUploading?'正在上传商品图…':homePhotoError}}</text><button wx:if="{{homePhotoError && !homeUploading}}" bindtap="uploadHomePhoto">重试上传</button>
-    </view>
-    <view class="assistant-compose">
-      <textarea class="assistant-input" aria-label="推广需求" value="{{homeText}}" maxlength="1200" bindinput="homeInput" disabled="{{homeNavigating}}" placeholder="{{homePhoto?'给这张商品图补一句需求…':'也可以打字，说说店里要推什么…'}}" placeholder-class="assistant-placeholder" cursor-spacing="36"/>
-      <view class="compose-tools">
-        <button wx:if="{{!homePhoto}}" class="attach-photo" bindtap="pickHomePhoto" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}"><image src="/images/assistant-camera.png" aria-hidden="true"/>拍照 / 选图</button>
-        <view wx:else class="attached-label">{{homeAsset?'已添加商品图':'商品图'}}</view>
-        <button class="send-brief" bindtap="sendHome" disabled="{{homeNavigating || homeVoiceState !== 'idle' || homeUploading || (homePhoto && !homeAsset) || (!homeHasText && !homeAsset)}}"><text>{{homeAsset && !homeHasText?'用图做海报':'发送'}}</text><text class="send-arrow" aria-hidden="true">↑</text></button>
+      <view wx:else>
+        <view class="onboard-head onboard-step2-head">
+          <text>第 2/2 步 · 你在「{{homeDraftIndustry}}」负责？</text>
+          <button class="onboard-back" bindtap="homeBackOnboardStep">重选</button>
+        </view>
+        <view class="role-stack">
+          <button wx:for="{{homeBusinessRoles}}" wx:key="id" class="role-card {{homeDraftRole===item.id?'active':''}}" data-id="{{item.id}}" bindtap="homePickRole" disabled="{{homeSavingProfile}}">
+            <view class="role-card-title">{{item.label}}</view>
+            <view class="role-card-desc">{{item.desc}}</view>
+          </button>
+        </view>
+        <view wx:if="{{homeSavingProfile}}" class="onboard-saving">正在帮你备好今天的 3 条…</view>
       </view>
     </view>
-    <view wx:if="{{homeError}}" class="assistant-error" aria-live="polite">{{homeError}}</view>
-    <button class="call-entry" bindtap="homeCall" disabled="{{homeNavigating || homeVoiceState !== 'idle' || homeUploading || (homePhoto && !homeAsset)}}">
-      <view class="call-icon"><image src="/images/assistant-call.png" aria-hidden="true"/></view>
-      <view class="call-content"><view class="tool-title">连续语音对话</view><view class="tool-desc">停顿后自动发送，助理会朗读回复</view></view>
-      <view class="entry-chevron" aria-hidden="true"></view>
-    </button>
-    <view class="home-tasks">
+
+    <view wx:if="{{homeLeadRec}}" class="rec-section">
+      <view class="rec-head">
+        <text class="rec-heading">今天给你备好了</text>
+        <button class="rec-refresh" bindtap="homeRefreshRecs" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">换一批 ↻</button>
+      </view>
+      <view class="rec-lead-card" data-item="{{homeLeadRec}}" bindtap="homeTapRec">
+        <view class="rec-top">
+          <text class="rec-tag">{{homeLeadRec.tag}}</text>
+          <text class="rec-free">免费查看</text>
+        </view>
+        <view class="rec-lead-title">{{homeLeadRec.title}}</view>
+        <view wx:if="{{homeLeadRec.preview || homeLeadRec.summary}}" class="rec-lead-preview">{{homeLeadRec.preview || homeLeadRec.summary}}</view>
+        <view class="rec-lead-actions">
+          <button wx:if="{{homeLeadRec.copyText}}" class="rec-btn-primary" data-text="{{homeLeadRec.copyText}}" catchtap="homeCopyRec">复制文案 · 免费</button>
+          <button wx:if="{{homeLeadRec.copyText}}" class="rec-btn-ghost" data-item="{{homeLeadRec}}" catchtap="homeTapRec">展开 / 配张图</button>
+          <button wx:else class="rec-btn-primary" data-item="{{homeLeadRec}}" catchtap="homeTapRec">打开马上用 · 免费</button>
+        </view>
+      </view>
+      <view wx:if="{{homeRestRecs.length}}" class="rec-sub-list">
+        <button wx:for="{{homeRestRecs}}" wx:key="id" class="rec-sub-card" data-item="{{item}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
+          <view class="rec-top"><text class="rec-tag">{{item.tag}}</text><text class="rec-free">免费</text></view>
+          <view class="rec-sub-title">{{item.title}}</view>
+        </button>
+      </view>
+    </view>
+
+    <view wx:if="{{homeScenarios.length}}" class="scenario-section">
+      <view class="scenario-grid">
+        <button wx:for="{{homeScenarios}}" wx:key="id" class="scenario-btn {{homeActiveScenario===item.id?'active':''}}" data-item="{{item}}" bindtap="homeTapScenario" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
+          <text class="scenario-label">{{item.label}}</text>
+        </button>
+      </view>
+      <view wx:if="{{homeActiveScenario==='today'}}" class="quick-panel">
+        <view class="quick-head">选一下要看几天的发圈选题（免费）</view>
+        <view class="chip-wrap">
+          <button class="pick-chip" data-days="3" bindtap="homeStartPlan">先看 3 天</button>
+          <button class="pick-chip" data-days="7" bindtap="homeStartPlan">这周 7 天</button>
+          <button class="pick-chip" data-days="30" bindtap="homeStartPlan">整月 30 天</button>
+        </view>
+      </view>
+      <view wx:elif="{{homeActivePicks.length}}" class="quick-panel">
+        <view class="quick-head">{{homeActiveScenario==='sales'?'点一下顾客刚才说的话（免费）':homeActiveScenario==='playbook'?'这次搞活动主要是为了？':'挑一个顾客常问的角度（免费）'}}</view>
+        <view class="chip-wrap">
+          <button wx:for="{{homeActivePicks}}" wx:key="label" class="pick-chip" data-item="{{item}}" bindtap="homeTapPick">{{item.label}}</button>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{homePendingState==='ready' && homePending}}" class="home-tasks">
       <view class="task-heading">接着做</view>
-      <button wx:if="{{homePendingState==='ready' && homePending}}" class="pending-task" bindtap="homeResume" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
+      <button class="pending-task" bindtap="homeResume" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
         <view class="pending-status"><text class="task-dot"></text>{{homePending.label}}<text wx:if="{{homePending.showCost}}" class="task-cost">{{homePending.cost}} 积分</text></view>
         <view class="pending-bottom"><text class="pending-title">{{homePending.title}}</text><text class="pending-action">{{homePending.action}} ›</text></view>
       </button>
-      <view wx:elif="{{homePendingState==='error'}}" class="pending-empty"><text>待办暂时无法加载</text><button bindtap="loadHomePending">重试</button></view>
-      <view wx:else class="pending-empty" aria-live="polite">{{homePendingState==='loading'?'正在读取待办…':'暂无待处理的任务'}}</view>
     </view>
-    <button class="legacy-entry" bindtap="showLegacy" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}"><text>实拍朋友圈与其他创作</text><view class="entry-chevron" aria-hidden="true"></view></button>
+    <view wx:elif="{{homePendingState==='error'}}" class="pending-empty"><text>待办暂时无法加载</text><button bindtap="loadHomePending">重试</button></view>
+
+    <view class="ask-section">
+      <view wx:if="{{homePhoto}}" class="assistant-photo">
+        <button class="photo-preview" bindtap="previewHomePhoto" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}" aria-label="查看完整商品图"><image class="assistant-image" src="{{homePhoto}}" mode="aspectFit"/></button>
+        <view class="photo-tools"><button bindtap="pickHomePhoto" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">换图</button><button bindtap="removeHomePhoto" disabled="{{homeNavigating}}">移除</button></view>
+      </view>
+      <view wx:if="{{homePhoto && (homeUploading || homePhotoError)}}" class="photo-feedback" aria-live="polite">
+        <text>{{homeUploading?'正在上传商品图…':homePhotoError}}</text><button wx:if="{{homePhotoError && !homeUploading}}" bindtap="uploadHomePhoto">重试上传</button>
+      </view>
+      <view class="assistant-compose">
+        <textarea class="assistant-input" aria-label="推广需求" value="{{homeText}}" maxlength="1200" bindinput="homeInput" disabled="{{homeNavigating}}" placeholder="{{homePhoto?'给这张商品图补一句需求…':'有别的事？直接打字，或点右边说话…'}}" placeholder-class="assistant-placeholder" cursor-spacing="36"/>
+        <view class="compose-tools">
+          <button wx:if="{{!homePhoto}}" class="attach-photo" bindtap="pickHomePhoto" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}"><image src="/images/assistant-camera.png" aria-hidden="true"/>发图</button>
+          <view wx:else class="attached-label">{{homeAsset?'已加商品图':'商品图'}}</view>
+          <view class="compose-right">
+            <button class="voice-pill {{homeVoiceState==='listening'?'is-listening':''}}" bindtap="toggleHomeVoice" disabled="{{homeNavigating || homeVoiceState==='authorizing' || homeVoiceState==='transcribing'}}"><image src="/images/assistant-mic.png" aria-hidden="true"/><text>{{homeVoiceLabel}}</text></button>
+            <button class="send-brief" bindtap="sendHome" disabled="{{homeNavigating || homeVoiceState !== 'idle' || homeUploading || (homePhoto && !homeAsset) || (!homeHasText && !homeAsset)}}"><text>{{homeAsset && !homeHasText?'做海报':'发送'}}</text><text class="send-arrow" aria-hidden="true">↑</text></button>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{homeError}}" class="assistant-error" aria-live="polite">{{homeError}}</view>
+      <view class="home-extra-links">
+        <button class="extra-link" bindtap="homeCall" disabled="{{homeNavigating || homeVoiceState !== 'idle' || homeUploading || (homePhoto && !homeAsset)}}">连续语音对话 ›</button>
+        <button class="extra-link" bindtap="showLegacy" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">实拍朋友圈 ›</button>
+      </view>
+    </view>
   </view>
 </view>
 <view wx:elif="{{!studio}}" class="page moment-page">

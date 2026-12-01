@@ -22,6 +22,11 @@ class DailyAssistantV51Tests(TestCase):
         self.assertTrue(home0["needsOnboarding"])
         self.assertEqual(len(home0["scenarios"]), 5)
         self.assertTrue(len(home0["recommendations"]) >= 2)
+        for r in home0["recommendations"]:
+            self.assertNotIn("本店主打", r["title"])
+            self.assertTrue(r.get("preview"))
+        sales_sc = next(s for s in home0["scenarios"] if s["id"] == "sales")
+        self.assertTrue(len(sales_sc.get("picks", [])) >= 4)
 
         res = post(
             self.c,

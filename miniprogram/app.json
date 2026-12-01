@@ -27,13 +27,13 @@
     "list": [
       {
         "pagePath": "pages/home/home",
-        "text": "创作",
+        "text": "今天",
         "iconPath": "images/home.png",
         "selectedIconPath": "images/home-active.png"
       },
       {
         "pagePath": "pages/inspiration/inspiration",
-        "text": "灵感",
+        "text": "同行在发",
         "iconPath": "images/gallery.png",
         "selectedIconPath": "images/gallery-active.png"
       },

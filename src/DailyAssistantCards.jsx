@@ -1,8 +1,10 @@
 import React, { useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   Calendar,
   Check,
+  ChevronDown,
   Copy,
   Download,
   Eye,
@@ -77,16 +79,46 @@ function speakText(text) {
   } catch {}
 }
 
+const INDUSTRY_ICONS = {
+  tea: "🍵",
+  wellness: "🌿",
+  hotpot: "🍲",
+  insurance: "🛡️",
+  beauty: "💇",
+};
+
+const ROLE_FRIENDLY = {
+  store_owner: {
+    title: "我是老板",
+    desc: "开店经营，想拉新、发圈、搞活动",
+  },
+  staff_sales: {
+    title: "我在店里卖货",
+    desc: "接待顾客，需要顺口的对客话术",
+  },
+  solo_advisor: {
+    title: "我自己接单（顾问）",
+    desc: "靠专业科普和案例赢得客户信任",
+  },
+};
+
+const TWEAK_CHIPS = [
+  { label: "说软一点", prompt: "把上面这段改得更温和、客气一点，不要像推销" },
+  { label: "说短一点", prompt: "把上面这段改得更简短，两三句话说完，方便直接发微信" },
+  { label: "更像我平时说话", prompt: "把上面这段改得更口语、更像熟人聊天，去掉书面语" },
+  { label: "换一个角度", prompt: "换一个完全不同的角度重新给一版" },
+];
+
 export function QuickOnboardingCard({
   industryPresets = [],
   businessRoles = [],
   initialIndustry = "",
   initialRole = "store_owner",
-  initialProduct = "",
   busy,
   onSubmit,
   onSkip,
 }) {
+  const [step, setStep] = useState(1);
   const [industry, setIndustry] = useState(initialIndustry || "");
   const [customIndustry, setCustomIndustry] = useState(
     initialIndustry &&
@@ -95,101 +127,153 @@ export function QuickOnboardingCard({
       : "",
   );
   const [role, setRole] = useState(initialRole || "store_owner");
-  const [product, setProduct] = useState(initialProduct || "");
 
   const effectiveIndustry = customIndustry.trim() || industry;
+  const presets = [
+    ...industryPresets,
+    ...(industryPresets.some((p) => p.id === "beauty")
+      ? []
+      : [{ id: "beauty", label: "美容美发", defaultRole: "store_owner" }]),
+  ];
+  const roles = businessRoles.length
+    ? businessRoles
+    : [
+        { id: "store_owner", label: "门店老板" },
+        { id: "staff_sales", label: "店长 / 销售" },
+        { id: "solo_advisor", label: "个人顾问" },
+      ];
+
+  const finishWith = (pickedRole) => {
+    if (!effectiveIndustry || busy) return;
+    setRole(pickedRole);
+    onSubmit({
+      industry: effectiveIndustry,
+      businessRole: pickedRole,
+      product: "",
+    });
+  };
 
   return (
     <section className="da-onboard" aria-label="选择行业与身份">
       <div className="da-onboard-head">
-        <strong>选一下你的行业</strong>
-        {onSkip && (
-          <button
-            type="button"
-            className="da-link-muted"
-            disabled={busy}
-            onClick={onSkip}
-          >
-            跳过
-          </button>
-        )}
-      </div>
-
-      <div className="da-pill-row">
-        {industryPresets.map((p) => {
-          const active = !customIndustry.trim() && industry === p.label;
-          return (
+        <strong>
+          {step === 1
+            ? "第 1/2 步 · 你是做什么生意的？"
+            : `第 2/2 步 · 你在「${effectiveIndustry}」里负责？`}
+        </strong>
+        <div className="da-onboard-head-right">
+          {step === 2 && (
             <button
-              key={p.id}
               type="button"
-              className={"da-choice-pill" + (active ? " active" : "")}
+              className="da-link-muted"
               disabled={busy}
-              onClick={() => {
-                setCustomIndustry("");
-                setIndustry(p.label);
-                if (p.defaultRole) setRole(p.defaultRole);
-              }}
+              onClick={() => setStep(1)}
             >
-              {p.label}
+              <ArrowLeft size={13} /> 重选行业
             </button>
-          );
-        })}
-      </div>
-
-      <div className="da-compact-inputs">
-        <input
-          className="da-text-input"
-          maxLength={60}
-          disabled={busy}
-          placeholder="其他行业直接写…"
-          value={customIndustry}
-          onChange={(e) => setCustomIndustry(e.target.value)}
-        />
-        <input
-          className="da-text-input"
-          maxLength={80}
-          disabled={busy}
-          placeholder="主打品 / 服务（选填）"
-          value={product}
-          onChange={(e) => setProduct(e.target.value)}
-        />
-      </div>
-
-      <div className="da-onboard-bottom">
-        <div className="da-pill-row">
-          {businessRoles.map((r) => (
+          )}
+          {onSkip && (
             <button
-              key={r.id}
               type="button"
-              className={"da-choice-pill" + (role === r.id ? " active" : "")}
+              className="da-link-muted"
               disabled={busy}
-              onClick={() => setRole(r.id)}
+              onClick={onSkip}
             >
-              {r.label}
+              先随便看看
             </button>
-          ))}
+          )}
         </div>
-        <button
-          type="button"
-          className="da-primary-btn"
-          disabled={busy || !effectiveIndustry}
-          onClick={() =>
-            onSubmit({
-              industry: effectiveIndustry,
-              businessRole: role,
-              product: product.trim(),
-            })
-          }
-        >
-          <Sparkles size={14} />
-          确定
-        </button>
       </div>
+
+      {step === 1 ? (
+        <>
+          <div className="da-industry-grid">
+            {presets.map((p) => {
+              const active = !customIndustry.trim() && industry === p.label;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={"da-industry-tile" + (active ? " active" : "")}
+                  disabled={busy}
+                  onClick={() => {
+                    setCustomIndustry("");
+                    setIndustry(p.label);
+                    if (p.defaultRole) setRole(p.defaultRole);
+                    setStep(2);
+                  }}
+                >
+                  <span className="da-industry-emoji" aria-hidden="true">
+                    {INDUSTRY_ICONS[p.id] || "🏪"}
+                  </span>
+                  <b>{p.label}</b>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="da-custom-row">
+            <input
+              className="da-text-input"
+              maxLength={60}
+              disabled={busy}
+              placeholder="上面没有？直接写你的行业，比如：水果店、服装店…"
+              value={customIndustry}
+              onChange={(e) => setCustomIndustry(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && customIndustry.trim()) {
+                  e.preventDefault();
+                  setStep(2);
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="da-primary-btn"
+              disabled={busy || !customIndustry.trim()}
+              onClick={() => setStep(2)}
+            >
+              下一步
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="da-role-cards">
+          {roles.map((r) => {
+            const friendly = ROLE_FRIENDLY[r.id] || {
+              title: r.label,
+              desc: r.desc || "",
+            };
+            return (
+              <button
+                key={r.id}
+                type="button"
+                className={"da-role-card" + (role === r.id ? " active" : "")}
+                disabled={busy}
+                onClick={() => finishWith(r.id)}
+              >
+                <b>{friendly.title}</b>
+                <span>{friendly.desc}</span>
+              </button>
+            );
+          })}
+          {busy && (
+            <p className="da-onboard-loading">正在帮你备好今天的 3 条内容…</p>
+          )}
+        </div>
+      )}
     </section>
   );
 }
 
-export function ConsultCard({ card, busy, onConvert, onConfirmCampaign, tip }) {
+export function ConsultCard({
+  card,
+  busy,
+  onConvert,
+  onConfirmCampaign,
+  onTweak,
+  tip,
+}) {
   if (!card) return null;
   const mode = card.mode || "knowledge";
   const isFictional = !!card.isFictionalCase;
@@ -200,6 +284,7 @@ export function ConsultCard({ card, busy, onConvert, onConfirmCampaign, tip }) {
   const [safetyConfirmed, setSafetyConfirmed] = useState(!card.requiresSafetyCheck);
   const [selectedMats, setSelectedMats] = useState([]);
   const [campaignOpen, setCampaignOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const toggleMat = (id) =>
     setSelectedMats((old) =>
@@ -213,7 +298,7 @@ export function ConsultCard({ card, busy, onConvert, onConfirmCampaign, tip }) {
         ? "门店玩法"
         : isFictional
           ? "虚构情景示例"
-          : "行业科普";
+          : "教顾客懂行";
 
   return (
     <article className={"da-card da-mode-" + mode}>
@@ -229,6 +314,7 @@ export function ConsultCard({ card, busy, onConvert, onConfirmCampaign, tip }) {
             </span>
           )}
         </div>
+        <span className="da-free-tag">免费</span>
       </header>
 
       <h3 className="da-card-title">{card.headline || card.title}</h3>
@@ -238,40 +324,62 @@ export function ConsultCard({ card, busy, onConvert, onConfirmCampaign, tip }) {
           <div className="da-say-box">
             <div className="da-box-label">
               <MessageCircle size={13} />
-              直接这样说
+              可以这样说
             </div>
             <p className="da-say-text">{card.sayDirectly}</p>
             <div className="da-inline-tools">
               <button
                 type="button"
-                className="da-mini-btn"
+                className="da-primary-btn da-compact-btn"
                 onClick={() => safeCopy(card.sayDirectly, tip)}
               >
-                <Copy size={13} /> 复制
+                <Copy size={14} /> 复制这句话
               </button>
               {typeof window !== "undefined" && window.speechSynthesis && (
                 <button
                   type="button"
-                  className="da-mini-btn"
+                  className="da-ghost-btn da-compact-btn"
                   onClick={() => speakText(card.sayDirectly)}
                 >
-                  <Volume2 size={13} /> 朗读
+                  <Volume2 size={14} /> 读给我听
                 </button>
               )}
             </div>
           </div>
 
-          {card.followUp && (
-            <div className="da-detail-block">
-              <b>顺势追问</b>
-              <p>{card.followUp}</p>
-            </div>
-          )}
-
-          {card.whyExplain && (
-            <div className="da-detail-block">
-              <b>思路</b>
-              <p>{card.whyExplain}</p>
+          {(card.followUp || card.whyExplain) && (
+            <div className="da-fold-wrap">
+              <button
+                type="button"
+                className="da-fold-toggle"
+                aria-expanded={detailsOpen}
+                onClick={() => setDetailsOpen((v) => !v)}
+              >
+                <span>{detailsOpen ? "收起思路和追问" : "看看为什么这么说 · 接着怎么问"}</span>
+                <ChevronDown
+                  size={15}
+                  style={{
+                    transform: detailsOpen ? "rotate(180deg)" : "none",
+                    transition: "transform .15s ease",
+                  }}
+                />
+              </button>
+              {detailsOpen && (
+                <div className="da-fold-body">
+                  {card.followUp && (
+                    <div className="da-detail-block">
+                      <b>接着问顾客</b>
+                      <p>{card.followUp}</p>
+                    </div>
+                  )}
+                  {card.whyExplain && (
+                    <div className="da-detail-block">
+                      <b>为什么这样说</b>
+                      <p>{card.whyExplain}</p>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -286,28 +394,28 @@ export function ConsultCard({ card, busy, onConvert, onConfirmCampaign, tip }) {
 
       {mode === "knowledge" && (
         <div className="da-knowledge-body">
+          {card.socialPost && (
+            <div className="da-say-box">
+              <div className="da-box-label">可直接发朋友圈</div>
+              <p className="da-say-text">{card.socialPost}</p>
+              <div className="da-inline-tools">
+                <button
+                  type="button"
+                  className="da-primary-btn da-compact-btn"
+                  onClick={() => safeCopy(card.socialPost, tip)}
+                >
+                  <Copy size={14} /> 复制配文
+                </button>
+              </div>
+            </div>
+          )}
+
           {Array.isArray(card.keyPoints) && card.keyPoints.length > 0 && (
             <ul className="da-points">
               {card.keyPoints.map((pt, i) => (
                 <li key={i}>{pt}</li>
               ))}
             </ul>
-          )}
-
-          {card.socialPost && (
-            <div className="da-say-box">
-              <div className="da-box-label">朋友圈配文</div>
-              <p className="da-say-text">{card.socialPost}</p>
-              <div className="da-inline-tools">
-                <button
-                  type="button"
-                  className="da-mini-btn"
-                  onClick={() => safeCopy(card.socialPost, tip)}
-                >
-                  <Copy size={13} /> 复制配文
-                </button>
-              </div>
-            </div>
           )}
         </div>
       )}
@@ -449,10 +557,30 @@ export function ConsultCard({ card, busy, onConvert, onConfirmCampaign, tip }) {
         <footer className="da-card-note">{card.complianceNotice}</footer>
       )}
 
+      {onTweak && (mode === "sales_coach" || mode === "knowledge") && (
+        <div className="da-tweak-bar">
+          <span>不合心意？点一下改：</span>
+          <div className="da-tweak-chips">
+            {TWEAK_CHIPS.map((tw) => (
+              <button
+                key={tw.label}
+                type="button"
+                className="da-tweak-chip"
+                disabled={busy}
+                onClick={() => onTweak(card, tw.prompt)}
+              >
+                {tw.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {Array.isArray(card.convertActions) && card.convertActions.length > 0 && (
         <div className="da-convert-bar">
+          <span>顺手还能做：</span>
           <div className="da-convert-btns">
-            {card.convertActions.map((act) => (
+            {card.convertActions.slice(0, 3).map((act) => (
               <button
                 key={act.kind}
                 type="button"

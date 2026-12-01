@@ -38,6 +38,7 @@ Page({
     account: "",
     loaded: false,
     error: "",
+    largeText: false,
     edit: false,
     saving: false,
     // History is deleted at once and restored from a short-lived undo notice.
@@ -48,7 +49,13 @@ Page({
     mode: "register",
   },
   onShow() {
+    this.setData({ largeText: !!wx.getStorageSync("trupic.largeText") });
     return this.load();
+  },
+  toggleLargeText(e) {
+    const val = !!e.detail.value;
+    wx.setStorageSync("trupic.largeText", val);
+    this.setData({ largeText: val });
   },
   onHide() {
     clearTimeout(this.trashTimer);

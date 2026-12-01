@@ -63,3 +63,8 @@
 .scenario-pill { font-size: 25rpx; padding: 0 22rpx; line-height: 62rpx; border-radius: 999rpx; background: #fff; border: 1rpx solid #cfe0ce; color: #18432b; }
 .scenario-pill.active { background: #184b32; color: #fff; border-color: #184b32; }
 .plan-row { border-top: 1rpx solid #e4ece1; padding-top: 14rpx; margin-top: 14rpx; }
+.tweak-row { padding-top: 12rpx; margin-top: 12rpx; border-top: 1rpx dashed #dce6db; gap: 12rpx; }
+.chat-page.large-text .request-line { font-size: 38rpx; }
+.chat-page.large-text .locked-copy { font-size: 34rpx; line-height: 1.65; }
+.chat-page.large-text .sub,
+.chat-page.large-text .scenario-pill { font-size: 30rpx; }

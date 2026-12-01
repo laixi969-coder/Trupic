@@ -27,6 +27,12 @@ const pendingLabels = {
   quoted: ["等待确认", "核对报价"],
 };
 
+const roleLabels = {
+  store_owner: "门店老板",
+  staff_sales: "店长/销售",
+  solo_advisor: "个人顾问",
+};
+
 module.exports = {
   data: {
     ...emptyDraft,
@@ -36,6 +42,27 @@ module.exports = {
     homeVoiceState: "idle",
     homeVoiceLabel: voiceLabels.idle,
     homeNavigating: false,
+    homeIndustry: "",
+    homeRole: "store_owner",
+    homeRoleLabel: roleLabels.store_owner,
+    homeNeedsOnboarding: false,
+    homeShowProfile: false,
+    homeOnboardStep: 1,
+    homeLargeText: false,
+    homeDraftIndustry: "",
+    homeDraftRole: "store_owner",
+    homeIndustryPresets: [],
+    homeBusinessRoles: [],
+    homeRecommendations: [],
+    homeLeadRec: null,
+    homeRestRecs: [],
+    homeScenarios: [],
+    homeActiveScenario: "",
+    homeActivePicks: [],
+    homeActiveMode: "",
+    homeConsultQuota: null,
+    homeRefreshOffset: 0,
+    homeSavingProfile: false,
   },
   methods: {
     homeIsReady() {
@@ -115,7 +142,27 @@ module.exports = {
           ...pending, label: labels[0], action: labels[1],
           showCost: pending.status === "quoted" && typeof pending.cost === "number",
         } : null;
-        this.setData({ homePending, homePendingState: "ready" });
+        const recs = result.recommendations || [];
+        const role = result.businessRole || "store_owner";
+        const industry = result.industry || "";
+        this.setData({
+          homePending,
+          homePendingState: "ready",
+          homeLargeText: !!wx.getStorageSync("trupic.largeText"),
+          homeIndustry: industry,
+          homeRole: role,
+          homeRoleLabel: roleLabels[role] || roleLabels.store_owner,
+          homeNeedsOnboarding: !!result.needsOnboarding,
+          homeDraftIndustry: this.data.homeShowProfile ? this.data.homeDraftIndustry : industry,
+          homeDraftRole: this.data.homeShowProfile ? this.data.homeDraftRole : role,
+          homeIndustryPresets: result.industryPresets || [],
+          homeBusinessRoles: result.businessRoles || [],
+          homeRecommendations: recs,
+          homeLeadRec: recs[0] || null,
+          homeRestRecs: recs.slice(1),
+          homeScenarios: result.scenarios || [],
+          homeConsultQuota: result.consultQuota || null,
+        });
       } catch (_) {
         if (current()) this.setData({ homePending: null, homePendingState: "error" });
       }
@@ -197,6 +244,146 @@ module.exports = {
     homeResume() {
       const row = this.data.homePending;
       if (row) this.openHomeAgent("conversation=" + encodeURIComponent(row.conversation) + "&task=" + encodeURIComponent(row.task));
+    },
+    homeToggleProfile() {
+      if (!this.homeIsReady()) return;
+      this.setData({
+        homeShowProfile: !this.data.homeShowProfile,
+        homeOnboardStep: 1,
+        homeDraftIndustry: this.data.homeIndustry,
+        homeDraftRole: this.data.homeRole || "store_owner",
+      });
+    },
+    homePickIndustry(e) {
+      const { label, role } = e.currentTarget.dataset;
+      this.setData({
+        homeDraftIndustry: label || "",
+        homeDraftRole: role || this.data.homeDraftRole || "store_owner",
+        homeOnboardStep: 2,
+      });
+    },
+    homeNextOnboardStep() {
+      if (!(this.data.homeDraftIndustry || "").trim()) return;
+      this.setData({ homeOnboardStep: 2 });
+    },
+    homeBackOnboardStep() {
+      this.setData({ homeOnboardStep: 1 });
+    },
+    homePickRole(e) {
+      const role = e.currentTarget.dataset.id || "store_owner";
+      this.setData({ homeDraftRole: role });
+      return this.homeSaveQuickProfile();
+    },
+    homeInputIndustry(e) {
+      this.setData({ homeDraftIndustry: e.detail.value });
+    },
+    async homeSaveQuickProfile() {
+      const industry = (this.data.homeDraftIndustry || "").trim();
+      if (!industry || this.data.homeSavingProfile) return;
+      this.setData({ homeSavingProfile: true, homeError: "" });
+      try {
+        const res = await api.request("agent/profile/quick", "POST", {
+          industry,
+          businessRole: this.data.homeDraftRole || "store_owner",
+        });
+        const recs = res.recommendations || [];
+        const role = res.businessRole || "store_owner";
+        this.setData({
+          homeIndustry: res.industry || industry,
+          homeRole: role,
+          homeRoleLabel: roleLabels[role] || roleLabels.store_owner,
+          homeNeedsOnboarding: false,
+          homeShowProfile: false,
+          homeRecommendations: recs,
+          homeLeadRec: recs[0] || null,
+          homeRestRecs: recs.slice(1),
+          homeScenarios: res.scenarios || this.data.homeScenarios,
+          homeConsultQuota: res.consultQuota || this.data.homeConsultQuota,
+          homeActiveScenario: "",
+          homeActivePicks: [],
+        });
+      } catch (err) {
+        this.setData({ homeError: err?.message || "保存失败，请再试一次。" });
+      } finally {
+        this.setData({ homeSavingProfile: false });
+      }
+    },
+    async homeRefreshRecs() {
+      if (!this.homeIsReady()) return;
+      const next = (this.data.homeRefreshOffset || 0) + 1;
+      try {
+        const result = await api.request("agent?refresh=" + next);
+        const recs = result.recommendations || [];
+        this.setData({
+          homeRefreshOffset: next,
+          homeRecommendations: recs,
+          homeLeadRec: recs[0] || null,
+          homeRestRecs: recs.slice(1),
+          homeConsultQuota: result.consultQuota || this.data.homeConsultQuota,
+        });
+      } catch (_) {
+        this.setData({ homeError: "暂时没换出来，请再点一次。" });
+      }
+    },
+    homeCopyRec(e) {
+      const text = e.currentTarget.dataset.text;
+      if (!text) return;
+      wx.setClipboardData({
+        data: text,
+        success: () => wx.showToast && wx.showToast({ title: "已复制，去发圈吧", icon: "none" }),
+      });
+    },
+    homeTapRec(e) {
+      const rec = e.currentTarget.dataset.item;
+      if (!rec) return;
+      this.openHomeAgent("mode=new", {
+        workspace: this.workspace,
+        consult: {
+          mode: rec.mode || "knowledge",
+          query: rec.query || rec.title,
+          assetId: rec.assetId || "",
+        },
+      });
+    },
+    homeTapScenario(e) {
+      const sc = e.currentTarget.dataset.item;
+      if (!sc) return;
+      if (sc.action === "material") {
+        this.setData({ homeActiveScenario: "", homeActivePicks: [], homeActiveMode: "" });
+        this.openHomeAgent("mode=new", {
+          workspace: this.workspace,
+          text: "我想做一张门店展架或宣传海报",
+          send: true,
+        });
+        return;
+      }
+      const next = this.data.homeActiveScenario === sc.id ? "" : sc.id;
+      this.setData({
+        homeActiveScenario: next,
+        homeActivePicks: next ? sc.picks || [] : [],
+        homeActiveMode: next ? sc.mode || "" : "",
+      });
+    },
+    homeTapPick(e) {
+      const pick = e.currentTarget.dataset.item;
+      if (!pick) return;
+      this.setData({ homeActiveScenario: "", homeActivePicks: [] });
+      this.openHomeAgent("mode=new", {
+        workspace: this.workspace,
+        consult: {
+          mode: this.data.homeActiveMode || "knowledge",
+          query: pick.query,
+          assetId: "",
+        },
+      });
+    },
+    homeStartPlan(e) {
+      const days = Number(e.currentTarget.dataset.days) || 7;
+      this.setData({ homeActiveScenario: "", homeActivePicks: [] });
+      this.openHomeAgent("mode=new", {
+        workspace: this.workspace,
+        planDays: days,
+      });
     },
     showAssistant() {
       this.setData({ studio: false, legacyMoment: false });
