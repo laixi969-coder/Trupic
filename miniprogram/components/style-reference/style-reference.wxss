@@ -1,0 +1,6 @@
+.reference { padding: 8rpx 0; font-size: 24rpx; }
+.reference button, .picker { width: auto; min-height: 0; margin: 0; padding: 8rpx 0; background: transparent; color: #254d39; text-align: left; font: inherit; line-height: 1.5; }
+.reference button::after { border: 0; }
+.hint { color: #56635b; }
+.swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 10rpx 18rpx; }
+.dot { display: inline-block; width: 18rpx; height: 18rpx; margin-right: 5rpx; border-radius: 50%; border: 1rpx solid #999; }

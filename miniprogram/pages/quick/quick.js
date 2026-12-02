@@ -1,5 +1,6 @@
 // The two one-tap entries of the PRD: images with copy, or a short video with copy.
 const api = require("../../lib/api");
+const style = require("../../lib/style-reference");
 
 const modes = [
   { id: "image", name: "图片文字一键" },
@@ -18,7 +19,7 @@ const shapeStyles = ratios.map(({ label }) => {
   const scale = 28 / Math.max(w, h);
   return `width:${Math.round(w * scale)}rpx;height:${Math.round(h * scale)}rpx;`;
 });
-const savedFields = "brief mode imageCount ratioKey videoRatioKey duration facts".split(" ");
+const savedFields = "brief mode imageCount ratioKey videoRatioKey duration facts styleReference".split(" ");
 const empty = {
   brief: "",
   mode: "image",
@@ -27,9 +28,11 @@ const empty = {
   videoRatioKey: "story",
   duration: 15,
   facts: "",
+  styleReference: null,
 };
 
 Page({
+  ...style.methods,
   data: {
     ...empty,
     modes,
@@ -51,9 +54,9 @@ Page({
     // Drafts saved before the workspace was recorded have no owner and are adopted once.
     this.draftWorkspace = draft?.workspace || null;
     const app = getApp();
-    this.setData({ ...empty, ...draft, mode: app.globalData.quickMode || draft?.mode || "image" });
+    this.savedDraft = draft;
+    this.setData({ mode: app.globalData.quickMode || draft?.mode || "image" });
     app.globalData.quickMode = null;
-    this.update({ plan: null });
   },
   onShow() {
     // A product photo confirmed in the studio keeps its confirmation here.
@@ -70,9 +73,14 @@ Page({
       if (this.draftWorkspace !== state.workspace) {
         this.draftWorkspace = state.workspace;
         wx.setStorageSync("trupic.quick", null);
-        this.setData({ ...empty, asset: null, assetConfirmed: false });
+        this.setData({ ...empty, asset: null, assetConfirmed: false, styleBusy: false });
+      } else if (this.savedDraft) {
+        this.setData({ ...this.savedDraft, mode: this.data.mode });
       }
-      this.update({ prices: state.prices, durations: state.videoDurations, credits: state.credits });
+      this.savedDraft = null;
+      const saved = state.assets.find(asset => asset.id === this.data.styleReference?.id && asset.styleProfile);
+      this.update({ prices: state.prices, durations: state.videoDurations, credits: state.credits,
+        styleWorkspace: state.workspace, styleReference: saved ? style.selection(saved) : null });
       this.setData({ trialNote: state.trialNote || "" });
     } catch (e) {
       this.setData({ planError: e.message, prices: null });
@@ -99,6 +107,10 @@ Page({
     for (const key of savedFields) draft[key] = this.data[key];
     wx.setStorageSync("trupic.quick", draft);
   },
+  onStyleChange() {
+    this.save();
+    return this.replan();
+  },
   request() {
     const d = this.data;
     return {
@@ -111,6 +123,7 @@ Page({
       asset: d.asset ? d.asset.id : "",
       assetMode: "original",
       assetConfirmed: d.assetConfirmed,
+      references: d.mode === "image" ? style.references(d.styleReference) : [],
       source: "一键创作",
     };
   },
@@ -178,7 +191,7 @@ Page({
   },
   go() {
     const { plan } = this.data;
-    if (!plan?.ready || this.data.planning || this.data.busy) return;
+    if (!plan?.ready || this.data.planning || this.data.busy || this.data.styleBusy) return;
     const request = JSON.stringify(this.request());
     if (this.keyFor !== request) {
       this.keyFor = request;

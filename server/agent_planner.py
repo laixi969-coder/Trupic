@@ -129,6 +129,8 @@ def task_input(text, options, previous=None):
         raise ValueError("请选择文案、海报或视频。")
     if kind != values.get("kind") and "ratio" not in options:
         values.pop("ratio", None)
+    if previous and kind != previous.get("kind") and kind != "poster" and "references" not in options:
+        values.pop("references", None)
     values.update(kind=kind, brief=text if not previous else previous["brief"])
     if previous and text:
         values["facts"] = "；".join(filter(None, [values.get("facts"), text]))

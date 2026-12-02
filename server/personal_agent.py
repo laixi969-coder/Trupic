@@ -1823,7 +1823,7 @@ def register(app, services):
                 message(c, cid, "assistant", "text", {"text": reply_text})
                 return cid, None
         if action == "send" and not any(
-            options.get(k) for k in ("asset", "kind", "workRef", "topicId")
+            options.get(k) for k in ("asset", "references", "kind", "workRef", "topicId")
         ):
             has_open_task = bool(
                 task

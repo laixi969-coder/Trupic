@@ -16,7 +16,7 @@ from . import model_poster, pricing, work_history, wallet, commerce
 from .catalog_photos import SHOP_PAGES, PIXELS, clean_listing_copy, prepare_page
 from .skill_catalog import ROLE_NAMES, SKILLS
 from .reference_assets import study
-from .design import layout_alternative
+from .design import choose_style, layout_alternative
 from .formats import output_spec, RATIOS
 from .product_bundle import qualified_cutout
 from .prompt_agent import apply_poster_layout, optimize
@@ -197,8 +197,11 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         fontId=v.get("fontId") or kit.get("font") or "profile",
         topicId=v.get("topicId"), source=v.get("source"), reference=v.get("reference"),
     )
+    if v.get("references") and mode == "video":
+        raise ValueError("图片风格、配色与构图参考用于图文作品。")
     refs = study(c,tenant,v.get("references"),services["owner"])
-    if refs:
+    style = next((r["styleProfile"] for r in refs if r["role"] == "style"), None)
+    if refs and not style and visual:
         common_request["posterStyle"] = "photo-grid"
     base = services["plan_spec"](c, tenant, common_request, original_photo=True, agent_profile=profile if agent_context is not None else None)
     if v.get("videoReference"):
@@ -207,7 +210,7 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         row = services["owner"](c, "video_reference", v["videoReference"], tenant)
         base["plan"]["videoReference"] = dict(id=row["id"], name=row["name"], authorized=True,
                                               **json.loads(row["analysis"]))
-    if refs:
+    if refs and not style and visual:
         base["plan"]["references"] = refs
         base["plan"]["design"]["photoLayout"] = next((r["layout"] for r in refs if r["role"]=="layout"), "framed")
         base["plan"]["layoutOverride"] = True
@@ -256,8 +259,11 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         spec["ratio"]=ratio
         p=spec["plan"]
         p.update(kind=kind,autoCreation=True,coordination=common,brandKit=kit)
-        if mode and kind == "video" and v.get("references"):
-            raise ValueError("配色与构图参考图当前用于图文作品。")
+        if style and kind == "poster":
+            p["references"] = refs
+            p["design"] = choose_style(p, "photo-grid")
+            p["design"]["photoLayout"] = "bleed" if style["calmArea"] > .45 else "framed"
+            p["layoutOverride"] = True
         p["output"]=output_spec(kind,ratio,720 if kind=="video" else 1080)
         if mode == "video" and kind == "video":
             duration = v.get("duration", 15)
@@ -320,6 +326,8 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         specs.append(dict(role=role,label=label,spec=spec))
     from . import model
     notes = ["已采用商家提供的商品图与资料。" if asset else "根据经营需求与已确认资料创作，配图使用示意场景或文字构图。"]
+    if style and any(i["spec"]["kind"] == "poster" for i in specs):
+        notes.append("海报沿用所选参考的色板与留白，风格已存入本店素材库。")
     if any(row["spec"]["plan"].get("modelPoster") for row in specs):
         notes.append("同一份确认文案交付模型整张创意稿与精确分层稿，可在结果页对照。")
     if route["workflow"] in SHOP_PAGES:

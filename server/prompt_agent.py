@@ -1,7 +1,7 @@
 """Interpret the brief once and compile the approved direction for each production stage."""
 
 import re
-from . import model, wenan
+from . import model, reference_style, wenan
 from .campaign import LOCKED, copy_route, offer_and_terms
 from .creative import METHODS, promotion_terms
 from .art_direction import PRODUCT_LIGHTS, direct, first_draft_treatment, poster_reading
@@ -119,11 +119,13 @@ def full_poster_prompt(plan, copy):
         brief.append("采用商家指定的" + design.get("name", design.get("id", "摄影")) + "版式。")
     if color := (plan.get("brandKit") or {}).get("color"):
         brief.append("品牌色为 " + color + "。")
+    if style := reference_style.from_plan(plan):
+        brief.append(reference_style.direction(style))
     if copy.get("offer") and copy.get("terms"):
         brief.append("价格与适用条件相邻，在手机上能一起读清。")
     if constraints := plan.get("promptBrief", {}).get("visualConstraints"):
         brief.append("商家要求为「" + "」「".join(constraints) + "」。")
-    brief.append("由你决定摄影、构图、字形和阅读节奏。")
+    brief.append("依照上述参考安排摄影、字形和阅读节奏。" if style else "由你决定摄影、构图、字形和阅读节奏。")
     # The exact public copy is a single list. Internal reasoning and captions
     # for social posting do not belong on the image.
     words = poster_words(plan, copy)
@@ -376,6 +378,8 @@ def optimize(spec, *, infer=True, previous=None):
         else:
             visual += "制作无品牌概念场景，文字另行排版。"
         plan["identityRegion"] = spec.get("identityRegion")
+        if style := reference_style.from_plan(plan):
+            visual += reference_style.direction(style)
         prompts["image"] = visual
     if kind == "video":
         located = plan.get("markedDetail") or plan.get("sourceReview", {}).get("visualDetail")

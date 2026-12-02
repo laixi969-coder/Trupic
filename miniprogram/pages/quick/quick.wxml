@@ -4,6 +4,7 @@
     <view class="row"><button wx:for="{{modes}}" wx:key="id" data-key="mode" data-value="{{item.id}}" bindtap="pick" aria-pressed="{{item.id===mode}}" class="chip {{item.id===mode?'active':''}}">{{item.name}}</button></view>
     <textarea class="prompt" aria-label="创作需求" value="{{brief}}" bindinput="input" maxlength="1200" disabled="{{busy}}" placeholder="比如，周五下班，想请附近的朋友来台球室组局。" adjust-position="{{true}}"/>
     <block wx:if="{{mode==='image'}}">
+      <style-reference selected="{{styleReference}}" workspace="{{styleWorkspace}}" disabled="{{busy || styleBusy || !styleWorkspace}}" bind:upload="uploadStyle" bind:change="changeStyle" />
       <view class="label">图片数量</view>
       <view class="ratio-row"><button wx:for="{{imageCosts}}" wx:key="index" data-key="imageCount" data-value="{{index+1}}" bindtap="pick" aria-pressed="{{imageCount===index+1}}" class="chip {{imageCount===index+1?'active':''}}">{{index+1}} 张 · {{item}} 积分</button></view>
     </block>
@@ -29,7 +30,7 @@
       <button class="link" bindtap="removePhoto" disabled="{{busy}}">移除商品图</button>
     </block>
     <view wx:if="{{planError}}" class="error" aria-live="polite">{{planError}}</view>
-    <button class="primary spaced" bindtap="go" disabled="{{busy || planning || !plan || !plan.ready}}">{{mode==='video'?'开始制作视频':'生成候选文案'}}{{plan && plan.ready?' · '+plan.cost+' 积分':''}}</button>
+    <button class="primary spaced" bindtap="go" disabled="{{busy || styleBusy || planning || !plan || !plan.ready}}">{{mode==='video'?'开始制作视频':'生成候选文案'}}{{plan && plan.ready?' · '+plan.cost+' 积分':''}}</button>
     <view class="sub">每项成功交付后结算，失败自动退回积分。</view>
   </view>
   <button class="link" bindtap="history">我的作品与制作进度 ›</button>

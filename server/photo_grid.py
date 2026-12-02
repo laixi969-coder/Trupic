@@ -6,10 +6,10 @@ from .visual_review import LayoutOverflow
 from .campaign import poster_footer
 
 
-def grid_layout(size, ts, brand, copy, detail, mode, first, *, body="", logo=False, has_picture=True, group_offer=False):
+def grid_layout(size, ts, brand, copy, detail, mode, first, *, body="", logo=False, has_picture=True, group_offer=False, style=None):
     w, h = size
     unit = min(size)
-    margin = round(unit * 0.05)
+    margin = round(unit * (0.035 + 0.045 * style["calmArea"] if style else 0.05))
     wide = w > h
     framed = mode == "framed"
     split = round(w * (0.54 if first == "product" else 0.46))
@@ -99,6 +99,12 @@ def grid_layout(size, ts, brand, copy, detail, mode, first, *, body="", logo=Fal
     else:
         top = h - margin - height
         photo = (0, 0, w, top - margin)
+    if style and has_picture:
+        l, t, r, b = photo
+        if wide and style["quietX"] == ("right" if framed else "left"):
+            x, photo = w - x - width, (w - r, t, w - l, b)
+        if not wide and style["quietY"] == ("bottom" if framed else "top"):
+            top, photo = h - top - height, (l, h - b, r, h - t)
     entries = [
         (value, role, points, (x, top + y, x + width, top + y + block))
         for value, role, points, y, block in lines

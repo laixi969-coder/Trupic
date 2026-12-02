@@ -223,12 +223,13 @@
       <image wx:if="{{assetPhoto}}" src="{{assetPhoto}}" mode="aspectFill"/>
       <text>{{asset.name || '商品照片'}}</text><button class="small-action" bindtap="removePhoto" disabled="{{busy || callActive}}">移除</button>
     </view>
+    <style-reference wx:if="{{!consultMode}}" selected="{{styleReference}}" workspace="{{styleWorkspace}}" disabled="{{busy || styleBusy || callActive}}" bind:upload="uploadStyle" bind:change="changeStyle" />
     <textarea class="chat-input" maxlength="1200" value="{{text}}" disabled="{{busy || callActive}}" placeholder="输入需求或顾客的问题…" bindinput="input"/>
     <view class="compose-tools">
       <button class="small-action" bindtap="addPhoto" disabled="{{busy || callActive}}">{{asset ? '换照片' : '加照片'}}</button>
       <button class="small-action" bindtap="uploadScreenshotReply" disabled="{{busy || callActive}}">截屏求救</button>
       <button class="small-action" bindtap="dictate" disabled="{{busy || callActive || speaking || voiceState === 'authorizing' || voiceState === 'transcribing'}}">{{voiceState === 'listening' && !callActive ? '结束听写' : '语音听写'}}</button>
-      <button class="send-action" bindtap="send" disabled="{{busy || !text || callActive || voiceState !== 'idle'}}">发送</button>
+      <button class="send-action" bindtap="send" disabled="{{busy || styleBusy || !text || callActive || voiceState !== 'idle'}}">发送</button>
     </view>
   </view>
   <view wx:if="{{!callActive}}" class="call-entry">

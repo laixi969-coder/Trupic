@@ -10,6 +10,7 @@ from .design import DIRECTIONS
 from .poster_composition import LAYOUTS, boxes as reference_boxes, picture_layout
 from .shot_detail import textured_patch
 from .photo_grid import grid_layout
+from . import reference_style
 from .campaign import poster_footer
 
 
@@ -101,11 +102,14 @@ def photograph(plan, asset, background, size, index, image_layers, repair, ts, d
             # Continue the actual light at the edges of an opaque product photograph.
             # A separate studio plate would leave a visible rectangle around the original.
             light = ""
+        style = reference_style.from_plan(plan)
         return picture_layout(
             treatment, size, photo, light, image_layers, photo_area, repair,
             reference_color=next((r["color"] for r in plan.get("references",[]) if r["role"]=="color"),None),
             framed=plan.get("design", {}).get("photoLayout", "framed") == "framed" if treatment == "photo-grid" else None,
             background=background if asset and treatment == "photo-grid" and not repair else None,
+            plate=Image.new("RGB", size, style["palette"][0]["hex"]) if style else None,
+            frame_color=(plan.get("brandKit", {}).get("color") or style["accent"]) if style else None,
         )
     if not asset:
         sector = DIRECTIONS.get(plan.get("sector"), DIRECTIONS["general"])
@@ -318,6 +322,7 @@ def campaign_frame(
     reference_layout = LAYOUTS.get(treatment)
     photo_area = entries = None
     kit = plan.get("brandKit", {})
+    style = reference_style.from_plan(plan)
     from .skill_render import brand_logo
     logo_path = brand_logo(asset, kit) if not shot and plan.get("kind") == "poster" else None
     if not shot and treatment in ("studio", "photo-grid", "quiet-light", "photograph", "material"):
@@ -382,7 +387,7 @@ def campaign_frame(
             size, ts, brand, grid_copy, "" if "moment" in plan else art.get("detail"), mode, first,
             body=copy.get("body") if plan.get("bundleRole") else "",
             logo=bool(logo_path), has_picture=bool(asset or background or plan.get("scenePhoto")),
-            group_offer=group_offer,
+            group_offer=group_offer, style=style,
         )
         if group_offer:
             ts.offer_group = (copy["offer"], copy["terms"])
@@ -450,13 +455,28 @@ def campaign_frame(
             image_layers.append(("brand-logo", logo, area[:2]))
 
     if entries is not None:
+        if style and style["accent"] and entries and (not box or mode != "framed"):
+            # A framed photograph already carries the accent. A text-only or
+            # full-bleed layout can use it at the leading edge of the type group.
+            left, top = entries[0][-1][:2]
+            position = (left, max(0, top - round(min_edge * .018)))
+            rule = Image.new("RGB", (max(1, round(min_edge * .12)), max(1, round(min_edge * .004))),
+                             kit.get("color") or style["accent"])
+            scene.paste(rule, position)
+            if image_layers is not None:
+                image_layers.append(("accent-rule", rule, position))
         for value, role, points, area in entries:
             if role == "logo":
                 place_logo(area)
                 continue
             tone = scene.crop(area).resize((1, 1), Image.Resampling.BOX).getpixel((0, 0))
             ink = "#181417" if luminance(tone) > 0.22 else "#fffaf1"
-            if kit.get("color") and role in ("display", "numeric"):
+            if style:
+                accents = [kit.get("color"), style["accent"]] if role == "numeric" or value == copy.get("cta") else []
+                if role == "display":
+                    accents.insert(0, kit.get("color"))
+                ink = reference_style.readable_ink(tone, [*accents, *(s["hex"] for s in style["palette"])])
+            elif kit.get("color") and role in ("display", "numeric"):
                 brand_luma = luminance(ImageColor.getrgb(kit["color"]))
                 light = luminance(tone)
                 if (max(light, brand_luma) + 0.05) / (min(light, brand_luma) + 0.05) >= 4.5:

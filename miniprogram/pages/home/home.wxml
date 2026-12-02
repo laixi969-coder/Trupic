@@ -127,13 +127,14 @@
         <text>{{homeUploading?'正在上传商品图…':homePhotoError}}</text><button wx:if="{{homePhotoError && !homeUploading}}" bindtap="uploadHomePhoto">重试上传</button>
       </view>
       <view class="assistant-compose">
+        <style-reference selected="{{styleReference}}" workspace="{{styleWorkspace}}" disabled="{{homeNavigating || styleBusy || homeVoiceState !== 'idle'}}" bind:upload="uploadStyle" bind:change="changeStyle" />
         <textarea class="assistant-input" aria-label="推广需求" value="{{homeText}}" maxlength="1200" bindinput="homeInput" disabled="{{homeNavigating}}" placeholder="{{homePhoto?'想用这张图做什么？':'说说你的需求…'}}" placeholder-class="assistant-placeholder" cursor-spacing="36"/>
         <view class="compose-tools">
           <button wx:if="{{!homePhoto}}" class="attach-photo" bindtap="pickHomePhoto" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}"><image src="/images/assistant-camera.png" aria-hidden="true"/>发图</button>
           <view wx:else class="attached-label">{{homeAsset?'已加商品图':'商品图'}}</view>
           <view class="compose-right">
             <button class="voice-pill {{homeVoiceState==='listening'?'is-listening':''}}" bindtap="toggleHomeVoice" bindlongpress="holdHomeVoiceStart" bindtouchend="holdHomeVoiceEnd" disabled="{{homeNavigating || homeVoiceState==='authorizing' || homeVoiceState==='transcribing'}}"><image src="/images/assistant-mic.png" aria-hidden="true"/><text>{{homeVoiceLabel}}</text></button>
-            <button class="send-brief" bindtap="sendHome" disabled="{{homeNavigating || homeVoiceState !== 'idle' || homeUploading || (homePhoto && !homeAsset) || (!homeHasText && !homeAsset)}}"><text>{{homeAsset && !homeHasText?'做海报':'发送'}}</text><text class="send-arrow" aria-hidden="true">↑</text></button>
+            <button class="send-brief" bindtap="sendHome" disabled="{{homeNavigating || styleBusy || homeVoiceState !== 'idle' || homeUploading || (homePhoto && !homeAsset) || (!homeHasText && !homeAsset)}}"><text>{{homeAsset && !homeHasText?'做海报':'发送'}}</text><text class="send-arrow" aria-hidden="true">↑</text></button>
           </view>
         </view>
       </view>

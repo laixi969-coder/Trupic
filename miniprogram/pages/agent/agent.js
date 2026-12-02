@@ -1,4 +1,5 @@
 const api = require("../../lib/api");
+const style = require("../../lib/style-reference");
 const audio = require("../../lib/agent-speech");
 const key = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
 const labels = {
@@ -65,6 +66,7 @@ function turns(chat, seriesPage = {}) {
 
 Page({
   ...audio.methods,
+  ...style.methods,
   data: {
     ...audio.data,
     text: "",
@@ -126,7 +128,7 @@ Page({
         this.ref = null;
         this.workspace = home.workspace;
         this.previewRequests = new Set();
-        this.setData({ chat: null, turns: [], asset: null, assetPhoto: "", blindBriefId: "", text: "", focusedTask: "", showHistory: false, previewFiles: {}, materialGuides: {} });
+        this.setData({ chat: null, turns: [], asset: null, assetPhoto: "", styleWorkspace: this.workspace, styleReference: null, styleBusy: false, blindBriefId: "", text: "", focusedTask: "", showHistory: false, previewFiles: {}, materialGuides: {} });
       }
       this.setData({
         history: home.conversations,
@@ -173,7 +175,7 @@ Page({
         await this.openMaterialBuilder(entry.materialSpecKind);
       } else {
         this.setData({ text: entry.text || "", asset: entry.asset || null, assetPhoto: entry.photo || "",
-          blindBriefId: entry.blindBriefId || "" });
+          styleReference: entry.styleReference || null, blindBriefId: entry.blindBriefId || "" });
         if (entry.send && this.data.text.trim()) await this.send();
       }
     }
@@ -724,7 +726,7 @@ Page({
     this.switchAudioOff();
     return this.act(async (valid) => {
       await this.create(valid);
-      if (valid()) this.setData({ text: "", asset: null, assetPhoto: "", blindBriefId: "", focusedTask: "", showHistory: false });
+      if (valid()) this.setData({ text: "", asset: null, assetPhoto: "", styleReference: null, blindBriefId: "", focusedTask: "", showHistory: false });
     });
   },
   history() {
@@ -745,11 +747,11 @@ Page({
       const chat = await api.request("agent/conversations/" + e.currentTarget.dataset.id + "/visit", "POST", {});
       if (!valid()) return;
       this.display(chat);
-      this.setData({ showHistory: false, text: "", asset: null, assetPhoto: "", blindBriefId: "", focusedTask: "" });
+      this.setData({ showHistory: false, text: "", asset: null, assetPhoto: "", styleReference: null, blindBriefId: "", focusedTask: "" });
     });
   },
   async sendText(text, extra = {}, { preserveDraft = false } = {}) {
-    if (!text.trim()) return;
+    if (!text.trim() || this.data.styleBusy) return;
     if (this.data.consultMode && !extra.action) {
       return this.runConsult(this.data.consultMode, text.trim(), "", { preserveDraft });
     }
@@ -761,6 +763,7 @@ Page({
         text,
         options: {
           ...(this.data.asset ? { asset: this.data.asset.id, assetMode: "original" } : {}),
+          ...(this.data.styleReference ? { references: style.references(this.data.styleReference) } : {}),
           ...(this.data.blindBriefId && !preserveDraft && !extra.action ? { blindBriefId:this.data.blindBriefId } : {}),
         },
         ...extra,
@@ -785,7 +788,7 @@ Page({
       wx.setStorageSync(storage, null);
       this.ref = null;
       const newest = reply.tasks.find((task) => !c.tasks.some((old) => old.id === task.id));
-      this.setData({ text: preserveDraft ? this.data.text : "", asset: null, assetPhoto: "",
+      this.setData({ text: preserveDraft ? this.data.text : "", asset: null, assetPhoto: "", styleReference: null,
         blindBriefId: preserveDraft ? this.data.blindBriefId : "",
         focusedTask: newest?.id || (reply.id === c.id ? this.data.focusedTask : "") });
       return reply;

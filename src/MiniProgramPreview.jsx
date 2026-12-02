@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import ReferenceStylePicker from "./ReferenceStylePicker.jsx";
 import {
   ArrowUp,
   Camera,
@@ -90,6 +91,7 @@ export default function MiniProgramPreview({
   const [chat, setChat] = useState(null);
   const [text, setText] = useState("");
   const [asset, setAsset] = useState(null);
+  const [references, setReferences] = useState([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [showHistory, setShowHistory] = useState(false);
@@ -182,6 +184,7 @@ export default function MiniProgramPreview({
     await run("open", async () => {
       const c = await api(root + "/" + id + "/visit", "POST", {});
       setChat(c);
+      setReferences([]);
       setShowHistory(false);
       setScreen("chat");
       setTab("home");
@@ -194,6 +197,7 @@ export default function MiniProgramPreview({
       setChat(c);
       setText("");
       setAsset(null);
+      setReferences([]);
       setShowHistory(false);
       setScreen("chat");
       await syncHome();
@@ -501,7 +505,7 @@ export default function MiniProgramPreview({
         screen === "chat" && chat ? chat : await api(root, "POST", {});
       const opts =
         customOpts ??
-        (asset ? { asset: asset.id, assetMode: "original" } : {});
+        { ...(asset ? { asset: asset.id, assetMode: "original" } : {}), ...(references.length ? {references} : {}) };
       const body = { text: finalText, options: opts, requestKey: uid(), ...extra };
       if (!extra.action && c.tasks?.length) {
         const latest = c.tasks.at(-1);
@@ -513,6 +517,7 @@ export default function MiniProgramPreview({
       setScreen("chat");
       setText("");
       setAsset(null);
+      setReferences([]);
       await syncHome();
       requestAnimationFrame(() =>
         endRef.current?.scrollIntoView({ behavior: "smooth" }),
@@ -987,6 +992,7 @@ export default function MiniProgramPreview({
                       : "说说你的需求…"
                   }
                 />
+                <ReferenceStylePicker assets={data.assets} references={references} onChange={setReferences} busy={busy} perform={run} refresh={refresh} />
                 <div className="mp-compose-foot">
                   <button
                     type="button"
@@ -1277,6 +1283,7 @@ export default function MiniProgramPreview({
                   onChange={(e) => setText(e.target.value)}
                   placeholder="商品、活动，或想调整的地方…"
                 />
+                <ReferenceStylePicker assets={data.assets} references={references} onChange={setReferences} busy={busy} perform={run} refresh={refresh} />
                 <div className="mp-compose-foot">
                   <div className="mp-compose-left">
                     <button

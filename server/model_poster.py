@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageOps, PngImagePlugin
 
-from . import atlas_image, model, model_admission, providers, qwen_image
+from . import atlas_image, model, model_admission, providers, qwen_image, reference_style
 from .background import request_generation
 from .design import visual_requests
 from .region_edit import request_edit
@@ -210,6 +210,16 @@ def deliver(folder, selection, plan, copy, original):
     """Use one repair pass for observed lettering or visual defects in the model export."""
     prompt, output = copy["fullPosterPrompt"], plan["output"]
     words = poster_words(plan, copy)
+    skill_plan = plan.get("skillPlan") or {}
+    method = skill_plan.get("commercialVisuals") or {}
+    craft = skill_plan.get("visualCraft") or {}
+    style = reference_style.from_plan(plan)
+    review_spec = {
+        **method,
+        "visual": " ".join(filter(None, (method.get("visual"), craft.get("visual"), reference_style.direction(style) if style else ""))),
+        "qa": " ".join(filter(None, (method.get("qa"), craft.get("qa"),
+                                    "核对背景主色、局部强调色和字区留白，确认商品原色与标识清楚。" if style else ""))),
+    }
     attempts = []
     for pass_name in ("draft", "repair"):
         stage = folder / ("model-" + pass_name)
@@ -225,14 +235,7 @@ def deliver(folder, selection, plan, copy, original):
         path = stage / "model-poster.png"
         report = review_words(path, original, words)
         corrections = [report["correction"]] if report["status"] == "review" else []
-        skill_plan = plan.get("skillPlan") or {}
-        method = skill_plan.get("commercialVisuals")
-        craft = skill_plan.get("visualCraft")
-        if method or craft:
-            review_spec = {
-                "visual": " ".join(filter(None, [(method or {}).get("visual"), (craft or {}).get("visual")])),
-                "qa": " ".join(filter(None, [(method or {}).get("qa"), (craft or {}).get("qa")])),
-            }
+        if method or craft or style:
             appearance = review_appearance(path, original, review_spec)
             if appearance:
                 report["appearance"] = appearance

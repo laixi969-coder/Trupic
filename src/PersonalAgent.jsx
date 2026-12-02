@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import ReferenceStylePicker from "./ReferenceStylePicker.jsx";
 import {
   ArrowUp,
   BookOpen,
@@ -172,6 +173,7 @@ export default function PersonalAgent({
     (!!navigator.mediaDevices?.getUserMedia &&
       typeof MediaRecorder !== "undefined");
   const asset = data.assets.find((a) => a.id === options.asset);
+  const styleRefs = (options.references || []).filter(ref => ref.role === "style");
   const projectName = home.projects.find(
     (p) => p.id === (chat?.project || project),
   )?.title;
@@ -774,7 +776,7 @@ export default function PersonalAgent({
       }
       const selected =
         uploaded.length === 1
-          ? { asset: uploaded[0].id, references: [] }
+          ? { asset: uploaded[0].id, references: styleRefs }
           : await api("/assets/suggest-sources", "POST", {
               ids: uploaded.map((a) => a.id),
               brief: input,
@@ -954,7 +956,7 @@ export default function PersonalAgent({
                 onClick={() =>
                   change({
                     asset: "",
-                    references: [],
+                    references: styleRefs,
                     identityRegion: null,
                     assetConfirmed: false,
                   })
@@ -1001,9 +1003,11 @@ export default function PersonalAgent({
         }}
       />
 
+      {!consultMode && activeKind === "poster" && <ReferenceStylePicker assets={data.assets} references={options.references}
+        onChange={references => change({references})} busy={busy || !ready} perform={perform} refresh={refresh} />}
       <input
         type="file"
-        multiple
+        multiple={!styleRefs.length}
         accept="image/jpeg,image/png,image/webp"
         aria-label="选择商品照片"
         ref={file}
@@ -2150,7 +2154,7 @@ export default function PersonalAgent({
                   onChange={(e) =>
                     change({
                       asset: e.target.value,
-                      references: [],
+                      references: styleRefs,
                       assetMode: "original",
                       assetConfirmed: false,
                       identityRegion: null,
@@ -2219,6 +2223,7 @@ export default function PersonalAgent({
                       onClick={() =>
                         setOptions((o) => {
                           const { kind, ratio, ...rest } = o;
+                          if (k && k !== "poster") delete rest.references;
                           return k ? { ...rest, kind: k } : rest;
                         })
                       }

@@ -1,4 +1,5 @@
 import CreationSpecs from "./CreationSpecs.jsx";
+import ReferenceStylePicker from "./ReferenceStylePicker.jsx";
 import CopyChoices from "./CopyChoices.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { UploadCloud, Mic, Sparkles, RefreshCw, Download, X } from "lucide-react";
@@ -234,7 +235,9 @@ export default function AutoCreate({ assets, draft, patch, refresh, textRef, che
             </div>
           </div>
         </div>
-        {draft.kind !== "video" && <details className="brief-facts"><summary>添加配色或构图参考图</summary>
+        {draft.kind !== "video" && <ReferenceStylePicker assets={assets} references={draft.references}
+          onChange={references => patch({references})} busy={busy} perform={perform} refresh={refresh} />}
+        {draft.kind !== "video" && !draft.references?.some(ref => ref.role === "style") && <details className="brief-facts"><summary>添加配色或构图参考图</summary>
           <label><input type="checkbox" checked={multiAuthorized} onChange={e=>setMultiAuthorized(e.target.checked)}/> 我有权使用所选图片</label>
           <label className="field">同时上传 2–3 张，自动分配用途<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={!!busy||!multiAuthorized}
             onChange={e=>{

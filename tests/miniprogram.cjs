@@ -71,7 +71,7 @@ test(
       confirmations = [];
     let confirmChange = true;
     let route = "",
-      pageDefinition,
+      pageDefinition, componentDefinition,
       album,
       clipboard;
     function transport(type) {
@@ -165,6 +165,7 @@ test(
         require: (id) => load(resolve(dirname(file), id + ".js")),
         getApp: () => app,
         Page: (def) => (pageDefinition = def),
+        Component: (def) => (componentDefinition = def),
         setTimeout,
         clearTimeout,
         console,
@@ -524,6 +525,28 @@ test(
     assert.equal(quick.data.total, priced.copy + 2 * priced.poster);
     assert.equal(String(quick.data.shapeStyles[0]), "width:28rpx;height:28rpx;");
     await quick.input(input("周末台球组局，双人台球"));
+    const componentPath = "/components/style-reference/style-reference";
+    for (const name of ["home", "agent", "quick"]) {
+      const prefix = join(root, "miniprogram/pages", name, name);
+      assert.equal(JSON.parse(readFileSync(prefix + ".json")).usingComponents["style-reference"], componentPath);
+      assert.match(readFileSync(prefix + ".wxml", "utf8"), /<style-reference\b[^>]*bind:upload="uploadStyle"[^>]*bind:change="changeStyle"/);
+    }
+    load(join(root, "miniprogram", componentPath + ".js"));
+    const picker = { ...componentDefinition.methods, data: { ...componentDefinition.data, workspace: quick.data.styleWorkspace },
+      setData: quick.setData, triggerEvent: (event, detail) => event === "upload" ? quick.uploadStyle() : quick.changeStyle({detail}) };
+    await picker.toggle();
+    picker.upload();
+    for (let i = 0; quick.data.styleBusy && i < 300; i++) await delay(60);
+    const savedStyle = quick.data.styleReference;
+    assert.ok(savedStyle?.palette.length);
+    picker.remove();
+    assert.equal(quick.data.styleReference, null);
+    await picker.toggle();
+    await picker.toggle();
+    const styleIndex = picker.data.saved.findIndex(asset => asset.id === savedStyle.id);
+    assert.ok(styleIndex >= 0);
+    await picker.reuse(input(styleIndex));
+    assert.equal(quick.request().references[0].id, savedStyle.id);
     await settle(quick);
     assert.equal(quick.data.plan?.ready, true, quick.data.plan?.message || quick.data.planError);
     assert.deepEqual(quick.data.plan.deliveries.map((d) => d.kind), ["copy", "poster", "poster"]);
@@ -554,6 +577,11 @@ test(
     assert.ok(clipboard.includes(confirmRun.data.options[1].title));
     const picture = progress.data.items.filter((i) => i.kind === "poster");
     assert.ok(picture.every((i) => i.media));
+    for (const item of picture) {
+      const version = (await api.request("works/" + item.work)).versions[0];
+      assert.equal(version.plan.references[0].id, savedStyle.id);
+      assert.ok(!version.asset);
+    }
     await progress.save(click({ job: picture[0].job }));
     assert.equal(album, picture[0].media);
     assert.equal(readFileSync(album).readUInt32BE(16), 1080);
@@ -563,6 +591,7 @@ test(
     clip.onLoad();
     await clip.onShow();
     assert.equal(clip.data.mode, "video");
+    assert.equal(clip.request().references.length, 0);
     // The same device, same account: the earlier brief is still there to reuse.
     assert.match(clip.data.brief, /台球/);
     clip.pick(click({ key: "duration", value: 30 }));
@@ -703,10 +732,12 @@ test(
     await assistantHome.onShow();
     await api.request("profile", "POST", previousProfile);
     await assistantHome.loadHomePending();
+    assistantHome.changeStyle({detail:{value:savedStyle}});
     assistantHome.setData({homeText: "给茶馆做一张海报，文案用「今晚来喝茶」", homeHasText: true});
     assistantHome.sendHome();
     assert.equal(route, "/pages/agent/agent?mode=new");
     assert.equal(app.globalData.agentEntry.workspace, assistantHome.workspace);
+    assert.equal(app.globalData.agentEntry.styleReference.id, savedStyle.id);
     assistantHome.onHide();
     const assistant = page("agent");
     assistant.onLoad({mode: "new"});
@@ -727,6 +758,17 @@ test(
     assert.equal(restored.data.chat.tasks[0].quoteId, card.quoteId);
     await restored.stage(click({card, action:"approve"}));
     assert.ok(restored.data.chat.tasks[0].items.length);
+    const styledTask = restored.data.chat.tasks[0];
+    let finalCard;
+    for (let i = 0; i < 200; i++) {
+      finalCard = (await api.request("agent/tasks/" + styledTask.id + "/events")).task;
+      if (finalCard.status === "delivered") break;
+      assert.notEqual(finalCard.status, "failed");
+      await delay(60);
+    }
+    assert.equal(finalCard.status, "delivered");
+    const styledWork = await api.request("works/" + finalCard.items.find(item => item.kind === "poster").work);
+    assert.equal(styledWork.versions[0].plan.references[0].id, savedStyle.id);
     restored.onUnload();
     // A catalog brief opens as an editable draft, travels with the quote and matches the delivered work.
     const index = page("blind");
@@ -797,6 +839,7 @@ test(
     await strangerQuick.onShow();
     assert.equal(strangerQuick.data.brief, "");
     assert.equal(strangerQuick.data.asset, null);
+    assert.equal(strangerQuick.data.styleReference, null);
     await api.request("account/login", "POST", { login: "wechat-owner", password: "wechat-fixture" });
     const owner = page("home");
     owner.onLoad();

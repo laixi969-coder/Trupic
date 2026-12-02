@@ -148,6 +148,8 @@ TRUPIC_PINTEREST_BOARD     TRUPIC_PINTEREST_TOKEN    TRUPIC_PINTEREST_LICENSE
 
 ## 商业海报与品牌字
 
+在网页、微信小程序或小程序网页预览的创作输入框，展开「海报风格参考」，上传一张有权使用的图片。商品照片从「发图」单独添加。TruPic 会保存参考图的色板、颜色占比、明暗和留白特征，用于海报底色、强调线和文字位置。下次为另一件商品做图时，从「复用已存风格」选回同一张即可。
+
 灵感广场提供七张行业样张，每张都能查看镜头、配色与用字，并把构图带入新草稿。示意品牌和价格保留在样张里。需求框下方的「版式与字体」可以切换全幅商品主视觉、杂志编辑、价格主视觉与活动丝印。「商家档案」可保存商用 TTF/OTF 作为默认字体，单次创作也可换字。内置思源黑体、思源宋体与 Barlow Condensed；Hunter 导出的有效字体可直接上传。作品检查记录显示实用字体与缺字回退情况。
 
 [Trupic 商业海报 Skill](.agents/skills/trupic-commercial-poster/SKILL.md) 记录设计与验收方法。[案例拆解](.agents/skills/trupic-commercial-poster/references/visual-study.md) 包含 Pinterest 原始参考和 GitHub 方法取舍。[行业方向](.agents/skills/trupic-commercial-poster/references/directions.json) 由生成服务直接读取，发布项目时须保留此目录。原创概念底图位于 `server/scenes/`，成品示例位于 `public/designs/`。无已配置的外部图像模型时，应用可使用商家原图、匹配的本地场景或文字构图。输出像素与 DPI 可独立设置，实印细节也取决于原始商品图。

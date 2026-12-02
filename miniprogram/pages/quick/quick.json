@@ -1,3 +1,4 @@
 {
-  "navigationBarTitleText": "一键创作"
+  "navigationBarTitleText": "一键创作",
+  "usingComponents": { "style-reference": "/components/style-reference/style-reference" }
 }

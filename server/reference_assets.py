@@ -3,30 +3,42 @@
 import json
 
 from PIL import Image, ImageStat
-from . import model
+from . import model, reference_style
 from .media import photo_layout_features
-from .store import DATA
+from .store import DATA, dump
 
 
 def study(c, tenant, refs, owner):
     if refs is None:
         return []
     if not isinstance(refs, list) or len(refs) > 2:
-        raise ValueError("最多可添加一张配色参考和一张构图参考。")
+        raise ValueError("请选择一张风格参考，或分别选择配色和构图参考。")
     result = []
     for r in refs:
         if (
             not isinstance(r, dict)
-            or r.get("role") not in ("color", "layout")
+            or r.get("role") not in ("color", "layout", "style")
+            or not isinstance(r.get("id"), str)
             or r.get("authorized") is not True
         ):
             raise ValueError("请确认有权使用参考图，并选择参考用途。")
         role = r["role"]
+        if role == "style" and len(refs) != 1:
+            raise ValueError("整张风格参考已包含配色和构图，请单独选用。")
         if any(existing["role"] == role for existing in result):
             raise ValueError("每种参考用途请选择一张图。")
         a = owner(c, "asset", r.get("id"), tenant)
         path = DATA / tenant / "assets" / a["id"] / "original.png"
-        if role == "color":
+        if role == "style":
+            info = json.loads(a["info"])
+            profile = info.get("styleProfile")
+            if not profile:
+                source = path.with_name("subject.png") if info.get("suppliedTransparency") else path
+                profile = reference_style.extract(source if source.exists() else path)
+                c.execute("UPDATE asset SET info=json_set(info,'$.styleProfile',json(?)) WHERE tenant=? AND id=?",
+                          (dump(profile), tenant, a["id"]))
+            result.append(dict(id=a["id"], role=role, authorized=True, styleProfile=profile))
+        elif role == "color":
             with Image.open(path) as image:
                 image.thumbnail((128, 128))
                 swatch = [round(x) for x in ImageStat.Stat(image.convert("RGB")).median]

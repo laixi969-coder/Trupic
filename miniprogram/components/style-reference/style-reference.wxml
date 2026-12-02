@@ -1,0 +1,13 @@
+<view class="reference">
+  <button class="toggle" bindtap="toggle" disabled="{{disabled}}" aria-expanded="{{open}}">海报风格参考{{selected ? ' · '+selected.name : ''}} {{open?'⌄':'›'}}</button>
+  <view wx:if="{{open}}">
+    <text class="hint">沿用参考图的配色和留白，商品与文案取自本次创作。</text>
+    <button bindtap="upload" disabled="{{disabled}}">上传我有权使用的参考图</button>
+    <picker wx:if="{{saved.length}}" range="{{saved}}" range-key="name" bindchange="reuse" disabled="{{disabled}}"><view class="picker">复用已存风格 ›</view></picker>
+    <view wx:if="{{selected}}" class="swatches">
+      <view wx:for="{{selected.palette}}" wx:key="hex"><text class="dot" style="background:{{item.hex}}"></text>{{item.hex}} · {{item.percent}}%</view>
+      <button bindtap="remove" disabled="{{disabled}}">移除风格参考</button>
+    </view>
+    <text wx:if="{{error}}" role="alert">{{error}}</text>
+  </view>
+</view>

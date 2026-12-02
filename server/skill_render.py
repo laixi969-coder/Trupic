@@ -6,6 +6,7 @@ from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageOps
 from .product_feature import draw_feature, located_feature
 from .poster_composition import pixel_box
 from .posters import luminance
+from . import reference_style
 
 
 def brand_logo(asset, kit):
@@ -20,9 +21,16 @@ def render_product(plan, cp, asset, dims, ts, background=None):
     w, h = dims
     unit = min(dims)
     kit = plan.get("brandKit", {})
-    color = kit.get("color", "#315744")
+    color = kit.get("color") or "#315744"
     ink, paper = "#202c25", "#f4f1e9"
     brand_ink = color if (luminance(ImageColor.getrgb(paper)) + .05) / (luminance(ImageColor.getrgb(color)) + .05) >= 4.5 else ink
+    style = reference_style.from_plan(plan)
+    if style:
+        palette = [s["hex"] for s in style["palette"]]
+        paper = palette[0]
+        ink = reference_style.readable_ink(ImageColor.getrgb(paper), palette)
+        color = kit.get("color") or style["accent"] or ink
+        brand_ink = reference_style.readable_ink(ImageColor.getrgb(paper), [color, ink])
     image = Image.new("RGB", dims, paper)
     with Image.open(asset) as source:
         photo = source.convert("RGBA")
@@ -47,7 +55,7 @@ def render_product(plan, cp, asset, dims, ts, background=None):
             tuple(v * dims[i % 2] for i, v in enumerate(box)),
             unit * size,
             face,
-            fill,
+            brand_ink if style and fill == color else fill,
             align,
         )
 
@@ -119,7 +127,7 @@ def render_product(plan, cp, asset, dims, ts, background=None):
         text(kit.get("name"), screen(0, (.07, .035, .90, .095)), .032, brand_ink)
         text(cp["title"], screen(0, (.07, .115, .93, .34)), .085, brand_ink, "serif")
         primary = place(photo, screen(0, (.08, .38, .92, .96)), shadow=True)
-        rect(screen(1, (0, 0, 1, 1)), "#ffffff")
+        rect(screen(1, (0, 0, 1, 1)), paper if style else "#ffffff")
         detail = located_feature(plan, asset)
         text(detail["label"] if detail else "商品介绍", screen(1, (.07, .08, .93, .20)), .065, brand_ink, "serif")
         description = cp.get("posterDeck") or cp.get("body") or ""
@@ -146,8 +154,9 @@ def render_product(plan, cp, asset, dims, ts, background=None):
         rect((0.04, 0.72, 0.96, 0.96), color, 0.025)
         rgb = tuple(int(color[i : i + 2], 16) for i in (1, 3, 5))
         light = sum(v for v in rgb) / 3 > 150
-        text(cp["title"], (0.08, 0.74, 0.92, 0.81), 0.060, ink if light else "white")
-        text(cp["body"], (0.08, 0.82, 0.92, 0.94), 0.037, ink if light else "white")
+        label_ink = reference_style.readable_ink(rgb, palette) if style else ink if light else "white"
+        text(cp["title"], (0.08, 0.74, 0.92, 0.81), 0.060, label_ink)
+        text(cp["body"], (0.08, 0.82, 0.92, 0.94), 0.037, label_ink)
         return image, None
 
     if role in ("white", "listing_main", "front", "side", "back"):
@@ -158,20 +167,23 @@ def render_product(plan, cp, asset, dims, ts, background=None):
         if background:
             return image, place(photo, (0.16, 0.12, 0.84, 0.88), shadow=True)
         # A local studio stage when no image provider is selected.
+        top, floor = (237, 240, 225), (193, 207, 175)
+        if style:
+            top = ImageColor.getrgb(paper)
+            floor = tuple(round(.8 * a + .2 * b) for a, b in zip(top, ImageColor.getrgb(color)))
         for y in range(h):
             shade = y / h
             draw.line(
                 (0, y, w, y),
                 fill=tuple(
                     round(a + (b - a) * shade)
-                    for a, b in zip((237, 240, 225), (193, 207, 175))
+                    for a, b in zip(top, floor)
                 ),
             )
+        rect((0, 0.78, 1, 1), floor if style else "#dce3cc")
         if role == "livebackground":
-            rect((0, 0.78, 1, 1), "#dce3cc")
             box = place(photo, (0.64, 0.60, 0.93, 0.89), shadow=True)
             return image, box
-        rect((0, 0.78, 1, 1), "#dce3cc")
         return image, place(photo, (0.16, 0.12, 0.84, 0.88), shadow=True)
 
     if role in ("box", "bag", "card"):

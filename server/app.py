@@ -540,10 +540,17 @@ def upload():
     f = request.files.get("image")
     if not f:
         raise ValueError("请选择素材图片。")
+    style_upload = request.form.get("purpose") == "style"
+    if style_upload and request.form.get("authorized") != "true":
+        raise ValueError("请确认有权使用这张风格参考图。")
     id = ident()
     folder = DATA / t / "assets" / id
     try:
         info = inspect_upload(f.stream, folder)
+        if style_upload:
+            from .reference_style import extract
+            f.stream.seek(0)
+            info["styleProfile"] = extract(f.stream)
         with db(True) as c:
             c.execute(
                 "INSERT INTO asset VALUES(?,?,?,?,?)",

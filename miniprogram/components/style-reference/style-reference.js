@@ -1,0 +1,37 @@
+const api = require("../../lib/api");
+const { selection } = require("../../lib/style-reference");
+
+Component({
+  properties: {
+    selected: { type: Object, value: null },
+    disabled: Boolean,
+    workspace: { type: String, observer() { this.reset(); } },
+  },
+  data: { open: false, saved: [], error: "" },
+  lifetimes: { detached() { this.ticket = {}; } },
+  methods: {
+    reset() {
+      this.ticket = {};
+      this.setData({ open: false, saved: [], error: "" });
+    },
+    async toggle() {
+      if (this.data.disabled) return;
+      if (this.data.open) return this.reset();
+      const ticket = this.ticket = {};
+      this.setData({ open: true, error: "" });
+      try {
+        const state = await api.request("state");
+        if (ticket === this.ticket && state.workspace === this.data.workspace)
+          this.setData({ saved: state.assets.filter(a => a.styleProfile).map(selection) });
+      } catch (err) {
+        if (ticket === this.ticket) this.setData({ error: err.message });
+      }
+    },
+    upload() { this.triggerEvent("upload"); },
+    reuse(e) {
+      const value = this.data.saved[Number(e.detail.value)];
+      if (value) this.triggerEvent("change", { value });
+    },
+    remove() { this.triggerEvent("change", { value: null }); },
+  },
+});

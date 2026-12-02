@@ -99,7 +99,7 @@ Page({
     this.setData({ homeVerified: false, homeNavigating: false, momentError: "" });
     const price = await this.loadMoment();
     if (this.homeVisit !== visit || !this.homeVisible || !price) return;
-    this.setData({ homeVerified: true });
+    this.setData({ homeVerified: true, styleWorkspace: price.workspace });
     const app = getApp();
     const handoff = app.globalData.handoff;
     if (handoff) {

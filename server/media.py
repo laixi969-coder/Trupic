@@ -42,7 +42,10 @@ def photo_layout_features(path):
     """Summarize the pixels that will be placed, ignoring transparent margins."""
     with Image.open(path) as source:
         source.thumbnail((192, 192), Image.Resampling.BOX)
-        preview = source.convert("RGBA")
+        return layout_features(source.convert("RGBA"))
+
+
+def layout_features(preview):
     bounds = preview.getchannel("A").getbbox()
     if not bounds:
         return {}
@@ -56,12 +59,19 @@ def photo_layout_features(path):
     grey = np.where(opacity, grey, np.median(visible))
     tiles = grey.reshape(8, 8, 8, 8)
     local_variation = tiles.std(axis=(1, 3))
+    calm = local_variation < 10
+    # An even field has no preferred side. Only report a side when the two
+    # halves differ by at least a quarter of their tiles.
+    horizontal = calm[:, :4].mean() - calm[:, 4:].mean()
+    vertical = calm[:4].mean() - calm[4:].mean()
     dx = np.abs(np.diff(grey, axis=1, prepend=grey[:, :1]))
     dy = np.abs(np.diff(grey, axis=0, prepend=grey[:1]))
     low, high = np.percentile(visible, (10, 90))
     return {
         "aspect": round((bounds[2] - bounds[0]) / (bounds[3] - bounds[1]), 3),
-        "calmArea": round(float((local_variation < 10).mean()), 3),
+        "calmArea": round(float(calm.mean()), 3),
+        "quietX": ("left" if horizontal > 0 else "right") if abs(horizontal) >= .25 else None,
+        "quietY": ("top" if vertical > 0 else "bottom") if abs(vertical) >= .25 else None,
         "edgeDensity": round(float((np.maximum(dx, dy)[opacity] > 20).mean()), 3),
         "tonalRange": round(float(high - low), 1),
         "brightness": round(float(np.median(visible)), 1),
@@ -348,12 +358,14 @@ def render(
     from .film_timing import camera_tick, frame_count
     from .film_edit import encode
     from .poster_composition import LAYOUTS
+    from .reference_style import from_plan
 
     typesetter = Typesetter(custom_font)
     folder.mkdir(parents=True, exist_ok=True)
     output = plan.get("output") or output_spec(kind, ratio)
     dims = (output["width"], output["height"])
-    dense = kind == "poster" and "满屏字" in plan["original"] and variant == 0
+    style = from_plan(plan)
+    dense = kind == "poster" and "满屏字" in plan["original"] and variant == 0 and not style
     frames = []
     original_box = product_geometry(dims, asset_path) if asset_path else None
 
@@ -402,7 +414,8 @@ def render(
             "hero", "cover", "campaign", "promotion", "price", "banner"
         )
         catalog_page = plan.get("bundleSkill") in ("detail_page", "ecommerce_listing")
-        if plan.get("bundleRole") and kind == "poster" and asset_path and (catalog_page or not (plan.get("layoutOverride") or directed_cover)):
+        keep_role_layout = style and not directed_cover
+        if plan.get("bundleRole") and kind == "poster" and asset_path and (catalog_page or keep_role_layout or not (plan.get("layoutOverride") or directed_cover)):
             from .product_bundle import render_product
             image, box = render_product(plan, copy, asset_path, dims, typesetter, background)
         elif directed:

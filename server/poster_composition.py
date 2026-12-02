@@ -147,7 +147,7 @@ def edge_light(photo, size, bounds, flat):
     return plate
 
 
-def picture_layout(treatment, size, photo, lighting, layers, photo_area=None, repair=False, *, framed=None, background=None, reference_color=None, plate=None):
+def picture_layout(treatment, size, photo, lighting, layers, photo_area=None, repair=False, *, framed=None, background=None, reference_color=None, plate=None, frame_color=None):
     """Fit source pixels within a reserved picture zone and keep text areas clear."""
     pigment = mean_color(photo)
     custom_plate = plate is not None
@@ -203,7 +203,7 @@ def picture_layout(treatment, size, photo, lighting, layers, photo_area=None, re
         draw = ImageDraw.Draw(rules)
         gap = unit * 0.012
         edge = (left - gap, top - gap, right + gap, ground + gap)
-        ink = tuple(np.uint8(np.clip(pigment * 0.35 + (20, 28, 34), 0, 132)))
+        ink = frame_color or tuple(np.uint8(np.clip(pigment * 0.35 + (20, 28, 34), 0, 132)))
         draw.rectangle(edge, outline=ink, width=max(1, round(unit * 0.002)))
         footer = (edge[0], edge[3], min(c + gap, edge[2] + unit * 0.06), edge[3])
         draw.line(footer, fill=ink, width=max(2, round(unit * 0.004)))

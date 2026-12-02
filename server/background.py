@@ -15,7 +15,7 @@ from PIL import Image, ImageOps
 from .model import failure_reason, reserve_provider_call, route
 from .store import db, now
 from .design import DIRECTIONS
-from . import atlas_image, qwen_image
+from . import atlas_image, qwen_image, reference_style
 from .moment_poster import PLATES, SET_BRIEFS
 
 
@@ -97,8 +97,9 @@ def generate_scene(selected, folder, plan, asset, kind, fresh, strict, name="con
         r"#[0-9a-fA-F]{6}|(?:墨绿|森林绿|抹茶绿|奶油白|酒红|绛红|靛蓝|陶土色|柠檬黄|雾紫|冷蓝|暖白|珊瑚橙|[红橙黄绿青蓝紫黑白灰粉金银棕]色)",
         plan.get("original", ""),
     )
+    style = reference_style.from_plan(plan)
     palette = "、".join(dict.fromkeys(colors)) or "、".join(
-        art[k] for k in ("ink", "paper", "accent")
+        [swatch["hex"] for swatch in style["palette"]] if style else [art[k] for k in ("ink", "paper", "accent")]
     )
     if not optimized:
         prompt += f" 行业镜头：{art['shot']} {art['focus']}。"
@@ -120,6 +121,8 @@ def generate_scene(selected, folder, plan, asset, kind, fresh, strict, name="con
         # Sending the sales brief here makes providers draw a second, fictitious ad.
         prompt = (f"摄影棚空背景纸的全幅特写，配色 {palette}，柔和渐变与细微纸张质感。"
                   "画面仅有连续的背景纸，没有主体、插图、标牌、边框、文字、字符或数字。")
+        if style:
+            prompt += reference_style.direction(style)
     payload = {
         "model": cfg["imageModel"],
         "prompt": prompt,

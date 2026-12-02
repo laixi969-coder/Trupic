@@ -1,11 +1,14 @@
 const api = require("../../lib/api");
 const { createVoice } = require("../../lib/voice");
+const style = require("../../lib/style-reference");
 
 const emptyDraft = {
   homeText: "",
   homeHasText: false,
   homePhoto: "",
   homeAsset: null,
+  styleReference: null,
+  styleBusy: false,
   homePhotoError: "",
   homeUploading: false,
   homeError: "",
@@ -86,6 +89,7 @@ module.exports = {
     homeMaterialPlaces: [],
   },
   methods: {
+    ...style.methods,
     homeIsReady() {
       return this.homeVisible && this.data.homeVerified && this.data.personalAgent &&
         !this.data.studio && !this.data.legacyMoment && !this.data.homeNavigating;
@@ -280,13 +284,15 @@ module.exports = {
     },
     sendHome() {
       const text = this.data.homeText.trim() || (this.data.homeAsset ? "用这张商品图做一张海报。" : "");
-      if (!text || this.data.homeUploading || (this.data.homePhoto && !this.data.homeAsset)) return;
-      this.openHomeAgent("mode=new", { workspace: this.workspace, text, asset: this.data.homeAsset, photo: this.data.homePhoto, send: true });
+      if (!text || this.data.styleBusy || this.data.homeUploading || (this.data.homePhoto && !this.data.homeAsset)) return;
+      this.openHomeAgent("mode=new", { workspace: this.workspace, text, asset: this.data.homeAsset, photo: this.data.homePhoto,
+        styleReference: this.data.styleReference, send: true });
     },
     homeCall() {
-      if (this.data.homeUploading || (this.data.homePhoto && !this.data.homeAsset)) return;
+      if (this.data.styleBusy || this.data.homeUploading || (this.data.homePhoto && !this.data.homeAsset)) return;
       const text = this.data.homeText.trim(), asset = this.data.homeAsset;
-      this.openHomeAgent("mode=call", text || asset ? { workspace: this.workspace, text, asset, photo: this.data.homePhoto, send: false } : null);
+      const styleReference = this.data.styleReference;
+      this.openHomeAgent("mode=call", text || asset || styleReference ? { workspace: this.workspace, text, asset, photo: this.data.homePhoto, styleReference, send: false } : null);
     },
     homeHistory() { this.openHomeAgent("mode=history"); },
     homeResume() {
