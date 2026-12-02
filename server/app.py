@@ -55,6 +55,7 @@ from .design import (
     layout_alternative,
 )
 from .typography import Typesetter, inspect_face
+from .poster_faces import FACES
 from .lettering import OPTIONS as LETTERING_OPTIONS
 from .campaign import long_form, storyboard
 from .shot_detail import merchant_detail
@@ -342,6 +343,14 @@ def pack(c, w, all_versions=False):
 @app.get("/api/poster-recipes")
 def poster_recipes():
     return jsonify(list(RECIPES.values()))
+
+
+@app.get("/api/poster-recipes/<recipe_id>/type/<face>.webp")
+def poster_type_preview(recipe_id, face):
+    from .gallery_layout import sample_preview
+    if recipe_id not in RECIPES or face not in FACES:
+        abort(404)
+    return send_file(BytesIO(sample_preview(recipe_id, face)), mimetype="image/webp", max_age=86400)
 
 
 @app.get("/api/state")
@@ -726,15 +735,20 @@ def plan_spec(c, t, v, *, original_photo=False, agent_profile=None):
         plan["lettering"] = string(v.get("lettering") or "auto")
         if plan["lettering"] not in LETTERING_OPTIONS:
             raise ValueError("请选择支持的图形文字组合。")
+        font_id = string(v.get("fontId") or "profile", 64)
+        if font_id.startswith("face:"):
+            selected_face = font_id.removeprefix("face:")
+            if selected_face not in FACES:
+                raise ValueError("请选择有效的标题字体。")
+            plan["titleTypeface"] = selected_face
         plan["design"] = choose_style(plan, recipe["style"] if recipe else string(v.get("posterStyle") or "auto"))
         if recipe:
             plan["layoutOverride"] = True
         if plan["design"]["id"] == "ipscene" and not asset:
             raise ValueError("请先上传品牌角色参考图，才能保留角色的轮廓、配件和颜色。")
-        font_id = string(v.get("fontId") or "profile", 64)
         if font_id == "profile":
             font_id = prof.get("brandFont", "")
-        if font_id and font_id != "builtin":
+        if font_id and font_id != "builtin" and not plan.get("titleTypeface"):
             row = owner(c, "brand_font", font_id, t)
             plan["brandType"] = {"id": font_id, "name": json.loads(row["info"])["name"]}
     if ref:

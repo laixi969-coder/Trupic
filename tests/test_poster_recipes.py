@@ -12,6 +12,7 @@ from PIL import Image
 from test_workflows import post, studio
 from server import background, creative, haibao, model, model_poster, qwen_image, wallet, wenan
 from server.design import DIRECTIONS, GALLERY, visual_sector
+from server.poster_faces import FACES
 
 
 class GalleryTests(TestCase):
@@ -77,6 +78,42 @@ class GalleryTests(TestCase):
                 self.assertIn(row["sampleClosing"], version["fullPosterPrompt"])
                 with self.client.get(version["download"]) as download, Image.open(io.BytesIO(download.data)) as rendered:
                     self.assertEqual((rendered.format, rendered.size), ("PNG", (1080, 1440)))
+
+    def test_type_preview_and_selected_font_reach_actual_layout_and_prompt(self):
+        from server.gallery_layout import compose
+        from server.typography import Typesetter, face as load_face, FONT_DIR
+        row = next(r for r in self.state["posterRecipes"] if r["id"] == "industry-beauty")
+        previews = [self.client.get(f"/api/poster-recipes/{row['id']}/type/{key}.webp") for key in ("oblique", "fine-song")]
+        self.assertTrue(all(r.status_code == 200 and r.mimetype == "image/webp" for r in previews))
+        self.assertNotEqual(previews[0].data, previews[1].data)
+        self.assertEqual(self.client.get("/api/poster-recipes/industry-tea/type/missing.webp").status_code, 404)
+        params = dict(kind="poster", brief=row["brief"], recipeId=row["id"], fontId="face:oblique")
+        quote = post(self.client, "preview", **params).json
+        plan = studio.quotes.loads(quote["quote"])["spec"]["plan"]
+        self.assertEqual((plan["design"]["titleFace"], plan["posterOutput"]), ("oblique", "layered"))
+        self.assertIn("得意黑", quote["recipeChoice"]["fullPosterPrompt"])
+        compound = post(self.client, "creations/plan", **params).json
+        specs = studio.quotes.loads(compound["quote"])["items"]
+        self.assertEqual(next(i["spec"]["plan"]["design"]["titleFace"] for i in specs if i["spec"]["kind"] == "poster"), "oblique")
+        ts = Typesetter()
+        ts.audit_text = []
+        compose((540,720), plan, quote["recipeChoice"], None, None, ts)
+        self.assertIn(" ".join(load_face(FONT_DIR / FACES["oblique"][1], 20).getname()), ts.used)
+        first, second = ts.audit_text[0][0], ts.audit_text[1][0]
+        self.assertGreater(first[0], second[0])
+        self.assertGreater(first[3]-first[1], first[2]-first[0])
+        self.assertEqual("".join(s[3] for s in ts.audit_text[:2]), row["sampleTitle"])
+        self.assertEqual(post(self.client, "preview", **{**params, "fontId":"face:missing"}).status_code, 400)
+        moved = post(self.client, "preview", kind="poster", recipeId=row["id"],
+                     brief=row["brief"]+"标题放在照片下方，用得意黑。").json
+        self.assertEqual(moved["recipeChoice"]["title"], row["sampleTitle"])
+        relocated = studio.quotes.loads(moved["quote"])["spec"]["plan"]
+        self.assertEqual(relocated["posterRecipe"]["typePosition"], "top")
+        self.assertEqual(relocated["design"]["titleFace"], "oblique")
+        moved_types = Typesetter()
+        moved_types.audit_text = []
+        _, _, picture = compose((720,540), relocated, moved["recipeChoice"], None, None, moved_types)
+        self.assertGreater(moved_types.audit_text[0][0][1], picture[3])
 
     def test_changed_subject_uses_the_selected_art_and_new_merchant_copy(self):
         params = dict(brief="给陶瓷茶杯做一张海报，主标题用「把春色盛在手里」", recipeId="industry-beauty",

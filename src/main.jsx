@@ -1329,7 +1329,7 @@ function App() {
       {modal === "recipe" && recipePreview && (
         <PosterRecipeDialog recipe={recipePreview} onClose={close} onUse={(recipe) =>
           chooseBrief(recipe.brief, recipe.reference || "", recipe.group + " · " + recipe.name, "",
-            {kind: "poster", posterStyle: recipe.style, recipeId: recipe.id})} />
+            {kind: "poster", posterStyle: recipe.style, recipeId: recipe.id, fontId: recipe.fontId})} />
       )}
       {modal === "chooseAsset" && (
         <Modal title="添加创作素材" onClose={close}>

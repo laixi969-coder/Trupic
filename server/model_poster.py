@@ -73,6 +73,13 @@ def plan_draft(spec):
     brief = plan["original"]
     affirmative = visual_requests(brief.replace("无需", "不要"))
     explicit = EXPLICIT.search(affirmative) or NO_LOCAL_LAYOUT.search(brief)
+    if (plan.get("brandType") or plan.get("titleTypeface")) and not explicit:
+        # Only the typesetter loads the merchant's actual font file.
+        plan.pop("modelPoster", None)
+        plan["posterOutput"] = "layered"
+        if plan.get("posterRecipe") and not spec.get("asset") and not plan.get("scenePhoto"):
+            raise ValueError("请上传商品图，方便用所选字体排版。")
+        return
     if plan.get("posterRecipe"):
         if not (NO_MODEL.search(brief) or LAYERED.search(affirmative) or (spec.get("identityRegion") and not explicit)):
             try:
@@ -318,6 +325,14 @@ def deliver(folder, selection, plan, copy, original, *, region=None):
     if aesthetic := skill_plan.get("posterAesthetic"):
         review_spec["visual"] += " " + aesthetic["image"]
         review_spec["qa"] += " " + aesthetic["qa"]
+        review_spec["thumbnailReview"] = True
+    recipe = plan.get("posterRecipe") or {}
+    if recipe.get("typesetting") and not region:
+        from .poster_faces import type_guidance
+        face = (plan.get("design") or {}).get("titleFace") or recipe["titleFace"]
+        review_spec["visual"] += " " + type_guidance(face) + " " + (recipe.get("layout") or recipe["prompt"])
+        review_spec["qa"] += (" 对照这张定稿的字形特征、两段的主次、横竖方向以及与商品边缘的关系。"
+                            "请从成图指出实际落点。清晰偏离要求或遮住商品才返修；同一字形风格可有光学调整。")
         review_spec["thumbnailReview"] = True
     attempts = []
     for pass_name in ("draft", "repair"):

@@ -9,6 +9,7 @@ from pathlib import Path
 from fontTools.ttLib import TTFont
 from PIL import ImageFont
 
+from .poster_faces import FACES
 from .visual_review import LayoutOverflow, glyph_sample
 
 FONT_DIR = Path(__file__).parent / "fonts"
@@ -64,8 +65,10 @@ def face(path, size):
 
 
 class Typesetter:
-    def __init__(self, custom=None):
+    def __init__(self, custom=None, *, title="", title_face=None):
         self.custom = custom
+        self.title = re.sub(r"\s+", "", title or "")
+        self.title_face = title_face
         override = os.getenv("TRUPIC_CJK_FONT")
         self.sans = Path(override) if override and Path(override).is_file() else SANS
         self.audit_text = None
@@ -82,6 +85,8 @@ class Typesetter:
         chain = []
         if self.custom:
             chain.append(self.custom)
+        if role in FACES:
+            chain.append(FONT_DIR / FACES[role][1])
         if role in ("display", "numeric") and ch.isascii():
             chain.append(LATIN)
         chain.extend((preferred, SANS, SERIF, LATIN))
@@ -96,9 +101,10 @@ class Typesetter:
     def runs(self, text, size, role):
         run = ""
         previous = None
+        tracked = role in FACES and FACES[role][3] != 0
         for ch in text:
             path = self._path(ch, role)
-            if previous != path and run:
+            if run and (previous != path or tracked and (not ch.isascii() or not run[-1].isascii())):
                 yield previous, face(previous, size), run
                 run = ""
             previous = path
@@ -106,8 +112,19 @@ class Typesetter:
         if run:
             yield previous, face(previous, size), run
 
+    def _role(self, text, role):
+        if self.title_face and self.title and re.sub(r"\s+", "", text) == self.title and role != "numeric":
+            return self.title_face
+        return role
+
+    @staticmethod
+    def line_width(runs, size, role):
+        gap = size * FACES[role][3] if role in FACES else 0
+        return sum(f.getlength(run) for _, f, run in runs) + max(0, len(runs) - 1) * gap
+
     def width(self, text, size, role):
-        return sum(f.getlength(run) for _, f, run in self.runs(text, size, role))
+        role = self._role(text, role)
+        return self.line_width(list(self.runs(text, size, role)), size, role)
 
     def wrap(self, text, size, role, max_width):
         lines = []
@@ -165,13 +182,14 @@ class Typesetter:
         text = str(text or "").strip()
         if not text:
             return
+        role = self._role(text, role)
         x, y, right, bottom = box
         width = right - x
         height = bottom - y
         best = None
         line_limit = (
             text.count("\n") + 1
-            if role in ("display", "serif") and ("\n" in text or len(text) <= 9)
+            if (role in ("display", "serif") and len(text) <= 9) or ("\n" in text and (role in FACES or role in ("display", "serif")))
             else None
         )
         low = 7
@@ -184,7 +202,7 @@ class Typesetter:
                 (line_limit is None or len(rows) <= line_limit)
                 and actual <= height - 2
                 and all(
-                    sum(f.getlength(run) for _, f, run in runs) <= width - 2
+                    self.line_width(runs, s, role) <= width - 2
                     for runs, _, _ in rows
                 )
             ):
@@ -209,7 +227,7 @@ class Typesetter:
         )
         placements = []
         for runs, _, _ in rows:
-            length = sum(f.getlength(run) for _, f, run in runs)
+            length = self.line_width(runs, best[0], role)
             pen = (
                 x
                 + 1
@@ -223,12 +241,43 @@ class Typesetter:
             )
             for path, f, run in runs:
                 placements.append(((round(pen), round(baseline)), run, f))
-                pen += f.getlength(run)
+                pen += f.getlength(run) + (best[0] * FACES[role][3] if role in FACES else 0)
                 if run.strip():
                     self.used.add(" ".join(f.getname()))
                     if self.custom and path != self.custom:
                         self.fallback_used = True
             baseline += step
+        self._paint(canvas, placements, best[0], fill)
+
+    def draw_upright(self, canvas, text, box, size, role, fill):
+        """Upright Chinese with hanging punctuation beside the preceding character."""
+        x, y, r, b = box
+        count = sum(ch not in CLOSING for ch in text)
+        if not count:
+            return self.draw(canvas, text, box, size, role, fill)
+        s = max(7, int(min(size, (r-x)*.85, (b-y)/(count*1.08))))
+        placements = []
+        index = 0
+        for ch in text:
+            path = self._path(ch, role)
+            small = ch in CLOSING and index > 0
+            font = face(path, max(7, round(s*.54)) if small else s)
+            l,t,right,bottom = font.getbbox(ch, anchor="ls")
+            if small:
+                px = r - (right-l)/2 - s*.10
+                py = y + (index-.12)*s*1.08
+            else:
+                px = (x+r)/2
+                py = y + (index+.5)*s*1.08
+                index += 1
+            pos = (round(px-(l+right)/2), round(py-(t+bottom)/2))
+            placements.append((pos, ch, font))
+            self.used.add(" ".join(font.getname()))
+            if self.custom and path != self.custom:
+                self.fallback_used = True
+        self._paint(canvas, placements, s, fill)
+
+    def _paint(self, canvas, placements, size, fill):
         if callable(fill):
             bounds = [
                 canvas.textbbox(pos, run, font=font, anchor="ls")
@@ -244,6 +293,6 @@ class Typesetter:
                 [(pos, run, f, fill) for pos, run, f in placements]
             )
         if self.audit_text is not None:
-            self.audit_text.append(glyph_sample(placements, best[0]))
+            self.audit_text.append(glyph_sample(placements, size))
         for pos, run, font in placements:
             canvas.text(pos, run, font=font, fill=fill, anchor="ls")

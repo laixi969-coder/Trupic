@@ -7,6 +7,7 @@ from .creative import METHODS, promotion_terms
 from .art_direction import PRODUCT_LIGHTS, direct, first_draft_treatment, poster_reading
 from .design import choose_style, requested_style
 from .skill_library import attach as attach_skills
+from .poster_faces import FACES, type_guidance
 
 PACE = {
     "steady": "自然推进",
@@ -94,6 +95,11 @@ def full_poster_prompt(plan, copy):
             brief.append("版式参考：" + recipe["layout"])
         if recipe.get("photoDirection"):
             brief.append("以所附样张底图为视觉参考，" + recipe["photoDirection"])
+    face = plan.get("design", {}).get("titleFace")
+    if face in FACES:
+        brief.append(type_guidance(face))
+    if plan.get("brandType"):
+        brief.append("商家指定的品牌字体为「" + plan["brandType"]["name"] + "」。标题字形以此为准。")
     if plan.get("posterOutput") == "model" and not haibao.selected(plan):
         brief.append("请在输出图像中直接排印定稿汉字。主标题、正文、价格和条件都由你完成排版，成图即供商家发布。")
     detail = plan.get("markedDetail") or (plan.get("sourceReview") or {}).get("visualDetail") or {}

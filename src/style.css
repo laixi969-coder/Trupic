@@ -1282,6 +1282,17 @@ button {
   font-size: 14px;
   font-weight: 600;
 }
+.recipe-font {
+  display: grid;
+  gap: .4rem;
+  margin: .8rem 0;
+  font-weight: 600;
+}
+.recipe-font select {
+  max-width: 100%;
+  padding: .5rem;
+  font: inherit;
+}
 .gallery-cover {
   display: block;
   padding: 0;

@@ -5,6 +5,6 @@ export default defineConfig({
   server: {
     host: "127.0.0.1",
     port: 7341,
-    proxy: { "/api": "http://127.0.0.1:7342" },
+    proxy: { "/api": { target: "http://127.0.0.1:7342", changeOrigin: false } },
   },
 });

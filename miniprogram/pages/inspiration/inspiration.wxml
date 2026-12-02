@@ -11,13 +11,16 @@
   <view class="sheetmask" bindtap="close"></view>
   <view class="sheet">
     <view class="between"><view class="heading">{{selected.name}}</view><button class="close" bindtap="close">关闭</button></view>
-    <image class="example" src="{{selected.img}}" mode="aspectFit" webp/>
+    <image class="example" src="{{selected.previewImage || selected.img}}" mode="aspectFit" webp/>
     <view class="heading">文案和排版</view><view class="note" user-select>{{selected.sampleTitle}}</view>
     <view class="note" user-select>{{selected.sampleClosing}}</view>
     <view class="note">{{selected.copyDirection}}</view>
     <view class="note">{{selected.layout}}</view>
+    <picker wx:if="{{selected.fontOptions}}" mode="selector" range="{{selected.fontLabels}}" value="{{selected.fontIndex || 0}}" bindchange="pickFont">
+      <view class="link">试排标题字体 · {{selected.previewFont || selected.fontName}} ▾</view>
+    </picker>
     <button class="link" bindtap="togglePosterPrompt">{{showPosterPrompt?'收起整图提示词':'查看同款整图提示词'}}</button>
-    <text wx:if="{{showPosterPrompt}}" class="note" user-select>{{selected.samplePrompt}}</text>
+    <text wx:if="{{showPosterPrompt}}" class="note" user-select>{{selected.previewPrompt || selected.samplePrompt}}</text>
     <view class="heading">画面提示词</view><text class="note" user-select>{{selected.prompt}}</text>
     <button class="link" bindtap="togglePhotoPrompt">{{showPhotoPrompt?'收起底图提示词':'查看样张底图的原始提示词'}}</button>
     <text wx:if="{{showPhotoPrompt}}" class="note" user-select>{{selected.photoPrompt}}</text>

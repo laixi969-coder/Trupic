@@ -360,7 +360,7 @@ def render(
     from .poster_composition import LAYOUTS
     from .reference_style import from_plan
 
-    typesetter = Typesetter(custom_font)
+    typesetter = Typesetter(custom_font, title=copy.get("title"), title_face=(plan.get("design") or {}).get("titleFace"))
     folder.mkdir(parents=True, exist_ok=True)
     output = plan.get("output") or output_spec(kind, ratio)
     dims = (output["width"], output["height"])
@@ -415,7 +415,18 @@ def render(
         )
         catalog_page = plan.get("bundleSkill") in ("detail_page", "ecommerce_listing")
         keep_role_layout = style and not directed_cover
-        if plan.get("bundleRole") and kind == "poster" and asset_path and (catalog_page or keep_role_layout or not (plan.get("layoutOverride") or directed_cover)):
+        if (kind == "poster" and (plan.get("posterRecipe") or {}).get("typesetting")
+                and not (dense or plan.get("bundleRole") or plan.get("moment") or plan.get("references")
+                         or (plan.get("brandKit") or {}).get("logo"))
+                and plan.get("lettering") not in ("both", "han", "latin")):
+            from .gallery_layout import compose
+            from .design_source import save_source
+            typesetter.editable_text = []
+            plate, overlay, box = compose(dims, plan, copy, asset_path, background, typesetter)
+            save_source(folder / "poster.svg", dims, [("photograph", plate, (0, 0))], typesetter.editable_text)
+            image = plate.copy()
+            image.paste(overlay, mask=overlay.getchannel("A"))
+        elif plan.get("bundleRole") and kind == "poster" and asset_path and (catalog_page or keep_role_layout or not (plan.get("layoutOverride") or directed_cover)):
             from .product_bundle import render_product
             image, box = render_product(plan, copy, asset_path, dims, typesetter, background)
         elif directed:

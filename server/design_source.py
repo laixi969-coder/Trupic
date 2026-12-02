@@ -53,7 +53,9 @@ def write_text(text, runs, prefix):
                     "y": str(y),
                     "font-family": family,
                     "font-size": str(f.size),
-                    "font-weight": "700" if "bold" in style.lower() else "400",
+                    "font-weight": ("600" if "semibold" in style.lower() else "700" if "bold" in style.lower()
+                                    else "500" if "medium" in style.lower() else "400"),
+                    "font-style": ("oblique" if "oblique" in style.lower() else "italic" if "italic" in style.lower() else "normal"),
                     "xml:space": "preserve",
                     "fill": fill,
                 },

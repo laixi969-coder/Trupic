@@ -3,6 +3,7 @@
 import re
 import json
 from pathlib import Path
+from .poster_faces import FACES, choose_face
 
 RULES = (
     Path(__file__).resolve().parents[1]
@@ -35,7 +36,7 @@ def industry_examples():
             "shot": art["shot"],
             "focus": art["focus"],
             "colors": [art["ink"], art["paper"], art["accent"]],
-            "type": style_type(art["example"]["style"], art),
+            "type": style_type(GALLERY["photos"]["industry-" + key]["titleFace"]),
             "title": GALLERY["photos"]["industry-" + key]["title"],
             "brief": GALLERY["photos"]["industry-" + key]["brief"],
             "style": art["example"]["style"],
@@ -135,10 +136,8 @@ def requested_style(brief):
     return next((style for words, style in EXPLICIT if re.search(words, affirmative, re.I)), None)
 
 
-def style_type(style, art):
-    if style == "editorial" or (style == "product" and art["type"] == "serif"):
-        return "思源宋体 / 思源黑体 / Barlow Condensed"
-    return STYLES[style]["type"]
+def style_type(face):
+    return " / ".join(dict.fromkeys((FACES[face][0], "思源黑体", "Barlow Condensed")))
 
 
 def choose_style(plan, selection="auto"):
@@ -158,12 +157,14 @@ def choose_style(plan, selection="auto"):
                 key = "editorial"
             else:
                 key = direction(brief, plan.get("profile", {}))[1]["style"]
-    art = DIRECTIONS.get(visual_sector(plan), DIRECTIONS["general"])
+    sector = visual_sector(plan)
+    face = choose_face(plan, key, sector)
     return {
         "id": key,
         "selection": selection,
         **STYLES[key],
-        "type": style_type(key, art),
+        "titleFace": face,
+        "type": style_type(face),
     }
 
 

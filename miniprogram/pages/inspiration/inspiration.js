@@ -9,7 +9,8 @@ Page({
       this.setData({ loading: true, error: "" });
       try {
         const recipes = await api.request("poster-recipes");
-        this.catalog = recipes.map(recipe => ({ ...recipe, img: api.base() + recipe.image }));
+        this.catalog = recipes.map(recipe => ({ ...recipe, img: api.base() + recipe.image,
+          fontLabels: ["样张用字 · " + recipe.fontName, ...(recipe.fontOptions || []).map(font => font.name)] }));
         this.setData({
           categories: ["全部", ...new Set(this.catalog.map(recipe => recipe.category))],
           samples: this.catalog,
@@ -39,6 +40,16 @@ Page({
   },
   togglePhotoPrompt() {
     this.setData({ showPhotoPrompt: !this.data.showPhotoPrompt });
+  },
+  pickFont(e) {
+    const selected = this.data.selected;
+    if (!selected) return;
+    const index = Number(e.detail.value);
+    const face = selected.fontOptions[index - 1];
+    this.setData({ selected: { ...selected, fontId: face ? "face:" + face.id : "profile",
+      previewFont: face?.name || "", fontIndex: index,
+      previewPrompt: face ? selected.samplePrompt.replace(selected.typeGuide, face.guide) : "",
+      previewImage: face ? api.base() + "/api/poster-recipes/" + selected.id + "/type/" + face.id + ".webp?v=6" : "" } });
   },
   close() {
     this.setData({ selected: null });

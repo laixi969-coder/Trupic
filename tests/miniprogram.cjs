@@ -241,6 +241,11 @@ test(
     gallery.togglePhotoPrompt();
     assert.equal(gallery.data.showPhotoPrompt, true);
     assert.match(gallery.data.selected.photoPrompt, /菱纹玻璃杯/);
+    const fontIndex = gallery.data.selected.fontOptions.findIndex(f => f.id === "oblique") + 1;
+    gallery.pickFont(input(fontIndex));
+    assert.equal(gallery.data.selected.previewFont, "得意黑");
+    assert.match(gallery.data.selected.previewPrompt, /得意黑/);
+    assert.equal((await fetch(gallery.data.selected.previewImage)).headers.get("content-type"), "image/webp");
     confirmChange = false;
     gallery.use();
     assert.equal(gallery.data.selected.id, "industry-tea");
@@ -309,6 +314,7 @@ test(
       assert.equal(p.kind, kind);
       if (kind === "poster") {
         assert.equal(p.plan.posterRecipe.id, "industry-tea");
+        assert.equal(p.plan.design.titleFace, "oblique");
         assert.ok(p.fullPosterPrompt.includes(gallery.data.samples[0].prompt));
       } else {
         assert.equal(p.plan.posterRecipe, undefined);

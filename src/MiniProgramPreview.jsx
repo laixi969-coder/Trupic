@@ -511,7 +511,7 @@ export default function MiniProgramPreview({
       const opts =
         customOpts ??
         { ...(asset ? { asset: asset.id, assetMode: "original" } : {}), ...(references.length ? {references} : {}),
-          ...(rawText == null && recipeDraft && screen === "home" ? {kind: "poster", recipeId: recipeDraft.id} : {}) };
+          ...(rawText == null && recipeDraft && screen === "home" ? {kind: "poster", recipeId: recipeDraft.id, fontId: recipeDraft.fontId} : {}) };
       const body = { text: finalText, options: opts, requestKey: uid(), ...extra };
       if (!extra.action && c.tasks?.length) {
         const latest = c.tasks.at(-1);

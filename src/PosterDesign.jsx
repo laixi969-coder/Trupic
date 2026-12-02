@@ -3,19 +3,28 @@ import { Upload, Check, ArrowUpRight } from "lucide-react";
 import { api, Modal } from "./ui.jsx";
 
 export function PosterRecipeDialog({ recipe, onClose, onUse }) {
+  const [face, setFace] = useState("");
+  const preview = face ? `/api/poster-recipes/${recipe.id}/type/${face}.webp?v=6` : recipe.image;
+  const chosen = recipe.fontOptions?.find(font => font.id === face);
   return (
     <Modal title={recipe.name} wide onClose={onClose}>
       <div className="case-detail recipe-detail">
-        <img src={recipe.image} alt={recipe.name + "样张"} />
+        <img src={preview} alt={recipe.name + "标题试排"} />
         <div>
           <h3>文案和排版</h3>
           <p>{recipe.sampleTitle}</p>
           <p>{recipe.sampleClosing}</p>
           <p>{recipe.copyDirection}</p>
           <p>{recipe.layout}</p>
+          {recipe.fontOptions && <label className="recipe-font">试排标题字体
+            <select value={face} onChange={event => setFace(event.target.value)}>
+              <option value="">样张用字 · {recipe.fontName}</option>
+              {recipe.fontOptions.map(f => <option value={f.id} key={f.id}>{f.name}</option>)}
+            </select>
+          </label>}
           <details>
             <summary>查看同款整图提示词</summary>
-            <p>{recipe.samplePrompt}</p>
+            <p>{chosen ? recipe.samplePrompt.replace(recipe.typeGuide, chosen.guide) : recipe.samplePrompt}</p>
           </details>
           <h3>画面提示词</h3>
           <p>{recipe.prompt}</p>
@@ -25,7 +34,7 @@ export function PosterRecipeDialog({ recipe, onClose, onUse }) {
           </details>
           <h3>制作步骤</h3>
           <ol>{recipe.steps.map(step => <li key={step}>{step}</li>)}</ol>
-          <button className="primary" onClick={() => onUse(recipe)}>做同款</button>
+          <button className="primary" onClick={() => onUse({ ...recipe, fontId: face ? "face:" + face : "profile" })}>做同款</button>
         </div>
       </div>
     </Modal>
@@ -39,6 +48,7 @@ export function FontPicker({
   onRefresh,
   profile = false,
   defaultFont = "",
+  typefaces = [],
 }) {
   const input = useRef(null),
     id = useId();
@@ -81,6 +91,7 @@ export function FontPicker({
         >
           {!profile && <option value="profile">跟随商家档案</option>}
           <option value={profile ? "" : "builtin"}>按版式配字</option>
+          {typefaces.map(f => <option key={f.id} value={"face:" + f.id}>{f.name} · 标题</option>)}
           {fonts.map((f) => (
             <option key={f.id} value={f.id}>
               {f.name}
@@ -235,6 +246,7 @@ export function PosterOptions({ draft, patch, data, refresh }) {
         <FontPicker
           defaultFont={data.profile.brandFont}
           fonts={data.fonts}
+          typefaces={data.posterRecipes?.[0]?.fontOptions}
           value={draft.fontId}
           onChange={(fontId) => patch({ fontId })}
           onRefresh={refresh}
