@@ -1,4 +1,4 @@
-"""Generate a full-layout concept from the approved copy, alongside the layered master."""
+"""Generate and verify full-layout poster images from approved copy."""
 
 import base64
 import hashlib
@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageOps, PngImagePlugin
 
-from . import atlas_image, model, model_admission, providers, qwen_image, reference_style
+from . import haibao, atlas_image, model, model_admission, providers, qwen_image, reference_style
 from .background import request_generation
 from .design import visual_requests
 from .region_edit import request_edit
@@ -21,7 +21,10 @@ from .prompt_agent import poster_words
 from .store import db, now
 
 SEEDREAM_EDIT = "bytedance/seedream-v5.5/edit"
-EXPLICIT = re.compile(r"模型直出|整[张图](?:海报)?(?:模型)?(?:直出|创意稿)|模型整图|模型创意稿|由模型(?:排版|设计整张)")
+EXPLICIT = re.compile(r"模型直出|整[张图](?:海报)?(?:模型)?(?:直出|创意稿)|模型整图|模型创意稿|(?:AI|模型)(?:直接)?(?:排字|排版|绘制文字|设计整张)", re.I)
+LAYERED = re.compile(r"分层|保真|原图排版|(?:只用|仅用)(?:原图|原片|实拍)")
+NO_MODEL = re.compile(r"(?:不要|不用|无需|不需要|不使用|别用|避免|禁止)(?:再|用|使用)?(?:AI|图像模型|模型|整图直出|重绘)", re.I)
+NO_LOCAL_LAYOUT = re.compile(r"(?:不要|不用|无需|不需要|不使用|别用|禁止|而不是)(?:用)?本地(?:的)?(?:排版|叠字|套版)")
 CREATIVE = re.compile(r"创意广告|广告创意|品牌主视觉|品牌\s*KV|宣传图|(?:广告|商品|产品|新品|预热|品牌|宣传|种草|主视觉)海报|(?:做|出|设计|生成|来)[^，。；]{0,12}海报", re.I)
 
 
@@ -55,19 +58,29 @@ def plan_draft(spec):
     if spec["kind"] != "poster" or plan.get("bundleRole") or plan.get("moment"):
         return
     brief = plan["original"]
-    positive = visual_requests(brief.replace("无需", "不要"))
-    explicit = EXPLICIT.search(positive)
-    if not explicit and (not CREATIVE.search(positive) or spec.get("identityRegion") or plan.get("references")
-                         or plan.get("layoutOverride") or plan.get("design", {}).get("selection", "auto") != "auto"
-                         or re.search(r"保真|原图排版|(?:只用|仅用)(?:原图|原片|实拍)|(?:不要|不用|无需|不需要|别用|避免|禁止).{0,6}(?:模型|直出|创意稿|重绘)|价格|促销|优惠|规格|通知|公告|时刻表", brief)):
+    affirmative = visual_requests(brief.replace("无需", "不要"))
+    explicit = EXPLICIT.search(affirmative) or NO_LOCAL_LAYOUT.search(brief)
+    if NO_MODEL.search(brief) or LAYERED.search(affirmative):
+        return
+    model_lettering = NO_LOCAL_LAYOUT.search(brief) or re.search(r"(?:AI|模型)(?:直接)?(?:排字|排版|绘制文字)", affirmative, re.I)
+    primary = bool(model_lettering or (haibao.selected(plan) and (explicit or not spec.get("identityRegion"))))
+    if not primary and not explicit and (
+        not CREATIVE.search(affirmative) or spec.get("identityRegion") or plan.get("references")
+        or plan.get("layoutOverride") or plan.get("design", {}).get("selection", "auto") != "auto"
+        or re.search("价格|促销|优惠|规格|通知|公告|时刻表", brief)
+    ):
         return
     try:
         channel, cfg = connection(bool(spec.get("asset")))
     except ValueError:
-        if explicit:
+        if explicit or plan.get("posterOutput") == "model":
             raise
+        if primary:
+            plan["posterOutput"] = "layered"
         return
     plan["modelPoster"] = dict(channel=channel, provider=cfg["provider"], model=cfg["model"])
+    if primary:
+        plan["posterOutput"] = "model"
 
 
 def render_draft(folder, selection, prompt, original, output):
@@ -143,7 +156,7 @@ def review_words(target, original, expected):
     from .merchant_offer import _ocr
 
     def clean(text):
-        return re.sub(r"[\s，,。！？、!？?「」“”']", "", unicodedata.normalize("NFKC", text)).casefold()
+        return re.sub(r"[\s，,。！？、!？?「」“”'·•|]", "", unicodedata.normalize("NFKC", text)).casefold()
 
     try:
         rows = _ocr([target, original] if original else [target])
@@ -155,8 +168,18 @@ def review_words(target, original, expected):
     allowed = [clean(word) for word in expected]
     if original:
         allowed.extend(clean(row["text"]) for row in rows[1])
+    def approved_line(line):
+        if any(line in word for word in allowed):
+            return True
+        # OCR often reads an adjacent price and condition as one line.
+        ends = {0}
+        for start in range(len(line)):
+            if start in ends:
+                ends.update(start + len(word) for word in allowed if word and line.startswith(word, start))
+        return len(line) in ends
+
     extras = [row for row in rows[0] if row["confidence"] >= .75 and len(clean(row["text"])) > 1
-              and not any(clean(row["text"]) in word for word in allowed)]
+              and not approved_line(clean(row["text"]))]
     issues = []
     corrections = []
     if missing:
@@ -169,9 +192,12 @@ def review_words(target, original, expected):
             cols, rows_y = ("左", "中", "右"), ("上", "中", "下")
             area = cols[min(2, int((x+r)*1.5/image.width))] + rows_y[min(2, int((y+b)*1.5/image.height))]
         # Quoting an unwanted sign here can make an image model typeset it again.
-        corrections.append(f"上一稿{area}部的道具上出现了新字。把该处改成干净的虚焦色面，场景中不设桌牌、标签、屏幕、海报或带字道具。")
+        corrections.append(f"上一稿{area}部出现额外文字。清除未列入定稿的字样，只保留定稿和参考实物已有的标识；新道具表面保持无字。")
+    with Image.open(target) as image:
+        regions = [{"text": row["text"], "box": [round(v / image.size[i % 2], 5) for i, v in enumerate(row["box"])]}
+                   for row in rows[0] if row["confidence"] >= .75]
     return dict(status="review" if issues else "matched", reason="。".join(issues) or "已从成图读到确认文案。",
-                correction="".join(corrections), readback=visible)
+                correction="".join(corrections), readback=visible, regions=regions)
 
 
 def review_appearance(target, original, method):
@@ -185,6 +211,10 @@ def review_appearance(target, original, method):
     if original:
         content.extend(source_images(original, None))
     with Image.open(target) as image:
+        if method.get("thumbnailReview"):
+            preview = image.copy()
+            preview.thumbnail((280, 360), Image.Resampling.LANCZOS)
+            content.extend(image_message("手机列表缩略图，先看主体与第一阅读点", preview))
         content.extend(image_message("本次模型海报成图", image))
     task = ("对照原图与海报，沿商品轮廓逐段核对零部件、孔位与标记的数量、形状和位置。允许背景、取景和光线变化。"
             if original else "这是依简报制作的概念海报。根据可见的主体、光影与文字位置审核构图。")
@@ -206,7 +236,7 @@ def review_appearance(target, original, method):
         return dict(status="unavailable", reason=model.vision_failure_message(exc))
 
 
-def deliver(folder, selection, plan, copy, original):
+def deliver(folder, selection, plan, copy, original, *, region=None):
     """Use one repair pass for observed lettering or visual defects in the model export."""
     prompt, output = copy["fullPosterPrompt"], plan["output"]
     words = poster_words(plan, copy)
@@ -220,6 +250,14 @@ def deliver(folder, selection, plan, copy, original):
         "qa": " ".join(filter(None, (method.get("qa"), craft.get("qa"),
                                     "核对背景主色、局部强调色和字区留白，确认商品原色与标识清楚。" if style else ""))),
     }
+    if (guide := haibao.selected(plan)) and plan.get("posterOutput") == "model":
+        review_spec["visual"] = " ".join(filter(None, (guide["image"], copy.get("visualIdea"),
+            (skill_plan.get("study") or {}).get("direction"), craft.get("visual"), reference_style.direction(style) if style else "")))
+        review_spec["qa"] = guide.get("qa") or "核对商品与定稿文字。"
+    if aesthetic := skill_plan.get("posterAesthetic"):
+        review_spec["visual"] += " " + aesthetic["image"]
+        review_spec["qa"] += " " + aesthetic["qa"]
+        review_spec["thumbnailReview"] = True
     attempts = []
     for pass_name in ("draft", "repair"):
         stage = folder / ("model-" + pass_name)
@@ -233,9 +271,20 @@ def deliver(folder, selection, plan, copy, original):
             attempts[0]["reason"] += "。自动返修未取得新画面，保留首稿供核对。"
             break
         path = stage / "model-poster.png"
-        report = review_words(path, original, words)
+        if region:
+            # Only take model-generated pixels inside the merchant's selection.
+            with Image.open(path) as generated, Image.open(original) as base:
+                merged = base.convert("RGB")
+                box = tuple(round(v * base.size[i % 2]) for i, v in enumerate(region))
+                patch = generated.resize(base.size, Image.Resampling.LANCZOS).crop(box)
+                if patch.tobytes() == merged.crop(box).tobytes():
+                    raise ValueError("模型未改动所选区域，请调整要求后重试。")
+                merged.paste(patch, box)
+                path = stage / "model-region.png"
+                merged.save(path, dpi=(output["dpi"], output["dpi"]))
+        report = review_words(path, None if region else original, words)
         corrections = [report["correction"]] if report["status"] == "review" else []
-        if method or craft or style:
+        if method or craft or style or aesthetic or haibao.selected(plan):
             appearance = review_appearance(path, original, review_spec)
             if appearance:
                 report["appearance"] = appearance
@@ -255,9 +304,44 @@ def deliver(folder, selection, plan, copy, original):
     stage = folder / ("model-draft" if chosen == 0 else "model-repair")
     pending = folder / "model-final.tmp"
     pending.unlink(missing_ok=True)
-    os.link(stage / "model-poster.png", pending)
+    os.link(stage / ("model-region.png" if region else "model-poster.png"), pending)
     pending.replace(folder / "model-poster.png")
     result = {**attempts[chosen], "attempts": len(attempts), "firstReview": attempts[0]["reason"]}
     if "appearance" in attempts[0]:
         result["firstAppearance"] = attempts[0]["appearance"]
     return result
+
+
+def deliver_primary(folder, plan, copy, reference, edit=None):
+    """Make the reviewed model raster the preview, download and archive master."""
+    selection = plan.get("modelPoster")
+    if not selection:
+        raise ValueError("这张海报需要图像模型，请重新获取制作报价。")
+    report = deliver(folder, selection, plan, copy, reference, region=edit["box"] if edit else None)
+    appearance = report.get("appearance") or {}
+    issues = []
+    if report["status"] != "matched":
+        issues.append("模型海报文字未通过核对。" + report["reason"])
+    if appearance.get("status") == "repair" or (plan.get("identityRegion") and appearance.get("status") != "pass"):
+        issues.append("模型海报的原图复核未通过。" + appearance.get("reason", "请启用商品与成品视觉审核。"))
+    visual = dict(status="blocked" if issues else "repaired" if report["attempts"] > 1 else "passed",
+                  attempts=[{"issues": issues, "repair": report["attempts"] > 1}], modelReview=report)
+    if issues:
+        return [], visual
+    model_name = selection["model"]
+    copy.update(posterModel=model_name, modelPosterReview=report, visualEngine=model_name)
+    regions = report.get("regions", [])
+    copy["editRegions"] = [{"field": field, "box": row["box"]} for row in regions
+                           for field in ("title", "body", "cta") if row["text"] and row["text"] == copy.get(field)]
+    copy["protectedAreas"] = [row["box"] for row in regions]
+    text = (copy.get(k) for k in ("title", "body", "cta"))
+    (folder / "copy.txt").write_text("\n\n".join(filter(None, text)), encoding="utf-8")
+    pending = folder / "poster-model.tmp"
+    pending.unlink(missing_ok=True)
+    os.link(folder / "model-poster.png", pending)
+    pending.replace(folder / "poster.png")
+    checks = [dict(label="海报生成模型", detail=model_name + " · 整图构图与中文排版"),
+              dict(label="成图文字核对", detail=report["reason"])]
+    if appearance:
+        checks.append(dict(label="成图画面对照", detail=appearance["reason"]))
+    return checks, visual

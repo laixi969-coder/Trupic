@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 
+from . import haibao
 from .design import KEEP_SOURCE_LIGHT, direction, visual_requests
 
 CATALOG_PATH = (
@@ -471,6 +472,8 @@ def attach(plan, kind, workflow=None, overrides=None):
     mode = commercial_mode(plan, kind, workflow, brief, study)
     if mode:
         ids.append(COMMERCIAL_SKILL)
+    if kind == "poster" and not plan.get("knowledgeVisual") and not plan.get("bundleRole"):
+        ids.extend((haibao.ID, haibao.AESTHETIC))
     for item in (overrides or {}).values():
         if (
             item.get("enabled", True)
@@ -483,6 +486,19 @@ def attach(plan, kind, workflow=None, overrides=None):
         ):
             ids.extend([*item["requires"], item["id"]])
     chosen = snapshot(ids, overrides)
+    chosen_ids = [item["id"] for item in chosen["skills"]]
+    library = BY_ID | (overrides or {})
+    if haibao.AESTHETIC in chosen_ids:
+        item = library[haibao.AESTHETIC]
+        chosen["posterAesthetic"] = dict(id=item["id"], version=item["version"], image=item["instructions"]["image"],
+                                         qa=item["instructions"]["qa"])
+    if haibao.ID in chosen_ids:
+        guide = library[haibao.ID]["instructions"]
+        chosen["posterDesign"] = dict(
+            id=haibao.ID, revision=haibao.REVISION, image=guide["image"], qa=guide["qa"],
+            additional=[library[key]["instructions"]["image"] for key in chosen_ids
+                        if key.startswith("custom_") and library[key]["instructions"]["image"]],
+        )
     if craft and any(item["id"] == craft["id"] for item in chosen["skills"]):
         live_craft = (overrides or {}).get(craft["id"])
         live_inst = (live_craft or {}).get("instructions") or {}

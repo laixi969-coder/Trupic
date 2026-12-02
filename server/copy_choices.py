@@ -11,7 +11,7 @@ from flask import abort
 from itsdangerous import BadSignature
 
 from . import humanizer, model, wenan
-from .campaign import LOCKED
+from .campaign import LOCKED, separate_offer
 from .creative import copy_inputs, unsupported_copy
 from .store import DATA
 from .visual_review import compact_local_vision, preflight, source_images
@@ -125,16 +125,12 @@ def write_options(spec, tenant, previous=()):
             )
         ]
         if wenan.social_headline(plan):
-            paragraphs += [
-                wenan.HEADLINE_BRIEF,
-                next(
-                    line
-                    for line in wenan.FORMATS[wenan.SHARING].splitlines()
-                    if line.startswith("选稿时")
-                ),
-            ]
+            paragraphs.extend((wenan.HEADLINE_BRIEF, wenan.FORMATS[wenan.SHARING].split("## 五种")[0]))
+        if wenan.CLOSING in wenan.sections(plan):
+            paragraphs.append(wenan.CLOSING_HOOK)
+        paragraphs.append(wenan.FORMATS["广告语、海报、系列"])
         skill = "\n".join(paragraphs)
-    named_subject = plan["profile"].get("name", "")
+    named_subject = ""
     if local_photo and photos and not (plan.get("moment") and inputs["原图观察"]):
         try:
             observation = model.chat_request(
@@ -187,39 +183,25 @@ def write_options(spec, tenant, previous=()):
     if previous:
         inputs["上一组已展示标题，请换切口"] = previous
     inputs.update(优惠=base["offer"], 条件=base["terms"])
-    task = (
-        '本次商家要亲自选稿。只返回 JSON {"options":[{"title":"一级主标题(社交钩子)","body":"二级副标题(卖点/事实)","cta":"三级行动收口","socialPost":"四级朋友圈/小红书配发正文","angle":"4字角度标签","visualIdea":"配套商业广告画面构思","shareTo":"会发给谁","reply":"对方会怎么接"}]}，'
-        "写三组真正不同的完整中文海报多层级文案，各用一个角度。"
-        "从原图可见细节和需求取材，保留项目或商品名、商业条件，各级文案分工明确、形成从钩子→信任→行动的闭环。"
-        "没有指定联系渠道就沿用商家的邀约说法。指定标题逐字保留，通过副标题与配发正文区分选项。"
-    )
-    task += ("逐字使用商家给出的名称与价格，不纠正片名、不补全品牌。没有提供的档期、限时、"
-             "库存、折扣、购票渠道一律不写。标题、副标题和末句合起来只写一次价格。")
-    task += wenan.POSTER_HEADINGS
-    sharing_required = wenan.social_headline(plan)
-    creative_title = sharing_required
+    action = wenan.poster_action(plan)
+    if action:
+        inputs["行动目标"] = action
+    creative_title = wenan.social_headline(plan)
+    exchange_required = creative_title and bool(re.search(r"接话|怎么回|对话|一问一答", plan["original"]))
     single_price = re.fullmatch(r"\d+(?:\.\d+)?元", (base["offer"] or "").strip())
-    if creative_title:
-        inputs["三组选稿方向"] = [
-            "① 关系嘴替（发给伴侣/闺蜜/家人/同事）：用当前商品的一个真实特征，替顾客说出一句俏皮、体贴或带点小挑衅的话，让对方看了能自然接梗或回嘴（严禁照抄「初恋」句式，须从眼前商品特性重新发明）。",
-            "② 两人动作与分工（一起吃/带去串门/互相打趣）：把商品的真实特点写进两个人之间立刻能发生的小动作或分工里，拿掉这件商品特点就不成立。",
-            "③ 实在生活观察（老客私下拍给朋友看）：说一句不吹不喊的真实观察或生活反差，让人顺手转给附近的人或引发评论区接话。最多一组在标题带价格，其余放副标题。",
-        ]
-    if wenan.social_headline(plan) or wenan.wants_social_currency(plan):
-        task += (
-            "三组主标题都必须像微信里能直接拍给朋友看的一句话，严禁写成商家单向叫卖口号（如“下班路过带一盒”“周末特惠等你来”“品质有底气”）。"
-            "每组必须填写 shareTo（具体发给谁）和 reply（对方自然回一句有来有回的话，不得只是“看着不错/在哪买/广告写得好”，也不得重复标题）。"
-            "先想读者在使用这件商品时，会实际做什么或在什么时候将它递给谁。优先写这个瞬间，少写抽象态度。"
-            "body 用商品名加真实细节/已确认价格接住主标题（最多20字）；没有已知购买入口时 cta 可以为空；画面只使用资料支持的商品结构；"
-            "有社媒发布需求时，socialPost 可补一段独立可用的配文；单张广告的分享理由应在主标题本身成立。"
-        )
-    fields = ("title", "body", "cta", "shareTo", "reply", "visualIdea") if sharing_required else ("title", "body", "cta")
-    if not sharing_required:
-        task = (
-            '只返回 JSON {"options":[{"title":"","body":"","cta":""}]}。按本次物料写三种候选。'
-            "有指定标题则逐字沿用，用副标题区分版本；规格页按已知商品事实与用途编排。"
-            "价格、单位、适用条件和指定入口逐字核对。缺少的字段留空。"
-        ) + wenan.POSTER_HEADINGS
+    fields = ("title", "body", "cta", "visualIdea")
+    task = (
+        '返回 JSON {"options":[{"title":"","body":"","cta":"","visualIdea":""}]}。'
+        "按本次物料写三种有区别的候选。指定标题逐字沿用，用正文或画面区分。"
+        "visualIdea 用一句话说明画面怎样支持该句。逐字核对商品名、价格、适用条件和指定入口。"
+    ) + wenan.POSTER_HEADINGS
+    if exchange_required:
+        fields += ("shareTo", "reply")
+        task += " 提供 shareTo 和 reply，说明受众愿意把哪个信息分享给谁，以及对方可能怎么回应。"
+    elif creative_title:
+        task += " 按受众和媒介选择值得分享的事实、体验或表达。"
+    else:
+        task += " 品牌广告、通知与商品资料按各自的阅读目标写。"
     if plan.get("capability"):
         inputs["本次图文构思"] = {
             "商品": plan.get("promptBrief", {}).get("reading", {}).get("product"),
@@ -239,17 +221,17 @@ def write_options(spec, tenant, previous=()):
             "你是独立审稿人。逐组检查事实、商家要求、项目名称、行动。商家原话是名称和价格的依据，按字面核对，不根据常识纠正商家片名或补充品牌。不同角度可以共享同一事实和商品名。"
             '仅返回 JSON {"approved":[0,1,2],"feedback":"未通过稿件需要修正的具体问题"}，数组只列通过的零起始序号。feedback 至多40字，不写逐稿分析，全部通过时留空。'
         )
+        review_task += "核对标题下面的亮点是否来自商家资料、价格和限制是否配套、行动句能否按现有入口执行。另列的优惠和条件也会上图。"
+        review_task += "如有创作的行动句，单读收尾要能指出这件商品给顾客的具体行动理由。只催到店、套在同类商品上也成立，退稿并点出缺失的理由。商家指定原句和交易通知按原要求核对。"
         if creative_title:
             review_task += "逐组检查主标题是否提出了新的观察、动作、嘴替对话或购买理由。只复述品名和价格、单向商家叫卖口号（如“下班路过带一盒”“周末特惠等你来”）、只换词序或加泛用赞词的退稿；价格用数字和汉字写了两遍、给普通售价加上未说明的促销或上市状态，也要退稿。写“回归、重映、返场”等上市状态必须有明确依据。全稿应能读出宣传的商品和重要条件。几句围绕同一个动作换形容词或问句算同一角度，最多保留一条。在 feedback 点出要改哪里。"
-        if wenan.social_headline(plan) or wenan.wants_social_currency(plan):
-            review_task += "独立设想一个人会把标题发给谁，对方能接什么话。以可见商品和主标题本身判断，遮住正文和画面构思再读一次。只有材质形容、老板广播、泛用金句，或只有配文解释才读得出分享动机的，退稿。在 feedback 点名哪个标题缺少哪个动作或关系。另核对正文、收口和画面构思中的商品功能、附件和交易入口，资料没有的不得编造。"
+        if creative_title:
+            review_task += "独立核对这个受众在这个媒介为什么愿意分享。谈资、实用信息、审美或一句可借用的表达都可成立。另核对正文、收口和画面构思中的商品功能、附件和交易入口。"
+        if exchange_required:
+            review_task += "商家明确要求互动对话。遮住配文和构思，独立判断主标题能引出什么具体回应。"
         approved = []
         feedback = ""
         schema = option_schema(*fields)
-        if plan.get("capability") and local_photo and not locked:
-            headings = schema["properties"]["options"]["items"]["properties"]
-            headings["title"].update(minLength=8, maxLength=18, description="一句给顾客看的主标题")
-            headings["body"].update(maxLength=20, description="补充商品或经营事实的副标题")
         for attempt in range(2):
             drafts, sharing = [], []
             draft_error = ""
@@ -268,14 +250,17 @@ def write_options(spec, tenant, previous=()):
                 product_name = (plan["profile"].get("product") or "").strip()
                 if (
                     named_subject
+                    and named_subject != plan["profile"].get("name")
                     and named_subject not in title + body + cta
                     and (not product_name or product_name not in title + body + cta)
                 ):
                     candidate_body = named_subject + (" · " + body if body else "")
-                    if len("".join(candidate_body.split())) <= 20:
+                    if len(candidate_body) <= wenan.POSTER_FIELD_LIMIT:
                         body = candidate_body
                 if locked:
                     title = locked.group(1)
+                if wenan.only_headline(plan):
+                    body = ""
                 if wenan.no_cta(plan):
                     cta = ""
                 elif (
@@ -294,13 +279,9 @@ def write_options(spec, tenant, previous=()):
                     continue
                 if (
                     not title
-                    or len(title) > 40
-                    or len(cta) > 60
+                    or any(len(field) > wenan.POSTER_FIELD_LIMIT for field in (title, body, cta))
                     or key in seen
                 ):
-                    continue
-                if error := wenan.poster_length_error(title, body, locked):
-                    draft_error = error
                     continue
                 if error := wenan.cliche_error(f"{title} {body} {cta}", plan["original"]):
                     draft_error = error
@@ -312,6 +293,15 @@ def write_options(spec, tenant, previous=()):
                     draft_error = "主标题照搬了需求，请从画面细节或顾客动机另写标题，品名和条件放副标题"
                     continue
                 copy_text = f"{title} {body} {cta}"
+                if action and not cta:
+                    draft_error = "请在 cta 补出与本次行动目标对应的一句话。"
+                    continue
+                if wenan.generic_closing(cta, plan):
+                    draft_error = "补出顾客值得去做这一步的理由，只催到店或加上品名还不够。"
+                    continue
+                if wenan.wants_additions(plan["original"]) and not body and not base["offer"] and not cta:
+                    draft_error = "在原标题下补写本次所需的亮点或行动，使用已有事实。"
+                    continue
                 if creative_title and single_price and not wenan.no_cta(plan):
                     amount = single_price.group()
                     price_count = len(re.findall(r"(?<![\d.])" + re.escape(amount), re.sub(r"\s+", "", copy_text)))
@@ -327,7 +317,7 @@ def write_options(spec, tenant, previous=()):
                 if channel := wenan.unconfirmed_channel(copy_text, known):
                     draft_error = f"删掉资料未提供的{channel}入口，行动收口可以留空"
                     continue
-                if sharing_required and not wenan.concrete_exchange(row, title):
+                if exchange_required and not wenan.concrete_exchange(row, title):
                     draft_error = "重写主标题，让人能借去说一句话；shareTo 点明具体接收人，reply 给一句和商品动作有关的自然回应"
                     continue
                 sharing.append({k: row[k] for k in ("shareTo", "reply") if k in row})
@@ -395,7 +385,7 @@ def write_options(spec, tenant, previous=()):
             feedback = str(review.get("feedback", ""))[:240]
             inputs["改写要求"] = (feedback or draft_error or "依据商家原话写明商品、价格，避免补充未经证实的描述。") + " 请改写为三个新标题。"
             inputs["已写过的标题"] = [draft["title"] for draft in drafts]
-        if approved and not sharing_required:
+        if approved and not exchange_required:
             return approved[:3]
         reason = feedback or draft_error
         raise ValueError("通过复核的不同文案不足两组。" + (reason + "。" if reason else "") + "请检查需求中的商品名和卖点后重试。")
@@ -403,6 +393,14 @@ def write_options(spec, tenant, previous=()):
         raise ValueError(f"文案模型回复格式异常：{exc} 请重新生成候选。") from exc
     except OSError as exc:
         raise ValueError(model.copy_failure_message(exc)) from exc
+
+
+def display_copy(draft, *extras):
+    option = {key: draft.get(key, "") for key in ("title", "body", "cta")}
+    option.update({key: draft[key] for key in extras if draft.get(key)})
+    if deal := separate_offer(draft):
+        option["dealLine"] = " · ".join(deal)
+    return option
 
 
 def choices_for_quote(quotes, token, tenant, previous=None):
@@ -417,7 +415,7 @@ def choices_for_quote(quotes, token, tenant, previous=None):
         raise ValueError("这份方案没有海报。")
     options = []
     previous = (
-        [v[:40] for v in previous[:3] if isinstance(v, str)]
+        [v[:wenan.POSTER_FIELD_LIMIT] for v in previous[:3] if isinstance(v, str)]
         if isinstance(previous, list)
         else []
     )
@@ -427,10 +425,7 @@ def choices_for_quote(quotes, token, tenant, previous=None):
             {"quoteId": _quote_id(token), "draft": draft, "asset": spec.get("asset"),
              "sourceReview": spec["plan"].get("sourceReview")}, salt="trupic-copy-choice"
         )
-        option = {k: draft[k] for k in ("title", "body", "cta")}
-        for extra in ("angle", "shareTo", "reply", "socialPost", "visualIdea"):
-            if draft.get(extra):
-                option[extra] = draft[extra]
+        option = display_copy(draft, "angle", "shareTo", "reply", "socialPost", "visualIdea")
         if "spec" in q:
             from .prompt_agent import apply_poster_layout, full_poster_prompt
 

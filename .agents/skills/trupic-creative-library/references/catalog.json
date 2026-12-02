@@ -2,6 +2,55 @@
   "schemaVersion": 1,
   "skills": [
     {
+      "id": "aesthetic-upgrade",
+      "name": "审美外挂 · 海报精修",
+      "category": "基础设计",
+      "status": "integrated",
+      "version": "1.0.0",
+      "source": {"title": "审美外挂·轻量版 v1", "url": "https://github.com/laixi969-coder/Trupic/blob/main/.agents/skills/aesthetic-upgrade/SKILL.md", "kind": "商家提供的技能包，静态海报适配", "definitionAvailable": true},
+      "inputs": ["定稿与补充文案", "原稿或商品", "展示尺寸"],
+      "output": "海报主视觉与手机缩略图复核",
+      "instructions": {
+        "copy": "",
+        "image": "从这件商品选出一处可辨认的动作或材质作为记忆点。亮点与能证明它的实物同区，行动句落在那一处细节自然引向的读区。用字宽、留白、边缘和材质对比建立层级，保留指定原稿的主视觉。",
+        "video": "",
+        "qa": "在手机缩略图先指认商品和第一阅读点。再看原图，指出主标题或行动句有无被遮挡，材质、边缘和接触影是否可信。发现偏差时只指出最值得调整的一处。"
+      },
+      "limits": "用于静态设计和局部精修，保留商家指定的画面与文字。",
+      "match": [],
+      "workflow": null
+    },
+    {
+      "id": "hiccai-haibao",
+      "name": "中文海报美术指导",
+      "category": "基础设计",
+      "status": "integrated",
+      "version": "1d66aec",
+      "source": {
+        "title": "hiccai-haibao",
+        "url": "https://github.com/laixi969-coder/hiccai-haibao/blob/1d66aec908cc15d469c247259bfe2349d997e299/SKILL.md",
+        "revision": "1d66aec908cc15d469c247259bfe2349d997e299",
+        "kind": "项目内固定版本",
+        "definitionAvailable": true
+      },
+      "inputs": [
+        "商家简报",
+        "定稿文案",
+        "商品与风格参考",
+        "画幅"
+      ],
+      "output": "模型排字的中文海报",
+      "instructions": {
+        "copy": "",
+        "image": "先按简报决定第一眼要读到什么。让商品的一处真实细节、一个动作或轮廓引向标题，按语义断行；根据字数、观看距离和主体轮廓定字位、字重与留白。从商品或品牌取色，在文字实际落点核对明暗对比。新主题重新决定构图和色板，商家选定的版式或参考优先。",
+        "video": "",
+        "qa": "按投放大小核对商品识别、逐字文案、阅读顺序与价格条件。"
+      },
+      "limits": "图像模型直接绘制海报，原图保真和可编辑交付可使用分层制作。",
+      "match": [],
+      "workflow": null
+    },
+    {
       "id": "guizang_social_card",
       "name": "系列图文（Swiss / 杂志排版）",
       "category": "教程图文",

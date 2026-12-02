@@ -8,7 +8,7 @@
   </view>
   <view wx:if="{{plan.requiresCopyChoice}}" class="panel"><view class="heading">选择海报文案</view>
     <view class="note">海报会使用选中的这一组文案。</view>
-    <radio-group bindchange="choose"><label wx:for="{{options}}" wx:key="token" class="line copy-option"><radio value="{{item.token}}" checked="{{choice===item.token}}" disabled="{{busy}}"/><view><view>{{item.title}}</view><view class="sub">{{item.body}}</view><view wx:if="{{item.cta}}">{{item.cta}}</view></view></label></radio-group>
+    <radio-group bindchange="choose"><label wx:for="{{options}}" wx:key="token" class="line copy-option"><radio value="{{item.token}}" checked="{{choice===item.token}}" disabled="{{busy}}"/><view><view>{{item.title}}</view><view class="sub">{{item.body}}</view><view wx:if="{{item.dealLine}}" class="sub">{{item.dealLine}}</view><view wx:if="{{item.cta}}">{{item.cta}}</view></view></label></radio-group>
     <button class="secondary" bindtap="loadOptions" loading="{{busy}}" disabled="{{busy}}">{{options.length?'换一组文案':'生成候选文案'}}</button>
   </view>
   <button class="primary" loading="{{busy}}" disabled="{{busy || (plan.requiresCopyChoice && !choice)}}" bindtap="submit">确认制作 · {{cost}} 积分</button>

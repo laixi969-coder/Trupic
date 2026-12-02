@@ -32,7 +32,7 @@ def evidence_clauses(plan):
 
 
 LOCKED = re.compile(
-    r'(?:主标题|(?<![副级])标题)(?:逐字|原样)?(?:使用|写成|写作|定为|保留|用|是|为)?[：:\s]*[「“"]([^」”"]{1,40})[」”"]'
+    r'(?:主标题|(?<![副级])标题)(?:逐字|原样)?(?:使用|写成|写作|定为|保留|用|是|为)?[：:\s]*[「“"]([^」”"]{1,360})[」”"]'
 )
 NUMBER = r"\d+(?:\.\d+)?"
 COUNT = r"[一二两三四五六七八九十0-9]+"
@@ -41,7 +41,8 @@ OFFER = re.compile(
     rf"|(?:满|任选){COUNT}(?:件|杯|份)\s*(?:享|打)?\s*{NUMBER}折"
     rf"|第{COUNT}(?:件|杯|份)(?:半价|(?:享|打)?{NUMBER}折)"
     rf"|买{COUNT}[赠送]{COUNT}|(?:立省|优惠|折扣)\s*{NUMBER}\s*[%％]"
-    rf"|(?:每[杯份位人]|会员专享|会员价|低至|最低|最高|售价|优惠价|活动价|原价|现价|折后价|首单)?\s*{NUMBER}\s*(?:元|折)(?:起)?(?:\s*[/／]\s*(?:杯|份|位|人|件|套|瓶|单))?(?:起)?"
+    rf"|(?:每[杯份位人]|会员专享|会员价|低至|最低|最高|售价|优惠价|活动价|原价|现价|折后价|首单)?\s*[¥￥]?{NUMBER}\s*(?:元|折)(?:起)?(?:\s*[/／]\s*(?:杯|份|位|人|件|套|瓶|单|盒|双|条|桌|碗|斤))?(?:起)?"
+    rf"|[¥￥]\s*{NUMBER}(?:\s*[/／]\s*(?:杯|份|位|人|件|套|瓶|单|盒|双|条|桌|碗|斤))?(?:起)?"
 )
 SPECIFICATION = re.compile(
     rf"(?:约|最高|最长|最低)?(?:续航|净含量|容量|重量|杯容|轴距|口径|直径)(?:约为|最长约|最高约|可达|约|最长|最高|为)?\s*{NUMBER}\s*(?:小时|分钟|毫升|升|毫米|厘米|公斤|千克|克|ml|mm|kg|cm|g)",
@@ -82,8 +83,20 @@ def offer_and_terms(plan, conditions):
     known = "。".join(
         (plan["original"], plan.get("facts", ""), plan["profile"].get("facts", ""))
     )
+    known = "，".join(part for part in re.split(r"[，,。；;！？?\n]", known)
+                    if not re.search(r"比如|例如|举例|示例|假设|参考价|待定|待确认|未确认|不确定|竞品|别家", part))
     prices = dict.fromkeys(x.group().strip() for x in OFFER.finditer(known))
     return "，".join(prices), conditions(known)
+
+
+def separate_offer(copy):
+    """Deal lines that still need to be shown alongside the approved headings."""
+    shown = [copy.get("title", ""), copy.get("posterDeck", copy.get("body", "")), copy.get("cta", "")]
+    extra = []
+    for text in (copy.get("offer"), copy.get("terms")):
+        if text and not any(text in line for line in [*shown, *extra]):
+            extra.append(text)
+    return extra
 
 
 def complete_body(plan, body, offer, terms):

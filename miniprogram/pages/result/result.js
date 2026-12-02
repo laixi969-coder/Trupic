@@ -140,7 +140,7 @@ Page({
       const q = menu || await api.request("works/" + this.id + "/revision-quote", "POST", {action, base});
       if (!menu) {
         const consent = await new Promise((resolve, reject) => wx.showModal({
-          title: "确认修改", content: (q.changes?.title ? "新标题：" + q.changes.title + "\n" : "") + (q.modelPoster ? "将重新绘制模型创意稿并导出分层海报。\n" : "") + "本次共 " + q.cost + " 积分，原作品会保留。", success: resolve, fail: reject,
+          title: "确认修改", content: (q.changes?.title ? "新标题：" + q.changes.title + "\n" : "") + (q.posterOutput === "model" ? "将由图像模型按新定稿重绘海报。\n" : q.modelPoster ? "将重新绘制模型创意稿并导出分层海报。\n" : "") + "本次共 " + q.cost + " 积分，原作品会保留。", success: resolve, fail: reject,
         }));
         if (!consent.confirm) return;
       }

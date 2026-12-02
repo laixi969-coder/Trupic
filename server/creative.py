@@ -7,7 +7,7 @@ import re
 
 from . import humanizer, model, wenan
 from .campaign import (
-    LOCKED,
+    LOCKED, OFFER,
     complete_body,
     offer_and_terms,
 )
@@ -196,7 +196,7 @@ def prepare(brief, profile, history, rule, reference="", facts=""):
 
 def promotion_terms(brief):
     conditions = re.compile(
-        r"^(?:本周末(?:供应|有效|适用)|仅(?:限|供|面向)|限(?:堂食|外带|本店|到店|每人|每桌|每单)|每(?:位|人|单|桌)限|不可(?:叠加|同享)|不(?:与其他优惠|适用|参与)|活动(?:时间|日期)|有效期|截至)"
+        r"^(?:本周末(?:供应|有效|适用)|仅(?:限|供|面向)|限(?:堂食|外带|本店|到店|每人|每桌|每单)|每(?:位|人|单|桌)限|不可(?:叠加|同享)|不(?:与其他优惠|叠加|同享|适用|参与)|活动(?:时间|日期)|有效期|截至)"
     )
     clauses = (part.strip() for part in re.split(r"[，。；！？\n]", brief))
     return "，".join(dict.fromkeys(part for part in clauses if conditions.match(part)))
@@ -272,6 +272,81 @@ def stated_positions(text):
     return {short or full for short, full in positions}
 
 
+def add_poster_copy(plan, existing, request):
+    """Draft only the additions and review them before the merchant sees the quote."""
+    active = {**plan, "kind": "poster", "original": request}
+    active["facts"] = "。".join(filter(None, (plan.get("facts"), plan["original"])))
+    offer, terms = offer_and_terms(active, promotion_terms)
+    deal = {k: existing.get(k) or v for k, v in (("offer", offer), ("terms", terms))}
+    action = wenan.poster_action(active)
+    replace_cta = bool(existing.get("cta") and wenan.refresh_closing(request))
+    evidence = {
+        "商家此次要求": request, "原简报": plan["original"], "商品资料": plan["profile"],
+        "已知事实": plan.get("facts", ""), "原图观察": wenan.photo_observation(plan),
+        "已有定稿": {k: existing.get(k, "") for k in ("title", "body", "cta")},
+        "将独立排印的价格和条件": deal, "行动目标": action,
+    }
+    skill = wenan.instructions(active)
+    task = (skill + "\n你给已经定稿的海报增加支持文案。只返回 JSON，body 是新增亮点文字，cta 是新增行动句。"
+            "保留原稿，不重写、不复述已有标题或正文。可把真有区别的亮点分行列出。价格和条件将独立排印，不必重复。"
+            "已有行动句、只要求亮点或没有行动依据时 cta 留空。用一个读者能做的动词和具体对象收尾。"
+            "按资料区分能看见的东西和未经验证的品质、口感或工艺，不虚构渠道、地址、限时、折扣或功效。")
+    if replace_cta:
+        task += " 商家要求重写原有收尾。仅在 cta 提供新的行动钩子，body 留空。"
+    known = "。".join((request, active["facts"], json.dumps(plan["profile"], ensure_ascii=False),
+                      wenan.photo_observation(plan), *evidence["已有定稿"].values()))
+    for _ in range(3):
+        try:
+            draft, engine = model.ask(task, evidence, 750)
+        except OSError as exc:
+            raise ValueError(model.copy_failure_message(exc)) from exc
+        if not isinstance(draft, dict) or not all(isinstance(draft.get(k), str) for k in ("body", "cta")):
+            continue
+        body, cta = draft["body"].strip(), draft["cta"].strip()
+        previous = existing.get("body", "")
+        if body.startswith(previous) and previous:
+            body = body[len(previous):].lstrip(" \n，。；")
+        if replace_cta:
+            body = ""
+        elif existing.get("cta") or wenan.no_cta(active):
+            cta = ""
+        if (replace_cta and not cta) or wenan.generic_closing(cta, active):
+            evidence["返修要求"] = "这句只交代购买动作。保留真实渠道，在行动句里给出与本品有关、顾客可以亲自验证或比较的理由。"
+            continue
+        text = body + " " + cta
+        if (len(body) + len(previous) > wenan.POSTER_FIELD_LIMIT or len(cta) > wenan.POSTER_FIELD_LIMIT
+                or unsupported_copy(text, known) or wenan.unconfirmed_channel(text, known)
+                or any(m.group().strip() not in deal["offer"] + deal["terms"] for m in OFFER.finditer(text))
+                or action and not (existing.get("cta") or cta)
+                or not (body or cta or any(v and v != existing.get(k) for k, v in deal.items()))):
+            evidence["返修要求"] = "请核对资料，仅补确有依据的新信息与商家要求的行动。"
+            continue
+        needs_hook = wenan.needs_closing_hook(cta, active)
+        try:
+            hook_review = ("遮住标题和正文单读行动句。对换同品类商品，若只是通用邀约、仅多了品名或复述主标题，退稿。"
+                           "分别按字符串返回 hookFact 和 hookLine。hookFact 从资料原句中连续复制一个最短的实物名词或条件；"
+                           "hookLine 从行动句连续复制能体现顾客所得的短语。禁止概括、拼接两段或给摘录加书名号。"
+                           if needs_hook else "")
+            review, _ = model.ask("独立复核新增文案与此次要求、原稿、商品和入口是否一致。"
+                                  "逐项核查亮点根据、报价条件、行动是否有依据。仅返回 JSON，含 ok 和简短 reason。" + hook_review,
+                                  {**evidence, "新增亮点": body, "新增行动": cta}, 350)
+        except OSError as exc:
+            raise ValueError(model.copy_failure_message(exc)) from exc
+        if isinstance(review, dict) and review.get("ok") is True:
+            if needs_hook and not all(isinstance(review.get(key), str) and len(review[key].strip()) >= 2
+                               and review[key].strip() in source for key, source in (("hookFact", known), ("hookLine", cta))):
+                evidence["返修要求"] = "审稿未从行动句读到和资料相连的具体理由。换一个顾客会在意的动作或选择。"
+                continue
+            receipt = wenan.record(active, "补充文案与复核")
+            if needs_hook:
+                receipt["closingHook"] = {key: review[key].strip() for key in ("hookFact", "hookLine")}
+            return {**existing, **deal, "body": "\n".join(filter(None, (previous, body))),
+                    "cta": cta or existing.get("cta", ""), "supplementSkill": receipt,
+                    "supplementEngine": engine}
+        evidence["返修要求"] = str((review or {}).get("reason", "核对事实和行动入口。"))[:180] if isinstance(review, dict) else "请核对事实和行动入口。"
+    raise ValueError("这次补写未通过审稿。可重新生成，也可补充一项商品细节或希望顾客做的具体动作。")
+
+
 def generate_copy(plan, variant=0, *, revision_note=""):
     base = copy_inputs(plan)
     if not model.engine_name():
@@ -286,14 +361,10 @@ def generate_copy(plan, variant=0, *, revision_note=""):
                   " 根据素材重新创作，标题不要照抄整句需求，明确指定的标题和规格须逐字保留。")
     poster = plan.get("kind") == "poster"
     locked = LOCKED.search(plan["original"])
-    action = wenan.conversion(plan)
+    action = wenan.poster_action(plan) if poster else wenan.conversion(plan)
     creative_title = poster and wenan.social_headline(plan)
     if poster:
         prompt += wenan.POSTER_HEADINGS
-    if creative_title:
-        prompt += wenan.POSTER_CREATIVE_BRIEF
-    if not narrated and wenan.wants_social_currency(plan):
-        prompt += " " + wenan.SOCIAL_CURRENCY_CLOSED_LOOP
     if not action and not poster and not narrated:
         prompt += " 本次没有指定交易动作，cta 留空。片名和商品名是资料，除非用户明确指定标题，否则可以另写创意标题。"
     elif action and not action["channel"] and not narrated:
@@ -323,17 +394,19 @@ def generate_copy(plan, variant=0, *, revision_note=""):
             if study := plan.get("skillPlan", {}).get("study"):
                 inputs["镜头安排参考"] = study["direction"]
         val, engine = model.ask(prompt, inputs)
+        if not isinstance(val, dict):
+            return {**base, "reviewFlag": "模型草稿格式异常"}
         if narrated:
             spoken_fields = {"title": "开场台词", "detailLine": "细节台词", "cta": "收尾台词", "body": "发布配文"}
             val = {key: val.get(label) for key, label in spoken_fields.items()}
-        if isinstance(val, dict):
-            humanizer.humanize_copy_draft(val, locked_title=bool(locked or spec or poster))
-        if poster and isinstance(val.get("title"), str) and isinstance(val.get("body"), str):
-            if locked:
-                val["title"] = locked.group(1)
-            if error := wenan.poster_length_error(val["title"], val["body"], locked):
-                return {**base, "reviewFlag": error}
-        for k, maxlen in (("title", max(40 if locked else 30, len(spec))), ("body", 260), ("cta", 40)):
+        humanizer.humanize_copy_draft(val, locked_title=bool(locked or spec or poster))
+        if poster and wenan.only_headline(plan):
+            val["body"] = ""
+        if locked:
+            val["title"] = locked.group(1)
+        limits = (("title", wenan.POSTER_FIELD_LIMIT), ("body", wenan.POSTER_FIELD_LIMIT), ("cta", wenan.POSTER_FIELD_LIMIT)) if poster else (
+            ("title", max(len(locked.group(1)) if locked else 30, len(spec))), ("body", 260), ("cta", 40))
+        for k, maxlen in limits:
             if (
                 not isinstance(val.get(k), str)
                 or not (0 if k == "cta" or ((poster or spec) and k == "body") else 1)
@@ -382,10 +455,12 @@ def generate_copy(plan, variant=0, *, revision_note=""):
             return {**base, "reviewFlag": "文案含空泛AI套话", "revisionNote": cliché}
         if creative_title and (b_err := wenan.broadcast_error(val["title"], plan["original"])):
             return {**base, "reviewFlag": "主标题缺少社交货币", "revisionNote": b_err}
+        if (poster or (plan.get("kind") == "copy" and action)) and wenan.generic_closing(val["cta"], plan):
+            return {**base, "reviewFlag": "行动句缺少具体理由", "revisionNote": wenan.CLOSING_HOOK}
         headline_review = (
             " 单独遮住正文和行动号召审主标题：第一眼读懂了吗，商品和这句话有什么关系？"
             "请在心里指出哪条已知卖点或产品用途让哪种顾客情绪成立；移除卖点后若同一句还成立，退稿。资料不足时只允许有根据的用途。核对目标受众与情绪是否相符。"
-            "想象一个具体接收人和一句自然的接话。只有成立才返回 headlineOk 为 true。"
+            "按本次分享目标判断是否有可带走的表达、谈资或实用价值，通过返回 headlineOk 为 true。"
             "靠正文解释、换个商品照样成立、只催转发的标题都应退稿。"
             if not narrated and wenan.social_headline(plan)
             else ""
@@ -395,6 +470,8 @@ def generate_copy(plan, variant=0, *, revision_note=""):
             if action
             else ""
         )
+        if (poster or plan.get("kind") == "copy") and wenan.needs_closing_hook(val["cta"], plan):
+            action_review += " 遮住标题与正文，分别指出哪条商品事实和哪几个字给顾客行动理由。只催到店或换个品名也成立，退稿并说明缺失的理由。"
         review_prompt = (
             "核对草稿与商家明确要求、原始资料和原图观察。价格、片名、商品名和限制条件必须准确。"
             "图片中可见的细节和邀请式创意表达可以使用。只有出现具体事实错误、杜撰承诺或违反明确要求才退稿。"

@@ -225,14 +225,10 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     condition = r"仅限|适用|不限|全店|全场|不与|同享|不叠加|无其他限制|月\d+日|\d{4}[-/]\d|今天|明天|本周|周[一二三四五六日末]|长期"
     if promotion:
         cp["terms"] = "；".join(line for line in lines if re.search(condition, line))
-    cp["offer"] = ""
-    price = re.search(r"[¥￥]?\d+(?:\.\d+)?元(?:[/／][^，。；\s·]+)?", facts)
     if promotion:
         # Keep the qualifiers in each confirmed offer, including non-numeric deals.
         offers = [line for line in lines if OFFER.search(line) or re.search(r"[￥¥]\s*\d|买.{1,4}送|满.{1,6}减", line)]
         cp["offer"] = "；".join(offers)
-    elif price:
-        cp["offer"] = price.group()
     cp["review"] = "文案、画面与分镜共用本次商品资料；原图像素和成品文字在导出后复检。"
     if knowledge:
         cp.update(title=knowledge["title"], body="\n".join(knowledge["points"]), cta="", terms="", offer="",
@@ -298,6 +294,8 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
             prepare_page(spec, route["workflow"], role, brief, lines)
         if route["workflow"] == "brand" and kind == "poster":
             p["bundleSkill"] = "brand"
+        if role in ("poster", "alternate"):
+            model_poster.plan_draft(spec)
         optimize(spec,infer=False)
         spec["replacement"]=copy.deepcopy(cp)
         if role == "guideline":
@@ -314,8 +312,6 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         clean_listing_copy(spec, spec["replacement"])
         if kind == "poster":
             apply_poster_layout(p, spec["replacement"])
-            if role == "poster":
-                model_poster.plan_draft(spec)
         seconds = p["output"].get("duration",9)
         pricing.snapshot(spec, rates, f"video{seconds}" if kind == "video" and seconds > 15 else kind)
         label = f"{seconds} 秒商品短片" if mode == "video" and role == "motion" else "另一版海报" if role == "alternate" else (LABELS.get(role) or ROLE_NAMES[role])
@@ -324,11 +320,17 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         if knowledge and kind == "video":
             label = f"{seconds} 秒手绘科普动画"
         specs.append(dict(role=role,label=label,spec=spec))
+    common["posterOutput"] = next((r["spec"]["plan"]["posterOutput"] for r in specs
+                                 if r["spec"]["plan"].get("posterOutput")), None)
     from . import model
     notes = ["已采用商家提供的商品图与资料。" if asset else "根据经营需求与已确认资料创作，配图使用示意场景或文字构图。"]
     if style and any(i["spec"]["kind"] == "poster" for i in specs):
         notes.append("海报沿用所选参考的色板与留白，风格已存入本店素材库。")
-    if any(row["spec"]["plan"].get("modelPoster") for row in specs):
+    if any(row["spec"]["plan"].get("posterOutput") == "model" for row in specs):
+        notes.append("海报由图像模型绘制画面与定稿文字，确认后可下载整张 PNG。")
+    elif any(row["spec"]["plan"].get("posterOutput") == "layered" for row in specs):
+        notes.append("当前未配置兼容的图像模型，本次报价按分层海报制作。")
+    elif any(row["spec"]["plan"].get("modelPoster") for row in specs):
         notes.append("同一份确认文案交付模型整张创意稿与精确分层稿，可在结果页对照。")
     if route["workflow"] in SHOP_PAGES:
         item = next(i for i in specs if i["spec"]["kind"] == "poster")

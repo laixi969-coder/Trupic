@@ -202,6 +202,7 @@ export default function AgentTask({
               </span>
               <b>{o.title}</b>
               <span className="agent-choice-body">{o.body}</span>
+              {o.dealLine && <span className="agent-choice-body">{o.dealLine}</span>}
               {o.cta && <span className="agent-choice-cta">{o.cta}</span>}
               {o.shareTo && (
                 <small className="agent-choice-social">
@@ -239,7 +240,7 @@ export default function AgentTask({
       {t.locked && !t.productNarration && (
         <div className="agent-locked-tiers">
           <blockquote>
-            {[t.locked.title, t.locked.body, t.locked.cta]
+            {[t.locked.title, t.locked.body, t.locked.dealLine, t.locked.cta]
               .filter(Boolean)
               .join("\n")}
           </blockquote>
@@ -268,6 +269,8 @@ export default function AgentTask({
       )}
       {t.status === "quoted" && (
         <div className="agent-quote">
+          {t.posterOutput === "model" && <p>图像模型会把定稿文字直接排进海报。</p>}
+          {t.posterOutput === "layered" && <p>当前未配置兼容的图像模型，本次按分层海报制作。</p>}
           {t.videoMotion && <p>{t.videoMotion === "economy" ? "动态氛围背景 · 商品与字幕合成（省积分）" : "商品实拍轻动效 · 画面清晰稳定"}</p>}
           {t.merchantOffer && (
             <div className="agent-offer-summary">

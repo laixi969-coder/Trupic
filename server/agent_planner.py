@@ -176,8 +176,8 @@ def provided_copy(text, plan):
                       cta=closing.strip(), engine="商家定稿")
         merchant_offer.bind_script(result, plan.get("shared", {}).get("merchantOffer"), supplied=True)
         return result
-    # A long paragraph is body copy. Do not silently truncate a merchant's supplied text.
-    if len(first) > 40:
+    # The poster editor promises the first line as the headline, including long titles.
+    if len(first) > 40 and not any(item["spec"]["kind"] == "poster" for item in plan["items"]):
         first, rest = "", text.strip()
     result.update(
         title=first,
@@ -186,6 +186,12 @@ def provided_copy(text, plan):
         detailLine=rest.strip(),
         engine="商家定稿",
     )
+    poster = next((i["spec"] for i in plan["items"] if i["spec"]["kind"] == "poster"), None)
+    if poster:
+        from . import creative, wenan
+        request = poster["plan"]["original"]
+        if wenan.wants_additions(OWN_COPY.sub("", request)):
+            return creative.add_poster_copy(poster["plan"], result, request)
     return result
 
 
@@ -347,7 +353,7 @@ def revision_plan(services, c, tenant, values):
     cp = json.loads(base[0])
     if result["changes"]:
         cp.update(result["changes"])
-    locked = {k: cp.get(k, "") for k in ("title", "body", "cta")}
+    locked = {k: cp.get(k, "") for k in ("title", "body", "cta", "offer", "terms")}
     brief = dict(deliveries=["作品修改"], facts=[], shortOptions=result["options"])
     if result.get("filmScope"):
         brief.update(result["filmScope"])
@@ -377,7 +383,7 @@ CAPABILITIES = {
         version=1,
         fallbackVersion=1,
         supportedTasks=["poster", "revision"],
-        dependencies=["trupic-commercial-poster", "layout-grid", "visual_review"],
+        dependencies=["hiccai-haibao", "visual_review"],
         routes=["text", "image", "vision"],
         inputs=["brief", "lockedCopy", "assets"],
         inputSchema={"brief": "string", "ratio": "enum", "imageCount": "int(1..2)", "lockedCopy": "object"},

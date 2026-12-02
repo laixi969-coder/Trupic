@@ -1108,7 +1108,7 @@ class WorkflowTests(unittest.TestCase):
             return io.BytesIO(json.dumps({"data": [{"b64_json": base64.b64encode(rendered.getvalue()).decode()}]}).encode())
         image_env = {"TRUPIC_IMAGE_URL": "https://images.example/v1/images/generations", "TRUPIC_IMAGE_MODEL": "fixture-image"}
         with patch.dict(os.environ, image_env), patch("server.background.urllib.request.urlopen", side_effect=urlopen):
-            q = post(self.c,"creations/plan",brief="宣传周末台球组局",deliveryMode="image",imageCount=1,ratio="portrait").json
+            q = post(self.c,"creations/plan",brief="宣传周末台球组局，制作分层海报",deliveryMode="image",imageCount=1,ratio="portrait").json
             with patch.object(studio.pool,"submit"):
                 run = submit_with_copy(self.c,"creations",quote=q["quote"],confirmedCost=q["cost"],requestKey="scene").json
                 for item in run["items"]: studio.produce(item["job"])
@@ -3829,20 +3829,12 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(ask.call_args_list[1].args[1]["draft"]["title"], output["title"])
 
     def test_poster_headings_reach_the_page_at_three_distinct_sizes(self):
-        from server import wenan
         from server.photo_grid import grid_layout
         from server.typography import Typesetter
 
-        for title_size in (7, 8, 18, 19):
-            for subtitle_size in (0, 20, 21):
-                error = wenan.poster_length_error("映" * title_size, "票" * subtitle_size, False)
-                self.assertEqual(bool(error), title_size not in range(8, 19) or subtitle_size > 20)
-        self.assertFalse(wenan.poster_length_error("指定片名", "", True))
-        self.assertFalse(wenan.poster_length_error("今晚 9.9元看电影", "", False))
-
         plan = prepare("猫和老鼠电影票9.9元", {}, [], dict(id="base", name="基础", method="moment"))
         plan.update(kind="poster", autoCreation=True, facts="猫和老鼠电影票9.9元")
-        draft = dict(title="大银幕上再追你一回", body="《猫和老鼠》电影票", cta="9.9元一张")
+        draft = dict(title="追上了", body="《猫和老鼠》电影票", cta="9.9元一张")
         with patch("server.model.engine_name", return_value="writer"), patch(
             "server.model.ask", side_effect=[(draft, "writer"), ({"ok": True, "headlineOk": True}, "writer")]
         ):
@@ -3873,7 +3865,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_movie_name_alone_is_not_an_ad_headline_unless_requested(self):
         from server import wenan
-        brief = "迪尼电影：黑猫和老鼠 9.9元看动画经典"
+        brief = "给朋友转发的互动海报，另写创意主标题。迪尼电影：黑猫和老鼠 9.9元看动画经典"
         q = post(self.c, "creations/plan", brief=brief, deliveryMode="image", ratio="portrait", imageCount=1).json
         self.assertIn("quote", q, q)
         def option(title):
@@ -3900,13 +3892,14 @@ class WorkflowTests(unittest.TestCase):
         ):
             self.assertEqual(generate_copy(plain)["reviewFlag"], "海报主标题照搬了需求")
 
-    def test_short_candidate_titles_are_rewritten_before_selection(self):
-        q = post(self.c, "creations/plan", brief="给周末电影放映做海报").json
+    def test_short_candidate_titles_and_long_subtitles_survive_selection(self):
+        from server import wenan
+        q = post(self.c, "creations/plan", brief="给李若桃的白糯米酸奶做海报，可以写长一点的副标题。").json
+        subtitle = "舀起一勺白糯米酸奶，看看勺子里的米粒，再想想这一口怎么喝。"
         def option(title):
-            return dict(title=title, body="", cta="", shareTo="经常看电影的同学", reply="坐哪排？")
+            return dict(title=title, body=subtitle, cta="")
         responses = [
-            ({"options": [option("看电影"), option("一起去看")]}, "writer"),
-            ({"options": [option("这周末一起去看电影"), option("把这一排留给老朋友")]}, "writer"),
+            ({"options": [option("嚼着喝"), option("来一勺")]}, "writer"),
             ({"approved": [0, 1]}, "writer"),
         ]
         with patch("server.model.route", return_value=dict(model="writer", url="", provider="test")), patch(
@@ -3914,10 +3907,13 @@ class WorkflowTests(unittest.TestCase):
         ) as ask:
             response = post(self.c, "copy-options", quote=q["quote"])
         self.assertEqual(response.status_code, 200, response.json)
-        self.assertEqual(len(response.json["options"]), 2)
-        self.assertEqual(ask.call_count, 3)
-        self.assertIn("8–18", ask.call_args_list[1].args[1]["改写要求"])
-        self.assertTrue(all(not row["body"] and not row["cta"] for row in response.json["options"]))
+        options = response.json["options"]
+        self.assertEqual([row["title"] for row in options], ["嚼着喝", "来一勺"])
+        self.assertTrue(all(row["body"] == subtitle and "shareTo" not in row for row in options))
+        self.assertEqual(ask.call_count, 2)
+        self.assertIn(wenan.CORE, ask.call_args_list[0].args[0])
+        signed = studio.quotes.loads(options[0]["token"], salt="trupic-copy-choice")["draft"]
+        self.assertEqual(signed["writingSkill"]["revision"], wenan.SOURCE_REVISION)
 
     def test_copy_review_sees_photo_and_requires_exact_offer(self):
         plan = prepare("猫和老鼠电影票9.9元", {}, [], dict(id="base", name="基础", method="moment"))
@@ -4264,7 +4260,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(sum(f["calls"] for f in failures if f["error"] == "timeout"), 3)
 
     def test_product_ad_retries_generic_exchange_and_blind_reviews_the_title(self):
-        q = post(self.c, "creations/plan", brief="给头戴耳机做一张海报", deliveryMode="image",
+        q = post(self.c, "creations/plan", brief="给头戴耳机做一张分享海报，希望朋友之间能接话", deliveryMode="image",
                  imageCount=1, ratio="portrait", facts="耳罩覆有软垫").json
         bad = dict(title="把耳机借给懂歌的人", body="耳罩覆有软垫", cta="", shareTo="朋友", reply="挺好看的。")
         drafts = [
@@ -4355,6 +4351,114 @@ class WorkflowTests(unittest.TestCase):
                     else:
                         self.assertIn("听这段", generated.call_args.args[2]["prompt"])
 
+    def test_adding_commercial_copy_preserves_original_and_quotes_price_and_action(self):
+        from server import copy_choices, model_poster, prompt_agent, revisions, wenan
+        from server.agent_planner import provided_copy
+
+        original = "给米铺酸奶做海报，文案用「嚼着喝」。增加商品亮点和一句到店邀请。"
+        plan = prepare(original, {"name": "米铺", "facts": "白糯米可见，19元/杯，仅限堂食"}, [],
+                       dict(id="base", name="基础", method="moment"))
+        plan["kind"] = "poster"
+        spec = {"plan": plan, "kind": "poster", "replacement": studio.draft_copy(plan)}
+        task = {"items": [{"spec": spec}]}
+        text = "勺里看得见白糯米。"
+        action = "到店先舀一勺，试试能嚼到几粒白糯米。"
+        replies = [({"body":text,"cta":"到店点一杯白糯米酸奶。"},"writer"),
+                   ({"body":text,"cta":action},"writer"), ({"ok":True,"hookFact":"白糯米","hookLine":"能嚼到几粒白糯米"},"reviewer")]
+        plan["profile"]["product"] = "白糯米酸奶"
+        with patch("server.model.ask", side_effect=replies) as asked:
+            cp = provided_copy("嚼着喝\n原稿第二行。", task)
+        self.assertEqual(asked.call_count, 3)
+        self.assertEqual(cp["title"], "嚼着喝")
+        self.assertEqual(cp["body"], "原稿第二行。\n" + text)
+        self.assertEqual(cp["supplementSkill"]["revision"], wenan.SOURCE_REVISION)
+        self.assertEqual(cp["supplementSkill"]["closingHook"], dict(hookFact="白糯米", hookLine="能嚼到几粒白糯米"))
+        self.assertEqual(copy_choices.display_copy(cp)["dealLine"], "19元/杯 · 仅限堂食")
+        self.assertEqual(prompt_agent.poster_words(plan, cp), ["米铺", "嚼着喝", "原稿第二行。", text, "19元/杯", "仅限堂食", action])
+        base = {**cp, "body": "原稿第二行。", "cta": ""}
+        with patch("server.model.ask", side_effect=replies[1:]):
+            instruction = revisions.resolve_instruction(spec,base,"原文保留，补充白糯米亮点和到店邀请。",None)
+        self.assertNotIn("title", instruction["approvedAddition"])
+        with self.assertRaises(ValueError):
+            revisions.resolve_instruction(spec,base,instruction,None)
+        revisions.edit_request(spec,base,instruction,None)
+        self.assertEqual((base["title"],base["body"],base["cta"]), (cp["title"],cp["body"],action))
+        base["cta"] = "到店点一杯。"
+        with patch("server.model.ask", side_effect=replies[1:]):
+            rewrite = revisions.resolve_instruction(spec,base,"收尾要有钩子，只改这句。",None)
+        revisions.edit_request(spec,base,rewrite,None)
+        self.assertEqual((base["body"],base["cta"]), (cp["body"],action))
+        literal = "到店点一杯。"
+        with patch("server.model.ask", side_effect=[({"body":"","cta":literal},"writer"), ({"ok":True},"reviewer")]) as asked:
+            exact = revisions.resolve_instruction(spec, {**base, "cta":""}, "增加行动文案，收尾逐字用「到店点一杯。」", None)
+        self.assertEqual(exact["approvedAddition"]["cta"], literal)
+        self.assertNotIn("closingHook", exact["approvedAddition"]["supplementSkill"])
+        self.assertEqual(asked.call_count, 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "poster.png"
+            Image.new("RGB", (320,420)).save(target)
+            row = dict(text="19元/杯 · 仅限堂食", confidence=.99, box=[1,2,319,80])
+            with patch("server.merchant_offer._ocr",return_value=[[row]]):
+                self.assertEqual(model_poster.review_words(target,None,["19元/杯","仅限堂食"])["status"],"matched")
+            row["text"] = "119元/杯 · 仅限堂食"
+            with patch("server.merchant_offer._ocr",return_value=[[row]]):
+                self.assertEqual(model_poster.review_words(target,None,["19元/杯","仅限堂食"])["status"],"review")
+
+    def test_poster_skill_respects_formats_and_keeps_the_approved_words(self):
+        from server import haibao, model_poster, prompt_agent, skill_library
+        from server.agent_planner import provided_copy
+
+        selection = ("image", {"model": "test-image", "provider": "test"})
+        brief = "白糯米酸奶的杂志封面，保留价格与活动条件，不要分层。"
+        q = post(self.c, "creations/plan", brief=brief, facts="19元，仅限周六",
+                 deliveryMode="image", imageCount=1, ratio="portrait")
+        spec = next(i["spec"] for i in studio.quotes.loads(q.json["quote"])["items"] if i["spec"]["kind"] == "poster")
+        plan = spec["plan"]
+        with patch.object(model_poster, "connection", return_value=selection):
+            plan["design"]["selection"] = "manual"
+            model_poster.plan_draft(spec)
+        self.assertEqual(plan["posterOutput"], "model")
+        self.assertEqual(haibao.selected(plan)["revision"], haibao.REVISION)
+        title = "勺子里看得见的每一粒白糯米，" * 4
+        cp = provided_copy(title + "\n用勺子舀起一口", {"items": [{"spec": spec}]})
+        self.assertEqual(cp["title"], title)
+        cp.update(offer="19元", terms="仅限周六", visualIdea="以勺面的米粒为焦点")
+        concept = "勺沿从右侧入画，标题顺着弧线收束在左侧留白。"
+        with patch("server.model.engine_name", return_value="planner"), patch("server.model.ask", side_effect=[
+                ({"directions": {"image": concept}}, "planner"), ({"ok": True}, "reviewer")]) as asked:
+            self.assertTrue(prompt_agent.elevate_for_production(spec, cp))
+        payload = asked.call_args_list[0].args[1]
+        self.assertIn(haibao.EDITORIAL, payload["本地创作技能"]["image"])
+        self.assertIn(haibao.POSTER_BRIEF, payload["本地创作技能"]["image"])
+        self.assertIn(plan["skillPlan"]["posterAesthetic"]["image"], prompt_agent.full_poster_prompt(plan, cp))
+        self.assertEqual(payload["上图定稿"], prompt_agent.poster_words(plan, cp))
+        prompt = prompt_agent.full_poster_prompt(plan, cp)
+        for text in (title, "19元", "仅限周六", cp["visualIdea"], concept):
+            self.assertIn(text, prompt)
+        self.assertNotIn("0.5pt", prompt)
+        plan["profile"]["name"] = "李若桃酸奶"
+        cp = dict(title="嚼着喝")
+        plan["original"] = "只要主标题"
+        self.assertEqual(prompt_agent.poster_words(plan, cp), ["嚼着喝"])
+        plan["original"] = "只要品牌名和一句短标题"
+        self.assertEqual(prompt_agent.poster_words(plan, cp), ["李若桃酸奶", "嚼着喝"])
+        for request, expected in (("给酸奶做海报", "layered"), ("给酸奶做可编辑分层海报", None)):
+            with self.subTest(request=request), patch.object(model_poster, "connection", side_effect=ValueError("离线")):
+                plan["original"] = request
+                plan.pop("posterOutput", None)
+                plan.pop("modelPoster", None)
+                model_poster.plan_draft(spec)
+                self.assertEqual(plan.get("posterOutput"), expected)
+        for request in ("用AI排版，给酸奶做海报", "给酸奶做海报，不要本地排版"):
+            plan["original"] = request
+            with patch.object(model_poster, "connection", side_effect=ValueError("离线")), self.assertRaisesRegex(ValueError, "离线"):
+                model_poster.plan_draft(spec)
+        skill_library.attach(plan, "poster", overrides={haibao.ID: {**skill_library.BY_ID[haibao.ID], "enabled": False}})
+        self.assertFalse(haibao.selected(plan))
+        with patch.object(model_poster, "connection", return_value=selection):
+            model_poster.plan_draft(spec)
+        self.assertEqual(plan["posterOutput"], "model")
+
     def test_whole_model_poster_survives_quote_worker_review_and_download(self):
         from server import model_poster
         package, _ = self.bundle_plan()
@@ -4380,9 +4484,12 @@ class WorkflowTests(unittest.TestCase):
                 model_poster, "review_words", side_effect=audits), patch.object(
                 model_poster, "review_appearance", side_effect=appearances) as compare:
             quote = post(self.c, "creations/plan", **qargs).json
-            self.assertIn("整张创意稿", "".join(quote["notes"]))
+            self.assertIn("模型绘制画面与定稿文字", "".join(quote["notes"]))
             spec = next(i["spec"] for i in studio.quotes.loads(quote["quote"])["items"] if i["spec"]["kind"] == "poster")
             method = spec["plan"]["skillPlan"]["commercialVisuals"]
+            guide = spec["plan"]["skillPlan"]["posterDesign"]
+            self.assertEqual(guide["id"], "hiccai-haibao")
+            self.assertEqual(spec["plan"]["posterOutput"], "model")
             self.assertIn("trupic-commercial-visuals", [s["id"] for s in spec["plan"]["skillPlan"]["skills"]])
             self.assertEqual(spec["plan"]["skillPlan"]["study"]["id"], "2747")
             self.assertIn("侧逆光", spec["plan"]["promptBrief"]["prompts"]["image"])
@@ -4394,15 +4501,26 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(sent.call_count, 2)
         self.assertIn("让背景保持无字", sent.call_args.args[2])
         self.assertIn(appearances[0]["reason"], sent.call_args.args[2])
-        self.assertEqual(compare.call_args.args[2], method)
+        self.assertIn(guide["image"], compare.call_args.args[2]["visual"])
+        self.assertIn(guide["qa"], compare.call_args.args[2]["qa"])
+        self.assertIn(spec["plan"]["skillPlan"]["posterAesthetic"]["qa"], compare.call_args.args[2]["qa"])
+        self.assertTrue(compare.call_args.args[2]["thumbnailReview"])
         self.assertNotIn("额外文字", sent.call_args.args[2])
         output = self.c.get("/api/creations/"+run["id"]).json["items"][-1]
         self.assertEqual(output["modelPosterReview"]["status"], "matched")
         self.assertEqual(output["modelPosterReview"]["appearance"], appearances[1])
-        with self.c.get(output["modelPoster"]) as response, Image.open(io.BytesIO(response.data)) as im:
-            self.assertEqual(im.size, (1080, 1440))
+        self.assertIsNone(output["modelPoster"])
+        with self.c.get(output["download"]) as response:
+            master = response.data
+            with Image.open(io.BytesIO(master)) as im:
+                self.assertEqual(im.size, (1080, 1440))
+                self.assertIn("trupic-draft", im.info)
+        with self.c.get(output["preview"]) as preview:
+            self.assertEqual(preview.data, master)
         with self.c.get(run["download"]) as response, zipfile.ZipFile(io.BytesIO(response.data)) as package:
-            self.assertTrue(any(name.endswith("模型创意稿.png") for name in package.namelist()))
+            images = [name for name in package.namelist() if name.endswith(".png")]
+            self.assertEqual(len(images), 1)
+            self.assertEqual(package.read(images[0]), master)
         work = output["work"]
         with patch.object(model_poster, "connection", return_value=connection), patch.object(
                 model_poster, "request_edit", side_effect=editor) as regenerated, patch.object(
@@ -4415,5 +4533,6 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(regenerated.call_count, 1)
             self.assertIn("一杯抹茶", regenerated.call_args.args[2])
         versions = self.c.get(f"/api/works/{work}").json["versions"]
-        self.assertEqual({v["n"] for v in versions if v["modelPoster"]}, {1, 2})
+        self.assertEqual({v["n"] for v in versions if v.get("posterModel") == "fixture-editor"}, {1, 2})
+        self.assertTrue(all(v["designSource"] is None for v in versions))
         self.assertTrue(all(v["plan"]["skillPlan"]["commercialVisuals"] == method for v in versions))

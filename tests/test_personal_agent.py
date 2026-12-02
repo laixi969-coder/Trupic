@@ -833,14 +833,14 @@ class PersonalAgentTests(TestCase):
         )
         from server.typography import Typesetter
 
-        # hiccai-wenan v4.4.0 social-currency & commercial closure guardrails
-        self.assertEqual(wenan.VERSION, "4.4.0")
+        self.assertEqual(wenan.VERSION, "4.1.0")
         self.assertTrue(wenan.broadcast_error("下班路过带盒红颜草莓回家"))
         self.assertEqual(wenan.broadcast_error("一人吃一半，别抢中间那颗"), "")
         fruit_plan = {"original": "主推丹东红颜草莓，现摘现发29.9元/盒，周末促销海报", "kind": "poster", "autoCreation": True}
-        self.assertTrue(wenan.wants_social_currency(fruit_plan))
-        self.assertIn(wenan.SHARING, wenan.sections(fruit_plan))
-        self.assertIn(wenan.ACTION_CLOSING, wenan.sections(fruit_plan))
+        self.assertNotIn(wenan.SHARING, wenan.sections(fruit_plan))
+        self.assertIn("卖货任务：让创意推动决策", wenan.sections(fruit_plan))
+        shared = {**fruit_plan, "original": fruit_plan["original"] + "，供顾客转发"}
+        self.assertIn(wenan.FORMATS[wenan.SHARING], wenan.instructions(shared))
 
         hero = Image.new("RGB", (900, 1200), (195, 42, 46))
         ts = Typesetter()

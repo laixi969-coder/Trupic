@@ -1617,7 +1617,7 @@ function App() {
             </div>
           </div>
           {preview.requiresCopyChoice && <CopyChoices key={preview.quote} quote={preview.quote} value={chosenCopy?.quote === preview.quote ? chosenCopy.token : ""} onChange={setChosenCopy} disabled={!!busy} />}
-          {preview.plan.modelPoster && <p>本次同时交付模型整张创意稿与分层海报。</p>}
+          {preview.plan.posterOutput === "model" ? <p>图像模型会绘制画面和定稿文字，生成整张海报。</p> : preview.plan.posterOutput === "layered" ? <p>当前未配置兼容的图像模型，本次按分层海报制作。</p> : preview.plan.modelPoster && <p>本次同时交付模型整张创意稿与分层海报。</p>}
           <OptimizedBrief
             plan={preview.plan}
             fullPosterPrompt={preview.requiresCopyChoice ? (chosenCopy?.quote === preview.quote && chosenCopy.fullPosterPrompt) : preview.fullPosterPrompt}
@@ -1648,7 +1648,7 @@ function App() {
         </Modal>
       )}
       {modal === "revisionQuote" && revisionQuote && <Modal title="确认修改" onClose={close}>
-        {revisionQuote.modelPoster && <p>会按这次定稿重新绘制模型创意稿，并导出新版分层海报。</p>}
+        {revisionQuote.modelPoster && <p>{revisionQuote.posterOutput === "model" ? "会用图像模型按新定稿重绘海报。" : "会按这次定稿重新绘制模型创意稿，并导出新版分层海报。"}</p>}
         {revisionQuote.changes && <article><b>{revisionQuote.changes.title}</b><p>{revisionQuote.changes.body}</p><p>{revisionQuote.changes.cta}</p>{[revisionQuote.changes.offer, revisionQuote.changes.terms].filter(v => v && ![revisionQuote.changes.title, revisionQuote.changes.body, revisionQuote.changes.cta].some(text => text?.includes(v))).map((line, i) => <p key={i}>{line}</p>)}</article>}
         {revisionQuote.options.length > 0 && <fieldset className="short-options"><legend>没选就用短版，可随时修改</legend>
           {revisionQuote.options.map((text,i)=><label key={i}><input type="radio" name="short-copy" checked={shortChoice===i} onChange={()=>setShortChoice(i)}/>{text}</label>)}</fieldset>}

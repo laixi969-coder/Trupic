@@ -1,8 +1,8 @@
 """Interpret the brief once and compile the approved direction for each production stage."""
 
 import re
-from . import model, reference_style, wenan
-from .campaign import LOCKED, copy_route, offer_and_terms
+from . import haibao, model, reference_style, wenan
+from .campaign import LOCKED, copy_route, offer_and_terms, separate_offer
 from .creative import METHODS, promotion_terms
 from .art_direction import PRODUCT_LIGHTS, direct, first_draft_treatment, poster_reading
 from .design import choose_style, requested_style
@@ -28,6 +28,8 @@ TREATMENTS = {
 
 def apply_poster_layout(plan, copy):
     """Resolve the first draft against its actual copy before rendering or preview."""
+    if plan.get("posterOutput") == "model" and haibao.selected(plan):
+        return
     decision = poster_reading(plan, copy)
     if not decision:
         return
@@ -64,11 +66,13 @@ COMMERCIAL_VIDEO_AESTHETIC = (
 
 
 def poster_words(plan, copy):
-    words = [plan["profile"].get("name"), copy.get("title"), copy.get("posterDeck", copy.get("body")), copy.get("cta")]
-    present = " ".join(filter(None, words))
-    for item in (copy.get("offer"), copy.get("terms")):
-        if item and item not in present:
-            words.append(item)
+    brief = plan.get("original", "")
+    brand = plan["profile"].get("name")
+    if (wenan.only_headline(plan) and not re.search(r"品牌名[和与]|保留品牌名|品牌署名", brief)
+            or re.search(r"(?:不加|不要|不用|无需)(?:印|写|加)?(?:品牌名|品牌署名)", brief)):
+        brand = None
+    body = copy.get("posterDeck", copy.get("body")) or ""
+    words = [brand, copy.get("title"), *body.splitlines(), *separate_offer(copy), copy.get("cta")]
     return list(dict.fromkeys(filter(None, words)))
 
 
@@ -91,11 +95,20 @@ def full_poster_prompt(plan, copy):
     study = skill_plan.get("study", {})
     method = (skill_plan.get("commercialVisuals") or {}).get("visual") or study.get("direction")
     craft = skill_plan.get("visualCraft") or {}
-    idea = (copy.get("visualIdea") or art.get("modelConcept") or reading.get("visual")
-            or reading.get("focus"))
-    if idea:
-        brief.append(idea)
-    if method and method not in (idea or ""):
+    guide = haibao.direction(plan)
+    if aesthetic := skill_plan.get("posterAesthetic"):
+        brief.append(aesthetic["image"])
+    if guide:
+        brief.extend(haibao.selected(plan).get("additional", []))
+        brief.append("商家的创作需求（仅指导画面）：" + plan["original"])
+        if change := plan.get("revisionInstruction"):
+            brief.append("本轮修改优先：" + change)
+        brief.append(guide)
+        brief.append("由图像模型在成图中直接排印以下定稿文字。")
+    idea = copy.get("visualIdea")
+    composition = art.get("modelConcept") or reading.get("visual") or reading.get("focus")
+    brief.extend(dict.fromkeys(filter(None, (idea, composition if guide or not idea else None))))
+    if method and (not guide or study) and method not in (idea or ""):
         brief.append(method)
     if craft_visual := craft.get("visual"):
         if craft_visual not in (idea or "") and craft_visual not in (method or ""):
@@ -112,7 +125,7 @@ def full_poster_prompt(plan, copy):
         brief.append("按真实数值诚实绘制图表比例，直接标注数值并注明来源；禁止圆角卡片网格、默认蓝和 Emoji 图标。")
     elif craft.get("id") == "baoyu_xhs_cards":
         brief.append("单页只讲一个核心重点，字形清晰高对比，极简留白且同组保持统一色板与字号层级。")
-    if (light := PRODUCT_LIGHTS.get(art.get("productLight"))) and study.get("light") != art["productLight"]:
+    if not guide and (light := PRODUCT_LIGHTS.get(art.get("productLight"))) and study.get("light") != art["productLight"]:
         brief.append(light)
     design = plan.get("design") or {}
     if plan.get("layoutOverride") or design.get("selection", "auto") != "auto" or requested_style(plan["original"]):
@@ -123,6 +136,8 @@ def full_poster_prompt(plan, copy):
         brief.append(reference_style.direction(style))
     if copy.get("offer") and copy.get("terms"):
         brief.append("价格与适用条件相邻，在手机上能一起读清。")
+    if guide and (copy.get("body") or copy.get("cta")):
+        brief.append("主标题保持第一阅读层，新增卖点靠近能证明它的商品细节。价格紧挨限制条件，行动句留在读完后的自然落点。只排定稿中已有的各项。")
     if constraints := plan.get("promptBrief", {}).get("visualConstraints"):
         brief.append("商家要求为「" + "」「".join(constraints) + "」。")
     brief.append("依照上述参考安排摄影、字形和阅读节奏。" if style else "由你决定摄影、构图、字形和阅读节奏。")
@@ -130,7 +145,9 @@ def full_poster_prompt(plan, copy):
     # for social posting do not belong on the image.
     words = poster_words(plan, copy)
     if words:
-        brief.append("画面只排以下已确认文案，逐字保留：\n" + "\n".join("「" + w + "」" for w in words))
+        if guide and len(words) == 1:
+            brief.append("整张只排一句定稿，留白处保持干净，不从商品名或简报另取署名。")
+        brief.append("仅在画面中印下列定稿，各写一次。保留标点，不印外框引号，不另造标语、英文、图注、尺寸或角标。逐字保留：\n" + "\n".join("「" + w + "」" for w in words))
     return "\n".join(brief)
 
 
@@ -185,11 +202,13 @@ def local_reading(plan):
     )
 
 
-def optimize(spec, *, infer=True, previous=None):
+def optimize(spec, *, infer=True, previous=None, approved_copy=None):
     plan = spec["plan"]
     kind = spec["kind"]
     skill_plan = plan.get("skillPlan") or attach_skills(plan, kind)
     reading = local_reading(plan)
+    poster_guide = haibao.direction(plan) if kind == "poster" else ""
+    model_layout = bool(poster_guide and plan.get("posterOutput") == "model")
     engine = "本地提示词规则"
     channels = {
         "copy": ["copy"],
@@ -216,11 +235,12 @@ def optimize(spec, *, infer=True, previous=None):
             *(str(v) for v in plan["profile"].values() if v),
         ]
         try:
+            routing = ("按商家指定版式或参考优先，自动版式自由决定画面主体、文字关系、用色和留白。" if model_layout else
+                       f"method 选 moment/question/invite，style 选 {'/'.join(TREATMENTS)}，pace 选 steady/quiet/brisk。优先明确要求与已选版式。")
             result, name = model.ask(
                 "你是 Trupic 的创作提示词策划。理解商家口语，区分真实卖点、目标受众和表现手法。根据素材和媒介选择执行方向。"
                 "只输出 JSON。product、audience、focus、visual 分别逐字摘取原文中的商品、受众、想突出的事实或动作、视觉约束，保留否定和限定词；不确定留空。"
-                f"method 选 moment/question/invite，style 选 {'/'.join(TREATMENTS)}，pace 选 steady/quiet/brisk。优先明确要求与已选版式。"
-                "返回 directions 对象，只填写媒介需要的 copy/image/video 键。构思 image 时先比较从实物动作和从材质入手的两种画面，只交与商品及标题关系更紧的一种。用两句话点名观众第一眼看见的事件、标题借哪条轮廓或光影落位。原图观察是视觉依据，不可用来添加经营声明。video 交代在哪个动作或形状上切镜、下一镜多看见什么。遵守指定版式和禁区，不写示例广告语。只在商家明确指定标题时要求逐字照抄标题，给出的品名或片名可在正文呈现。",
+                + routing + "返回 directions 对象，只填写媒介需要的 copy/image/video 键。构思 image 时先比较从实物动作和从材质入手的两种画面，只交与商品及标题关系更紧的一种。用两句话点名观众第一眼看见的事件、标题借哪条轮廓或光影落位。原图观察是视觉依据，不可用来添加经营声明。video 交代在哪个动作或形状上切镜、下一镜多看见什么。遵守指定版式和禁区，不写示例广告语。只在商家明确指定标题时要求逐字照抄标题，给出的品名或片名可在正文呈现。",
                 {
                     "需求": plan["original"],
                     "档案": {
@@ -236,13 +256,19 @@ def optimize(spec, *, infer=True, previous=None):
                     },
                     "补充事实": plan.get("facts", ""),
                     "媒介": kind,
-                    "已选版式": plan.get("design"),
+                    "已选版式": (None if poster_guide and (plan.get("design") or {}).get("selection") == "auto"
+                                    else plan.get("design")),
                     "输出规格": plan.get("output"),
                     "初步分析": reading,
                     "有商品图": bool(spec["asset"]),
                     "素材形态": plan.get("visualSource"),
                     "原图观察": plan.get("sourceReview", {}).get("reason", ""),
-                    "本地创作技能": skill_plan["instructions"],
+                    "本地创作技能": skill_plan["instructions"] if not model_layout else {
+                        "image": haibao.planner_guidance(plan),
+                        "copy": wenan.POSTER_HEADINGS,
+                    },
+                    **({"上图定稿": poster_words(plan, approved_copy), "选稿画面构思": approved_copy.get("visualIdea", "")}
+                       if approved_copy is not None else {}),
                 },
                 900,
             )
@@ -328,7 +354,7 @@ def optimize(spec, *, infer=True, previous=None):
     copy = f"为{reading['audience']}写关于「{product}」的内容，目标是{plan['goal']}。{plan['angle']}。"
     copy += {
         "poster": wenan.POSTER_HEADINGS + "促销主诉求将优惠与条件放在同一读区。",
-        "copy": "用一个具体场景开篇，解释一个选择理由，结尾给一个行动。",
+        "copy": "按用途安排开头、理由和收束，品牌表达可以停在一句主张。",
         "video": "开头写能在前三秒读完的一句，中段只说一处能从原图看出的卖点，末镜只给一个行动。",
     }[kind]
     if action:
@@ -369,7 +395,12 @@ def optimize(spec, *, infer=True, previous=None):
             visual += f"按 {out['width']} × {out['height']} 构图。"
         if reading["visual"]:
             visual += "商家的视觉要求：「" + reading["visual"] + "」。"
-        if art_direction["composition"] == "material" or art_direction["print"]:
+        if model_layout:
+            art_direction["concept"] = refinements.get("image") or poster_guide
+            visual = art_direction["concept"] + "由图像模型在成图中直接排印已确认文字。"
+            if study := skill_plan.get("study"):
+                visual += study["direction"]
+        elif art_direction["composition"] == "material" or art_direction["print"]:
             visual += "从原片取材，保留独立的商品与文字层。"
         elif plan.get("visualSource") == "photograph":
             visual += "保留完整实拍环境，标题排在延展区。"
@@ -420,7 +451,10 @@ def optimize(spec, *, infer=True, previous=None):
         prompts["video"] = prompts["video"].replace("并给出行动", "并以品牌或品名收束")
     for channel in prompts:
         if guidance := skill_plan["instructions"].get(channel):
-            prompts[channel] += " 执行方法：" + "；".join(guidance)
+            if channel == "image" and model_layout:
+                guidance = haibao.selected(plan).get("additional", [])
+            if guidance:
+                prompts[channel] += " 执行方法：" + "；".join(guidance)
         if retrieved := plan.get("retrievedMethod"):
             prompts[channel] += (
                 " 跨媒介借用「"
@@ -457,7 +491,8 @@ def elevate_for_production(spec, locked_copy):
     ):
         return False
     pb = plan.get("promptBrief") or {}
-    if pb.get("elevated") or (pb.get("engine") and pb.get("engine") != "本地提示词规则"):
+    model_layout = spec["kind"] == "poster" and plan.get("posterOutput") == "model" and haibao.selected(plan)
+    if pb.get("elevated") or (not model_layout and pb.get("engine") and pb.get("engine") != "本地提示词规则"):
         return False
     snapshot_facts = plan.get("facts", "")
     title = (locked_copy or {}).get("title", "").strip()
@@ -473,10 +508,10 @@ def elevate_for_production(spec, locked_copy):
     )
     from copy import deepcopy
     candidate = deepcopy(spec)
-    if extra_cue:
+    if extra_cue and not model_layout:
         candidate["plan"]["facts"] = "；".join(filter(None, [snapshot_facts, extra_cue]))
     try:
-        optimize(candidate, infer=True)
+        optimize(candidate, infer=True, approved_copy=locked_copy if model_layout else None)
         refined = candidate["plan"]
         if refined["promptBrief"].get("engine") == "本地提示词规则":
             return False

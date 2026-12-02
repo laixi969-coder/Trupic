@@ -831,6 +831,7 @@ def enqueue(t, v, work=None, *, moment=False, agent_reserve=None):
             s["plan"].pop("agentTask", None)
             s.pop("filmSourceVersion", None)
             s.pop("backgroundSourceVersion", None)
+            s.pop("posterCopySource", None)
             s.pop("backgroundApproval", None)
             s["plan"].pop("videoProviderReceipt", None)
             s.pop("endingTake", None)
@@ -839,6 +840,8 @@ def enqueue(t, v, work=None, *, moment=False, agent_reserve=None):
             nxt = c.execute("SELECT MAX(n)+1 FROM version WHERE work=?", (work,)).fetchone()[0]
             s["variant"] = nxt - 1
             revisions.prepare(s, json.loads(r["copy"]), q["action"], q.get("ratio"), v.get("option", 0),q.get("instruction"),q.get("field"),q.get("region"))
+            if isinstance(q.get("instruction"), dict) and "approvedAddition" in q["instruction"]:
+                s["posterCopySource"] = dict(work=work, version=q["base"])
             if selection := q.get("modelPoster"):
                 s["plan"]["modelPoster"] = selection
                 s["regenerateModelPoster"] = True
@@ -983,7 +986,11 @@ def make_revision_quote(t, id, v):
                 raise ValueError(rewrite.get("callError") or rewrite.get("revisionNote") or rewrite["reviewFlag"])
             spec["replacement"] = rewrite
         selection = None
-        if cp.get("modelPosterEngine") and action in ("layout", "image", "ratio", "redesign", "edit", "shorten", "revision"):
+        if spec["plan"].get("posterOutput") == "model":
+            additions = isinstance(instruction, dict) and "approvedAddition" in instruction
+            channel, cfg = model_poster.connection(bool(spec.get("asset") or action == "region" or additions))
+            selection = dict(channel=channel, provider=cfg["provider"], model=cfg["model"])
+        elif cp.get("modelPosterEngine") and action in ("layout", "image", "ratio", "redesign", "edit", "shorten", "revision"):
             channel, cfg = model_poster.connection(bool(spec.get("asset")))
             selection = dict(channel=channel, provider=cfg["provider"], model=cfg["model"])
         cost = pricing.snapshot(spec, pricing.current(c), "revision")
@@ -991,7 +998,7 @@ def make_revision_quote(t, id, v):
                                   **({"approvalId": ident()} if action == "h3-background" else {}),
                                   reuseFilm=reuse_film, endingPreview=wants_ending, modelPoster=selection,
                                   pricingSnapshot=spec["pricingSnapshot"], cost=cost, instruction=instruction,field=v.get("field"),region=v.get("region"),duplicate=v.get("duplicate") is True), salt="revision")
-        return dict(cost=cost, options=options, quote=quote, filmScope=film_scope, modelPoster=bool(selection),
+        return dict(cost=cost, options=options, quote=quote, filmScope=film_scope, modelPoster=bool(selection), posterOutput=spec["plan"].get("posterOutput"),
                     changes={k:spec["replacement"].get(k) for k in ("title","body","cta","offer","terms")} if action in ("edit","revision","ending") else None)
 
 
@@ -1112,12 +1119,13 @@ def produce_job(id):
         if (cached_copy and p.get("autoCreation") and not s.get("copySelected")
                 and json.loads(cached_copy).get("engine") == "本地创意规则"):
             cached_copy = None
-        refine_preview = (p.get("autoCreation") and n == 1 and not cached_copy
+        model_layout = s["kind"] == "poster" and p.get("posterOutput") == "model"
+        refine_preview = (p.get("autoCreation") and not model_layout and n == 1 and not cached_copy
                           and not p.get("promptOptimizationAttempted") and model.route("text")["model"])
         if not p.get("promptBrief") or refine_preview:
             if "moment" in p:
                 moments.read_photo(p)
-            optimize(s)
+            optimize(s, infer=not model_layout)
             p["promptOptimizationAttempted"] = True
             with db(True) as c:
                 c.execute("UPDATE job SET spec=? WHERE id=?", (dump(s), id))
@@ -1168,6 +1176,24 @@ def produce_job(id):
         if not cached_copy:
             with db(True) as c:
                 c.execute("UPDATE job SET copy_checkpoint=?,spec=? WHERE id=?", (dump(cp), dump(s), id))
+        if s["kind"] == "poster" and p.get("posterOutput") == "model":
+            stage("正在用图像模型绘制整张海报和文字")
+            reference = ap.with_name("original.png") if ap else None
+            if source := s.get("posterCopySource"):
+                reference = DATA / t / "works" / source["work"] / str(source["version"]) / "poster.png"
+                cp["fullPosterPrompt"] += "\n以附上的原版海报为底稿，保留照片、标题、品牌和颜色，在原版读区补进本轮定稿。"
+            edit = s.pop("regionEdit", None)
+            if edit:
+                reference = DATA / t / "works" / edit["work"] / str(edit["version"]) / "poster.png"
+                cp["fullPosterPrompt"] += (f"\n只修改原海报归一化坐标 {edit['box']} 范围内的背景，"
+                                           + edit["instruction"] + "。保持画幅和全部文字位置。")
+            checks, visual = model_poster.deliver_primary(dest, p, cp, reference, edit)
+            with db(True) as c:
+                c.execute("UPDATE job SET visual_review=? WHERE id=?", (dump(visual), id))
+            if visual["status"] == "blocked":
+                raise ValueError(visual["attempts"][-1]["issues"][0])
+            finish_version(j, s, cp, checks, dest)
+            return
         if s["kind"] != "copy":
             stage("正在生成视频画面" if s["kind"] == "video" else "正在准备海报画面")
         # "换一张" on a poster that has no real photo draws a new scene; the copy stays.
@@ -1579,50 +1605,56 @@ def produce_job(id):
             checks.append(dict(label="模型创意稿读字", detail=cp["modelPosterReview"]["reason"]))
             if appearance := cp["modelPosterReview"].get("appearance"):
                 checks.append(dict(label="模型创意稿画面对照", detail=appearance["reason"]))
-        with db(True) as c:
-            object_storage.enqueue(c,dest,["poster.png","model-poster.png","offer-poster.png","copy.txt","poster.svg","video.mp4","edit.zip","open-design.zip","captions.srt"])
-            if n == 1:
-                c.execute(
-                    "INSERT INTO work VALUES(?,?,?,?,?)", (work, t, s["kind"], 1, now())
-                )
-                if topic := p.get("topic"):
-                    c.execute(
-                        "UPDATE topic_record SET first_work=? WHERE tenant=? AND id=? AND first_work IS NULL",
-                        (work, t, topic["id"]),
-                    )
-                elif "-W" in s.get("source", ""):
-                    # Also accept a signed preview issued before topic IDs were introduced.
-                    c.execute(
-                        """UPDATE topic_record SET first_work=? WHERE tenant=? AND first_work IS NULL
-                           AND json_extract(item,'$.id')=? AND json_extract(item,'$.brief')=?""",
-                        (work, t, s["source"], p["original"]),
-                    )
-            c.execute(
-                "INSERT INTO version VALUES(?,?,?,?,?,?)",
-                (work, n, dump(s), dump(cp), dump(checks), now()),
-            )
-            c.execute("UPDATE work SET current=? WHERE id=?", (n, work))
-            if n == 1 and s["kind"] != "copy":
-                growth.milestone(c,t,"generate",id)
-            wallet.finish(c,t,id,True)
-            if j["cost"]:
-                c.execute(
-                    "UPDATE merchant SET credits=credits-? WHERE id=?", (j["cost"], t)
-                )
-                c.execute(
-                    "INSERT INTO ledger(tenant,job,delta,note,created)VALUES(?,?,?,?,?)",
-                    (t, id, -j["cost"], LABEL[s["kind"]] + " · " + cp["title"], now()),
-                )
-            c.execute(
-                "UPDATE job SET state='complete',error=NULL,copy_checkpoint=NULL WHERE id=?",
-                (id,),
-            )
+        finish_version(j, s, cp, checks, dest)
     except Exception as e:
         app.logger.exception("Generation failed for %s", id)
         msg = str(e) if isinstance(e, ValueError) else "制作中断，已保留需求。请重试。"
         with db(True) as c:
             wallet.finish(c,t,id,False)
             c.execute("UPDATE job SET state='failed',error=? WHERE id=?", (msg, id))
+
+
+def finish_version(j, s, cp, checks, dest):
+    id, t, work, n = j["id"], j["tenant"], j["work"], j["version"]
+    p = s["plan"]
+    with db(True) as c:
+        object_storage.enqueue(c,dest,["poster.png","model-poster.png","offer-poster.png","copy.txt","poster.svg","video.mp4","edit.zip","open-design.zip","captions.srt"])
+        if n == 1:
+            c.execute(
+                "INSERT INTO work VALUES(?,?,?,?,?)", (work, t, s["kind"], 1, now())
+            )
+            if topic := p.get("topic"):
+                c.execute(
+                    "UPDATE topic_record SET first_work=? WHERE tenant=? AND id=? AND first_work IS NULL",
+                    (work, t, topic["id"]),
+                )
+            elif "-W" in s.get("source", ""):
+                # Also accept a signed preview issued before topic IDs were introduced.
+                c.execute(
+                    """UPDATE topic_record SET first_work=? WHERE tenant=? AND first_work IS NULL
+                       AND json_extract(item,'$.id')=? AND json_extract(item,'$.brief')=?""",
+                    (work, t, s["source"], p["original"]),
+                )
+        c.execute(
+            "INSERT INTO version VALUES(?,?,?,?,?,?)",
+            (work, n, dump(s), dump(cp), dump(checks), now()),
+        )
+        c.execute("UPDATE work SET current=? WHERE id=?", (n, work))
+        if n == 1 and s["kind"] != "copy":
+            growth.milestone(c,t,"generate",id)
+        wallet.finish(c,t,id,True)
+        if j["cost"]:
+            c.execute(
+                "UPDATE merchant SET credits=credits-? WHERE id=?", (j["cost"], t)
+            )
+            c.execute(
+                "INSERT INTO ledger(tenant,job,delta,note,created)VALUES(?,?,?,?,?)",
+                (t, id, -j["cost"], LABEL[s["kind"]] + " · " + cp["title"], now()),
+            )
+        c.execute(
+            "UPDATE job SET state='complete',error=NULL,copy_checkpoint=NULL WHERE id=?",
+            (id,),
+        )
 
 
 @app.get("/api/jobs/<id>")

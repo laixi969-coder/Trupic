@@ -35,6 +35,14 @@ def short_options(cp):
 
 def edit_request(spec, cp, instruction, field):
     """Apply scoped edits to merchant-supplied facts and text; keep the untouched version intact."""
+    if isinstance(instruction, dict) and "approvedAddition" in instruction:
+        cp.update(instruction["approvedAddition"])
+        cp["detailLine"] = cp["body"]
+        if "posterDeck" in cp:
+            cp["posterDeck"] = cp["body"]
+        spec["plan"]["facts"] = "。".join(filter(None, (spec["plan"].get("facts"), instruction["request"])))
+        spec["plan"]["revisionInstruction"] = instruction["request"]
+        return
     if not isinstance(instruction, str) or not 1 <= len(instruction.strip()) <= 400:
         raise ValueError("请写下要改的内容。")
     plan = spec["plan"]
@@ -109,7 +117,13 @@ def edit_request(spec, cp, instruction, field):
 def resolve_instruction(spec, cp, instruction, field):
     """Resolve a free-form copy request once, before the merchant confirms the quote."""
     import copy
-    from . import model
+    from . import creative, model, wenan
+    if not isinstance(instruction, str) or not 1 <= len(instruction.strip()) <= 400:
+        raise ValueError("请写下要改的内容。")
+    if spec["kind"] == "poster" and not field and wenan.wants_additions(instruction):
+        cp_with_additions = creative.add_poster_copy(spec["plan"], cp, instruction)
+        return {"request": instruction, "approvedAddition": {key: cp_with_additions[key]
+                for key in ("body", "cta", "offer", "terms", "supplementSkill", "supplementEngine")}}
     try:
         edit_request(copy.deepcopy(spec), copy.deepcopy(cp), instruction, field)
         return instruction

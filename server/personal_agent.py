@@ -22,6 +22,7 @@ from . import (
     skill_library,
     visual_review,
     wallet,
+    wenan,
 )
 from .agent_store import (
     check_revision,
@@ -201,14 +202,11 @@ def task_view(c, services, row):
         cost=row["cost"],
         quoteId=row["quote_id"],
         options=[
-            {
-                k: v.get(k, "")
-                for k in ("title", "body", "cta", "angle", "socialPost", "shareTo", "reply", "visualIdea")
-                if k in ("title", "body", "cta", "angle") or v.get(k)
-            }
+            copy_choices.display_copy(v, "angle", "socialPost", "shareTo", "reply", "visualIdea")
             for v in json.loads(row["options"])
         ],
         concept=brief.get("concept", ""),
+        posterOutput=brief.get("posterOutput"),
         deliveries=brief.get("deliveries", []),
         facts=brief.get("facts", []),
         recalledMemories=brief.get("recalledMemories", []),
@@ -220,11 +218,7 @@ def task_view(c, services, row):
     )
     if row["locked"]:
         chosen = json.loads(row["locked"])
-        view["locked"] = {
-            k: chosen.get(k, "")
-            for k in ("title", "body", "cta", "socialPost", "shareTo", "reply")
-            if k in ("title", "body", "cta") or chosen.get(k)
-        }
+        view["locked"] = copy_choices.display_copy(chosen, "socialPost", "shareTo", "reply")
     for field in ("merchantOffer", "previousOffer", "voiceRevision", "selectedEnding", "endingTakes", "videoMotion"):
         if brief.get(field):
             view[field] = brief[field]
@@ -2161,10 +2155,10 @@ def register(app, services):
             and action == "send"
             and task
             and task["run"]
-            and re.search(
+            and (wenan.wants_additions(text) or re.search(
                 r"换一张|换张图|换图|太长|短一点|精简|缩短|换个创意|改[成为]|修改|排版|照这个再做|片尾|结尾.*(?:口吻|读法)|H3.*背景|背景.*H3",
                 text, re.I,
-            )
+            ))
         ):
             items = [
                 i
