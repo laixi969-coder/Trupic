@@ -23,7 +23,7 @@ PROMPT_GUIDANCE = (
 # headlines keep their wit, puns, and conversational punch untouched.
 COPY_PROMPT_GUIDANCE = (
     "【去 AI 味补充约束（Humanizer-zh，服从商家目标和品牌语气）】\n"
-    "1. 海报主标题（title）按 hiccai-wenan 和本次媒介取舍，保留有效的品牌用字、事实、语气和创意。\n"
+    "1. 海报主标题（title）按本次媒介取舍，保留有效的品牌用字、事实、语气和创意。\n"
     "2. 副标题（body）、行动收口（cta）与朋友圈配文（socialPost）严格去 AI 味：禁用「赋能、抓手、闭环、至关重要、彰显了、标志着、梦想天堂、匠心打造、震撼来袭」等空泛词，不用「随着……的发展」开头、不用「总而言之/让我们拭目以待」收尾，不堆砌 **粗体** 和装饰 emoji。\n"
     "3. 严守事实边界：不编造未确认的价格、折扣、产地或服务。"
 )

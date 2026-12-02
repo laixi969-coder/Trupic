@@ -240,7 +240,7 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
             result, name = model.ask(
                 "你是 Trupic 的创作提示词策划。理解商家口语，区分真实卖点、目标受众和表现手法。根据素材和媒介选择执行方向。"
                 "只输出 JSON。product、audience、focus、visual 分别逐字摘取原文中的商品、受众、想突出的事实或动作、视觉约束，保留否定和限定词；不确定留空。"
-                + routing + "返回 directions 对象，只填写媒介需要的 copy/image/video 键。构思 image 时先比较从实物动作和从材质入手的两种画面，只交与商品及标题关系更紧的一种。用两句话点名观众第一眼看见的事件、标题借哪条轮廓或光影落位。原图观察是视觉依据，不可用来添加经营声明。video 交代在哪个动作或形状上切镜、下一镜多看见什么。遵守指定版式和禁区，不写示例广告语。只在商家明确指定标题时要求逐字照抄标题，给出的品名或片名可在正文呈现。",
+                + routing + "返回 directions 对象，只填写媒介需要的 copy/image/video 键。用商家可以直接执行的指令表达取舍，省去内部方法名称、来源和版本。构思 image 时先比较从实物动作和从材质入手的两种画面，只交与商品及标题关系更紧的一种。用两句话点名观众第一眼看见的事件、标题借哪条轮廓或光影落位。原图观察是视觉依据，不可用来添加经营声明。video 交代在哪个动作或形状上切镜、下一镜多看见什么。遵守指定版式和禁区，不写示例广告语。只在商家明确指定标题时要求逐字照抄标题，给出的品名或片名可在正文呈现。",
                 {
                     "需求": plan["original"],
                     "档案": {
@@ -376,13 +376,6 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
     if locked:
         copy += "指定标题逐字保留：「" + locked.group(1) + "」。"
     copy += "仅以原需求和商家资料作为经营事实依据。"
-    copy += (
-        " 按 hiccai-wenan v"
-        + wenan.VERSION
-        + " 的「"
-        + "、".join(wenan.sections(plan))
-        + "」要求成稿并核对。"
-    )
     prompts = {"copy": copy}
     if kind != "copy":
         out = plan.get("output") or {}

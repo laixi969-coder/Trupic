@@ -40,6 +40,7 @@ from .agent_store import (
 )
 from .campaign import storyboard
 from .store import DATA, audit, db, dump, ident, now
+from .creative_display import method_names
 
 
 def checked_text(value, limit, label):
@@ -297,6 +298,10 @@ def register(app, services):
         # Actions are current offers. An older saved reply can be illustrated today too.
         rates = specs = None
         for turn in turns:
+            if turn["kind"] == "knowledge_card":
+                image = turn.get("knowledgeCard") or {}
+                if "skills" in image:
+                    image["skills"] = method_names(image["skills"])
             card = turn.get("card") or {}
             if turn["kind"] != "consult":
                 continue
@@ -720,7 +725,7 @@ def register(app, services):
         else:
             methods = skill_library.knowledge_methods(False, skill_library.effective_versions(c, t), format_kind=kind)
             payload = knowledge_visuals.render_card(t, card, kind, profile, resolved_theme)
-            payload["skills"] = methods["skills"]
+            payload["skills"] = method_names(methods["skills"])
         payload.update(socialPost=card.get("socialPost") or "", photoPairing=card.get("photoPairing") or [], sourceCard=card)
         daily_assistant.record_signal(c, t, "knowledge_card", kind="knowledge", meta={"theme": payload["theme"], "format": kind})
         message(c, cid, "assistant", "knowledge_card", {"knowledgeCard": payload})

@@ -474,7 +474,8 @@ test(
       assert.equal(picture.readUInt32BE(20), message ? 1920 : 1440);
       assert.equal(result.data.version.plan.moment.workflowVersion, 2);
       assert.ok(result.data.version.writingSkill);
-      assert.ok(result.data.version.plan.skillPlan.skills.some(skill => skill.id === "poster_design"));
+      assert.ok(result.data.version.plan.skillPlan.skills.some(skill => skill.name === "海报设计"));
+      assert.doesNotMatch(JSON.stringify(result.data.version.quality), /文案 Skill|hiccai-|审美外挂/);
       const resumed = page("home");
       resumed.onLoad();
       await resumed.onShow();

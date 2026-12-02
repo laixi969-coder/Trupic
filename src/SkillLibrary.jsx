@@ -54,7 +54,7 @@ export default function SkillLibrary({ skills = [], busy, act }) {
   const rows = skills.filter(
     (skill) =>
       (!status || skill.status === status) &&
-      `${skill.name} ${skill.category} ${skill.source.title} ${skill.output}`
+      `${skill.name} ${skill.category} ${skill.output}`
         .toLowerCase()
         .includes(query.toLowerCase().trim()),
   );
@@ -63,11 +63,7 @@ export default function SkillLibrary({ skills = [], busy, act }) {
       <h2>后台技能库</h2>
       <p>
         已保存 {skills.length}{" "}
-        项方法。海报设计自动用于一句话海报创作；储备方法不会自动提交生成任务。
-      </p>
-      <p className="muted">
-        Lovart 相关条目是根据公开展示编写的本地适配，未取得原始技能定义，不调用
-        Lovart API。执行能力和限制分别记录。
+        项方法，可以查看适用场景和验收条件。
       </p>
       <details className="formpanel">
         <summary>上传技能并测试</summary>
@@ -131,18 +127,7 @@ export default function SkillLibrary({ skills = [], busy, act }) {
             <strong>当前范围：</strong>
             {skill.limits}
           </p>
-          <p className="muted">
-            版本 {skill.version} · {skill.source.kind} · 核对日期{" "}
-            {skill.source.observed}
-          </p>
           {skill.status !== "reserve" && <Versions skill={skill} busy={busy} act={act} />}
-          {skill.source.url ? (
-            <a href={skill.source.url} target="_blank" rel="noreferrer">
-              参考来源：{skill.source.title}
-            </a>
-          ) : (
-            <span>来源：Trupic 商家场景补充</span>
-          )}
         </details>
       ))}
       {!rows.length && <p>没有匹配的方法，请调整搜索词或状态。</p>}

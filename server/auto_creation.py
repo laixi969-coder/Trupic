@@ -10,6 +10,7 @@ from itsdangerous import BadSignature
 
 from .campaign import LOCKED, OFFER, storyboard
 from .creative import copy_inputs
+from .film_edit import downloadable_edit
 from .copy_choices import apply_choice, selected_copy
 from .design import visual_requests
 from . import model_poster, pricing, work_history, wallet, commerce
@@ -504,7 +505,9 @@ def register(app, services):
                     if item.get("modelPoster"):
                         archive.write(folder/"model-poster.png",f"{n:02d}-{item['label']}-模型创意稿.png")
                     for optional in ("offer-poster.png","copy.txt","captions.srt","edit.zip","open-design.zip") if item["kind"]=="video" else ():
-                        if (folder/optional).is_file(): archive.write(folder/optional,f"{n:02d}-{item['label']}-{optional}")
+                        source = downloadable_edit(folder/optional) if optional == "edit.zip" else folder/optional
+                        if source.is_file():
+                            archive.write(source, f"{n:02d}-{item['label']}-{optional}")
                     c.execute("""INSERT INTO downloads VALUES(?,?,1)
                                  ON CONFLICT(work,n) DO UPDATE SET count=count+1""",
                               (job["work"], job["version"]))

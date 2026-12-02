@@ -27,7 +27,8 @@ from io import BytesIO
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import model, model_poster, moments, providers, personal_agent, merchant_blind
+from . import creative_display, model, model_poster, moments, providers, personal_agent, merchant_blind
+from .film_edit import downloadable_edit
 from .copy_choices import apply_choice, choices_for_quote, selected_copy
 from .background import make_scene
 from .creative import (
@@ -279,10 +280,10 @@ def pack(c, w, all_versions=False):
                 layoutSuggestion=layout_alternative(spec["plan"], copy, w["kind"])
                 if all_versions and w["kind"] != "copy"
                 else None,
-                **copy,
+                **creative_display.work_copy(copy),
                 brief=spec["plan"]["original"],
-                plan=spec["plan"],
-                quality=json.loads(r["quality"]),
+                plan=creative_display.creation_plan(spec["plan"]),
+                quality=creative_display.quality_checks(json.loads(r["quality"])),
                 asset=spec["asset"],
                 ratio=spec["ratio"],
                 poster=base + "/poster",
@@ -754,7 +755,7 @@ def preview():
         apply_poster_layout(s["plan"], draft)
         poster_prompt = full_poster_prompt(s["plan"], draft)
     return jsonify(
-        plan=s["plan"],
+        plan=creative_display.creation_plan(s["plan"]),
         fullPosterPrompt=poster_prompt,
         requiresCopyChoice=s["kind"] == "poster",
         cost=cost,
@@ -1513,17 +1514,11 @@ def produce_job(id):
             checks.append(
                 {
                     "label": "海报美术指导",
-                    "detail": "、".join(art.get("methods", ["hiccai-poster"]))
-                    + " · "
-                    + art["mechanism"]
-                    + " · "
-                    + art["concept"],
+                    "detail": art["mechanism"] + " · " + art["concept"],
                 }
             )
         if method := p.get("skillPlan", {}).get("commercialVisuals"):
-            study = p["skillPlan"].get("study")
-            title = f" · {study['title']}（{study['id']}）" if study else ""
-            checks.append({"label": "商业视觉制作方法", "detail": method["label"] + title + " · " + method["visual"]})
+            checks.append({"label": "商业视觉制作方法", "detail": method["label"] + " · " + method["visual"]})
         if craft := p.get("skillPlan", {}).get("visualCraft"):
             checks.append({
                 "label": "视觉质感优化方法",
@@ -1556,9 +1551,8 @@ def produce_job(id):
         if writing := cp.get("writingSkill"):
             checks.append(
                 {
-                    "label": "文案 Skill",
-                    "detail": f"{writing['name']} v{writing['version']} · {writing['mode']} · "
-                    + "、".join(writing["sections"]),
+                    "label": "文案核对",
+                    "detail": writing["mode"],
                 }
             )
         if s["kind"] in ("poster", "video"):
@@ -1741,6 +1735,8 @@ def output(id, n, mode):
     path = DATA / t / "works" / id / str(n) / str(file)
     if not file:
         abort(404)
+    if mode == "edit-source":
+        path = downloadable_edit(path)
     suffix = "-OpenDesign.zip" if mode == "open-design-source" else path.suffix
     filename = "响指出片-" + json.loads(r["copy"])["title"] + suffix
     signed = None
@@ -1800,8 +1796,8 @@ def admin_state():
                         revisions DESC,v.created DESC LIMIT 150"""
         ):
             val = dict(row)
-            val["copy"] = json.loads(val["copy"])
-            val["quality"] = json.loads(val["quality"])
+            val["copy"] = creative_display.work_copy(json.loads(val["copy"]))
+            val["quality"] = creative_display.quality_checks(json.loads(val["quality"]))
             val["reviewReasons"] = [
                 reason
                 for reason in (
@@ -1812,6 +1808,8 @@ def admin_state():
                 if reason
             ]
             works.append(val)
+        skills = skill_library_catalog(c, public=True)
+        method_labels = {item["id"]: item["name"] for item in skills}
         dashboard = dict(
             metrics=dict(c.execute("""SELECT
                 (SELECT COUNT(*) FROM merchant WHERE login IS NOT NULL AND date(created)=date('now')) registrations,
@@ -1896,7 +1894,7 @@ def admin_state():
                 "hasKey": bool(cfg["key"]),
                 "engine": model.engine_name() or "未启用文字模型",
             },
-            skills=skill_library_catalog(c),
+            skills=skills,
             viewer=session.get("tenant"),
             works=works,
             cases=[
@@ -1912,7 +1910,7 @@ def admin_state():
                 )
             ],
             audit=[
-                dict(i)
+                creative_display.audit_entry(dict(i), method_labels)
                 for i in c.execute(
                     "SELECT a.action,a.target,a.created,a.actor,m.login FROM audit a LEFT JOIN merchant m ON m.id=a.actor ORDER BY a.id DESC LIMIT 80"
                 )

@@ -365,6 +365,7 @@ def revision_plan(services, c, tenant, values):
 CAPABILITIES = {
     "copy": dict(
         id="merchant.copy",
+        name="营销文案",
         version=1,
         fallbackVersion=1,
         supportedTasks=["copy", "poster", "video"],
@@ -380,6 +381,7 @@ CAPABILITIES = {
     ),
     "poster": dict(
         id="merchant.poster",
+        name="海报设计",
         version=1,
         fallbackVersion=1,
         supportedTasks=["poster", "revision"],
@@ -395,6 +397,7 @@ CAPABILITIES = {
     ),
     "video": dict(
         id="merchant.video",
+        name="短片制作",
         version=1,
         fallbackVersion=1,
         supportedTasks=["video"],
@@ -410,6 +413,7 @@ CAPABILITIES = {
     ),
     "knowledge_and_sales": dict(
         id="merchant.knowledge_and_sales",
+        name="知识与销售辅导",
         version=1,
         fallbackVersion=1,
         supportedTasks=["sales_coach", "knowledge", "playbook", "content_plan"],
@@ -425,6 +429,7 @@ CAPABILITIES = {
     ),
     "daily_recommender": dict(
         id="merchant.daily_recommender",
+        name="每日选题",
         version=1,
         fallbackVersion=1,
         supportedTasks=["recommendations"],
@@ -440,6 +445,7 @@ CAPABILITIES = {
     ),
     "campaign_playbook": dict(
         id="merchant.campaign_playbook",
+        name="活动策划",
         version=1,
         fallbackVersion=1,
         supportedTasks=["campaign_confirm"],
@@ -455,6 +461,7 @@ CAPABILITIES = {
     ),
     "offline_material": dict(
         id="merchant.offline_material",
+        name="线下物料",
         version=1,
         fallbackVersion=1,
         supportedTasks=["offline_material"],
@@ -478,5 +485,6 @@ def capability_registry(c):
     items = []
     for cap in CAPABILITIES.values():
         degraded = [r for r in cap["routes"] if any(b.endswith(":" + r) or b == r for b in breakers)]
-        items.append({**cap, "health": "degraded" if degraded else "healthy", "degradedRoutes": degraded})
+        entry = {key: value for key, value in cap.items() if key != "dependencies"}
+        items.append({**entry, "health": "degraded" if degraded else "healthy", "degradedRoutes": degraded})
     return items

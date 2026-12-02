@@ -2,7 +2,9 @@
 
 import fcntl
 import os
+import tempfile
 import time
+from pathlib import Path
 from urllib.parse import quote
 
 from .store import DATA, db
@@ -134,3 +136,20 @@ def download_url(c, path, filename):
             },
             SignHost=True,
         )
+
+
+def restore_ready_file(path):
+    """Read an archived master locally when a download needs its contents."""
+    target = destination()
+    if not target:
+        return
+    key = path.relative_to(DATA).as_posix()
+    with db() as c:
+        if not c.execute("SELECT 1 FROM cos_object WHERE bucket=? AND region=? AND key=? AND action='ready'",
+                         (*target, key)).fetchone():
+            return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        downloaded = Path(tmp) / path.name
+        client(target[1]).download_file(Bucket=target[0], Key=key, DestFilePath=str(downloaded))
+        downloaded.replace(path)

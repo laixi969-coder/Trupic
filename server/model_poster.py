@@ -218,7 +218,7 @@ def review_appearance(target, original, method):
         content.extend(image_message("本次模型海报成图", image))
     task = ("对照原图与海报，沿商品轮廓逐段核对零部件、孔位与标记的数量、形状和位置。允许背景、取景和光线变化。"
             if original else "这是依简报制作的概念海报。根据可见的主体、光影与文字位置审核构图。")
-    task += ("指出本次构图方法在成图中的依据。有确切偏差时返回 repair，reason 点明位置、依据和应调整的外观。"
+    task += ("直接说明画面中看得见的依据，省去内部方法名称和出处。有确切偏差时返回 repair，reason 点明位置、依据和应调整的外观。"
              '通过时返回 pass 并描述所见。顾客看到的文字已另行核对。只返回一个 JSON 对象，格式为 {"status":"pass 或 repair","reason":"中文观察"}。')
     messages = [{"role": "system", "content": task}, {"role": "user", "content": content}]
     settings = review_schema(cfg, "status") if compact_local_vision(cfg) else cfg

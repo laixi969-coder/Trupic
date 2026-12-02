@@ -266,6 +266,7 @@ def instructions(plan):
     if re.search("冲奖|广告大奖|获奖级", plan["original"]):
         text += "\n" + AWARDS
     text += "\n" + humanizer.COPY_PROMPT_GUIDANCE
+    text += "\n给顾客的成稿只写商品、已确认的事实和本次创意。创作方法的名称、出处与版本属于内部记录。"
     return text
 
 

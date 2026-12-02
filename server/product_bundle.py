@@ -15,6 +15,7 @@ from .store import db, DATA, ident, now, dump
 from .skill_catalog import SKILLS, ROLE_NAMES, VIDEO_ROLES, brand_guideline
 from .copy_choices import selected_copy, apply_choice
 from .formats import output_spec
+from .film_edit import downloadable_edit
 from .catalog_photos import SHOP_PAGES, clean_listing_copy, prepare_page
 from .skill_library import attach as attach_skills, effective_versions
 
@@ -413,6 +414,8 @@ def register(app, services):
                     if item["kind"] == "video":
                         for name in ("edit.zip", "open-design.zip"):
                             source = path.parent / name
+                            if name == "edit.zip":
+                                source = downloadable_edit(source)
                             if source.is_file():
                                 archive.write(source, f"{i:02d}-{item['label']}-{name}")
         stream.seek(0)

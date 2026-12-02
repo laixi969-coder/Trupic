@@ -192,7 +192,7 @@ def import_package(c, actor, package):
     manage_version(c, actor, {**package, "action": "test"})
 
 
-def catalog(c=None):
+def catalog(c=None, *, public=False):
     items = copy.deepcopy(CATALOG)
     if c is not None:
         items.extend(packages(c).values())
@@ -218,6 +218,8 @@ def catalog(c=None):
                         version=f"{item['version']}+{version['n']}",
                         instructions=version["instructions"],
                     )
+    if public:
+        return [{k: v for k, v in item.items() if k not in ("source", "version", "match", "requires")} for item in items]
     return items
 
 

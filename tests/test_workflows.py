@@ -2288,7 +2288,7 @@ class WorkflowTests(unittest.TestCase):
             response = post(self.c, 'preview', **request)
             self.assertEqual(response.status_code, 200, response.json)
             q = response.json
-            plan = q['plan']
+            plan = studio.quotes.loads(q['quote'])['spec']['plan']
             selected = {s['id'] for s in plan['skillPlan']['skills']}
             self.assertIn('poster_design', selected)
             self.assertIn('cover_design', selected)
@@ -2301,8 +2301,15 @@ class WorkflowTests(unittest.TestCase):
         with studio.db() as c:
             saved = json.loads(c.execute('SELECT spec FROM version WHERE work=?', (result['work'],)).fetchone()[0])
         self.assertEqual(saved['plan']['skillPlan'], plan['skillPlan'])
+        public = self.c.get('/api/works/'+result['work']).json['versions'][0]
+        self.assertEqual(public['plan']['skillPlan'], q['plan']['skillPlan'])
+        for visible in (q['plan'], public['quality']):
+            encoded = json.dumps(visible, ensure_ascii=False)
+            for credit in ('审美外挂', 'hiccai-', 'Lovart', ' · 4.1.0'):
+                self.assertNotIn(credit, encoded)
         self.admin()
         library = self.c.get('/api/admin').json['skills']
+        self.assertTrue(all('source' not in s and 'version' not in s for s in library))
         self.assertTrue(any(s['id']=='poster_design' and s['status']=='integrated' for s in library))
         self.assertTrue(any(s['status']=='reserve' for s in library))
         self.assertNotIn('web_visual', [s['id'] for s in self.c.get('/api/creative-skills').json])
