@@ -388,7 +388,8 @@ def write_options(spec, tenant, previous=()):
         if approved and not exchange_required:
             return approved[:3]
         reason = feedback or draft_error
-        raise ValueError("通过复核的不同文案不足两组。" + (reason + "。" if reason else "") + "请检查需求中的商品名和卖点后重试。")
+        detail = reason.rstrip("。，；") + "。" if reason else ""
+        raise ValueError("通过复核的不同文案不足两组。" + detail + "可重新生成，也可补充商品的具体卖点。")
     except model.InvalidModelOutput as exc:
         raise ValueError(f"文案模型回复格式异常：{exc} 请重新生成候选。") from exc
     except OSError as exc:

@@ -27,7 +27,7 @@ test(
       for await (const chunk of req) raw += chunk;
       const { messages } = JSON.parse(raw);
       const input = JSON.parse(messages[1].content);
-      const draft = { title: "今天这一杯，留给你", body: "看看杯中的颜色。", cta: "来看看。" };
+      const draft = { title: "今天这一杯，留给你", body: "看看杯中的颜色。", cta: "转一下杯子，看看奶纹绕到哪儿。" };
       let result = {};
       if (input["候选"]) result = { approved: [0, 1, 2] };
       else if ("优惠" in input) result = {
