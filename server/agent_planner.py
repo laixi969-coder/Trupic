@@ -31,6 +31,7 @@ OPTIONS = {
     "promotedItem",
     "businessGoal",
     "posterStyle",
+    "recipeId",
     "fontId",
     "lettering",
     "source",
@@ -131,6 +132,8 @@ def task_input(text, options, previous=None):
         values.pop("ratio", None)
     if previous and kind != previous.get("kind") and kind != "poster" and "references" not in options:
         values.pop("references", None)
+    if kind != "poster" and "recipeId" not in options:
+        values.pop("recipeId", None)
     values.update(kind=kind, brief=text if not previous else previous["brief"])
     if previous and text:
         values["facts"] = "；".join(filter(None, [values.get("facts"), text]))

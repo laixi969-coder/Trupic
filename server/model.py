@@ -269,9 +269,9 @@ def chat_request(cfg, name, messages, max_tokens, kind):
     if schema := cfg.get("responseSchema"):
         data["response_format"] = {"type": "json_schema", "json_schema": {"name": "visual_audit", "schema": schema}}
     headers = {"Content-Type": "application/json", "User-Agent": "Trupic/1.0"}
-    if cfg["key"]:
-        headers["Authorization"] = "Bearer " + cfg["key"]
     req = urllib.request.Request(cfg["url"], json.dumps(data).encode(), headers)
+    if cfg["key"]:
+        req.add_unredirected_header("Authorization", "Bearer " + cfg["key"])
     reserve_provider_call(kind)
     started = time.monotonic()
     usage = {}

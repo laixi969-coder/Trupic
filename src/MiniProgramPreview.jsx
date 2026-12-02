@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import ReferenceStylePicker from "./ReferenceStylePicker.jsx";
+import { PosterRecipeDialog } from "./PosterDesign.jsx";
 import {
   ArrowUp,
   Camera,
@@ -92,6 +93,9 @@ export default function MiniProgramPreview({
   const [text, setText] = useState("");
   const [asset, setAsset] = useState(null);
   const [references, setReferences] = useState([]);
+  const [recipePreview, setRecipePreview] = useState(null);
+  const [recipeDraft, setRecipeDraft] = useState(null);
+  const composerRef = useRef(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [showHistory, setShowHistory] = useState(false);
@@ -196,6 +200,7 @@ export default function MiniProgramPreview({
       const c = await api(root, "POST", {});
       setChat(c);
       setText("");
+      setRecipeDraft(null);
       setAsset(null);
       setReferences([]);
       setShowHistory(false);
@@ -505,7 +510,8 @@ export default function MiniProgramPreview({
         screen === "chat" && chat ? chat : await api(root, "POST", {});
       const opts =
         customOpts ??
-        { ...(asset ? { asset: asset.id, assetMode: "original" } : {}), ...(references.length ? {references} : {}) };
+        { ...(asset ? { asset: asset.id, assetMode: "original" } : {}), ...(references.length ? {references} : {}),
+          ...(rawText == null && recipeDraft && screen === "home" ? {kind: "poster", recipeId: recipeDraft.id} : {}) };
       const body = { text: finalText, options: opts, requestKey: uid(), ...extra };
       if (!extra.action && c.tasks?.length) {
         const latest = c.tasks.at(-1);
@@ -518,6 +524,7 @@ export default function MiniProgramPreview({
       setText("");
       setAsset(null);
       setReferences([]);
+      setRecipeDraft(null);
       await syncHome();
       requestAnimationFrame(() =>
         endRef.current?.scrollIntoView({ behavior: "smooth" }),
@@ -981,7 +988,9 @@ export default function MiniProgramPreview({
               )}
 
               <div className="mp-compose-card">
+                {recipeDraft && <small>同款 · {recipeDraft.name}</small>}
                 <textarea
+                  ref={composerRef}
                   rows={2}
                   maxLength={1200}
                   value={text}
@@ -1336,26 +1345,23 @@ export default function MiniProgramPreview({
             <div className="mp-list-page">
               <div className="mp-peer-head">
                 <b>同行在发</b>
-                <small>看中哪张，点一下自动按你的生意做一份</small>
+                <small>选一张样张，查看提示词和制作步骤。</small>
               </div>
-              {(data.posterExamples || []).map((ex) => (
-                <div key={ex.id || ex.name} className="mp-peer-card">
-                  {ex.img && <img src={ex.img} alt={ex.name} />}
+              {data.posterRecipes.map((ex) => (
+                <div key={ex.id} className="mp-peer-card">
+                  <button type="button" className="gallery-cover" onClick={() => setRecipePreview(ex)} aria-label={"查看" + ex.name + "的同款做法"}>
+                    <img src={ex.image} alt={ex.name + "样张"} loading="lazy" />
+                  </button>
                   <div className="mp-peer-info">
                     <b>{ex.name}</b>
-                    <small>{ex.brief || ex.category}</small>
+                    <small>{ex.category}</small>
                     <button
                       type="button"
                       className="da-primary-btn da-compact-btn"
                       disabled={!!busy}
-                      onClick={() => {
-                        setTab("home");
-                        send(
-                          `照着「${ex.name}」的风格给我做一份：${ex.brief || ex.name}`,
-                        );
-                      }}
+                      onClick={() => setRecipePreview(ex)}
                     >
-                      我也做一个
+                      查看同款做法
                     </button>
                   </div>
                 </div>
@@ -1507,6 +1513,17 @@ export default function MiniProgramPreview({
         )}
       </div>
 
+      {recipePreview && <PosterRecipeDialog recipe={recipePreview} onClose={() => setRecipePreview(null)}
+        onUse={recipe => {
+          setRecipePreview(null);
+          setRecipeDraft(recipe);
+          setText(recipe.brief);
+          setChat(null);
+          setActiveScenario("");
+          setScreen("home");
+          setTab("home");
+          requestAnimationFrame(() => composerRef.current?.focus());
+        }} />}
       {showMaterialModal && (
         <Modal title="门店印刷物料" onClose={() => setShowMaterialModal(false)}>
           <MaterialBuilderForm

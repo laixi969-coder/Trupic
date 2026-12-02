@@ -29,7 +29,11 @@ test(
       const input = JSON.parse(messages[1].content);
       const draft = { title: "今天这一杯，留给你", body: "看看杯中的颜色。", cta: "转一下杯子，看看奶纹绕到哪儿。" };
       let result = {};
-      if (input["候选"]) result = { approved: [0, 1, 2] };
+      if (input["候选"]) result = {
+        approved: [0, 1, 2],
+        hooks: Object.entries(input["候选"]).map(([index, copy]) =>
+          ({index: Number(index), hookFact: "杯壁", hookLine: copy.cta})),
+      };
       else if ("优惠" in input) result = {
         options: ["今天这一杯，留给你", "慢慢喝，也一起慢慢聊", "杯边藏着一圈春天的绿"].map(title =>
           ({ ...draft, title, shareTo: "午休常一起喝茶的同事", reply: "帮我留个座。" })),
@@ -225,12 +229,21 @@ test(
     home.input(input("保留我的原创需求"));
     assert.equal(home.data.briefError, "");
     const gallery = page("inspiration");
+    await gallery.onShow();
+    assert.equal(gallery.data.samples.length, 20);
+    const style = gallery.data.samples.find(s => s.id === "style-riso");
+    assert.match(style.prompt, /印色/);
+    assert.equal(style.steps.length, 3);
+    assert.equal((await fetch(style.img)).headers.get("content-type"), "image/webp");
     gallery.filter(click({ cat: "茶饮" }));
     assert.equal(gallery.data.samples.length, 1);
-    gallery.open(click({ id: "tea" }));
+    gallery.open(click({ id: "industry-tea" }));
+    gallery.togglePhotoPrompt();
+    assert.equal(gallery.data.showPhotoPrompt, true);
+    assert.match(gallery.data.selected.photoPrompt, /菱纹玻璃杯/);
     confirmChange = false;
     gallery.use();
-    assert.equal(gallery.data.selected.id, "tea");
+    assert.equal(gallery.data.selected.id, "industry-tea");
     assert.equal(storage.get("trupic.draft").brief, "保留我的原创需求");
     assert.equal(route, "");
     assert.equal(app.globalData.sample, undefined);
@@ -294,6 +307,12 @@ test(
       confirm.onLoad();
       const p = confirm.data.preview;
       assert.equal(p.kind, kind);
+      if (kind === "poster") {
+        assert.equal(p.plan.posterRecipe.id, "industry-tea");
+        assert.ok(p.fullPosterPrompt.includes(gallery.data.samples[0].prompt));
+      } else {
+        assert.equal(p.plan.posterRecipe, undefined);
+      }
       if (kind === "video") assert.equal(p.plan.markedDetail.label, "杯壁上的茶奶纹路");
       assert.equal(
         p.plan.design?.id,

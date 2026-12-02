@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageOps, ImageStat
 
-from .design import DIRECTIONS, choose_style, direction
+from .design import DIRECTIONS, choose_style, visual_sector
 from .media import PALETTES, picture
 from .campaign import poster_footer
 from .typography import Typesetter
@@ -75,10 +75,10 @@ def frame_campaign(photo, size, protected):
 
 
 def backdrop(
-    plan, asset, size, style, variant, scene, background, art, graphic_type=None
+    plan, asset, size, style, variant, scene, background, art, graphic_type=None, photo_box=None
 ):
     w, h = size
-    name = plan.get("scenePhoto", "")
+    name = plan.get("scenePhoto") or ""
     if name == "matcha":
         name = "matcha-campaign"
     path = asset or background or (SCENES / (name + ".webp") if name else None)
@@ -103,10 +103,15 @@ def backdrop(
     if cutout:
         x, y = (w - photo.width, round(h * 0.10)) if w > h else (0, round(h * 0.31))
         return extend_edges(photo, size, (x, y, x + photo.width, y + photo.height))
+    if asset and photo_box:
+        left, top, right, bottom = photo_box
+        mounted = Image.new("RGB", size, art["paper"])
+        mounted.paste(photo.resize((right - left, bottom - top), Image.Resampling.LANCZOS), (left, top))
+        return mounted
     # Campaign plates have a known title area. Wide crops preserve the whole subject
     # and extend the actual light into the opposite side of the frame.
     directed = not asset and (background or name in CAMPAIGN)
-    if background and not asset:
+    if not asset and (background or name.startswith("gallery/")):
         scale = min(w / photo.width, h / photo.height)
         pw, ph = round(photo.width * scale), round(photo.height * scale)
         x, y = w - pw, h - ph
@@ -178,12 +183,13 @@ def poster(
     dense=False,
     background=None,
     typesetter=None,
+    photo_box=None,
 ):
     w, h = size
     wide = w > h
     unit = min(w, h) / 1080
     style = (plan.get("design") or choose_style(plan))["id"]
-    key = plan.get("sector") or direction(plan["original"], plan["profile"])[0]
+    key = visual_sector(plan)
     art = DIRECTIONS.get(key, DIRECTIONS["general"])
     if key == "general" and plan["subject"] in PALETTES:
         dark, paper, accent = PALETTES[plan["subject"]]
@@ -191,7 +197,7 @@ def poster(
     if style == "screenprint":
         art = {**art, "ink": "#202a30", "accent": "#e98a57", "paper": "#ffedc0"}
     ts = typesetter or Typesetter()
-    img = backdrop(plan, asset_path, size, style, variant, scene, background, art, ts)
+    img = backdrop(plan, asset_path, size, style, variant, scene, background, art, ts, photo_box)
     if asset_path or background or plan.get("scenePhoto") not in CAMPAIGN | {"matcha"}:
         img = apply_lettering(
             img,
@@ -204,7 +210,8 @@ def poster(
     if style == "screenprint" and not asset_path:
         img = screen_ink(img, art)
     paint = ImageDraw.Draw(img)
-    brand = plan["profile"].get("name") or "响指出片 Trupic"
+    recipe = plan.get("posterRecipe") or {}
+    brand = plan["profile"].get("name") or ("" if recipe else "响指出片 Trupic")
     subject = (
         plan.get("promptBrief", {}).get("reading", {}).get("product")
         or plan["profile"].get("product")
@@ -232,7 +239,9 @@ def poster(
             and sentences[1].strip()
         ):
             sentences = sentences[1:]
-        lead = sentences[0].strip() + "。"
+        lead = sentences[0].strip()
+        if lead:
+            lead += "。"
     terms = copy.get("terms", "")
     if not headings and terms and terms not in lead:
         lead = "。".join(filter(None, (lead.rstrip("。"), terms.rstrip("。")))) + "。"
@@ -245,9 +254,12 @@ def poster(
     def rect(box):
         return tuple(round(v * (w if i % 2 == 0 else h)) for i, v in enumerate(box))
 
-    def foreground(box, accent=False):
+    def foreground(box, accent=False, title_ink=None):
         sample = img.crop(box).resize((20, 16))
         local = luminance(ImageStat.Stat(sample).median)
+        if title_ink:
+            from .reference_style import readable_ink
+            return readable_ink(ImageStat.Stat(sample).median, [title_ink, art["ink"], art["paper"]])
         candidates = (
             [art["accent"], art["paper"], art["ink"]]
             if accent
@@ -266,19 +278,20 @@ def poster(
     ):
         if asset_path and wide and box[1] >= 0.09:
             box = (box[0], box[1], min(box[2], 0.50), box[3])
+        is_title = bool(recipe) and value == title
         ts.draw(
             paint,
             value,
             rect(box),
             fs * unit,
-            role,
-            lambda bounds: foreground(bounds, accent),
+            recipe.get("titleFace", role) if is_title else role,
+            lambda bounds: foreground(bounds, accent, recipe.get("titleInk") if is_title else None),
             align,
             vertical,
         )
 
     text(brand, (0.05, 0.033, 0.64, 0.078), 35, "display")
-    if subject != brand:
+    if subject != brand and not recipe:
         text(subject, (0.68, 0.035, 0.95, 0.076), 22, align="right")
     if dense and not asset_path:
         # The merchant requested a text-led first version. Keep every transaction condition.
@@ -472,9 +485,9 @@ def poster(
     text(
         cta,
         (0.052, 0.87 if wide else 0.916, 0.60 if wide else 0.76, 0.96),
-        30 if headings else 42,
+        42 if recipe or not headings else 30,
         "body" if headings else "display",
     )
-    if not asset_path and (background or plan.get("scenePhoto")):
+    if not recipe and not asset_path and (background or plan.get("scenePhoto")):
         text("创意场景示意", (0.758, 0.93, 0.953, 0.969), 18, "body", align="right")
     return img

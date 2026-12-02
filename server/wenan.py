@@ -23,9 +23,9 @@ AWARDS = (ROOT / "references/creative-review.md").read_text(encoding="utf-8")
 PRODUCT_NARRATION = """把资料变成店员对一个顾客说的话，读起来像有个人正在指给你看。第一句短短地请他看、找，或问他看见了吗；第二句只把资料里有的一项视觉事实，用日常完整句说出来；第三句照商家希望自然邀请。另写一句发布配文，也只能复用同一事实。三句分别不超过9、20、12个汉字，带句末标点。只输出四个键的 JSON。
 下面是其他商品的示范。
 商品有米色提手，邀顾客到店看看：
-{"开场台词":"瞧瞧这个提手。","细节台词":"你看，提手是米色的。","收尾台词":"有空来店里看看。","发布配文":"这个米色提手，到店可以看看。"}
+{"开场台词":"瞧瞧这个提手。","细节台词":"你看，提手是米色的。","收尾台词":"到店握握，手指落在哪？","发布配文":"到店握握这个米色提手，看看合不合手。"}
 窗帘有两种颜色，没有地点或购买信息：
-{"开场台词":"发现两种颜色了吗？","细节台词":"看这里，两种颜色挨在一起。","收尾台词":"这下看清了吧。","发布配文":"两种颜色挨在一起，你发现了吗？"}
+{"开场台词":"发现两种颜色了吗？","细节台词":"看这里，两种颜色挨在一起。","收尾台词":"站远点，哪种颜色先入眼？","发布配文":"这两种颜色挨在一起，退后几步，你先看见哪一种？"}
 现在写真实商品。称呼、部位、颜色从输入中选。未说明朝向或部位时，说“这里”就好。不要添加上下位置、口味、功效、价格等新信息，不照搬示范商品。"""
 
 
@@ -33,7 +33,7 @@ POSTER_HEADINGS = (
     "按本次媒介、商家要求与阅读距离确定字数。title 写最值得先读的一句，指定标题逐字沿用。"
     "在主标题基础上加支持文案。body 从已确认的原料、用法、搭配、规格或原图里提炼顾客在意的亮点；有多项可分行并列。"
     "有报价时价格和适用条件配对排印，已有独立价行可省去正文里的重复。"
-    "cta 按商家目标写一个具体下一步，如已说明门店则邀请到店，已给预约或下单入口则写明怎样行动。"
+    "cta 把标题里的发现交给读者亲手验证、选择或回应。指明与这件商品有关的动作及理由，再按已确认的门店或预约入口引导。"
     "没有依据的卖点、价格、地址和渠道留空。只要标题时按原要求。socialPost 是另行发布的配文。"
 )
 CLOSING_HOOK = (ROOT / "references/trupic-closing.md").read_text(encoding="utf-8").strip()
@@ -243,7 +243,7 @@ def sections(plan):
     if action:
         chosen.append("卖货任务：让创意推动决策")
     if plan.get("kind") in ("poster", "copy") and not no_cta(plan) and not factual_only(brief) and (
-            plan.get("kind") == "poster" or action or wants_additions(brief)):
+            plan.get("kind") == "poster" or requires_closing(plan, action) or wants_additions(brief)):
         chosen.append(CLOSING)
     for pattern, title in (
         ("小红书|朋友圈|群聊", "小红书、朋友圈和社媒"),
@@ -277,7 +277,7 @@ def only_headline(plan):
 def no_cta(plan):
     return bool(
         only_headline(plan) or re.search(
-            "不要(?:加|写)?(?:CTA|行动号召|行动引导)|不加CTA|无需CTA",
+            r"(?:不要|无需|不用|不加|不写|别加)(?:再)?(?:加|写)?(?:CTA|行动号召|行动引导|行动句|收尾|闭环|结尾)",
             plan["original"],
             re.I,
         )
@@ -300,23 +300,40 @@ def refresh_closing(request):
                           r"|(?:给|加|补)[^。！？\n]{0,8}(?:行动|收尾|闭环)?钩子", request, re.I))
 
 
+def literal_closing(plan):
+    literal = re.search(r"(?:行动句|收尾|结尾|引导语|CTA)(?:逐字|原样)?(?:用|写成|改为|改成|保留)[「“\"]([^」”\"]+)[」”\"]", plan["original"], re.I)
+    return literal[1].strip() if literal else ""
+
+
+def requires_closing(plan, action=None):
+    if no_cta(plan) or factual_only(plan["original"]):
+        return False
+    return bool(action or plan.get("posterRecipe") or refresh_closing(plan["original"]) or
+                re.search(r"闭环|转化海报|营销海报|广告海报", plan["original"]))
+
+
 def needs_closing_hook(cta, plan):
     if not cta or factual_only(plan["original"]):
         return False
-    literal = re.search(r"(?:行动句|收尾|结尾|引导语|CTA)(?:逐字|原样)?(?:用|写成|改为|改成|保留)[「“\"]([^」”\"]+)[」”\"]", plan["original"], re.I)
-    return not (literal and literal[1].strip() == cta.strip())
+    return literal_closing(plan) != cta.strip()
+
+
+def hook_evidence(review, known, cta):
+    return isinstance(review, dict) and all(isinstance(review.get(key), str) and len(review[key].strip()) >= 2
+        and review[key].strip() in source for key, source in (("hookFact", known), ("hookLine", cta)))
 
 
 def generic_closing(cta, plan):
     """Catch bare calls to action even when the model tacks on the product name."""
     if not needs_closing_hook(cta, plan):
         return False
-    line = re.sub(r"[\s，,。！？!?、~～]", "", cta)
+    line = re.split(r"[。！？!?；;\n]+", cta.strip().rstrip("。！？!?；;"))[-1]
+    line = re.sub(r"[\s，,、~～]", "", line)
     for key in ("product", "name"):
         if name := plan.get("profile", {}).get(key):
             line = line.replace(name, "")
     return bool(re.fullmatch(
-        r"(?:欢迎|现在|立即|快来|快|请|不妨|赶紧|记得|周末|今天|来|一起)*"
+        r"(?:欢迎|现在|立即|马上|快来|快|请|不妨|赶紧|记得|周末|今天|来|一起|心动就|感兴趣就)*"
         r"(?:到店|进店|来店里|来门店|进店里|进群|私信|点击|扫码|穿上)?"
         r"(?:点(?:上)?一[杯份碗单]|点单|下单|购买|抢购|尝尝|尝鲜|品尝|来尝|来试|试试(?:这种搭配)?|"
         r"试穿|体验|打卡|看看|了解(?:详情)?|咨询(?:详情)?|预约|喝一杯|来一杯|选购|到店)"

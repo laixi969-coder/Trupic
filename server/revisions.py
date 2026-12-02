@@ -84,6 +84,7 @@ def edit_request(spec, cp, instruction, field):
         elif clause in ("换一张", "换个画面", "换版式"):
             if spec["kind"] == "copy":
                 raise ValueError("纯文案无法换图。")
+            plan.pop("posterRecipe", None)
             plan["design"] = layout_alternative(plan, cp, spec["kind"])
             plan["layoutOverride"] = True
         else:
@@ -177,6 +178,7 @@ def prepare(spec, cp, action, ratio=None, option=0, instruction=None, field=None
     elif action in ("layout", "image"):
         if spec["kind"] == "copy":
             raise ValueError("纯文案作品无需换图。")
+        plan.pop("posterRecipe", None)
         design = layout_alternative(plan, cp, spec["kind"])
         plan["design"] = {
             k: v for k, v in design.items() if k not in ("buttonLabel", "layoutIntent")
@@ -219,6 +221,7 @@ def prepare(spec, cp, action, ratio=None, option=0, instruction=None, field=None
             raise ValueError("请选择一条已交付的逐镜口播商品短片。")
     elif action in ("revision", "redesign"):
         if action == "redesign" and (design := spec["plan"].get("design")):
+            plan.pop("posterRecipe", None)
             spec["plan"]["design"] = next_style(design)
     else:
         raise ValueError("请选择有效的修改方式。")

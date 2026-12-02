@@ -174,6 +174,7 @@ export default function PersonalAgent({
       typeof MediaRecorder !== "undefined");
   const asset = data.assets.find((a) => a.id === options.asset);
   const styleRefs = (options.references || []).filter(ref => ref.role === "style");
+  const recipe = data.posterRecipes.find(item => item.id === options.recipeId);
   const projectName = home.projects.find(
     (p) => p.id === (chat?.project || project),
   )?.title;
@@ -967,6 +968,7 @@ export default function PersonalAgent({
             </span>
           )}
           {options.kind && <span>{kinds[options.kind]}</span>}
+          {recipe && <span>同款 · {recipe.name}</span>}
           {options.ownCopy && <span>已附文案</span>}
         </div>
       )}
@@ -2223,7 +2225,11 @@ export default function PersonalAgent({
                       onClick={() =>
                         setOptions((o) => {
                           const { kind, ratio, ...rest } = o;
-                          if (k && k !== "poster") delete rest.references;
+                          if (k && k !== "poster") {
+                            delete rest.references;
+                            delete rest.recipeId;
+                            delete rest.posterStyle;
+                          }
                           return k ? { ...rest, kind: k } : rest;
                         })
                       }

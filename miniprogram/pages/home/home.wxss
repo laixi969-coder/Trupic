@@ -27,7 +27,10 @@
   background: #253710;
 }
 .hero image {
-  width: 100%;
+  position: absolute;
+  right: 24rpx;
+  top: 0;
+  width: 210rpx;
   height: 100%;
 }
 .heroTitle,

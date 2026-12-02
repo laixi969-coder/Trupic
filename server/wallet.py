@@ -120,12 +120,14 @@ def reserve(c, t, job, amount):
 
 
 def finish(c, t, job, success):
-    for row in c.execute("SELECT * FROM credit_hold WHERE job=?", (job,)).fetchall():
+    holds = c.execute("""SELECT h.lot,h.amount FROM credit_hold h JOIN credit_lot l ON l.id=h.lot
+                         WHERE h.job=? AND l.tenant=?""", (job, t)).fetchall()
+    for row in holds:
         if not success:
             c.execute(
                 "UPDATE credit_lot SET remaining=remaining+? WHERE id=?",
                 (row["amount"], row["lot"]),
             )
         event(c, t, job, row["lot"], "consume" if success else "release", row["amount"])
-    c.execute("DELETE FROM credit_hold WHERE job=?", (job,))
+        c.execute("DELETE FROM credit_hold WHERE job=? AND lot=?", (job, row["lot"]))
     expire(c, t)

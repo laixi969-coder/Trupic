@@ -2,6 +2,7 @@
 
 import os
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -16,6 +17,31 @@ class DailyAssistantV51Tests(TestCase):
 
     def credits(self):
         return self.c.get("/api/state").json["credits"]
+
+    def test_material_retries_and_other_shops_can_use_the_same_request_key(self):
+        from server import store
+        with patch.object(store, "TRIAL_LIMIT", 0):
+            second = studio.app.test_client()
+            other = second.get("/api/state").json
+        payloads = []
+        for client in (self.c, second):
+            quote = post(client, "agent/materials/quote", specKind="x_stand", title="本店周末见").json
+            payloads.append(dict(quote=quote["quote"], requestKey="weekend-poster", confirmedCost=quote["cost"]))
+        repeat = studio.app.test_client()
+        cookie = self.c.get_cookie("trupic_workspace")
+        repeat.set_cookie(cookie.key, cookie.value)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            tasks = [pool.submit(post, client, "agent/materials/produce", **params)
+                     for client, params in ((self.c, payloads[0]), (repeat, payloads[0]), (second, payloads[1]))]
+            responses = [task.result() for task in tasks]
+        for response in responses:
+            self.assertEqual(response.status_code, 200, response.json)
+        materials = [r.json["material"] for r in responses]
+        self.assertEqual(materials[0]["id"], materials[1]["id"])
+        self.assertNotEqual(materials[0]["id"], materials[2]["id"])
+        self.assertEqual(self.credits(), self.state["credits"] - materials[0]["cost"])
+        self.assertEqual(second.get("/api/state").json["credits"], other["credits"] - materials[2]["cost"])
+        self.assertEqual(second.get(materials[0]["pdfUrl"]).status_code, 404)
 
     def test_industry_picker_keeps_selected_trade_and_custom_domain(self):
         from server import daily_assistant

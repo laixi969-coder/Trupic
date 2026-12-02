@@ -11,7 +11,7 @@ from itsdangerous import BadSignature
 from .campaign import LOCKED, OFFER, storyboard
 from .creative import copy_inputs
 from .film_edit import downloadable_edit
-from .copy_choices import apply_choice, selected_copy
+from .copy_choices import apply_choice, poster_for_copy, recipe_option, selected_copy
 from .design import visual_requests
 from . import model_poster, pricing, work_history, wallet, commerce
 from .catalog_photos import SHOP_PAGES, PIXELS, clean_listing_copy, prepare_page
@@ -100,12 +100,16 @@ def factual_lines(brief, extra, profile):
 
 
 def coordinate(services, c, tenant, v, *, agent_context=None):
+    if v.get("recipeId") and v.get("deliveryMode") is None:
+        v = {"ratio": "portrait", **v, "deliveryMode": "image"}
     brief, extra = services["string"](v.get("brief"), 1200), services["string"](v.get("facts"), 400)
     if len(brief) < 2:
         raise ValueError("请用一句话描述想推广什么、希望得到什么。")
     knowledge = (agent_context or {}).get("knowledgeVisual")
     route = dict(workflow=None, roles=["copy", "motion"]) if knowledge else route_request(brief)
     mode = v.get("deliveryMode")
+    if v.get("recipeId") and mode == "video":
+        raise ValueError("这张样张用于制作海报，请选择图文。")
     if mode is not None and mode not in ("image", "video"):
         raise ValueError("请选择图文或视频。")
     count = v.get("imageCount", 1)
@@ -194,15 +198,16 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         identityRegion=v.get("identityRegion"), visualDetail=v.get("visualDetail") if visual else None,
         ratio=v["ratio"] if mode else "portrait", resolution=1080,
         promotedItem=v.get("promotedItem"), businessGoal=v.get("businessGoal"),
-        lettering=v.get("lettering") or "off", posterStyle=v.get("posterStyle") or "auto",
+        lettering=v.get("lettering") or ("auto" if v.get("recipeId") else "off"), posterStyle=v.get("posterStyle") or "auto",
         fontId=v.get("fontId") or kit.get("font") or "profile",
         topicId=v.get("topicId"), source=v.get("source"), reference=v.get("reference"),
+        recipeId=v.get("recipeId"),
     )
     if v.get("references") and mode == "video":
         raise ValueError("图片风格、配色与构图参考用于图文作品。")
     refs = study(c,tenant,v.get("references"),services["owner"])
     style = next((r["styleProfile"] for r in refs if r["role"] == "style"), None)
-    if refs and not style and visual:
+    if refs and not style and visual and not v.get("recipeId"):
         common_request["posterStyle"] = "photo-grid"
     base = services["plan_spec"](c, tenant, common_request, original_photo=True, agent_profile=profile if agent_context is not None else None)
     if v.get("videoReference"):
@@ -256,9 +261,13 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         spec["ratio"]=ratio
         p=spec["plan"]
         p.update(kind=kind,autoCreation=True,coordination=common,brandKit=kit)
+        if kind == "copy":
+            p.pop("posterRecipe", None)
+            p.pop("posterOutput", None)
         if style and kind == "poster":
             p["references"] = refs
-            p["design"] = choose_style(p, "photo-grid")
+            if not p.get("posterRecipe"):
+                p["design"] = choose_style(p, "photo-grid")
             p["design"]["photoLayout"] = "bleed" if style["calmArea"] > .45 else "framed"
             p["layoutOverride"] = True
         p["output"]=output_spec(kind,ratio,720 if kind=="video" else 1080)
@@ -289,13 +298,14 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         # and exact copy. No model/API calls are needed for this path.
         if role == "alternate":
             spec["variant"] = 1
-            p["design"] = layout_alternative(p, cp, kind)
+            if not p.get("posterRecipe"):
+                p["design"] = layout_alternative(p, cp, kind)
             p["layoutOverride"] = True
         if route["workflow"] in SHOP_PAGES and kind == "poster":
             prepare_page(spec, route["workflow"], role, brief, lines)
         if route["workflow"] == "brand" and kind == "poster":
             p["bundleSkill"] = "brand"
-        if role in ("poster", "alternate"):
+        if role in ("poster", "alternate") or p.get("posterRecipe"):
             model_poster.plan_draft(spec)
         optimize(spec,infer=False)
         spec["replacement"]=copy.deepcopy(cp)
@@ -330,7 +340,7 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     if any(row["spec"]["plan"].get("posterOutput") == "model" for row in specs):
         notes.append("海报由图像模型绘制画面与定稿文字，确认后可下载整张 PNG。")
     elif any(row["spec"]["plan"].get("posterOutput") == "layered" for row in specs):
-        notes.append("当前未配置兼容的图像模型，本次报价按分层海报制作。")
+        notes.append("本次按分层海报制作，使用商品原图或示意底图排印定稿。")
     elif any(row["spec"]["plan"].get("modelPoster") for row in specs):
         notes.append("同一份确认文案交付模型整张创意稿与精确分层稿，可在结果页对照。")
     if route["workflow"] in SHOP_PAGES:
@@ -397,7 +407,12 @@ def register(app, services):
             result=coordinate(services,c,t,services["body"]())
         if not result["ready"]:
             return jsonify(result)
-        return jsonify(ready=True,requiresCopyChoice=any(i["spec"]["kind"] == "poster" for i in result["items"]),title=result["title"],cost=result["cost"],deliveries=[dict(label=i["label"],kind=i["spec"]["kind"]) for i in result["items"]],notes=result["notes"],quote=quotes.dumps({"autoCreation":True,"tenant":t,**result}))
+        quote = {"autoCreation": True, "tenant": t, **result}
+        token = quotes.dumps(quote)
+        poster = poster_for_copy(quote)
+        return jsonify(ready=True, requiresCopyChoice=poster is not None, title=result["title"], cost=result["cost"],
+                       deliveries=[dict(label=i["label"], kind=i["spec"]["kind"]) for i in result["items"]],
+                       notes=result["notes"], recipeChoice=recipe_option(quotes, token, poster), quote=token)
 
     @app.post("/api/creations")
     def auto_create():

@@ -1,0 +1,284 @@
+import base64
+import io
+import json
+import os
+from collections import Counter
+from pathlib import Path
+from unittest import TestCase
+from unittest.mock import patch
+
+from PIL import Image
+
+from test_workflows import post, studio
+from server import background, creative, haibao, model, model_poster, qwen_image, wallet, wenan
+from server.design import DIRECTIONS, GALLERY, visual_sector
+
+
+class GalleryTests(TestCase):
+    def setUp(self):
+        self.client = studio.app.test_client()
+        self.state = self.client.get("/api/state").json
+        with studio.db(True) as c:
+            wallet.grant(c, self.state["workspace"], "同款测试", "gallery-test:" + self.state["workspace"], 160)
+
+    def test_every_cover_has_a_printable_recipe_and_signed_visual_prompt(self):
+        rows = self.client.get("/api/poster-recipes").json
+        self.assertEqual(rows, self.state["posterRecipes"])
+        self.assertEqual(Counter(r["group"] for r in rows), {"行业海报": 7, "海报版式": 9, "创意案例": 4})
+        self.assertEqual(len({r["id"] for r in rows}), len(rows))
+        self.assertEqual({r["id"] for r in rows}, set(GALLERY["photos"]))
+        with Path("server/scenes/gallery/style-ipscene.webp").open("rb") as photo:
+            asset = self.client.post("/api/assets", data={"image": (photo, "角色.webp")}).json
+        for row in rows:
+            with self.subTest(recipe=row["id"]):
+                with self.client.get(row["image"]) as cover, Image.open(io.BytesIO(cover.data)) as image:
+                    self.assertEqual(image.format, "WEBP")
+                self.assertIn(GALLERY["photos"][row["id"]]["prompt"], row["photoPrompt"])
+                self.assertTrue((Path("server/scenes/gallery") / (row["id"] + ".webp")).is_file())
+                options = dict(brief=row["brief"], kind="poster", recipeId=row["id"])
+                if row["style"] == "ipscene":
+                    self.assertEqual(post(self.client, "preview", **options).status_code, 400)
+                    options.update(asset=asset["id"], assetMode="original", assetConfirmed=True)
+                response = post(self.client, "preview", **options)
+                self.assertEqual(response.status_code, 200, response.json.get("error"))
+                preview = response.json
+                combined = post(self.client, "creations/plan", **{k: v for k, v in options.items() if k != "kind"}).json
+                self.assertTrue(combined["ready"], combined.get("message"))
+                self.assertEqual(combined["recipeChoice"]["title"], row["sampleTitle"])
+                self.assertEqual([r["spec"]["kind"] for r in studio.quotes.loads(combined["quote"])["items"]], ["copy", "poster"])
+                plan = studio.quotes.loads(preview["quote"])["spec"]["plan"]
+                self.assertEqual(plan["design"]["id"], row["style"])
+                self.assertEqual(plan["posterRecipe"]["id"], row["id"])
+                self.assertEqual(plan["skillPlan"]["posterDesign"]["id"], haibao.ID)
+                self.assertIn(plan["skillPlan"]["posterDesign"]["image"], preview["fullPosterPrompt"])
+                self.assertIn(row["prompt"], plan["promptBrief"]["prompts"]["image"])
+                self.assertIn(row["prompt"], preview["fullPosterPrompt"])
+                if row["style"] != "ipscene":
+                    self.assertEqual(plan["scenePhoto"], "gallery/" + row["id"])
+                    self.assertEqual(row["photoPrompt"], plan["posterRecipe"]["photoPrompt"])
+                    self.assertIn(GALLERY["photos"][row["id"]]["prompt"], preview["fullPosterPrompt"])
+                choice = preview["recipeChoice"]
+                self.assertEqual(choice["title"], row["sampleTitle"])
+                self.assertEqual(choice["cta"], row["sampleClosing"])
+                self.assertIn(choice["cta"], row["samplePrompt"])
+                self.assertIn(choice["cta"], choice["fullPosterPrompt"])
+                self.assertIn(choice["title"], choice["fullPosterPrompt"])
+                proof = studio.quotes.loads(choice["token"], salt="trupic-copy-choice")["draft"]
+                self.assertEqual(proof["writingSkill"]["name"], "hiccai-wenan")
+                with patch.object(studio.pool, "submit"):
+                    job = post(self.client, "jobs", quote=preview["quote"], copyChoice=choice["token"],
+                               confirmed=True, confirmedCost=preview["cost"], requestKey=row["id"])
+                self.assertEqual(job.status_code, 200, job.json)
+                studio.produce(job.json["id"])
+                task = self.client.get("/api/jobs/" + job.json["id"]).json
+                self.assertEqual(task["state"], "complete", task.get("error"))
+                version = self.client.get("/api/works/" + job.json["work"]).json["versions"][0]
+                self.assertEqual(version["title"], row["sampleTitle"])
+                self.assertIn(row["sampleClosing"], version["fullPosterPrompt"])
+                with self.client.get(version["download"]) as download, Image.open(io.BytesIO(download.data)) as rendered:
+                    self.assertEqual((rendered.format, rendered.size), ("PNG", (1080, 1440)))
+
+    def test_changed_subject_uses_the_selected_art_and_new_merchant_copy(self):
+        params = dict(brief="给陶瓷茶杯做一张海报，主标题用「把春色盛在手里」", recipeId="industry-beauty",
+                      deliveryMode="image", ratio="portrait")
+        result = post(self.client, "creations/plan", **params)
+        self.assertEqual(result.status_code, 200, result.json.get("error"))
+        quote = result.json
+        with patch.object(studio.pool, "submit"):
+            run = post(self.client, "creations", quote=quote["quote"], confirmedCost=quote["cost"],
+                       copyChoice=quote["recipeChoice"]["token"], requestKey="ceramic-poster").json
+        for item in run["items"]:
+            studio.produce(item["job"])
+        poster = next(i for i in self.client.get("/api/creations/" + run["id"]).json["items"] if i["kind"] == "poster")
+        self.assertEqual(poster["state"], "complete", poster.get("error"))
+        version = self.client.get("/api/works/" + poster["work"]).json["versions"][0]
+        plan = version["plan"]
+        self.assertEqual(version["title"], "把春色盛在手里")
+        self.assertEqual(plan["sector"], "home")
+        self.assertEqual(plan["scenePhoto"], "gallery/industry-home")
+        self.assertNotIn("photoPrompt", plan["posterRecipe"])
+        self.assertEqual(visual_sector(plan), "beauty")
+        self.assertEqual(plan["design"]["id"], "editorial")
+        self.assertNotIn(DIRECTIONS["beauty"]["example"]["brand"], version["fullPosterPrompt"])
+        self.assertNotIn("香水瓶", plan["posterRecipe"]["prompt"])
+        self.assertIn(plan["posterRecipe"]["prompt"], version["fullPosterPrompt"])
+        self.assertEqual(studio.app.test_client().get(version["download"]).status_code, 404)
+        with self.client.get(version["download"]) as response, Image.open(io.BytesIO(response.data)) as image:
+            self.assertEqual((image.format, image.size), ("PNG", (1080, 1440)))
+
+    def test_switching_the_product_does_not_reuse_the_original_goods_or_title(self):
+        row = next(r for r in self.state["posterRecipes"] if r["id"] == "industry-tea")
+        args = dict(brief=row["brief"], kind="poster", recipeId=row["id"])
+        switched = post(self.client, "preview", **args, promotedItem="陶瓷茶杯").json
+        plan = studio.quotes.loads(switched["quote"])["spec"]["plan"]
+        self.assertIsNone(switched.get("recipeChoice"))
+        self.assertEqual(plan["scenePhoto"], "gallery/industry-home")
+        self.assertNotIn("抹茶", plan["original"])
+        unknown = post(self.client, "preview", **args, promotedItem="抹茶饼干")
+        self.assertEqual(unknown.status_code, 400)
+        self.assertIn("上传", unknown.json["error"])
+        with Path("server/scenes/gallery/case-bakery.webp").open("rb") as source:
+            asset = self.client.post("/api/assets", data={"image": (source, "商品实拍.webp")}).json
+        own = post(self.client, "preview", **args, promotedItem="抹茶饼干", asset=asset["id"],
+                   assetMode="original", assetConfirmed=True).json
+        spec = studio.quotes.loads(own["quote"])["spec"]
+        self.assertEqual(spec["asset"], asset["id"])
+        self.assertFalse(spec["plan"]["scenePhoto"])
+        self.assertNotIn("photoPrompt", spec["plan"]["posterRecipe"])
+
+    def test_writing_and_independent_review_receive_the_selected_recipe(self):
+        row = next(r for r in self.state["posterRecipes"] if r["id"] == "industry-tea")
+        quote = post(self.client, "preview", kind="poster", brief=row["brief"], recipeId=row["id"]).json["quote"]
+        replies = [dict(title=title, body="杯壁的两种颜色还没混开。", cta="转一下杯子，看看奶纹绕到哪儿。",
+                        visualIdea="把杯壁分界线放到标题下方。")
+                   for title in ("慢点搅，还有一层绿", "牛奶绕了个弯", "先看看杯壁，再喝一口")]
+        hooks = [{"index": i, "hookFact": "杯壁" if i != 1 else "没有依据的赠品", "hookLine": "转一下杯子"} for i in range(3)]
+        with patch.object(model, "route", return_value={"provider": "fixture", "model": "writer"}), \
+             patch.object(model, "ask", side_effect=[({"options": replies}, "writer"), ({"approved": [0, 1, 2], "hooks": hooks}, "reviewer")]) as asked:
+            result = post(self.client, "copy-options", quote=quote)
+        self.assertEqual(result.status_code, 200, result.json)
+        self.assertEqual([r["title"] for r in result.json["options"]], [replies[i]["title"] for i in (0, 2)])
+        self.assertIn(wenan.CORE, asked.call_args_list[0].args[0])
+        self.assertIn("独立审稿", asked.call_args_list[1].args[0])
+        for call in asked.call_args_list:
+            self.assertEqual(call.args[1]["同款创意参考"], {"文案切口": row["copyDirection"], "图文关系": row["layout"]})
+        for option in result.json["options"]:
+            self.assertIn(option["title"], option["fullPosterPrompt"])
+            self.assertIn(option["cta"], option["fullPosterPrompt"])
+            record = studio.quotes.loads(option["token"], salt="trupic-copy-choice")["draft"]
+            self.assertEqual(record["closingReview"]["hookFact"], "杯壁")
+            self.assertEqual(record["writingSkill"]["projectRevision"], wenan.PROJECT_REVISION)
+
+    def test_commercial_closings_are_specific_and_respect_an_explicit_headline_only_request(self):
+        row = next(r for r in self.state["posterRecipes"] if r["id"] == "industry-tea")
+        plan = {"original": row["brief"], "posterRecipe": row, "profile": {"product": "抹茶拿铁"}}
+        for generic in ("到店点一杯。", "心动了吗？到店点一杯抹茶拿铁。", "立即下单！"):
+            self.assertTrue(wenan.generic_closing(generic, plan))
+        self.assertFalse(wenan.generic_closing(row["sampleClosing"], plan))
+        request = "给抹茶拿铁做海报，只要主标题，主标题用「喝之前，先转半圈」"
+        choice = post(self.client, "preview", kind="poster", brief=request, recipeId=row["id"]).json["recipeChoice"]
+        self.assertEqual(choice["cta"], "")
+        self.assertNotIn(row["sampleClosing"], choice["fullPosterPrompt"])
+
+    def test_copy_without_a_gallery_recipe_reviews_the_reason_for_the_closing(self):
+        draft = dict(title="窗边这一抹青", body="光落在青瓷杯壁上。", cta="转半圈杯子，看窗光往哪边走。")
+        with patch.object(model, "engine_name", return_value="writer"):
+            for brief in ("给青瓷杯写一条闭环文案", "给青瓷杯写一段邀请顾客到店的文案"):
+                plan = creative.prepare(brief + "，杯壁能映出窗光。", {}, [], dict(id="test", name="实稿", method="moment"))
+                plan["kind"] = "copy"
+                self.assertIn(wenan.CLOSING, wenan.sections(plan))
+                for evidence, accepted in (({}, False), ({"hookFact": "窗光", "hookLine": "看窗光往哪边走"}, True)):
+                    review = {"ok": True, "closingOk": True, **evidence}
+                    with patch.object(model, "ask", side_effect=[(dict(draft), "writer"), (review, "reviewer")]):
+                        result = creative.generate_copy(plan)
+                    self.assertEqual(bool(result.get("closingReview")), accepted, result)
+
+    def test_recipe_model_uses_the_plate_and_the_reviewed_copy(self):
+        recipe = next(r for r in self.state["posterRecipes"] if r["id"] == "industry-tea")
+        cfg = dict(provider="test", model="gpt-image-1", url="https://model.example/v1/images/generations", key="")
+        with patch.object(model, "route", return_value=cfg), patch.object(model, "engine_name", return_value=""):
+            result = post(self.client, "preview", kind="poster", brief=recipe["brief"], recipeId=recipe["id"]).json
+            spec = studio.quotes.loads(result["quote"])["spec"]
+            plan = spec["plan"]
+            self.assertEqual(plan["posterOutput"], "model")
+            prompt = result["recipeChoice"]["fullPosterPrompt"]
+            stream = io.BytesIO()
+            with Image.open(model_poster.gallery_reference(plan)) as plate:
+                plate.resize((480, 640)).save(stream, "PNG")
+            with patch.object(model_poster, "request_edit", return_value=stream.getvalue()) as edit:
+                model_poster.render_draft(studio.DATA / self.state["workspace"] / "test-draft",
+                                          plan["modelPoster"], prompt, model_poster.gallery_reference(plan), plan["output"])
+            sent, reference, instruction, *_ = edit.call_args.args
+            self.assertTrue(sent["url"].endswith("/edits"))
+            self.assertGreater(reference.width, 300)
+            self.assertIn(recipe["sampleTitle"], instruction)
+            self.assertIn(recipe["sampleClosing"], instruction)
+            self.assertIn(recipe["layout"], instruction)
+
+    def test_model_poster_reads_parallel_columns_and_rejects_duplicate_closings(self):
+        target = Path("server/scenes/gallery/industry-tea.webp")
+        def line(value, x, y):
+            return dict(text=value, box=[x, y, x + 100, y + 22], confidence=.99)
+        rows = [line("菱纹杯底", 180, 130), line("转半圈杯子", 12, 135),
+                line("的大理石纹", 180, 155), line("看看绿和白", 12, 160)]
+        words = ["菱纹杯底的大理石纹", "转半圈杯子看看绿和白"]
+        for detected, status in ((rows, "matched"), (rows[:-1], "review"),
+                                 (rows + [line(words[1], 15, 250)], "review")):
+            with self.subTest(size=len(detected)), patch("server.merchant_offer._ocr", return_value=[detected]):
+                report = model_poster.review_words(target, None, words)
+                self.assertEqual(report["status"], status, report["reason"])
+                if len(detected) > len(rows):
+                    self.assertIn("重复", report["reason"])
+
+    def test_model_credentials_are_bound_to_the_configured_request(self):
+        stream = io.BytesIO()
+        Image.new("RGB", (512, 512)).save(stream, "PNG")
+        response = json.dumps({"data": [{"b64_json": base64.b64encode(stream.getvalue()).decode()}]}).encode()
+        cfg = dict(provider="test", model="writer", key="test-only", url="https://model.example/v1/chat/completions")
+        calls = []
+        def transport(request, timeout):
+            calls.append(request)
+            if request.full_url == cfg["url"]:
+                return io.BytesIO(b'{"choices":[{"message":{"content":"{}"}}]}')
+            return io.BytesIO(response)
+        endpoint = "https://model.example/v1/images/generations"
+        with patch("urllib.request.urlopen", side_effect=transport):
+            model.chat_request(cfg, "writer", [], 10, "text")
+            background.request_generation(endpoint, cfg["key"], {})
+            qwen_image.generate(dict(imageUrl=endpoint, imageKey=cfg["key"], imageModel=qwen_image.MODELS[0]), "test", "512x512")
+        self.assertEqual(len(calls), 3)
+        for request in calls:
+            self.assertEqual(request.get_header("Authorization"), "Bearer test-only")
+            self.assertNotIn("Authorization", request.headers)
+
+    def test_recipe_and_browser_origin_are_validated_before_production(self):
+        for key in ("missing", {"style": "riso"}):
+            response = post(self.client, "preview", kind="poster", brief="给茶店做张海报", recipeId=key)
+            self.assertEqual(response.status_code, 400)
+        url = "https://studio.example:8443"
+        path = "/api/preview"
+        body = dict(kind="poster", brief="给抹茶拿铁做张海报", recipeId="industry-tea")
+        for origin, status in ((url, 200), ("https://studio.example", 403), ("http://studio.example:8443", 403)):
+            response = self.client.post(path, base_url=url, headers={"Origin": origin}, json=body)
+            self.assertEqual(response.status_code, status, response.json)
+        with patch.dict(os.environ, {"TRUPIC_TRUST_PROXY": "1"}):
+            response = self.client.post(path, base_url="http://studio.example", headers={
+                "Origin": "https://studio.example", "X-Forwarded-Proto": "https"}, json=body)
+            self.assertEqual(response.status_code, 200)
+        for raw in (b"null", b"[]", b"{"):
+            self.assertEqual(self.client.post(path, content_type="application/json", data=raw).status_code, 400)
+
+    def test_legacy_material_reservations_settle_only_the_current_merchants_lots(self):
+        first = self.state["workspace"]
+        second = studio.app.test_client().get("/api/state").json["workspace"]
+        with studio.db(True) as c:
+            for tenant in (first, second):
+                wallet.grant(c, tenant, "测试", "shared-key-" + tenant, 8)
+                wallet.reserve(c, tenant, "mat:weekly-poster", 4)
+            wallet.finish(c, first, "mat:weekly-poster", True)
+            other = c.execute("""SELECT h.amount FROM credit_hold h JOIN credit_lot l ON l.id=h.lot
+                               WHERE l.tenant=? AND h.job=?""", (second, "mat:weekly-poster")).fetchall()
+            self.assertEqual(sum(row["amount"] for row in other), 4)
+            wallet.finish(c, second, "mat:weekly-poster", False)
+            self.assertEqual(c.execute("SELECT SUM(amount) FROM credit_event WHERE tenant=? AND job=? AND action='release'",
+                                      (second, "mat:weekly-poster")).fetchone()[0], 4)
+
+    def test_only_the_current_producer_can_publish_and_settle_a_poster(self):
+        row = self.state["posterRecipes"][0]
+        q = post(self.client, "preview", kind="poster", brief=row["brief"], recipeId=row["id"]).json
+        with patch.object(studio.pool, "submit"):
+            job = post(self.client, "jobs", quote=q["quote"], confirmedCost=q["cost"], confirmed=True,
+                       copyChoice=q["recipeChoice"]["token"], requestKey="claimed-poster").json
+        with studio.db(True) as c:
+            c.execute("UPDATE job SET state='running',worker_pid=? WHERE id=?", (os.getppid(), job["id"]))
+            claimed = c.execute("SELECT * FROM job WHERE id=?", (job["id"],)).fetchone()
+        studio.finish_version(claimed, json.loads(claimed["spec"]), {}, [], studio.DATA / claimed["tenant"])
+        with studio.db(True) as c:
+            self.assertFalse(c.execute("SELECT 1 FROM version WHERE work=?", (job["work"],)).fetchone())
+            self.assertFalse(c.execute("SELECT 1 FROM ledger WHERE job=?", (job["id"],)).fetchone())
+            c.execute("UPDATE job SET state='queued' WHERE id=?", (job["id"],))
+        studio.produce(job["id"])
+        studio.produce(job["id"])
+        with studio.db() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM version WHERE work=?", (job["work"],)).fetchone()[0], 1)
+            self.assertEqual(c.execute("SELECT SUM(delta) FROM ledger WHERE job=?", (job["id"],)).fetchone()[0], -q["cost"])

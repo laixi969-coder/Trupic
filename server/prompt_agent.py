@@ -88,6 +88,14 @@ def full_poster_prompt(plan, copy):
         brief.append("以参考原图为准，逐处保留这款商品的轮廓、原色、部件与实物标识，光影沿原有表面延展。")
     else:
         brief.append("依照简报创作概念画面，品牌及商品信息以已确认资料为准。")
+    if recipe := plan.get("posterRecipe"):
+        brief.append(recipe["prompt"])
+        if recipe.get("layout"):
+            brief.append("版式参考：" + recipe["layout"])
+        if recipe.get("photoDirection"):
+            brief.append("以所附样张底图为视觉参考，" + recipe["photoDirection"])
+    if plan.get("posterOutput") == "model" and not haibao.selected(plan):
+        brief.append("请在输出图像中直接排印定稿汉字。主标题、正文、价格和条件都由你完成排版，成图即供商家发布。")
     detail = plan.get("markedDetail") or (plan.get("sourceReview") or {}).get("visualDetail") or {}
     if label := detail.get("label"):
         brief.append("原图取景重点为「" + label + "」。")
@@ -138,9 +146,11 @@ def full_poster_prompt(plan, copy):
         brief.append("价格与适用条件相邻，在手机上能一起读清。")
     if guide and (copy.get("body") or copy.get("cta")):
         brief.append("主标题保持第一阅读层，新增卖点靠近能证明它的商品细节。价格紧挨限制条件，行动句留在读完后的自然落点。只排定稿中已有的各项。")
+    if copy.get("cta") and plan.get("posterRecipe"):
+        brief.append("让视线由主标题移到支撑收尾的商品细节，再读行动句。行动句独立成组，缩到手机宽度仍能逐字读清。")
     if constraints := plan.get("promptBrief", {}).get("visualConstraints"):
         brief.append("商家要求为「" + "」「".join(constraints) + "」。")
-    brief.append("依照上述参考安排摄影、字形和阅读节奏。" if style else "由你决定摄影、构图、字形和阅读节奏。")
+    brief.append("依照上述参考安排摄影、字形和阅读节奏。" if style or plan.get("posterRecipe") else "由你决定摄影、构图、字形和阅读节奏。")
     # The exact public copy is a single list. Internal reasoning and captions
     # for social posting do not belong on the image.
     words = poster_words(plan, copy)
@@ -261,6 +271,8 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
                     "输出规格": plan.get("output"),
                     "初步分析": reading,
                     "有商品图": bool(spec["asset"]),
+                    **({"同款美术指导": {k: v for k, v in plan["posterRecipe"].items()
+                                     if k in ("prompt", "layout", "copyDirection")}} if plan.get("posterRecipe") else {}),
                     "素材形态": plan.get("visualSource"),
                     "原图观察": plan.get("sourceReview", {}).get("reason", ""),
                     "本地创作技能": skill_plan["instructions"] if not model_layout else {
@@ -377,6 +389,8 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
         copy += "指定标题逐字保留：「" + locked.group(1) + "」。"
     copy += "仅以原需求和商家资料作为经营事实依据。"
     prompts = {"copy": copy}
+    if direction := plan.get("posterRecipe", {}).get("copyDirection"):
+        prompts["copy"] += "同款文案切口：" + direction + "。按本店商品重写，保留商家指定的定稿。"
     if kind != "copy":
         out = plan.get("output") or {}
         art_direction = direct(plan, reading["style"], product, reading["focus"])
@@ -401,6 +415,8 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
             visual += "环境层单独制作，主体留空，与实物合成后排字。"
         else:
             visual += "制作无品牌概念场景，文字另行排版。"
+        if recipe := plan.get("posterRecipe"):
+            visual += recipe["prompt"]
         plan["identityRegion"] = spec.get("identityRegion")
         if style := reference_style.from_plan(plan):
             visual += reference_style.direction(style)

@@ -883,10 +883,10 @@ def _pil_font(path, size_px):
         return ImageFont.load_default()
 
 
-def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None):
+def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None, *, material_id=None):
     """Produce art-directed physical-size vector PDF, mobile preview PNG, and safe-zone guide PNG."""
     pf = preflight_material(spec, params, asset_path=asset_path, qr_asset_path=qr_asset_path)
-    mid = ident()
+    mid = material_id or ident()
     out_dir = DATA / tenant / "materials" / mid
     out_dir.mkdir(parents=True, exist_ok=True)
 

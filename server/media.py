@@ -465,6 +465,11 @@ def render(
             if box:
                 box = map_box(box, typesetter.camera, dims)
         else:
+            photo_box = None
+            if asset_path and plan.get("posterRecipe"):
+                has_footer = any(copy.get(k) for k in ("body", "cta", "offer", "terms")) or bool(plan.get("facts"))
+                photo_box = product_geometry(dims, asset_path, gallery_footer=has_footer)
+                box = photo_box
             image = poster(
                 plan,
                 copy,
@@ -474,6 +479,7 @@ def render(
                 dense=dense,
                 background=background,
                 typesetter=typesetter,
+                photo_box=photo_box,
             )
         if kind != "copy":
             frames.append(
@@ -634,6 +640,8 @@ def render(
                 )
     return dict(
         frames=frames,
+        **({"requiredPosterWords": [copy["title"], copy.get("body"), copy.get("terms"), copy.get("cta")]}
+           if kind == "poster" and plan.get("posterRecipe") else {}),
         videoRenderer=video_renderer,
         **({"narration": {key: narration[key] for key in ("provider", "speaker", "cues", "style", "styleApplied")
                           if key in narration}} if narration else {}),

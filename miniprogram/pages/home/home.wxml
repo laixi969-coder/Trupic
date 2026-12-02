@@ -176,6 +176,7 @@
   <view class="title">今天要推广什么？</view>
   <view class="panel">
     <view class="row"><button wx:for="{{kinds}}" wx:key="id" data-kind="{{item.id}}" bindtap="changeKind" aria-pressed="{{item.id===kind}}" class="chip {{item.id===kind?'active':''}}">{{item.name}}</button></view>
+    <view wx:if="{{recipeId && kind==='poster'}}" class="sub">{{source}}</view>
     <textarea class="prompt" aria-label="创作需求" focus="{{focusBrief}}" bindblur="blurBrief" value="{{brief}}" bindinput="input" maxlength="1200" placeholder="比如，给新品抹茶拿铁做张海报，邀请附近的上班族午休来店。" adjust-position="{{true}}"/>
     <view wx:if="{{briefError}}" class="error" aria-live="polite">{{briefError}}</view>
     <view class="between tools">
@@ -191,8 +192,8 @@
     <button wx:if="{{topicsError}}" class="link" bindtap="loadTopics">重新加载本周主题</button>
   </view>
   <view class="between"><view class="heading">找个灵感开始</view><button class="link" bindtap="gallery">查看全部</button></view>
-  <button class="hero" bindtap="sample" data-id="tea"><image src="/images/tea-hero.jpg" mode="aspectFill"/><view class="heroTitle">抹茶拿铁<view>上新海报</view></view><view class="heroLink">查看茶饮样张</view></button>
-  <button class="mini row" bindtap="sample" data-id="auto"><image src="/images/auto.jpg" mode="aspectFill"/><view><view>周末试驾</view><view class="sub">汽车海报</view></view></button>
+  <button class="hero" bindtap="sample" data-id="industry-tea"><view><view class="heroTitle">抹茶拿铁上新</view><view class="heroLink">查看同款做法 ›</view></view><image src="/images/tea-hero.jpg" mode="aspectFit"/></button>
+  <button class="mini row" bindtap="sample" data-id="industry-auto"><image src="/images/auto.jpg" mode="aspectFit"/><view><view>轿车试驾</view><view class="sub">查看同款做法 ›</view></view></button>
 </view>
 <block wx:if="{{homeVerified && sheet}}">
   <view class="sheetmask" bindtap="close"></view>

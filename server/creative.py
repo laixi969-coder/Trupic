@@ -11,45 +11,17 @@ from .campaign import (
     complete_body,
     offer_and_terms,
 )
-from .design import direction
+from .design import GALLERY, direction
 
 CASES = [
-    dict(
-        id="matcha",
-        title="把春意，装进一杯抹茶",
-        industry="茶饮咖啡",
-        kind="营销海报",
-        method="让颜色先说话",
-        lesson="从饮品本身取一个主色，把文字与产品放在同一个视觉焦点上。",
-        brief="为抹茶饮品做一张海报，面向午休想放松一下的上班族，用绿色和留白表达轻松感。",
-    ),
-    dict(
-        id="pool",
-        title="下班之后，球桌见",
-        industry="休闲娱乐",
-        kind="营销海报",
-        method="从下班的瞬间切入",
-        lesson="让球杆斜线把视线引向白球，再用一句邀请把下班与碰面连起来。",
-        brief="帮我宣传台球室，吸引下班后想和朋友见面的人，从开球前的一秒切入。",
-    ),
-    dict(
-        id="citrus",
-        title="一口柑橘，唤醒午后",
-        industry="茶饮咖啡",
-        kind="营销海报",
-        method="放大一个感官细节",
-        lesson="用柑橘切面和气泡的细节接住标题，让读者先想到一口饮料的感觉。",
-        brief="给柑橘饮品做宣传，用切开的橙子和午后的光线，邀请附近的顾客来喝一杯。",
-    ),
-    dict(
-        id="bakery",
-        title="早晨从一只可颂开始",
-        industry="烘焙甜品",
-        kind="营销海报",
-        method="把商品放回生活里",
-        lesson="用早餐桌面建立消费场景，围绕一个具体时刻呈现商品。",
-        brief="为面包店的可颂写一份早餐推广，用通勤前的早晨作为创意起点。",
-    ),
+    dict(id=key, title=GALLERY["photos"]["case-" + key]["title"], industry=industry, kind="营销海报",
+         method=method, lesson=lesson, brief=GALLERY["photos"]["case-" + key]["brief"])
+    for key, industry, method, lesson in (
+        ("matcha", "茶饮咖啡", "让颜色先说话", "从饮品取一个主色，用流动的纹理带出标题。"),
+        ("pool", "休闲娱乐", "从下班的瞬间切入", "让球杆斜线把视线引向白球，用一句邀请把下班与碰面连起来。"),
+        ("citrus", "茶饮咖啡", "放大一个感官细节", "用杯中的螺旋线与气泡引导目光，标题沿杯口上方落位。"),
+        ("bakery", "烘焙甜品", "把商品放回生活里", "以早餐桌面建立场景，靠近真实的切面和酥屑。"),
+    )
 ]
 # Visual categories supply a subject and camera cue for layout.
 SCENES = [
@@ -333,8 +305,7 @@ def add_poster_copy(plan, existing, request):
         except OSError as exc:
             raise ValueError(model.copy_failure_message(exc)) from exc
         if isinstance(review, dict) and review.get("ok") is True:
-            if needs_hook and not all(isinstance(review.get(key), str) and len(review[key].strip()) >= 2
-                               and review[key].strip() in source for key, source in (("hookFact", known), ("hookLine", cta))):
+            if needs_hook and not wenan.hook_evidence(review, known, cta):
                 evidence["返修要求"] = "审稿未从行动句读到和资料相连的具体理由。换一个顾客会在意的动作或选择。"
                 continue
             receipt = wenan.record(active, "补充文案与复核")
@@ -362,10 +333,13 @@ def generate_copy(plan, variant=0, *, revision_note=""):
     poster = plan.get("kind") == "poster"
     locked = LOCKED.search(plan["original"])
     action = wenan.poster_action(plan) if poster else wenan.conversion(plan)
+    hook_required = plan.get("kind") in ("poster", "copy") and wenan.requires_closing(plan, action)
     creative_title = poster and wenan.social_headline(plan)
     if poster:
         prompt += wenan.POSTER_HEADINGS
-    if not action and not poster and not narrated:
+    if hook_required:
+        prompt += " 本次需要闭环。末句写顾客能借商品细节验证、比较或回应的一步。"
+    if not action and not poster and not narrated and not hook_required:
         prompt += " 本次没有指定交易动作，cta 留空。片名和商品名是资料，除非用户明确指定标题，否则可以另写创意标题。"
     elif action and not action["channel"] and not narrated:
         prompt += " 未提供渠道，不得写点击、私信、扫码或拨打电话。"
@@ -423,8 +397,10 @@ def generate_copy(plan, variant=0, *, revision_note=""):
             val["title"].strip() != spec or val["body"].strip() or val["cta"].strip()
         ):
             return {**base, "reviewFlag": "模型草稿格式异常"}
-        if not action and not narrated and (not poster or wenan.no_cta(plan)):
+        if not action and not narrated and not hook_required and (not poster or wenan.no_cta(plan)):
             val["cta"] = ""
+        elif not narrated and (literal := wenan.literal_closing(plan)):
+            val["cta"] = literal
         detail = val.get("detailLine", "")
         if not isinstance(detail, str) or len(detail) > 32:
             return {**base, "reviewFlag": "模型草稿格式异常"}
@@ -455,7 +431,9 @@ def generate_copy(plan, variant=0, *, revision_note=""):
             return {**base, "reviewFlag": "文案含空泛AI套话", "revisionNote": cliché}
         if creative_title and (b_err := wenan.broadcast_error(val["title"], plan["original"])):
             return {**base, "reviewFlag": "主标题缺少社交货币", "revisionNote": b_err}
-        if (poster or (plan.get("kind") == "copy" and action)) and wenan.generic_closing(val["cta"], plan):
+        if hook_required and not val["cta"].strip():
+            return {**base, "reviewFlag": "海报缺少行动钩子", "revisionNote": "用本次商品的具体细节接住标题，补写顾客能做的一步。"}
+        if (poster or hook_required or (plan.get("kind") == "copy" and action)) and wenan.generic_closing(val["cta"], plan):
             return {**base, "reviewFlag": "行动句缺少具体理由", "revisionNote": wenan.CLOSING_HOOK}
         headline_review = (
             " 单独遮住正文和行动号召审主标题：第一眼读懂了吗，商品和这句话有什么关系？"
@@ -472,6 +450,9 @@ def generate_copy(plan, variant=0, *, revision_note=""):
         )
         if (poster or plan.get("kind") == "copy") and wenan.needs_closing_hook(val["cta"], plan):
             action_review += " 遮住标题与正文，分别指出哪条商品事实和哪几个字给顾客行动理由。只催到店或换个品名也成立，退稿并说明缺失的理由。"
+        audit_hook = hook_required and wenan.needs_closing_hook(val["cta"], plan)
+        if audit_hook:
+            action_review += " 按字符串返回 hookFact 和 hookLine。分别从商品资料或原图观察、定稿末句连续摘录支撑行动的细节和顾客行动的理由。"
         review_prompt = (
             "核对草稿与商家明确要求、原始资料和原图观察。价格、片名、商品名和限制条件必须准确。"
             "图片中可见的细节和邀请式创意表达可以使用。只有出现具体事实错误、杜撰承诺或违反明确要求才退稿。"
@@ -497,6 +478,8 @@ def generate_copy(plan, variant=0, *, revision_note=""):
             )
             evidence = {**inputs, "待核对定稿": {label: val[key] for key, label in spoken_fields.items()}}
         review, _ = model.ask(review_prompt, evidence, 450)
+        if audit_hook and not wenan.hook_evidence(review, known + "。" + wenan.photo_observation(plan), val["cta"]):
+            return {**base, "reviewFlag": "行动钩子缺少依据", "revisionNote": "重写商品细节与顾客动作，在复核时分别摘出原句。"}
         if (
             review.get("ok") is not True
             or (headline_review and review.get("headlineOk") is not True)
@@ -524,6 +507,7 @@ def generate_copy(plan, variant=0, *, revision_note=""):
         return {
             **base,
             "title": val["title"].strip(),
+            **({"closingReview": {k: review[k] for k in ("hookFact", "hookLine")}} if audit_hook else {}),
             "body": body,
             "cta": val["cta"].strip(),
             "detailLine": detail or base["detailLine"],

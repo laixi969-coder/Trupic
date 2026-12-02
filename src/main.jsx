@@ -76,6 +76,7 @@ import {
   ExportOptions,
   StyleGallery,
   IndustryGallery,
+  PosterRecipeDialog,
 } from "./PosterDesign.jsx";
 import "./style.css";
 
@@ -107,6 +108,7 @@ const initialDraft = {
   videoRatio: "story",
   videoResolution: 720,
   posterStyle: "auto",
+  recipeId: "",
   lettering: "auto",
   fontId: "profile",
   asset: "",
@@ -173,7 +175,7 @@ function App() {
     [version, setVersion] = useState(null),
     [pickRegion,setPickRegion] = useState(false),
     [detailTab, setDetailTab] = useState("copy"),
-    [caseItem, setCase] = useState(null),
+    [recipePreview, setRecipePreview] = useState(null),
     [assetItem, setAssetItem] = useState(null),
     [filter, setFilter] = useState("全部"),
     [search, setSearch] = useState(""),
@@ -201,7 +203,7 @@ function App() {
   };
   const refresh = async () => {
     const d = await api("/state");
-    if (!Array.isArray(d?.videoDurations) || d.prices?.version == null) {
+    if (!Array.isArray(d?.videoDurations) || !Array.isArray(d.posterRecipes) || d.prices?.version == null) {
       throw new Error("工作台与服务端版本不一致，请重启新版服务后重新连接。");
     }
     setData(d);
@@ -334,6 +336,7 @@ function App() {
     setDraft((p) => ({
       ...p,
       ...("asset" in d && d.asset !== p.asset ? { visualDetail: null } : {}),
+      ...(("posterStyle" in d || (d.kind && d.kind !== "poster")) ? { recipeId: "" } : {}),
       ...d,
     }));
     setError("");
@@ -351,7 +354,7 @@ function App() {
       return;
     }
     go(page === "studio" ? "studio" : "home");
-    patch({ brief, reference, source, topicId, extraFacts: "" });
+    patch({ brief, reference, source, topicId, recipeId: "", extraFacts: "", ...options });
     setTimeout(() => {
       textarea.current?.focus();
       textarea.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -517,10 +520,11 @@ function App() {
   const currentWorks = data.works.filter(
     (w) => (filter === "全部" || w.kind === filter) && w.title.includes(search),
   );
-  const onCase = (c) => {
-    setCase(c);
-    open("case");
+  const openRecipe = (id) => {
+    setRecipePreview(data.posterRecipes.find(recipe => recipe.id === id));
+    open("recipe");
   };
+  const onCase = (c) => openRecipe("case-" + c.id);
   const toastError =
     error &&
     !modal &&
@@ -654,22 +658,9 @@ function App() {
                   }).format(new Date())}
                 </div>
               </div>
-              <div className="hero">
-                <img
-                  src="/visuals/studio-hero.webp"
-                  alt="抹茶与柑橘饮品的创意海报拼贴"
-                />
-                <div className="herocopy">
-                  <div className="studio-label">
-                    <span className="pinwheel">✳</span> TRUPIC CREATIVE STUDIO
-                  </div>
-                  <h2>
-                    把一句想法，
-                    <br />
-                    <em>变成营销作品。</em>
-                  </h2>
-                  <p>为你的生意，创作文案、海报与短片。</p>
-                </div>
+              <div className="hero gallery-banner">
+                <img src={imageUrl("studio-hero")} alt="" />
+                <div className="herocopy"><h2>把一句想法，<br /><em>变成营销作品。</em></h2></div>
               </div>
               <AutoCreate durations={data.videoDurations} prices={data.prices} profile={data.profile} assets={data.assets} draft={draft} patch={patch} refresh={refresh} textRef={textarea}
                 checkAsset={(asset) => { setAssetItem(asset); open("checkAsset"); }}
@@ -774,26 +765,14 @@ function App() {
               </div>
               <IndustryGallery
                 examples={data.posterExamples}
-                onChoose={(s) => {
-                  chooseBrief(s.brief, "", "行业海报 · " + s.name, "", {kind:"poster",posterStyle:s.style});
-                  patch({ kind: "poster", posterStyle: s.style });
-                }}
+                onChoose={(s) => openRecipe("industry-" + s.id)}
               />
               <div className="sectionhead">
                 <h2>海报版式</h2>
               </div>
               <StyleGallery
                 styles={data.posterStyles}
-                onChoose={(s) => {
-                  if (data.personalAgent) {
-                    chooseBrief("", "", "海报版式", "", {kind:"poster",posterStyle:s.id});
-                    return;
-                  }
-                  go("home");
-                  patch({ kind: "poster", posterStyle: s.id });
-                  setParams(true);
-                  setTimeout(() => textarea.current?.focus(), 60);
-                }}
+                onChoose={(s) => openRecipe("style-" + s.id)}
               />
               <div className="sectionhead">
                 <h2>创意案例</h2>
@@ -1347,27 +1326,10 @@ function App() {
         onChange={upload}
         hidden
       />
-      {modal === "case" && caseItem && (
-        <Modal title="创意案例" wide onClose={close}>
-          <div className="case-detail">
-            <img src={imageUrl(caseItem.id)} alt={caseItem.title} />
-            <div>
-              <span className="pill">{caseItem.industry}</span>
-              <h2>{caseItem.title}</h2>
-              <h4>可借鉴的方法</h4>
-              <h3>{caseItem.method}</h3>
-              <p>{caseItem.lesson}</p>
-              <small className="muted">Trupic 原创概念案例 · AI 生成视觉</small>
-              <button
-                className="primary"
-                onClick={() => chooseBrief(caseItem.brief, caseItem.id)}
-              >
-                <Sparkles size={16} />
-                借用这个创意
-              </button>
-            </div>
-          </div>
-        </Modal>
+      {modal === "recipe" && recipePreview && (
+        <PosterRecipeDialog recipe={recipePreview} onClose={close} onUse={(recipe) =>
+          chooseBrief(recipe.brief, recipe.reference || "", recipe.group + " · " + recipe.name, "",
+            {kind: "poster", posterStyle: recipe.style, recipeId: recipe.id})} />
       )}
       {modal === "chooseAsset" && (
         <Modal title="添加创作素材" onClose={close}>
@@ -1560,6 +1522,8 @@ function App() {
             </span>
             <h3>{preview.plan.angle}</h3>
             <p>{draft.brief}</p>
+            {preview.plan.posterOutput === "model" && <p>图像模型按选定文案设计整张海报，核对成图中的文字后交付。</p>}
+            {preview.plan.posterOutput === "layered" && <p>本次使用商品原图或样张底图，在本地排印选定文案。</p>}
           </div>
           <div className="datarows">
             <div>
@@ -1614,8 +1578,8 @@ function App() {
               <b className="price">{preview.cost} 积分</b>
             </div>
           </div>
-          {preview.requiresCopyChoice && <CopyChoices key={preview.quote} quote={preview.quote} value={chosenCopy?.quote === preview.quote ? chosenCopy.token : ""} onChange={setChosenCopy} disabled={!!busy} />}
-          {preview.plan.posterOutput === "model" ? <p>图像模型会绘制画面和定稿文字，生成整张海报。</p> : preview.plan.posterOutput === "layered" ? <p>当前未配置兼容的图像模型，本次按分层海报制作。</p> : preview.plan.modelPoster && <p>本次同时交付模型整张创意稿与分层海报。</p>}
+          {preview.requiresCopyChoice && <CopyChoices key={preview.quote} quote={preview.quote} recipeChoice={preview.recipeChoice} value={chosenCopy?.quote === preview.quote ? chosenCopy.token : ""} onChange={setChosenCopy} disabled={!!busy} />}
+          {preview.plan.posterOutput === "model" ? <p>图像模型会绘制画面和定稿文字，生成整张海报。</p> : preview.plan.posterOutput === "layered" ? <p>本次使用商品原图或示意底图，按已选版式排印定稿。</p> : preview.plan.modelPoster && <p>本次同时交付模型整张创意稿与分层海报。</p>}
           <OptimizedBrief
             plan={preview.plan}
             fullPosterPrompt={preview.requiresCopyChoice ? (chosenCopy?.quote === preview.quote && chosenCopy.fullPosterPrompt) : preview.fullPosterPrompt}

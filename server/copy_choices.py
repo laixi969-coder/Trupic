@@ -22,7 +22,7 @@ def proposal_specs(quote):
         return [item["spec"] for item in quote["items"]]
     if quote.get("bundle"):
         return quote["specs"]
-    return [quote["spec"]]
+    return [quote["spec"]] if "spec" in quote else []
 
 
 def poster_for_copy(quote):
@@ -94,6 +94,11 @@ def write_options(spec, tenant, previous=()):
         "已知事实": plan["facts"],
         "原图观察": wenan.photo_observation(plan),
     }
+    if recipe := plan.get("posterRecipe"):
+        inputs["同款创意参考"] = {
+            "文案切口": recipe.get("copyDirection") or "从本店商品可确认的一个细节写出顾客的动作。",
+            "图文关系": recipe.get("layout") or recipe["prompt"],
+        }
     if method := plan.get("skillPlan", {}).get("commercialVisuals"):
         inputs["本件物料的选稿要求"] = method["copy"]
     if craft := plan.get("skillPlan", {}).get("visualCraft"):
@@ -223,6 +228,15 @@ def write_options(spec, tenant, previous=()):
         )
         review_task += "核对标题下面的亮点是否来自商家资料、价格和限制是否配套、行动句能否按现有入口执行。另列的优惠和条件也会上图。"
         review_task += "如有创作的行动句，单读收尾要能指出这件商品给顾客的具体行动理由。只催到店、套在同类商品上也成立，退稿并点出缺失的理由。商家指定原句和交易通知按原要求核对。"
+        hook_required = wenan.requires_closing(plan, action)
+        if hook_required:
+            task += " 每组 cta 必填。让顾客能在本次画面里验证一个细节或作出一个选择。"
+        audit_hooks = hook_required and not wenan.literal_closing(plan)
+        if audit_hooks:
+            inputs["收尾依据"] = inputs["原图观察"] or plan.get("posterRecipe", {}).get("photoDirection") or plan["original"]
+            known += "。" + inputs["收尾依据"]
+            review_task += (' 返回 hooks 数组，每个通过的候选包含 index、hookFact、hookLine。'
+                            'hookFact 连续摘录本次需求、收尾依据或已知事实中支持该动作的一处细节；hookLine 连续摘录行动句中让人愿意动手的短语。')
         if creative_title:
             review_task += "逐组检查主标题是否提出了新的观察、动作、嘴替对话或购买理由。只复述品名和价格、单向商家叫卖口号（如“下班路过带一盒”“周末特惠等你来”）、只换词序或加泛用赞词的退稿；价格用数字和汉字写了两遍、给普通售价加上未说明的促销或上市状态，也要退稿。写“回归、重映、返场”等上市状态必须有明确依据。全稿应能读出宣传的商品和重要条件。几句围绕同一个动作换形容词或问句算同一角度，最多保留一条。在 feedback 点出要改哪里。"
         if creative_title:
@@ -263,6 +277,8 @@ def write_options(spec, tenant, previous=()):
                     body = ""
                 if wenan.no_cta(plan):
                     cta = ""
+                elif literal := wenan.literal_closing(plan):
+                    cta = literal
                 elif (
                     not re.search("不(?:能|要|限|在)?周末|周末不|除周末", plan["original"])
                     and cta
@@ -293,7 +309,7 @@ def write_options(spec, tenant, previous=()):
                     draft_error = "主标题照搬了需求，请从画面细节或顾客动机另写标题，品名和条件放副标题"
                     continue
                 copy_text = f"{title} {body} {cta}"
-                if action and not cta:
+                if (action or hook_required) and not cta:
                     draft_error = "请在 cta 补出与本次行动目标对应的一句话。"
                     continue
                 if wenan.generic_closing(cta, plan):
@@ -359,6 +375,10 @@ def write_options(spec, tenant, previous=()):
                 approved={"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 2}},
             )
             review_input = {**inputs, "候选": reviewed}
+            if audit_hooks:
+                review_schema["properties"]["hooks"] = {"type": "array", "items": object_schema(
+                    index={"type": "integer", "minimum": 0, "maximum": 2}, hookFact={"type": "string"}, hookLine={"type": "string"})}
+                review_schema["required"].append("hooks")
             if approved:
                 review_input["已保留，不再评序号"] = [item["title"] for item in approved]
             try:
@@ -368,6 +388,10 @@ def write_options(spec, tenant, previous=()):
             passed = review.get("approved")
             if not isinstance(passed, list):
                 passed = []
+            hooks = {}
+            if audit_hooks and isinstance(review.get("hooks"), list):
+                hooks = {entry["index"]: entry for entry in review["hooks"]
+                         if isinstance(entry, dict) and type(entry.get("index")) is int}
             approved.extend([
                 {**base, "engine": engine}
                 | draft
@@ -376,9 +400,11 @@ def write_options(spec, tenant, previous=()):
                     "detailLine": draft["body"],
                     "review": "商家候选文案已独立复核。",
                     "writingSkill": wenan.record(plan, "模型创作与复核"),
+                    **({"closingReview": hooks[i]} if audit_hooks else {}),
                 }
                 for i, draft in enumerate(drafts)
                 if any(type(n) is int and n == i for n in passed)
+                and (not audit_hooks or wenan.hook_evidence(hooks.get(i), known, draft["cta"]))
             ])
             if len(approved) >= 2:
                 return approved[:3]
@@ -404,6 +430,45 @@ def display_copy(draft, *extras):
     return option
 
 
+def recipe_draft(spec):
+    if not spec or not (recipe := spec["plan"].get("posterRecipe")):
+        return None
+    plan = spec["plan"]
+    base = copy_inputs(plan)
+    locked = base["title"]
+    title = locked or recipe.get("sampleTitle")
+    if not title or wenan.wants_additions(plan["original"]):
+        return None
+    closing = wenan.literal_closing(plan) or recipe.get("sampleClosing", "")
+    if wenan.no_cta(plan) or wenan.factual_only(plan["original"]):
+        closing = ""
+    if wenan.requires_closing(plan) and (not closing or wenan.generic_closing(closing, plan)):
+        return None
+    label = "商家指定标题" if locked else "样张定稿"
+    return {**base, **spec.get("replacement", {}), "title": title, "cta": closing, "angle": label, "engine": label,
+            "recipeCopy": True, "writingSkill": wenan.record(plan, label)}
+
+
+def signed_option(quotes, token, spec, draft, single):
+    choice = quotes.dumps(
+        {"quoteId": _quote_id(token), "draft": draft, "asset": spec.get("asset"),
+         "sourceReview": spec["plan"].get("sourceReview")}, salt="trupic-copy-choice"
+    )
+    option = display_copy(draft, "angle", "recipeCopy", "shareTo", "reply", "socialPost", "visualIdea")
+    if single:
+        from .prompt_agent import apply_poster_layout, full_poster_prompt
+
+        apply_poster_layout(spec["plan"], draft)
+        option["fullPosterPrompt"] = full_poster_prompt(spec["plan"], draft)
+    return {**option, "token": choice}
+
+
+def recipe_option(quotes, token, spec, *, single=False):
+    if draft := recipe_draft(spec):
+        return signed_option(quotes, token, spec, draft, single)
+    return None
+
+
 def choices_for_quote(quotes, token, tenant, previous=None):
     try:
         q = quotes.loads(token, max_age=1800)
@@ -422,17 +487,7 @@ def choices_for_quote(quotes, token, tenant, previous=None):
     )
     for draft in write_options(spec, tenant, previous):
         humanizer.humanize_copy_draft(draft, locked_title=True)
-        choice = quotes.dumps(
-            {"quoteId": _quote_id(token), "draft": draft, "asset": spec.get("asset"),
-             "sourceReview": spec["plan"].get("sourceReview")}, salt="trupic-copy-choice"
-        )
-        option = display_copy(draft, "angle", "shareTo", "reply", "socialPost", "visualIdea")
-        if "spec" in q:
-            from .prompt_agent import apply_poster_layout, full_poster_prompt
-
-            apply_poster_layout(spec["plan"], draft)
-            option["fullPosterPrompt"] = full_poster_prompt(spec["plan"], draft)
-        options.append({**option, "token": choice})
+        options.append(signed_option(quotes, token, spec, draft, "spec" in q))
     return options
 
 

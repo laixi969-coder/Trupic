@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import time
 from contextlib import contextmanager
 
@@ -149,6 +150,9 @@ def build_plan(services, tid, tenant):
             "deliveries": [i["label"] for i in result["items"]],
             "pricing": [i["spec"]["pricingSnapshot"] for i in result["items"]],
         }
+        poster = copy_choices.poster_for_copy({"autoCreation": True, **result})
+        if poster and poster["plan"].get("posterRecipe"):
+            brief["posterRecipe"] = poster["plan"]["posterRecipe"]
         if values["kind"] == "video":
             video = next(
                 i["spec"] for i in result["items"] if i["spec"]["kind"] == "video"
@@ -165,7 +169,7 @@ def build_plan(services, tid, tenant):
             else "quoted"
         )
         c.execute(
-            """UPDATE agent_task SET status=?,quote=?,quote_id=?,cost=?,brief=?,locked=?,note='' WHERE id=?""",
+            """UPDATE agent_task SET status=?,quote=?,quote_id=?,cost=?,brief=?,locked=?,options=?,note='' WHERE id=?""",
             (
                 status,
                 quote,
@@ -173,6 +177,7 @@ def build_plan(services, tid, tenant):
                 result["cost"],
                 dump(brief),
                 dump(locked) if locked else None,
+                dump([preset] if status == "waiting_copy" and (preset := copy_choices.recipe_draft(poster)) else []),
                 tid,
             ),
         )
@@ -203,7 +208,7 @@ def task_view(c, services, row):
         cost=row["cost"],
         quoteId=row["quote_id"],
         options=[
-            copy_choices.display_copy(v, "angle", "socialPost", "shareTo", "reply", "visualIdea")
+            copy_choices.display_copy(v, "angle", "recipeCopy", "socialPost", "shareTo", "reply", "visualIdea")
             for v in json.loads(row["options"])
         ],
         concept=brief.get("concept", ""),
@@ -220,7 +225,7 @@ def task_view(c, services, row):
     if row["locked"]:
         chosen = json.loads(row["locked"])
         view["locked"] = copy_choices.display_copy(chosen, "socialPost", "shareTo", "reply")
-    for field in ("merchantOffer", "previousOffer", "voiceRevision", "selectedEnding", "endingTakes", "videoMotion"):
+    for field in ("posterRecipe", "merchantOffer", "previousOffer", "voiceRevision", "selectedEnding", "endingTakes", "videoMotion"):
         if brief.get(field):
             view[field] = brief[field]
     if row["run"]:
@@ -339,12 +344,12 @@ def register(app, services):
         )
 
     @contextmanager
-    def consult_lock(t):
-        # Serialize this merchant's pending consults across server processes.
+    def merchant_lock(t, filename):
+        # Serialize one kind of work for this merchant across server processes.
         # The database write lock is never held while the provider is running.
         folder = DATA / t
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with (folder / ".consult.lock").open("a") as lock:
+        with (folder / filename).open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             try:
                 yield
@@ -382,7 +387,7 @@ def register(app, services):
         return card
 
     def resolve_consult(t, cid, user_seq):
-        with consult_lock(t):
+        with merchant_lock(t, ".consult.lock"):
             with db() as c:
                 row = c.execute(
                     "SELECT * FROM agent_consult_request WHERE user_seq=? AND tenant=? AND conversation=?",
@@ -554,7 +559,7 @@ def register(app, services):
             raise ValueError("请选择有效的经营身份。")
         product = (v.get("product") or "").strip()[:120]
         name = (v.get("name") or "").strip()[:60]
-        with consult_lock(t):
+        with merchant_lock(t, ".consult.lock"):
             with db(True) as c:
                 profile = json.loads(
                     c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
@@ -1333,11 +1338,24 @@ def register(app, services):
         if not payload.get("offlineMaterial") or payload.get("tenant") != t:
             abort(403, description="报价与当前工作空间不匹配。")
         cost = int(payload["cost"])
-        if confirmed_cost != cost:
+        if type(confirmed_cost) is not int or confirmed_cost != cost:
             raise ValueError("确认积分与当前报价不一致，请重新核对。")
 
-        # Idempotent replay check
-        with db() as c:
+        with merchant_lock(t, ".material.lock"):
+            return produce_material(t, v.get("conversation"), req_key, payload, cost)
+
+    def produce_material(t, cid, req_key, payload, cost):
+        mid = ident()
+        job_ref = "material:" + mid
+        with db(True) as c:
+            # Only this worker can render this merchant's print jobs now. Release
+            # reservations left by an interrupted worker, including older job IDs.
+            pending = c.execute("""SELECT DISTINCT h.job FROM credit_hold h JOIN credit_lot l ON l.id=h.lot
+                                   WHERE l.tenant=? AND (h.job LIKE 'material:%' OR h.job LIKE 'mat:%')""", (t,)).fetchall()
+            for row in pending:
+                wallet.finish(c, t, row["job"], False)
+            if cid:
+                conversation(c, cid, t)
             existing = c.execute(
                 "SELECT * FROM offline_material WHERE tenant=? AND request_key=?",
                 (t, req_key),
@@ -1360,8 +1378,6 @@ def register(app, services):
                 credits_left = c.execute("SELECT credits FROM merchant WHERE id=?", (t,)).fetchone()[0]
                 return jsonify(material=mat, conversation=conv_detail, credits=credits_left)
 
-        job_ref = "mat:" + req_key
-        with db(True) as c:
             spec = print_material.get_spec(c, payload["specId"])
             if not spec:
                 raise ValueError("物料规格已停用。")
@@ -1379,67 +1395,64 @@ def register(app, services):
 
         try:
             result = print_material.generate_material(
-                t, spec, payload["params"], asset_path=asset_path, qr_asset_path=qr_asset_path
+                t, spec, payload["params"], asset_path=asset_path, qr_asset_path=qr_asset_path, material_id=mid
             )
-        except Exception:
+            with db(True) as c:
+                wallet.finish(c, t, job_ref, True)
+                if cost:
+                    c.execute(
+                        "UPDATE merchant SET credits=credits-? WHERE id=?", (cost, t)
+                    )
+                    c.execute(
+                        "INSERT INTO ledger(tenant,job,delta,note,created) VALUES(?,?,?,?,?)",
+                        (t, job_ref, -cost, f"线下制作物料 · {spec['name']}", now()),
+                    )
+                ts = now()
+                c.execute(
+                    """INSERT INTO offline_material(
+                        id, tenant, conversation, request_key, spec_kind, title, params, report,
+                        pdf_path, preview_path, guide_preview_path, cost, status, created
+                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (
+                        result["id"],
+                        t,
+                        cid,
+                        req_key,
+                        spec["kind"],
+                        payload["params"]["title"],
+                        dump(payload["params"]),
+                        dump(result["report"]),
+                        result["pdfPath"],
+                        result["previewPath"],
+                        result["guidePreviewPath"],
+                        cost,
+                        "delivered",
+                        ts,
+                    ),
+                )
+                mat = {
+                    "id": result["id"],
+                    "specKind": spec["kind"],
+                    "title": payload["params"]["title"],
+                    "cost": cost,
+                    "status": "delivered",
+                    "report": result["report"],
+                    "pdfUrl": f"/api/agent/materials/{result['id']}/file/pdf",
+                    "previewUrl": f"/api/agent/materials/{result['id']}/file/preview",
+                    "guideUrl": f"/api/agent/materials/{result['id']}/file/guide",
+                    "created": ts,
+                }
+                conv_detail = None
+                if cid:
+                    message(c, cid, "assistant", "material_result", {"material": mat})
+                    conv_detail = detail(c, cid, t)
+                credits_left = c.execute("SELECT credits FROM merchant WHERE id=?", (t,)).fetchone()[0]
+                return jsonify(material=mat, conversation=conv_detail, credits=credits_left)
+        except BaseException:
             with db(True) as c:
                 wallet.finish(c, t, job_ref, False)
+            shutil.rmtree(DATA / t / "materials" / mid, ignore_errors=True)
             raise
-
-        with db(True) as c:
-            wallet.finish(c, t, job_ref, True)
-            if cost:
-                c.execute(
-                    "UPDATE merchant SET credits=credits-? WHERE id=?", (cost, t)
-                )
-                c.execute(
-                    "INSERT INTO ledger(tenant,job,delta,note,created) VALUES(?,?,?,?,?)",
-                    (t, job_ref, -cost, f"线下制作物料 · {spec['name']}", now()),
-                )
-            cid = v.get("conversation")
-            if cid:
-                conversation(c, cid, t)
-            ts = now()
-            c.execute(
-                """INSERT INTO offline_material(
-                    id, tenant, conversation, request_key, spec_kind, title, params, report,
-                    pdf_path, preview_path, guide_preview_path, cost, status, created
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (
-                    result["id"],
-                    t,
-                    cid,
-                    req_key,
-                    spec["kind"],
-                    payload["params"]["title"],
-                    dump(payload["params"]),
-                    dump(result["report"]),
-                    result["pdfPath"],
-                    result["previewPath"],
-                    result["guidePreviewPath"],
-                    cost,
-                    "delivered",
-                    ts,
-                ),
-            )
-            mat = {
-                "id": result["id"],
-                "specKind": spec["kind"],
-                "title": payload["params"]["title"],
-                "cost": cost,
-                "status": "delivered",
-                "report": result["report"],
-                "pdfUrl": f"/api/agent/materials/{result['id']}/file/pdf",
-                "previewUrl": f"/api/agent/materials/{result['id']}/file/preview",
-                "guideUrl": f"/api/agent/materials/{result['id']}/file/guide",
-                "created": ts,
-            }
-            conv_detail = None
-            if cid:
-                message(c, cid, "assistant", "material_result", {"material": mat})
-                conv_detail = detail(c, cid, t)
-            credits_left = c.execute("SELECT credits FROM merchant WHERE id=?", (t,)).fetchone()[0]
-            return jsonify(material=mat, conversation=conv_detail, credits=credits_left)
 
     @app.get("/api/agent/materials/<mid>/file/<kind>")
     def agent_material_file(mid, kind):
@@ -2290,7 +2303,8 @@ def register(app, services):
             check_revision(task, v.get("revision"))
             if task["status"] not in ("waiting_copy", "waiting_script"):
                 abort(409, description="任务已离开选稿阶段。")
-            if json.loads(task["options"]):
+            existing = json.loads(task["options"])
+            if existing and not all(option.get("recipeCopy") for option in existing):
                 return jsonify(task_view(c, services, task))
             # Candidate generation is free of merchant charges. Approval checks quote expiry separately.
             plan = services["quotes"].loads(task["quote"])
@@ -2336,7 +2350,7 @@ def register(app, services):
                     draft["longForm"] = longer
                 outline = storyboard(spec["plan"], draft)
             else:
-                options = copy_choices.write_options(spec, t)
+                options = copy_choices.write_options(spec, t, [o["title"] for o in existing]) if existing else copy_choices.write_options(spec, t)
         except Exception:
             with db(True) as c:
                 c.execute(
@@ -2368,9 +2382,9 @@ def register(app, services):
                 return jsonify(task_view(c, services, owner(c, "agent_task", tid, t)))
             if current["status"] != "waiting_copy":
                 abort(409, description="任务已更新。")
-            if not json.loads(current["options"]):
+            if json.loads(current["options"]) == existing:
                 c.execute(
-                    "UPDATE agent_task SET options=? WHERE id=?", (dump(options), tid)
+                    "UPDATE agent_task SET options=? WHERE id=?", (dump((existing + options)[:3]), tid)
                 )
                 event(c, current, "copy_options", {"count": len(options)})
                 if json.loads(current["input"]).get("delegate"):

@@ -22,7 +22,10 @@ from .store import db, now
 
 SEEDREAM_EDIT = "bytedance/seedream-v5.5/edit"
 EXPLICIT = re.compile(r"模型直出|整[张图](?:海报)?(?:模型)?(?:直出|创意稿)|模型整图|模型创意稿|(?:AI|模型)(?:直接)?(?:排字|排版|绘制文字|设计整张)", re.I)
-LAYERED = re.compile(r"分层|保真|原图排版|(?:只用|仅用)(?:原图|原片|实拍)")
+LAYERED = re.compile(
+    r"分层(?:海报|排版|输出|制作|设计|文件|合成|叠字|导出|编辑|交付)|(?:可编辑|图文|文字和背景)分层"
+    r"|(?:做成|采用|改用|需要|要求)分层(?:$|[，。；])|保真|原图排版|(?:只用|仅用)(?:原图|原片|实拍)"
+)
 NO_MODEL = re.compile(r"(?:不要|不用|无需|不需要|不使用|别用|避免|禁止)(?:再|用|使用)?(?:AI|图像模型|模型|整图直出|重绘)", re.I)
 NO_LOCAL_LAYOUT = re.compile(r"(?:不要|不用|无需|不需要|不使用|别用|禁止|而不是)(?:用)?本地(?:的)?(?:排版|叠字|套版)")
 CREATIVE = re.compile(r"创意广告|广告创意|品牌主视觉|品牌\s*KV|宣传图|(?:广告|商品|产品|新品|预热|品牌|宣传|种草|主视觉)海报|(?:做|出|设计|生成|来)[^，。；]{0,12}海报", re.I)
@@ -53,13 +56,40 @@ def connection(has_reference):
     raise ValueError("模型整图需要支持当前素材的图像连接，请在模型平台配置参考图编辑或整图生成。")
 
 
+def gallery_reference(plan):
+    from .poster_recipes import RECIPES
+
+    name = plan.get("scenePhoto") or ""
+    key = name.removeprefix("gallery/")
+    if name.startswith("gallery/") and key in RECIPES:
+        return Path(__file__).parent / "scenes" / "gallery" / (key + ".webp")
+    return None
+
+
 def plan_draft(spec):
     plan = spec["plan"]
-    if spec["kind"] != "poster" or plan.get("bundleRole") or plan.get("moment"):
+    if spec["kind"] != "poster" or plan.get("moment"):
         return
     brief = plan["original"]
     affirmative = visual_requests(brief.replace("无需", "不要"))
     explicit = EXPLICIT.search(affirmative) or NO_LOCAL_LAYOUT.search(brief)
+    if plan.get("posterRecipe"):
+        if not (NO_MODEL.search(brief) or LAYERED.search(affirmative) or (spec.get("identityRegion") and not explicit)):
+            try:
+                channel, cfg = connection(bool(spec.get("asset") or gallery_reference(plan)))
+            except ValueError:
+                if explicit:
+                    raise
+            else:
+                plan["modelPoster"] = dict(channel=channel, provider=cfg["provider"], model=cfg["model"])
+                plan["posterOutput"] = "model"
+                return
+        plan["posterOutput"] = "layered"
+        if not spec.get("asset") and not plan.get("scenePhoto"):
+            raise ValueError("请上传这款商品的照片，方便按所选样张制作海报。")
+        return
+    if plan.get("bundleRole"):
+        return
     if NO_MODEL.search(brief) or LAYERED.search(affirmative):
         return
     model_lettering = NO_LOCAL_LAYOUT.search(brief) or re.search(r"(?:AI|模型)(?:直接)?(?:排字|排版|绘制文字)", affirmative, re.I)
@@ -152,6 +182,27 @@ def render_draft(folder, selection, prompt, original, output):
                       (now()[:10], channel, cfg["provider"], cfg["model"], reason is None, round((time.monotonic() - started) * 1000), reason))
 
 
+def text_columns(rows):
+    """Join wrapped OCR lines that occupy the same column, preserving reading order."""
+    columns = []
+    for row in sorted(rows, key=lambda line: line["box"][1] + line["box"][3]):
+        x, y, right, bottom = row["box"]
+        matches = []
+        for column in columns:
+            l, t, r, b = column[-1]["box"]
+            height = max(1, b - t, bottom - y)
+            overlap = min(r, right) - max(l, x)
+            if (bottom + y - b - t > height * .65 and -height * .4 <= y - b <= height * 1.3
+                    and overlap >= min(r - l, right - x) * .55
+                    and min(b - t, bottom - y) >= height * .50):
+                matches.append((abs(y - b) + min(abs(x - l), abs(right - r)), column))
+        if matches:
+            min(matches, key=lambda match: match[0])[1].append(row)
+        else:
+            columns.append([row])
+    return ["".join(r["text"] for r in column) for column in columns]
+
+
 def review_words(target, original, expected):
     from .merchant_offer import _ocr
 
@@ -162,12 +213,19 @@ def review_words(target, original, expected):
         rows = _ocr([target, original] if original else [target])
     except Exception:
         return dict(status="unread", reason="自动读字暂不可用，请对照已确认文案核对创意稿。")
-    visible = [row["text"] for row in rows[0] if row["confidence"] >= .75]
+    recognized = [row for row in rows[0] if row["confidence"] >= .75]
+    visible = [row["text"] for row in recognized]
     read = "".join(clean(line) for line in visible)
-    missing = [line for line in expected if clean(line) not in read]
+    columns = [clean(block) for block in text_columns(recognized)]
+    missing = [line for line in expected if clean(line) not in read and not any(clean(line) in block for block in columns)]
     allowed = [clean(word) for word in expected]
     if original:
         allowed.extend(clean(row["text"]) for row in rows[1])
+    repeated = []
+    for line in expected:
+        word = clean(line)
+        if len(word) >= 4 and max(read.count(word), sum(block.count(word) for block in columns)) > sum(item.count(word) for item in allowed):
+            repeated.append(line)
     def approved_line(line):
         if any(line in word for word in allowed):
             return True
@@ -185,6 +243,9 @@ def review_words(target, original, expected):
     if missing:
         issues.append("未完整读到「" + "」「".join(missing) + "」")
         corrections.append("给所有定稿文字更清楚的笔画和间距，并逐字补齐。")
+    if repeated:
+        issues.append("重复排印了「" + "」「".join(repeated) + "」")
+        corrections.append("每句定稿仅保留一处。行动句使用一个读区，移除画面中重复的那组字。")
     if extras:
         issues.append("读到需要核对的额外文字「" + "」「".join(row["text"] for row in extras[:4]) + "」")
         with Image.open(target) as image:

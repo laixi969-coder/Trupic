@@ -11,7 +11,7 @@ Page({
     if (!preview.requestKey)
       preview.requestKey =
         "wx-" + Date.now() + "-" + Math.random().toString(36).slice(2);
-    this.setData({ preview, label: labels[preview.kind] });
+    this.setData({ preview, label: labels[preview.kind], options: preview.recipeChoice ? [preview.recipeChoice] : [] });
   },
   copyPosterPrompt() {
     const chosen = this.data.options.find(o => o.token === this.data.copyChoice);
@@ -22,7 +22,8 @@ Page({
     this.setData({ busy: true, error: "" });
     try {
       const result = await api.request("copy-options", "POST", { quote: this.data.preview.quote, previousTitles: this.data.options.map(o => o.title) });
-      this.setData({ options: result.options, copyChoice: "" });
+      const preset = this.data.preview.recipeChoice;
+      this.setData({ options: preset ? [preset, ...result.options] : result.options, copyChoice: "" });
     } catch (e) {
       this.setData({ error: e.message });
     } finally {

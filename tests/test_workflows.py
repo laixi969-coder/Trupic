@@ -2102,8 +2102,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(q["requiresCopyChoice"])
         payload = dict(quote=q["quote"], confirmedCost=q["cost"], requestKey=uuid.uuid4().hex)
         options = [
-            dict(title="今天你切菜，我来摆盘", body="璟澜院样板间厨房。", cta="周末找我约时间。", shareTo="一起做饭的人", reply="那洗碗归谁？"),
-            dict(title="晚饭做好前，先陪我聊会儿", body="璟澜院的厨房。", cta="周末约个时间来看。", shareTo="伴侣", reply="我正好想跟你说件事。"),
+            dict(title="今天你切菜，我来摆盘", body="璟澜院样板间厨房。", cta="周末约着来厨房，比比两个人并肩站在哪儿最顺手。", shareTo="一起做饭的人", reply="那洗碗归谁？"),
+            dict(title="晚饭做好前，先陪我聊会儿", body="璟澜院的厨房。", cta="约个时间带做饭搭子来，看看从切菜到摆盘要走几步。", shareTo="伴侣", reply="我正好想跟你说件事。"),
             dict(title="免费送厨房", body="不实的优惠", cta="", shareTo="朋友", reply="真的？"),
         ]
         def ask(prompt, inputs, tokens):
@@ -2111,7 +2111,10 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn("高端、奢侈品、地产", prompt)
             if "独立审稿人" in prompt:
                 self.assertEqual(len(inputs["候选"]), 2)
-                return {"approved": [0, 1]}, "test-writer"
+                return {"approved": [0, 1], "hooks": [
+                    {"index": 0, "hookFact": "厨房", "hookLine": "两个人并肩站在哪儿最顺手"},
+                    {"index": 1, "hookFact": "厨房", "hookLine": "从切菜到摆盘要走几步"},
+                ]}, "test-writer"
             return {"options": options}, "test-writer"
         with patch("server.model.route", return_value=dict(model="test-writer", url="", provider="test")), patch("server.model.ask", side_effect=ask) as writer:
             choices = post(self.c, "copy-options", quote=q["quote"]).json["options"]

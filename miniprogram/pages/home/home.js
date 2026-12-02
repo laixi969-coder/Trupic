@@ -1,7 +1,6 @@
 const api = require("../../lib/api");
 const { confirmBriefChange } = require("../../lib/draft");
 const moment = require("../../lib/moment");
-const samples = require("../../lib/samples");
 const assistant = require("./assistant");
 const kinds = [
   { id: "poster", name: "海报" },
@@ -28,6 +27,7 @@ const emptyStudioDraft = {
   briefError: "",
   focusBrief: false,
   style: "auto",
+  recipeId: "",
   source: "一句话创作",
   topicId: "",
   format: defaults.poster,
@@ -58,6 +58,7 @@ Page({
     briefError: "",
     focusBrief: false,
     style: "auto",
+    recipeId: "",
     source: "一句话创作",
     topicId: "",
     topics: [],
@@ -73,7 +74,6 @@ Page({
     uploading: false,
     sheet: "",
     busy: false,
-    samples,
   },
   onLoad() {
     this.formats = Object.assign(
@@ -111,6 +111,7 @@ Page({
         brief: handoff.brief,
         briefError: "",
         style: "auto",
+        recipeId: "",
         source: "一键创作",
         topicId: "",
         format: this.formats.poster,
@@ -134,6 +135,7 @@ Page({
         brief: s.brief,
         briefError: "",
         style: s.style,
+        recipeId: s.id,
         source: "灵感选集 · " + s.name,
         topicId: "",
         format: this.formats.poster,
@@ -214,6 +216,7 @@ Page({
         brief: topic.brief,
         briefError: "",
         style: "auto",
+        recipeId: "",
         source: topic.id,
         topicId: topic.topicId,
       });
@@ -232,6 +235,7 @@ Page({
       // Keep the known owner when saving before this page has learned the active workspace.
       workspace: this.workspace || this.draftWorkspace || undefined,
       topicId: this.data.topicId,
+      recipeId: this.data.recipeId,
       asset,
       assetMode,
       assetConfirmed,
@@ -480,6 +484,7 @@ Page({
         resolution: format.resolution,
         dpi: format.dpi,
         posterStyle: style,
+        recipeId: kind === "poster" ? this.data.recipeId : "",
         identityRegion: this.data.identityRegion,
         visualDetail: kind === "video" ? this.data.visualDetail : null,
         source,

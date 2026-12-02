@@ -384,6 +384,15 @@ button {
   position: absolute;
   z-index: -2;
 }
+.hero.gallery-banner {
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 3 / 1;
+}
+.gallery-banner > img {
+  object-fit: contain;
+  object-position: center;
+}
 .herocopy {
   position: relative;
   height: 100%;
@@ -1258,6 +1267,30 @@ button {
 }
 .case-detail .primary {
   margin-top: 20px;
+}
+.recipe-detail > img {
+  object-fit: contain;
+  max-height: 54vh;
+}
+.recipe-detail ol {
+  padding-left: 1.4em;
+  margin: 8px 0 16px;
+  line-height: 1.65;
+}
+.recipe-detail summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+.gallery-cover {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.industry-gallery .gallery-cover {
+  width: 100%;
+  margin-top: 0;
 }
 .case-detail small {
   font-size: 10px;

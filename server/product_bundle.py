@@ -331,7 +331,7 @@ def register(app, services):
                 raise ValueError("方案已过期，请重新确认。")
             if not q.get("bundle") or q["tenant"] != t:
                 abort(403)
-            if v.get("confirmed") is not True or v.get("confirmedCost") != q["cost"]:
+            if v.get("confirmed") is not True or type(v.get("confirmedCost")) is not int or v["confirmedCost"] != q["cost"]:
                 raise ValueError("请确认整套素材的积分用量。")
             if any(s["kind"] == "poster" for s in q["specs"]):
                 chosen = selected_copy(quotes, v)

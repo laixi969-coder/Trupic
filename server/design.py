@@ -9,6 +9,7 @@ RULES = (
     / ".agents/skills/trupic-commercial-poster/references/directions.json"
 )
 DIRECTIONS = json.loads(RULES.read_text())
+GALLERY = json.loads((Path(__file__).parent / "data/poster_gallery.json").read_text())
 KEEP_SOURCE_LIGHT = re.compile(r"(?:只用|保持|沿用|保留).{0,4}(?:原光|原片光|原图光|自然光)|(?:不要|避免|不用|禁止|别).{0,4}(?:改光|重打光|重新布光)")
 
 
@@ -20,6 +21,12 @@ def direction(brief, profile):
     return "general", DIRECTIONS["general"]
 
 
+def visual_sector(plan):
+    # A merchant can borrow the typography and colors of another industry.
+    return (plan.get("posterRecipe", {}).get("artSector") or plan.get("sector")
+            or direction(plan.get("original", ""), plan.get("profile", {}))[0])
+
+
 def industry_examples():
     return [
         {
@@ -29,7 +36,9 @@ def industry_examples():
             "focus": art["focus"],
             "colors": [art["ink"], art["paper"], art["accent"]],
             "type": style_type(art["example"]["style"], art),
-            **{field: art["example"][field] for field in ("title", "brief", "style")},
+            "title": GALLERY["photos"]["industry-" + key]["title"],
+            "brief": GALLERY["photos"]["industry-" + key]["brief"],
+            "style": art["example"]["style"],
         }
         for key, art in DIRECTIONS.items()
         if "example" in art
@@ -149,10 +158,7 @@ def choose_style(plan, selection="auto"):
                 key = "editorial"
             else:
                 key = direction(brief, plan.get("profile", {}))[1]["style"]
-    art = (
-        DIRECTIONS.get(plan.get("sector"))
-        or direction(plan["original"], plan.get("profile", {}))[1]
-    )
+    art = DIRECTIONS.get(visual_sector(plan), DIRECTIONS["general"])
     return {
         "id": key,
         "selection": selection,

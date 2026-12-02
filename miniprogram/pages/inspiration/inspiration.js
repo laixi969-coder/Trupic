@@ -1,35 +1,44 @@
+const api = require("../../lib/api");
 const { confirmBriefChange } = require("../../lib/draft");
-const samples = require("../../lib/samples");
+
 Page({
-  data: {
-    categories: ["全部", ...samples.map((s) => s.category)],
-    category: "全部",
-    samples,
-    selected: null,
-  },
-  onShow() {
+  data: { categories: [], category: "全部", samples: [], selected: null, showPhotoPrompt: false, showPosterPrompt: false, loading: false, error: "" },
+  async onShow() {
+    if (this.data.loading) return;
+    if (!this.catalog) {
+      this.setData({ loading: true, error: "" });
+      try {
+        const recipes = await api.request("poster-recipes");
+        this.catalog = recipes.map(recipe => ({ ...recipe, img: api.base() + recipe.image }));
+        this.setData({
+          categories: ["全部", ...new Set(this.catalog.map(recipe => recipe.category))],
+          samples: this.catalog,
+        });
+      } catch (e) {
+        this.setData({ error: e.message });
+        return;
+      } finally {
+        this.setData({ loading: false });
+      }
+    }
     const app = getApp();
     if (app.globalData.showSample) {
-      this.setData({
-        selected: samples.find((s) => s.id === app.globalData.showSample),
-      });
+      this.setData({ selected: this.catalog.find(s => s.id === app.globalData.showSample) || null, showPhotoPrompt: false, showPosterPrompt: false });
       app.globalData.showSample = null;
     }
   },
   filter(e) {
     const category = e.currentTarget.dataset.cat;
-    this.setData({
-      category,
-      samples:
-        category === "全部"
-          ? samples
-          : samples.filter((s) => s.category === category),
-    });
+    this.setData({ category, samples: this.catalog.filter(s => category === "全部" || s.category === category) });
   },
   open(e) {
-    this.setData({
-      selected: samples.find((s) => s.id === e.currentTarget.dataset.id),
-    });
+    this.setData({ selected: this.catalog.find(s => s.id === e.currentTarget.dataset.id), showPhotoPrompt: false, showPosterPrompt: false });
+  },
+  togglePosterPrompt() {
+    this.setData({ showPosterPrompt: !this.data.showPosterPrompt });
+  },
+  togglePhotoPrompt() {
+    this.setData({ showPhotoPrompt: !this.data.showPhotoPrompt });
   },
   close() {
     this.setData({ selected: null });

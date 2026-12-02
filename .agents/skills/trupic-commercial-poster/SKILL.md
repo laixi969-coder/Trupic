@@ -54,7 +54,7 @@ description: 为响指出片 Trupic 设计和检查商家营销海报、品牌 K
 - 手机缩略图下先读到什么？主体是商品造型、价格还是活动名？三者争抢时，按商家的目标缩小另外两项。
 - 在原始尺寸看瓶盖、车轮、耳罩、包装字及品牌色有没有受裁切或文字遮挡。检查标题是否横跨高频纹理。将限制条件与已确认的经营资料逐字对照。
 - 分别导出竖、方、横版本，核对 PNG 实际像素与 DPI、MP4 视频轨尺寸及帧率。DPI 决定相同像素对应的印刷尺寸；大幅实印要看实物照片原始分辨率。
-- 变更行业规则或排版器后，在项目根目录运行 `.venv/bin/python .agents/skills/trupic-commercial-poster/scripts/proof.py --sheets /tmp/trupic-proofs`。它通过正式排版器重绘灵感广场的七张行业样张和四个同稿版式，可在指定目录对照成图。运行 `.venv/bin/python -m unittest discover -s tests -v` 验证生成、下载、经营条件及规格。
+- 变更样张、行业规则或排版器后，在项目根目录运行 `.venv/bin/python .agents/skills/trupic-commercial-poster/scripts/proof.py --sheets /tmp/trupic-proofs`。它通过正式排版器重绘 7 张行业样张、9 张版式样张和 4 个创意案例，同时更新小程序内置图片。运行 `.venv/bin/python -m unittest discover -s tests -v` 验证生成、下载、经营条件及规格。
 
 ## 字也参与构图
 

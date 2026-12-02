@@ -9,71 +9,40 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
-from server.design import DIRECTIONS, STYLES, choose_style
-from server.posters import poster
-from server.typography import SANS, Typesetter
-from server.campaign_frame import campaign_frame
-from server.art_direction import direct
-from server.poster_composition import LAYOUTS
+from server.creative import prepare
+from server.copy_choices import recipe_draft
+from server.design import GALLERY, choose_style
+from server.formats import output_spec
+from server.media import inspect_upload, render
+from server.poster_recipes import RECIPES, apply_recipe
+from server.prompt_agent import apply_poster_layout, optimize
+from server.skill_library import attach
+from server.typography import SANS
 
 
-def sample(key, style, tea_offer=False):
-    art = DIRECTIONS[key]
-    ex = art["example"]
-    plan = dict(
-        original=ex["brief"],
-        profile={"name": ex["brand"], "product": ex["product"]},
-        subject=art["name"],
-        facts="",
-        shot=art["shot"],
-        sector=key,
-        scenePhoto=art["plate"],
-    )
-    plan["design"] = choose_style(plan, style)
-    copy = dict(
-        title=ex["title"],
-        body="",
-        cta=ex["cta"],
-        offer="28元 / 杯" if tea_offer else ex["offer"],
-        terms="仅限堂食。" if tea_offer else ex["terms"],
-    )
-    if style in {"riso", "ipscene", *LAYOUTS}:
-        if style == "food-motion":
-            plan.update(
-                original="日式美食海报，居酒屋暗调",
-                profile={"name": "炉边小馆", "product": "牛肉火锅"},
-                scenePhoto="hotpot",
-            )
-            copy.update(title="趁这一锅还在冒热气", body="", offer="", terms="", cta="到店开锅。")
-        elif style == "ipscene":
-            plan.update(
-                original="吉祥物在橘园伸手摘橘子",
-                profile={"name": "橘园来信", "product": "橘子吉祥物"},
-            )
-            copy.update(title="摘一颗太阳", body="", offer="", terms="", cta="")
-        plan["posterArt"] = direct(plan, style, plan["profile"]["product"], "")
-        with tempfile.TemporaryDirectory() as tmp:
-            source = Path(tmp) / "subject.png"
-            if style in ("riso", "quiet-light"):
-                scene = ROOT / "server/scenes"
-                with Image.open(scene / (art["plate"] + ".webp")) as product:
-                    photo = product.convert("RGBA")
-                with Image.open(scene / "masks" / (art["plate"] + ".png")) as matte:
-                    photo.putalpha(matte.convert("L").resize(photo.size))
-                photo.save(source)
-            elif style == "ipscene":
-                source = (
-                    Path(__file__).resolve().parent.parent
-                    / "references/orchard-character.webp"
-                )
-            else:
-                source = ROOT / "server/scenes" / (plan["scenePhoto"] + ".webp")
-            scene, ink, _ = campaign_frame(
-                plan, copy, None, (1080, 1440), source, None, Typesetter(), 0
-            )
-            scene.paste(ink, mask=ink.getchannel("A"))
-            return scene
-    return poster(plan, copy, None, (1080, 1440))
+def sample(recipe, folder):
+    key = recipe["id"]
+    photo = GALLERY["photos"][key]
+    profile = {"product": photo["subject"]}
+    rule = {"id": "gallery", "name": "样张", "method": "moment"}
+    plan = prepare(recipe["brief"], profile, [], rule, recipe.get("reference", ""))
+    asset = None
+    if recipe["style"] == "ipscene":
+        uploaded = folder / "character"
+        inspect_upload(ROOT / "server/scenes/gallery/style-ipscene.webp", uploaded)
+        asset = uploaded / "original.png"
+    apply_recipe(plan, recipe, asset, "")
+    plan.update(kind="poster", output=output_spec("poster", "portrait"), lettering="auto",
+                visualSource="photograph" if asset else "concept", layoutOverride=True, posterOutput="layered")
+    plan["design"] = choose_style(plan, recipe["style"])
+    attach(plan, "poster")
+    spec = {"plan": plan, "kind": "poster", "asset": str(asset or "")}
+    optimize(spec, infer=False)
+    copy = recipe_draft(spec)
+    apply_poster_layout(plan, copy)
+    render(folder, plan, copy, "poster", asset, "portrait", 0)
+    with Image.open(folder / "poster.png") as poster:
+        return poster.convert("RGB")
 
 
 def save_sheet(cards, path, columns):
@@ -99,27 +68,26 @@ def main():
     args = parser.parse_args()
     out = args.output_dir
     out.mkdir(parents=True, exist_ok=True)
-    industries, styles = [], []
-    for key in ("tea", "commerce", "auto", "clean", "home", "retail", "beauty"):
-        art = DIRECTIONS[key]
-        img = sample(key, art["example"]["style"])
-        img.resize((600, 800), Image.Resampling.LANCZOS).save(
-            out / f"industry-{key}.webp", quality=90, method=5
-        )
-        industries.append((art["name"] + " · " + art["example"]["title"], img))
-    for key in STYLES:
-        sample_sector = {"quiet-light": "beauty", "photo-grid": "auto"}.get(key, "tea")
-        img = sample(sample_sector, key, sample_sector == "tea")
-        img.resize((600, 800), Image.Resampling.LANCZOS).save(
-            out / f"{key}.webp", quality=90, method=5
-        )
-        styles.append((STYLES[key]["name"], img))
+    visuals = out.parent / "visuals"
+    visuals.mkdir(parents=True, exist_ok=True)
+    cards = {}
+    with tempfile.TemporaryDirectory() as work:
+        for key, recipe in RECIPES.items():
+            img = sample(recipe, Path(work) / key)
+            name = Path(recipe["image"].partition("?")[0]).name
+            folder = visuals if key.startswith("case-") else out
+            img.resize((600, 800), Image.Resampling.LANCZOS).save(folder / name, quality=90, method=5)
+            cards[key] = (GALLERY["photos"][key]["title"], img)
+            if key.startswith("industry-") and out.resolve() == ROOT / "public/designs":
+                native = ROOT / "miniprogram/images" / (key.removeprefix("industry-") + ".jpg")
+                img.resize((390, 520), Image.Resampling.LANCZOS).save(native, quality=85, optimize=True)
+                if key == "industry-tea":
+                    img.resize((540, 720), Image.Resampling.LANCZOS).save(native.with_name("tea-hero.jpg"), quality=87, optimize=True)
     if args.sheets:
         args.sheets.mkdir(parents=True, exist_ok=True)
-        save_sheet(industries[:6], args.sheets / "响指出片-六行业海报.png", 3)
-        save_sheet(styles, args.sheets / "响指出片-海报风格实排.png", 4)
-        industries[-1][1].save(args.sheets / "响指出片-香水海报.png")
-
+        save_sheet(list(cards.values()), args.sheets / "同款海报总览.jpg", 5)
+        save_sheet([cards[k] for k in ("industry-tea", "industry-auto", "style-ipscene", "case-bakery")],
+                   args.sheets / "新样张预览.jpg", 4)
 
 if __name__ == "__main__":
     main()

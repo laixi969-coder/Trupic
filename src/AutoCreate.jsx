@@ -111,6 +111,7 @@ export default function AutoCreate({ assets, draft, patch, refresh, textRef, che
     assetMode: draft.assetMode, identityRegion: draft.identityRegion, topicId: draft.topicId,
     visualDetail: draft.visualDetail,
     reference: draft.reference, source: draft.source, posterStyle: draft.posterStyle,
+    recipeId: draft.kind === "poster" ? draft.recipeId : undefined,
     fontId: draft.fontId, lettering: draft.lettering,
   });
 
@@ -292,7 +293,7 @@ export default function AutoCreate({ assets, draft, patch, refresh, textRef, che
         {currentRun || (submitted && submitted === keyRef.current) ?
           (!currentRun?.active && <button className="secondary" type="button" disabled={!!busy} onClick={() => { newRun.current = true; setPlanVersion(v => v + 1); }}>用同一需求重新制作</button>)
           : needsChoice && plan?.request === request ?
-          <CopyChoices key={plan.quote} quote={plan.quote} value={choice} onChange={setChosen}
+          <CopyChoices key={plan.quote} quote={plan.quote} recipeChoice={plan.recipeChoice} value={choice} onChange={setChosen}
             confirmCost={plan.cost} submitting={busy === "create"} disabled={!!busy} onReplan={() => setPlanVersion(v => v + 1)} />
           : <div className="auto-footer"><small>{reviewAsset ? "请先确认使用哪张商品图" : draft.kind === "video" ? "确认后开始制作视频" : "下一步选择海报文案"}</small>
             <button className="primary" disabled={!!busy || planning || (!plan?.ready && !reviewAsset) || plan?.request !== request}>

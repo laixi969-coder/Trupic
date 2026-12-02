@@ -1,6 +1,36 @@
 import React, { useRef, useState, useId } from "react";
 import { Upload, Check, ArrowUpRight } from "lucide-react";
-import { api } from "./ui.jsx";
+import { api, Modal } from "./ui.jsx";
+
+export function PosterRecipeDialog({ recipe, onClose, onUse }) {
+  return (
+    <Modal title={recipe.name} wide onClose={onClose}>
+      <div className="case-detail recipe-detail">
+        <img src={recipe.image} alt={recipe.name + "样张"} />
+        <div>
+          <h3>文案和排版</h3>
+          <p>{recipe.sampleTitle}</p>
+          <p>{recipe.sampleClosing}</p>
+          <p>{recipe.copyDirection}</p>
+          <p>{recipe.layout}</p>
+          <details>
+            <summary>查看同款整图提示词</summary>
+            <p>{recipe.samplePrompt}</p>
+          </details>
+          <h3>画面提示词</h3>
+          <p>{recipe.prompt}</p>
+          <details>
+            <summary>查看样张底图的原始提示词</summary>
+            <p>{recipe.photoPrompt}</p>
+          </details>
+          <h3>制作步骤</h3>
+          <ol>{recipe.steps.map(step => <li key={step}>{step}</li>)}</ol>
+          <button className="primary" onClick={() => onUse(recipe)}>做同款</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 
 export function FontPicker({
   fonts,
@@ -96,7 +126,7 @@ export function StyleGallery({ styles, onChoose }) {
         <button type="button" key={s.id} onClick={() => onChoose(s)}>
           <img
             loading="lazy"
-            src={"/designs/" + s.id + ".webp"}
+            src={s.image}
             alt={s.name + "实排样张"}
           />
           <span>
@@ -114,11 +144,9 @@ export function IndustryGallery({ examples, onChoose }) {
     <div className="industry-gallery">
       {examples.map((s) => (
         <article key={s.id}>
-          <img
-            src={"/designs/industry-" + s.id + ".webp"}
-            alt={s.name + "海报《" + s.title + "》"}
-            loading="lazy"
-          />
+          <button type="button" className="gallery-cover" onClick={() => onChoose(s)} aria-label={"查看《" + s.title + "》的同款做法"}>
+            <img src={s.image} alt={s.name + "海报《" + s.title + "》"} loading="lazy" />
+          </button>
           <h3>
             {s.name} · {s.title}
           </h3>
@@ -139,7 +167,7 @@ export function IndustryGallery({ examples, onChoose }) {
             <p>{s.focus}</p>
           </details>
           <button type="button" className="textbtn" onClick={() => onChoose(s)}>
-            采用{s.name}构图 <ArrowUpRight size={15} />
+            查看同款做法 <ArrowUpRight size={15} />
           </button>
         </article>
       ))}
@@ -194,7 +222,7 @@ export function PosterOptions({ draft, patch, data, refresh }) {
             aria-pressed={selected?.id === s.id}
             onClick={() => patch({ posterStyle: s.id })}
           >
-            <img src={"/designs/" + s.id + ".webp"} alt="" />
+            <img src={s.image} alt="" />
             <span>
               {s.name}
               {selected?.id === s.id && <Check size={13} />}

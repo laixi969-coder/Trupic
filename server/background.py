@@ -21,9 +21,9 @@ from .moment_poster import PLATES, SET_BRIEFS
 
 def request_generation(endpoint, key, payload, timeout=95):
     headers = {"Content-Type": "application/json", "User-Agent": "Trupic/1.0"}
-    if key:
-        headers["Authorization"] = "Bearer " + key
     request = urllib.request.Request(endpoint, json.dumps(payload).encode(), headers)
+    if key:
+        request.add_unredirected_header("Authorization", "Bearer " + key)
     reserve_provider_call("image")
     with urllib.request.urlopen(request, timeout=timeout) as response:
         raw = response.read(23_000_001)

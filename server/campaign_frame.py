@@ -6,7 +6,7 @@ from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFilter, ImageOps,
 import numpy as np
 
 from .posters import SCENES, backdrop, extend_edges, luminance
-from .design import DIRECTIONS
+from .design import DIRECTIONS, visual_sector
 from .poster_composition import LAYOUTS, boxes as reference_boxes, picture_layout
 from .shot_detail import textured_patch
 from .photo_grid import grid_layout
@@ -112,7 +112,7 @@ def photograph(plan, asset, background, size, index, image_layers, repair, ts, d
             frame_color=(plan.get("brandKit", {}).get("color") or style["accent"]) if style else None,
         )
     if not asset:
-        sector = DIRECTIONS.get(plan.get("sector"), DIRECTIONS["general"])
+        sector = DIRECTIONS.get(visual_sector(plan), DIRECTIONS["general"])
         stage = backdrop(plan, None, size, "product", 0, index, background, sector)
         return (
             print_plate(stage, size, art["print"]) if art.get("print") else stage
@@ -421,7 +421,7 @@ def campaign_frame(
         protected = Image.new("L", size, 0)
         if box:
             ImageDraw.Draw(protected).rectangle(box, fill=255)
-        sector = DIRECTIONS.get(plan.get("sector"), DIRECTIONS["general"])
+        sector = DIRECTIONS.get(visual_sector(plan), DIRECTIONS["general"])
         if palette := art.get("print"):
             sector = {**sector, "ink": palette["ink"], "paper": palette["paper"]}
         marked = apply_lettering(
@@ -534,22 +534,32 @@ def campaign_frame(
         area = tuple(round(v * size[i % 2]) for i, v in enumerate(rect))
 
         def ink(bounds):
-            if (shot and plan.get("productNarration") is True and
-                    plan.get("output", {}).get("duration") == 15):
-                # The photo moves under the fixed type. A small opaque backing
-                # keeps the headline and offer readable throughout the push.
-                padding = max(2, round(min_edge * 0.006))
-                left, top, right, bottom = bounds
-                rect = (left - padding, top - padding, right + padding, bottom + padding)
-                draw.rounded_rectangle(rect, radius=padding, fill=(20, 20, 24, 218))
-                layer.info.setdefault("titleBackings", []).append((rect, padding))
-                return "#fffaf3"
-            if plan.get("videoBackground"):
-                return "#fff8ee"
-            region = scene.crop(bounds).resize((1, 1), Image.Resampling.BOX)
-            if palette := art.get("print"):
-                return palette["ink"]
-            return "#191519" if luminance(region.getpixel((0, 0))) > 0.27 else "#fff8ee"
+            narrated = shot and plan.get("productNarration") is True and plan.get("output", {}).get("duration") == 15
+            if not narrated and (shot or plan.get("kind") == "video") and not plan.get("videoBackground"):
+                # An average can hide a light-to-dark transition across one headline.
+                patch = scene.crop(bounds).convert("RGB").resize((20, 12), Image.Resampling.BOX)
+                levels = [luminance(pixel) for pixel in np.asarray(patch).reshape(-1, 3)]
+                low, high = np.percentile(levels, (12, 88))
+                dark = (low + 0.05) / (luminance((25, 21, 25)) + 0.05)
+                light = (luminance((255, 248, 238)) + 0.05) / (high + 0.05)
+                if max(dark, light) >= 4.5:
+                    return "#191519" if dark >= light else "#fff8ee"
+            elif not narrated:
+                if plan.get("videoBackground"):
+                    return "#fff8ee"
+                region = scene.crop(bounds).resize((1, 1), Image.Resampling.BOX)
+                if palette := art.get("print"):
+                    return palette["ink"]
+                if (preferred := (plan.get("posterRecipe") or {}).get("titleInk")) and rect == headline:
+                    return reference_style.readable_ink(region.getpixel((0, 0)), [preferred])
+                return "#191519" if luminance(region.getpixel((0, 0))) > 0.27 else "#fff8ee"
+            # Keep the letters legible over moving or mixed light.
+            padding = max(2, round(min_edge * 0.006))
+            left, top, right, bottom = bounds
+            backing = (left - padding, top - padding, right + padding, bottom + padding)
+            draw.rounded_rectangle(backing, radius=padding, fill=(20, 20, 24, 218))
+            layer.info.setdefault("titleBackings", []).append((backing, padding))
+            return "#fffaf3"
 
         ts.draw(draw, text, area, min_edge * points / 1080, role, ink)
 
@@ -578,7 +588,7 @@ def campaign_frame(
                 title, round(min_edge * points / 1080), title_role
             ) > w * (headline[2] - headline[0]):
                 title = re.sub(r"([，。！？：])", r"\1\n", title, count=1)
-        line(title, headline, points, title_role)
+        line(title, headline, points, (plan.get("posterRecipe") or {}).get("titleFace", title_role))
         # Full copy is included in copy.txt. The key visual carries its factual support.
         if copy.get("writingSkill", {}).get("posterHeadings"):
             line(copy.get("posterDeck", copy["body"]), support, 48, "body")

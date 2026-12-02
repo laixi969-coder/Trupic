@@ -45,8 +45,9 @@ def generate(cfg, prompt, size, reference=None):
         payload["image"] = f"data:{mime};base64,{encoded}"
     request = urllib.request.Request(
         cfg["imageUrl"], json.dumps(payload).encode(),
-        {"Authorization": "Bearer " + cfg["imageKey"], "Content-Type": "application/json"},
+        {"Content-Type": "application/json"},
     )
+    request.add_unredirected_header("Authorization", "Bearer " + cfg["imageKey"])
     reserve_provider_call("image")
     with urllib.request.urlopen(request, timeout=240) as response:
         raw = response.read(32_000_001)

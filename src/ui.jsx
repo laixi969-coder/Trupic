@@ -13,7 +13,7 @@ export const formats = {
   copy: { name: "推广文案", icon: FileText },
   video: { name: "宣传短片", icon: Clapperboard },
 };
-export const imageUrl = (id) => "/visuals/" + id + ".webp";
+export const imageUrl = (id) => "/visuals/" + id + ".webp?v=5";
 export const dateText = (value) =>
   new Date(value).toLocaleDateString("zh-CN", {
     month: "short",

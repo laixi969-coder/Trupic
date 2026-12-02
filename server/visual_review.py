@@ -64,7 +64,7 @@ def glyph_sample(placements, size):
     return box, mask, size, "".join(run for _, run, _ in placements)
 
 
-def product_geometry(size, asset):
+def product_geometry(size, asset, *, gallery_footer=None):
     """Map original normalized coordinates to the actual commercial photograph placement."""
     w, h = size
     with Image.open(asset) as im:
@@ -88,6 +88,14 @@ def product_geometry(size, asset):
                 - t * scale
             )
             return (x, y, x + aw * scale, y + ah * scale)
+    if gallery_footer is not None:
+        # Keep the entire merchant photograph clear of type in the gallery layouts.
+        bounds = (.53, .06, .96, .94) if w > h else (.05, .315, .95, .815 if gallery_footer else .965)
+        left, top, right, bottom = [round(v * size[i % 2]) for i, v in enumerate(bounds)]
+        scale = min((right - left) / aw, (bottom - top) / ah)
+        pw, ph = max(1, round(aw * scale)), max(1, round(ah * scale))
+        x, y = (left + right - pw) // 2, (top + bottom - ph) // 2
+        return x, y, x + pw, y + ph
     scale = min(w * (0.49 if w > h else 1) / aw, h * (0.82 if w > h else 0.51) / ah)
     pw, ph = max(1, round(aw * scale)), max(1, round(ah * scale))
     x = w - pw if w > h else (w - pw) // 2
@@ -413,7 +421,7 @@ def inspect_export(dest, layout, original, asset, region, copy, output):
                 issues.append("海报 · " + issue)
         actual_text = "".join(s[3] for s in entry["text"]) + "".join(c["text"] for c in entry.get("spoken", ()))
         expected_lines = (
-            [copy["title"], copy.get("terms")]
+            layout.get("requiredPosterWords", [copy["title"], copy.get("terms")])
             if index == 0
             else [copy["storyboard"][index - 1][key] for key in ("line", "caption")]
         )
@@ -421,7 +429,7 @@ def inspect_export(dest, layout, original, asset, region, copy, output):
         if any(normalize(v) not in normalize(actual_text) for v in expected_lines if v):
             issues.append(
                 ("海报" if not index else f"镜头 {index}")
-                + " · 标题、字幕或交易条件不完整"
+                + (" · 海报定稿未完整排出" if layout.get("requiredPosterWords") else " · 标题、字幕或交易条件不完整")
             )
         sample_ticks = {0} if index == 0 else {0, entry.get("frameCount",72)//2, entry.get("frameCount",72)-1}
         sample_ticks.update((cue["startFrame"] + cue["endFrame"] - 1)//2 - entry["startFrame"] for cue in entry.get("spoken", ()))

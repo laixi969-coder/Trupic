@@ -51,7 +51,7 @@ def visual_craft_for(plan, kind):
         score = (len(hits), sum(len(h) for h in hits))
         if score > best_score:
             best, best_score = method, score
-    return best
+    return best or VISUAL_CRAFT_METHODS.get(plan.get("posterRecipe", {}).get("craftMethod"))
 
 
 def study_for(plan, kind):

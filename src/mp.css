@@ -781,9 +781,10 @@
   border: 1px solid #d9e4d7;
 }
 .mp-peer-card img {
+  display: block;
   width: 78px;
-  height: 98px;
-  object-fit: cover;
+  height: 104px;
+  object-fit: contain;
   border-radius: 10px;
   flex-shrink: 0;
 }

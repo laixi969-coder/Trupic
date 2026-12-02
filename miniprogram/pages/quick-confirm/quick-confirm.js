@@ -5,7 +5,7 @@ Page({
   data: { plan: null, cost: 0, options: [], choice: "", busy: false, error: "" },
   onLoad() {
     const quick = getApp().globalData.quickPlan;
-    this.setData(quick ? { plan: quick.plan, cost: quick.plan.cost, delivery: quick.plan.deliveries.map((d) => d.label).join("、") } : { error: "方案已失效，请返回重新检查需求。" });
+    this.setData(quick ? { plan: quick.plan, cost: quick.plan.cost, options: quick.plan.recipeChoice ? [quick.plan.recipeChoice] : [], delivery: quick.plan.deliveries.map((d) => d.label).join("、") } : { error: "方案已失效，请返回重新检查需求。" });
   },
   async loadOptions() {
     if (this.data.busy) return;
@@ -15,7 +15,8 @@ Page({
         quote: this.data.plan.quote,
         previousTitles: this.data.options.map((o) => o.title),
       });
-      this.setData({ options: result.options, choice: "" });
+      const preset = this.data.plan.recipeChoice;
+      this.setData({ options: preset ? [preset, ...result.options] : result.options, choice: "" });
     } catch (e) {
       this.setData({ error: e.message });
     } finally {

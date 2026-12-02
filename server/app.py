@@ -1,4 +1,5 @@
 import datetime as dt
+import fcntl
 import hashlib
 import hmac
 import json
@@ -29,7 +30,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import creative_display, model, model_poster, moments, providers, personal_agent, merchant_blind
 from .film_edit import downloadable_edit
-from .copy_choices import apply_choice, choices_for_quote, selected_copy
+from .copy_choices import apply_choice, choices_for_quote, recipe_option, selected_copy
 from .background import make_scene
 from .creative import (
     CASES,
@@ -59,6 +60,7 @@ from .campaign import long_form, storyboard
 from .shot_detail import merchant_detail
 from .prompt_agent import apply_poster_layout, elevate_for_production, full_poster_prompt, optimize
 from .product_bundle import qualified_cutout, register as register_bundles
+from .poster_recipes import RECIPES, apply_recipe, matches_subject, selected_recipe
 from .auto_creation import register as register_creations
 from .auto_pipeline import shared_copy
 from .voice import register as register_voice
@@ -118,7 +120,12 @@ def fail_signin(key):
 
 
 def body():
-    return request.get_json(silent=True) or {}
+    if not request.is_json or request.content_length == 0:
+        return {}
+    value = request.get_json()
+    if not isinstance(value, dict):
+        raise ValueError("请求数据需要使用 JSON 对象。")
+    return value
 
 
 def string(val, limit=500):
@@ -184,17 +191,32 @@ def owner(c, table, id, t):
     return row
 
 
+def origin_parts(value):
+    try:
+        url = urlparse(value)
+        if (url.scheme in ("http", "https") and url.hostname and url.username is None
+                and not any((url.path, url.params, url.query, url.fragment))):
+            return url.scheme, url.hostname, url.port if url.port is not None else (443 if url.scheme == "https" else 80)
+    except ValueError:
+        pass
+    return None
+
+
 @app.before_request
 def protect():
     if request.path == "/api/fonts":
         request.max_content_length = 34 * 1024 * 1024
-    origin = request.headers.get("Origin")
-    if (
-        request.method not in ("GET", "HEAD", "OPTIONS")
-        and origin
-        and urlparse(origin).hostname != request.host.split(":")[0]
-    ):
-        abort(403, description="请从当前工作室提交操作。")
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        origin = request.headers.get("Origin")
+        if origin is not None:
+            scheme = request.scheme
+            if os.getenv("TRUPIC_TRUST_PROXY") == "1":
+                scheme = request.headers.get("X-Forwarded-Proto", scheme)
+            incoming = origin_parts(origin)
+            if not incoming or incoming != origin_parts(f"{scheme}://{request.host}"):
+                abort(403, description="请从当前工作室提交操作。")
+        elif request.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
+            abort(403, description="请从当前工作室提交操作。")
 
 
 @app.after_request
@@ -317,6 +339,11 @@ def pack(c, w, all_versions=False):
     )
 
 
+@app.get("/api/poster-recipes")
+def poster_recipes():
+    return jsonify(list(RECIPES.values()))
+
+
 @app.get("/api/state")
 def state():
     t = reqtenant()
@@ -358,8 +385,9 @@ def state():
         recs = weekly(c, t, prof, history(c, t))
         return jsonify(
             profile=prof,
-            posterStyles=[{"id": key, **value} for key, value in STYLES.items()],
-            posterExamples=industry_examples(),
+            posterStyles=[{"id": key, **value, "image": RECIPES["style-" + key]["image"]} for key, value in STYLES.items()],
+            posterExamples=[{**row, "image": RECIPES["industry-" + row["id"]]["image"]} for row in industry_examples()],
+            posterRecipes=list(RECIPES.values()),
             fonts=[
                 {"id": r["id"], **json.loads(r["info"])}
                 for r in c.execute(
@@ -605,6 +633,9 @@ def plan_spec(c, t, v, *, original_photo=False, agent_profile=None):
     ratio = string(v.get("ratio") or ("story" if kind == "video" else "portrait"))
     if len(brief) < 2 or kind not in COST or ratio not in SIZES:
         raise ValueError("请填写创作需求，并选择有效的作品类型和画幅。")
+    recipe = selected_recipe(v.get("recipeId"))
+    if recipe and kind != "poster":
+        raise ValueError("这张样张用于制作海报，请重新选择作品类型。")
     output = output_spec(kind, ratio, v.get("resolution"), v.get("dpi"))
     asset = string(v.get("asset"), 60)
     policy = string(v.get("assetMode"), 16)
@@ -616,7 +647,7 @@ def plan_spec(c, t, v, *, original_photo=False, agent_profile=None):
             kind != "copy"
             and not (original_photo and policy == "original")
             and json.loads(a["info"])["action"] == "主体抠图"
-            and not v.get("assetConfirmed")
+            and v.get("assetConfirmed") is not True
         ):
             raise ValueError("请先核对并确认商品主体及标识清晰完整。")
     region = v.get("identityRegion") if kind != "copy" else None
@@ -653,6 +684,8 @@ def plan_spec(c, t, v, *, original_photo=False, agent_profile=None):
     promoted = string(v.get("promotedItem"), 80)
     if promoted:
         prof = {**prof, "product": promoted}
+        if recipe and brief == recipe["brief"] and not matches_subject(recipe, promoted):
+            brief = f"给{promoted}做一张海报，沿用所选样张的版式与用光。"
     rule = active_rule(c, t)
     retrieved = retrieve_method(c, brief, prof)
     if retrieved:
@@ -662,7 +695,7 @@ def plan_spec(c, t, v, *, original_photo=False, agent_profile=None):
         prof,
         [] if agent_profile is not None else history(c, t),
         rule,
-        string(v.get("reference")),
+        recipe.get("reference", "") if recipe else string(v.get("reference")),
         string(v.get("facts"), 250),
     )
     ref = c.execute(
@@ -677,6 +710,8 @@ def plan_spec(c, t, v, *, original_photo=False, agent_profile=None):
         plan["briefGoal"] = plan["businessGoal"]
     plan["output"] = output
     plan["kind"] = kind
+    if recipe:
+        apply_recipe(plan, recipe, asset, promoted)
     if kind in ("poster", "video") and v.get("visualDetail") is not None:
         plan["markedDetail"] = merchant_detail(v, DATA / t / "assets" / asset / "original.png" if asset else None)
     if kind in ("poster", "video"):
@@ -691,7 +726,9 @@ def plan_spec(c, t, v, *, original_photo=False, agent_profile=None):
         plan["lettering"] = string(v.get("lettering") or "auto")
         if plan["lettering"] not in LETTERING_OPTIONS:
             raise ValueError("请选择支持的图形文字组合。")
-        plan["design"] = choose_style(plan, string(v.get("posterStyle") or "auto"))
+        plan["design"] = choose_style(plan, recipe["style"] if recipe else string(v.get("posterStyle") or "auto"))
+        if recipe:
+            plan["layoutOverride"] = True
         if plan["design"]["id"] == "ipscene" and not asset:
             raise ValueError("请先上传品牌角色参考图，才能保留角色的轮廓、配件和颜色。")
         font_id = string(v.get("fontId") or "profile", 64)
@@ -754,6 +791,7 @@ def preview():
         draft = draft_copy(s["plan"])
         apply_poster_layout(s["plan"], draft)
         poster_prompt = full_poster_prompt(s["plan"], draft)
+    token = quotes.dumps({"tenant": t, "spec": s, "cost": cost})
     return jsonify(
         plan=creative_display.creation_plan(s["plan"]),
         fullPosterPrompt=poster_prompt,
@@ -762,7 +800,8 @@ def preview():
         kind=s["kind"],
         ratio=s["ratio"],
         engine=model.engine_name() or "未启用文字模型",
-        quote=quotes.dumps({"tenant": t, "spec": s, "cost": cost}),
+        recipeChoice=recipe_option(quotes, token, s, single=True),
+        quote=token,
     )
 
 
@@ -902,10 +941,8 @@ def enqueue(t, v, work=None, *, moment=False, agent_reserve=None):
             cost = pricing.quoted_cost(s) if v.get("quote") and not moment else pricing.snapshot(s, pricing.current(c))
             work = ident()
             nxt = 1
-            if moment and (type(v.get("confirmedCost")) is not int or v["confirmedCost"] != cost or v.get("confirmed") is not True):
-                raise ValueError("本次用量已更新，请查看按钮上的积分后再制作。")
-            if cost and (v.get("confirmedCost") != cost or not v.get("confirmed")):
-                raise ValueError("请确认本次积分用量后再制作。")
+            if (moment or cost) and (type(v.get("confirmedCost")) is not int or v["confirmedCost"] != cost or v.get("confirmed") is not True):
+                raise ValueError("本次用量已更新，请查看按钮上的积分后再制作。" if moment else "请确认本次积分用量后再制作。")
         enough(c, t, cost)
         id = ident()
         if agent_reserve:
@@ -989,7 +1026,7 @@ def make_revision_quote(t, id, v):
         selection = None
         if spec["plan"].get("posterOutput") == "model":
             additions = isinstance(instruction, dict) and "approvedAddition" in instruction
-            channel, cfg = model_poster.connection(bool(spec.get("asset") or action == "region" or additions))
+            channel, cfg = model_poster.connection(bool(spec.get("asset") or model_poster.gallery_reference(spec["plan"]) or action == "region" or additions))
             selection = dict(channel=channel, provider=cfg["provider"], model=cfg["model"])
         elif cp.get("modelPosterEngine") and action in ("layout", "image", "ratio", "redesign", "edit", "shorten", "revision"):
             channel, cfg = model_poster.connection(bool(spec.get("asset")))
@@ -1010,15 +1047,24 @@ def revise(id):
 
 def produce(id):
     from .store import model_job
-    token = model_job.set(id)
-    with ACTIVE_LOCK:
-        ACTIVE.add(id)
-    try:
-        return produce_job(id)
-    finally:
+    with db() as c:
+        job = c.execute("SELECT tenant,work,version FROM job WHERE id=? AND state='queued'", (id,)).fetchone()
+    if not job:
+        return
+    dest = DATA / job["tenant"] / "works" / job["work"] / str(job["version"])
+    dest.mkdir(parents=True, exist_ok=True)
+    # Separate servers can share the queue, finished pixels and provider checkpoints.
+    with (dest / ".worker.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        token = model_job.set(id)
         with ACTIVE_LOCK:
-            ACTIVE.discard(id)
-        model_job.reset(token)
+            ACTIVE.add(id)
+        try:
+            return produce_job(id)
+        finally:
+            with ACTIVE_LOCK:
+                ACTIVE.discard(id)
+            model_job.reset(token)
 
 
 def worker_alive(pid, claimed=None):
@@ -1109,7 +1155,9 @@ def produce_job(id):
 
     def stage(message):
         with db(True) as c:
-            c.execute("UPDATE job SET stage=? WHERE id=?", (message, id))
+            if not c.execute("UPDATE job SET stage=? WHERE id=? AND state='running' AND worker_pid=?",
+                             (message, id, os.getpid())).rowcount:
+                raise ValueError("任务已由其他制作进程接手。")
 
     try:
         stage("正在准备素材和文案")
@@ -1179,7 +1227,7 @@ def produce_job(id):
                 c.execute("UPDATE job SET copy_checkpoint=?,spec=? WHERE id=?", (dump(cp), dump(s), id))
         if s["kind"] == "poster" and p.get("posterOutput") == "model":
             stage("正在用图像模型绘制整张海报和文字")
-            reference = ap.with_name("original.png") if ap else None
+            reference = ap.with_name("original.png") if ap else model_poster.gallery_reference(p)
             if source := s.get("posterCopySource"):
                 reference = DATA / t / "works" / source["work"] / str(source["version"]) / "poster.png"
                 cp["fullPosterPrompt"] += "\n以附上的原版海报为底稿，保留照片、标题、品牌和颜色，在原版读区补进本轮定稿。"
@@ -1217,6 +1265,8 @@ def produce_job(id):
             cfg = economy_config()
             p["videoBackground"] = str(prepare_background(dest, p, cp, cfg=cfg))
             background, visual_engine = None, cfg["model"]
+        elif s["kind"] == "poster" and p.get("posterRecipe") and p.get("posterOutput") == "layered":
+            background, visual_engine = None, "商品原图排版" if ap else "同款底图与文字排版"
         elif (n == 1 or s.get("regenerateModelPoster")) and p.get("modelPoster"):
             background, visual_engine = None, "商品分层排版"
         elif s.get("regionEdit"):
@@ -1604,14 +1654,17 @@ def produce_job(id):
         app.logger.exception("Generation failed for %s", id)
         msg = str(e) if isinstance(e, ValueError) else "制作中断，已保留需求。请重试。"
         with db(True) as c:
-            wallet.finish(c,t,id,False)
-            c.execute("UPDATE job SET state='failed',error=? WHERE id=?", (msg, id))
+            if c.execute("UPDATE job SET state='failed',error=?,stage=NULL WHERE id=? AND state='running' AND worker_pid=?",
+                         (msg, id, os.getpid())).rowcount:
+                wallet.finish(c,t,id,False)
 
 
 def finish_version(j, s, cp, checks, dest):
     id, t, work, n = j["id"], j["tenant"], j["work"], j["version"]
     p = s["plan"]
     with db(True) as c:
+        if not c.execute("SELECT 1 FROM job WHERE id=? AND state='running' AND worker_pid=?", (id, os.getpid())).fetchone():
+            return
         object_storage.enqueue(c,dest,["poster.png","model-poster.png","offer-poster.png","copy.txt","poster.svg","video.mp4","edit.zip","open-design.zip","captions.srt"])
         if n == 1:
             c.execute(
@@ -1646,7 +1699,7 @@ def finish_version(j, s, cp, checks, dest):
                 (t, id, -j["cost"], LABEL[s["kind"]] + " · " + cp["title"], now()),
             )
         c.execute(
-            "UPDATE job SET state='complete',error=NULL,copy_checkpoint=NULL WHERE id=?",
+            "UPDATE job SET state='complete',error=NULL,stage=NULL,copy_checkpoint=NULL WHERE id=?",
             (id,),
         )
 
@@ -2357,6 +2410,8 @@ def admin_action(action):
 @app.get("/<path:path>")
 def site(path=""):
     dist = ROOT / "dist"
+    if path.startswith(("designs/", "visuals/")):
+        return send_from_directory(dist if (dist / path).is_file() else ROOT / "public", path)
     if not (dist / "index.html").exists():
         return "请先运行 npm run build，或使用 npm run dev。", 503
     if path.startswith("api/"):
