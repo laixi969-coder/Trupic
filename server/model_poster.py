@@ -73,6 +73,24 @@ def plan_draft(spec):
     brief = plan["original"]
     affirmative = visual_requests(brief.replace("无需", "不要"))
     explicit = EXPLICIT.search(affirmative) or NO_LOCAL_LAYOUT.search(brief)
+    art_title = plan.get("artTitleRequested") or re.search(r"独立(?:艺术)?标题层|艺术字标题|艺术标题层", affirmative)
+    if art_title and not NO_MODEL.search(brief) and not explicit and not plan.get("brandType") and not plan.get("titleTypeface"):
+        if not spec.get("asset") and not gallery_reference(plan):
+            raise ValueError("请上传商品照片或选择有底图的样张，用于合成独立艺术标题。")
+        if not plan.get("posterRecipe"):
+            from .poster_recipes import RECIPES
+            template = RECIPES["style-product"]
+            plan["posterRecipe"] = {k: template[k] for k in ("id", "style", "titleFace", "titleInk", "typesetting")}
+            plan["posterRecipe"].update(name="实拍艺术标题", prompt="按原图的光向和实物轮廓安排标题。", layout="标题沿实物细节分出主次。")
+        channel, cfg = connection(False)
+        plan["artTitleModel"] = dict(channel=channel, provider=cfg["provider"], model=cfg["model"])
+        plan["posterOutput"] = "art-title"
+        plan.pop("modelPoster", None)
+        return
+    if plan.get("posterStudy") and spec.get("asset") and not explicit:
+        plan["posterOutput"] = "layered"
+        plan.pop("modelPoster", None)
+        return
     if (plan.get("brandType") or plan.get("titleTypeface")) and not explicit:
         # Only the typesetter loads the merchant's actual font file.
         plan.pop("modelPoster", None)

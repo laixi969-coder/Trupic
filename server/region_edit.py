@@ -189,11 +189,15 @@ def save_layout(folder, layout):
     import zipfile
 
     frame = layout["frames"][0]
-    data = {k: frame[k] for k in ("size", "product", "subjectBounds") if k in frame}
+    data = {k: frame[k] for k in ("size", "product", "subjectBounds", "portraitLight") if k in frame}
     data.update(fonts=layout["fonts"], fallback=layout["fallback"], text=[])
     with zipfile.ZipFile(
         folder / "poster-layout.zip", "w", zipfile.ZIP_DEFLATED
     ) as package:
+        if (ink := frame.get("photoInk")) is not None:
+            encoded = io.BytesIO()
+            ink.save(encoded, "PNG")
+            package.writestr("photo-ink.png", encoded.getvalue())
         for i, (box, mask, size, text) in enumerate(frame["text"]):
             buf = io.BytesIO()
             mask.save(buf, "PNG")
@@ -210,10 +214,18 @@ def original_layout(source, dest, copy):
         return None
     with zipfile.ZipFile(archive) as package:
         data = json.loads(package.read("layout.json"))
+        ink = None
+        if "photo-ink.png" in package.namelist():
+            with Image.open(io.BytesIO(package.read("photo-ink.png"))) as stored:
+                ink = stored.copy()
         samples = []
         for i, (box, size, text) in enumerate(data["text"]):
             with Image.open(io.BytesIO(package.read(f"{i}.png"))) as im:
                 samples.append((tuple(box), im.copy(), size, text))
+    if copy.get("titleArtReview") and (source / "title-layer.png").is_file():
+        import shutil
+        dest.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / "title-layer.png", dest / "title-layer.png")
     with Image.open(source / "poster.png") as im:
         preview = im.convert("RGB").resize((160, 160))
     frame = dict(
@@ -221,6 +233,8 @@ def original_layout(source, dest, copy):
         size=tuple(data["size"]),
         product=data.get("product"),
         subjectBounds=data.get("subjectBounds"),
+        photoInk=ink,
+        portraitLight=data.get("portraitLight", False),
         movement=0,
         preview=preview,
     )

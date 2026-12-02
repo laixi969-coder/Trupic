@@ -22,6 +22,133 @@ class GalleryTests(TestCase):
         with studio.db(True) as c:
             wallet.grant(c, self.state["workspace"], "同款测试", "gallery-test:" + self.state["workspace"], 160)
 
+    def test_art_title_png_is_a_separate_owned_layer_and_svg_uses_the_verified_ink(self):
+        from PIL import ImageDraw, ImageFont
+        from server.typography import SANS
+
+        row = next(r for r in self.state["posterRecipes"] if r["id"] == "style-product")
+        def generate(folder, selection, instruction, original, output):
+            self.assertIsNone(original)
+            self.assertIn("你来压", instruction)
+            folder.mkdir(exist_ok=True, parents=True)
+            page = Image.new("RGB", (1024, 1024))
+            pen = ImageDraw.Draw(page)
+            for center, phrase in ((256,"你来压，"), (768,"我来接咖啡")):
+                pen.text((512,center), phrase, font=ImageFont.truetype(str(SANS),96), anchor="mm", fill="white")
+            page.save(folder/"model-poster.png")
+        with patch.object(model_poster, "connection", return_value=("image",dict(provider="test",model="title"))), \
+             patch.object(model_poster, "render_draft", side_effect=generate), \
+             patch.object(model_poster, "review_words", side_effect=lambda tile, ref, words: {"status": "matched", "readback": words}):
+            preview = post(self.client, "preview", brief=row["brief"], recipeId=row["id"], kind="poster",fontId="art-title").json
+            self.assertEqual(preview["plan"]["posterOutput"], "art-title")
+            self.assertIn("黑纸", preview["recipeChoice"]["fullPosterPrompt"])
+            with patch.object(studio.pool, "submit"):
+                job = post(self.client,"jobs",quote=preview["quote"],copyChoice=preview["recipeChoice"]["token"],
+                           confirmedCost=preview["cost"],confirmed=True,requestKey="art-title-test").json
+            studio.produce(job["id"])
+        status = self.client.get("/api/jobs/"+job["id"]).json
+        self.assertEqual(status["state"],"complete",status.get("error"))
+        v = self.client.get("/api/works/"+job["work"]).json["versions"][0]
+        self.assertEqual(v["titleArtReview"]["status"],"matched",v["titleArtReview"])
+        with self.client.get(v["titleLayer"]) as data, Image.open(io.BytesIO(data.data)) as image:
+            self.assertEqual((image.mode,image.size),("RGBA",(1080,1440)))
+            self.assertEqual(image.getchannel("A").getextrema(),(0,255))
+        with self.client.get(v["designSource"]) as svg:
+            self.assertIn(b'id="title-art"',svg.data)
+        run = studio.ident()
+        with studio.db(True) as c:
+            items = studio.dump([{"job":job["id"], "label":"海报"}])
+            c.execute("INSERT INTO creative_run VALUES(?,?,?,?,?,?,?,?)",
+                      (run, self.state["workspace"], run, "艺术标题", "", "{}", items, studio.now()))
+        result = self.client.get("/api/creations/" + run)
+        self.assertEqual(result.json["items"][0]["titleLayer"], v["titleLayer"])
+        from zipfile import ZipFile
+        with self.client.get(result.json["download"]) as response, ZipFile(io.BytesIO(response.data)) as archive:
+            self.assertEqual(set(archive.namelist()), {"01-海报.png", "01-海报-透明标题.png"})
+        outsider = studio.app.test_client()
+        outsider.get("/api/state")
+        self.assertIn(outsider.get(v["titleLayer"]).status_code,(403,404))
+
+    def test_art_readback_rejects_extra_or_missing_characters_and_preserves_copy(self):
+        from server.title_art import TitleArt
+        from server.gallery_layout import compose
+        from server.poster_recipes import RECIPES
+        from server.typography import Typesetter
+        from tempfile import TemporaryDirectory
+        row = RECIPES["style-product"]
+        plan = dict(artTitleModel={"model":"fixture"},posterRecipe=row,scenePhoto="gallery/style-product")
+        draft = dict(title=row["sampleTitle"],cta=row["sampleClosing"])
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "title-draft"
+            folder.mkdir()
+            Image.new("RGB",(512,512),"white").save(folder/"model-poster.png")
+            maker = TitleArt(tmp,plan)
+            with patch.object(model_poster,"render_draft"), patch.object(model_poster,"review_words", return_value={"status":"matched","readback":["多了一个字"]}):
+                _,overlay,_ = compose((540,720),plan,draft,None,None,Typesetter(),maker)
+            self.assertEqual(maker.receipt["status"],"typeset")
+            self.assertTrue(maker.layer.getbbox())
+            self.assertNotEqual(overlay.tobytes(),maker.layer.tobytes())
+            self.assertEqual(draft["title"],row["sampleTitle"])
+
+    def test_selective_print_and_portrait_treatments_preserve_source_coordinates(self):
+        from server.gallery_layout import compose, measure_surface, safe_zones
+        from server.poster_recipes import RECIPES
+        from server.typography import Typesetter
+        from server.visual_studies import prepare, portrait_light
+        photo = Path("server/scenes/gallery/style-product.webp")
+        row = RECIPES["style-product"]
+        with Image.open(photo) as raw:
+            original = raw.convert("RGB")
+            surface = measure_surface(original, protected=[.1,.2,.35,.6])
+        self.assertTrue(safe_zones(surface["zones"], [.1,.2,.35,.6]))
+        outputs = []
+        for request,mode in (("新品极简小志","zine"),("手作市集双色解构","duotone"),("门店人像氛围","portrait")):
+            plan = {"original":request}
+            prepare(plan, str(photo))
+            self.assertEqual(plan["posterStudy"],mode)
+            model_poster.plan_draft({"kind":"poster", "asset":str(photo), "plan":plan})
+            self.assertEqual(plan["posterOutput"], "layered")
+            scene,overlay,box = compose((540,720),plan,{"title":row["sampleTitle"],"cta":row["sampleClosing"]},photo,None,Typesetter())
+            self.assertTrue(overlay.getbbox())
+            x,y,r,b = box
+            reference = portrait_light(original) if mode == "portrait" else original
+            self.assertEqual(scene.crop(box).tobytes(),reference.resize((r-x,b-y),Image.Resampling.LANCZOS).tobytes())
+            outputs.append(scene.tobytes())
+        self.assertEqual(len(set(outputs)),3)
+
+    def test_reopened_layout_proves_only_recorded_ink_changed_the_photo(self):
+        from tempfile import TemporaryDirectory
+        from server import region_edit, visual_review
+        from server.visual_studies import portrait_light
+
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            original = folder / "original.png"
+            with Image.open("server/scenes/gallery/style-product.webp") as source:
+                source.convert("RGB").resize((240, 320)).save(original)
+            with Image.open(original) as photo:
+                canvas = portrait_light(photo)
+            ink = Image.new("RGBA", canvas.size)
+            ink.paste("white", (8, 8, 14, 14))
+            canvas.paste(ink, mask=ink.getchannel("A"))
+            canvas.save(folder / "poster.png", dpi=(96, 96))
+            source_layout = dict(frames=[dict(text=[], size=canvas.size, product=(0, 0, *canvas.size),
+                                               photoInk=ink, portraitLight=True)], fonts=[], fallback=[])
+            region_edit.save_layout(folder, source_layout)
+            copy = {"title":"", "body":"", "cta":""}
+            dest = folder / "reopened"
+            layout = region_edit.original_layout(folder, dest, copy)
+            output = dict(width=240, height=320, dpi=96)
+
+            def issues(region=None):
+                canvas.save(dest / "poster.png", dpi=(96, 96))
+                return visual_review.inspect_export(dest, layout, original, original, region, copy, output)
+
+            self.assertEqual(issues(), [])
+            self.assertIn("海报 · 文字遮住指定保真区域", issues([0, 0, .1, .1]))
+            canvas.putpixel((120, 170), (1, 2, 3))
+            self.assertIn("海报 · 商品原图像素发生改动", issues())
+
     def test_every_cover_has_a_printable_recipe_and_signed_visual_prompt(self):
         rows = self.client.get("/api/poster-recipes").json
         self.assertEqual(rows, self.state["posterRecipes"])
@@ -198,6 +325,8 @@ class GalleryTests(TestCase):
         self.assertNotIn(row["sampleClosing"], choice["fullPosterPrompt"])
 
     def test_copy_without_a_gallery_recipe_reviews_the_reason_for_the_closing(self):
+        photo = {"sourceReview": {"surface": {"relation": "手柄压下后，咖啡落进玻璃杯。"}}}
+        self.assertIn("咖啡落进玻璃杯", wenan.photo_observation(photo))
         draft = dict(title="窗边这一抹青", body="光落在青瓷杯壁上。", cta="转半圈杯子，看窗光往哪边走。")
         with patch.object(model, "engine_name", return_value="writer"):
             for brief in ("给青瓷杯写一条闭环文案", "给青瓷杯写一段邀请顾客到店的文案"):

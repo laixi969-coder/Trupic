@@ -246,6 +246,8 @@ def task_view(c, services, row):
             "offerPoster",
             "modelPoster",
             "modelPosterReview",
+            "titleLayer",
+            "titleArtReview",
             "offerReadback",
             "post",
             "text",

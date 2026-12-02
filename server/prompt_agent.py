@@ -29,7 +29,7 @@ TREATMENTS = {
 
 def apply_poster_layout(plan, copy):
     """Resolve the first draft against its actual copy before rendering or preview."""
-    if plan.get("posterOutput") == "model" and haibao.selected(plan):
+    if plan.get("artTitleModel") or plan.get("posterStudy") or (plan.get("posterOutput") == "model" and haibao.selected(plan)):
         return
     decision = poster_reading(plan, copy)
     if not decision:
@@ -84,6 +84,15 @@ def full_poster_prompt(plan, copy):
     reading = plan.get("promptBrief", {}).get("reading", {})
     ratio = RATIO_NAMES.get(output.get("ratio") or plan.get("ratio"), "")
     subject = reading.get("product") or plan["subject"]
+    if plan.get("artTitleModel"):
+        from .gallery_layout import split_heading
+        from .title_art import prompt as art_prompt
+        recipe = plan["posterRecipe"]
+        surface = (plan.get("sourceReview") or {}).get("surface") or recipe.get("surface") or {}
+        parts = split_heading(copy["title"], recipe["typesetting"]["title"])
+        design = art_prompt(parts, (plan.get("design") or {}).get("titleFace") or recipe["titleFace"],
+                            surface.get("relation") or recipe.get("layout", ""))
+        return design + "\n合成阶段按实物、留白和所选画幅定位。以真实字体排印其余定稿：\n" + "\n".join(w for w in poster_words(plan, copy) if w != copy["title"])
     brief = [f"为「{subject}」设计一张完整的中文广告海报，{ratio}，目标尺寸 {output['width']} × {output['height']}。"]
     if plan.get("visualSource") in ("cutout", "photograph"):
         brief.append("以参考原图为准，逐处保留这款商品的轮廓、原色、部件与实物标识，光影沿原有表面延展。")
@@ -95,6 +104,9 @@ def full_poster_prompt(plan, copy):
             brief.append("版式参考：" + recipe["layout"])
         if recipe.get("photoDirection"):
             brief.append("以所附样张底图为视觉参考，" + recipe["photoDirection"])
+    if study_mode := plan.get("posterStudy"):
+        from .visual_studies import DIRECTIONS
+        brief.append(DIRECTIONS[study_mode])
     face = plan.get("design", {}).get("titleFace")
     if face in FACES:
         brief.append(type_guidance(face))
@@ -102,6 +114,8 @@ def full_poster_prompt(plan, copy):
         brief.append("商家指定的品牌字体为「" + plan["brandType"]["name"] + "」。标题字形以此为准。")
     if plan.get("posterOutput") == "model" and not haibao.selected(plan):
         brief.append("请在输出图像中直接排印定稿汉字。主标题、正文、价格和条件都由你完成排版，成图即供商家发布。")
+    if surface := (plan.get("sourceReview") or {}).get("surface"):
+        brief.append(f"本次实拍的图文关系：{surface['relation']}。分别依据原图归一化位置 {surface['first']} 和 {surface['second']} 安排两段标题，避开实物标识。")
     detail = plan.get("markedDetail") or (plan.get("sourceReview") or {}).get("visualDetail") or {}
     if label := detail.get("label"):
         brief.append("原图取景重点为「" + label + "」。")
@@ -402,6 +416,14 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
         art_direction = direct(plan, reading["style"], product, reading["focus"])
         if refinements.get("image"):
             art_direction["modelConcept"] = refinements["image"]
+        surface = (plan.get("sourceReview") or {}).get("surface")
+        if surface and plan.get("posterRecipe") and not plan["posterRecipe"].get("typePosition"):
+            relation = "按本次实拍排字：" + surface["relation"].rstrip("。") + "。靠近细节的背景承接定稿，不遮住主体与标识。"
+            plan["posterRecipe"]["layout"] = relation
+            art_direction["concept"] = art_direction["modelConcept"] = relation
+        if study_mode := plan.get("posterStudy"):
+            from .visual_studies import DIRECTIONS
+            art_direction["concept"] = art_direction["modelConcept"] = DIRECTIONS[study_mode]
         plan["posterArt"] = art_direction
         visual = art_direction["concept"]
         if out:
@@ -460,6 +482,8 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
             f"以「{product}」为主体，总时长 {dur} 秒。{beat}"
             f"{COMMERCIAL_VIDEO_AESTHETIC}镜头节奏采用{PACE[reading['pace']]}。"
         )
+    if "video" in prompts and plan.get("videoReference"):
+        prompts["video"] += " 参考片首镜建立空间，中镜交代新关系，末镜在与行动句有关的可见细节上停留。实拍动作以实际素材为准。"
     if "video" in prompts and action:
         prompts["video"] += "末镜清楚显示本次" + action["goal"] + "行动。"
     if "video" in prompts and wenan.no_cta(plan):

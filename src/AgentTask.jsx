@@ -427,6 +427,8 @@ export default function AgentTask({
                   </a>
                 )}
                 {i.offerPoster && <a className="secondary agent-copy-btn" href={i.offerPoster} download>保存活动海报</a>}
+                {i.titleLayer && <a className="secondary agent-copy-btn" href={i.titleLayer} download>保存透明标题 PNG</a>}
+                {i.titleArtReview && <p>{i.titleArtReview.reason}</p>}
                 {i.modelPoster && <a className="secondary agent-copy-btn" href={i.modelPoster} download>保存模型创意稿</a>}
                 {i.post && <a className="secondary agent-copy-btn" href={i.post} download>保存发布配文</a>}
                 {i.text && (

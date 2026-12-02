@@ -9,6 +9,8 @@ from .poster_faces import FACES, OPTIONS, requested_face, type_guidance
 
 
 def gallery_recipes():
+    from .title_art import prompt as art_prompt
+    from .gallery_layout import split_heading
     recipes = {}
 
     def add(key, group, name, category, image, style, prompt, **settings):
@@ -19,13 +21,16 @@ def gallery_recipes():
                          "\n美术指导：" + photo["layout"] + "\n" + type_guidance(photo["titleFace"]) + "\n" + craft["visual"] +
                          "\n逐字排印两项定稿。第一项作主标题，第二项按画面里的视觉落点收尾。保留标点，无额外文字或水印。\n"
                          + photo["title"] + "\n" + photo["closing"])
+        title_prompt = art_prompt(split_heading(photo["title"], photo["typesetting"]["title"]), photo["titleFace"],
+                                  (photo.get("surface") or {}).get("relation") or photo["layout"])
         first = ("上传品牌角色原图，填写这次的场景和动作。" if style == "ipscene"
                  else "换成本店的商品和需求，可上传商品实拍图。")
-        recipes[key] = dict(id=key, group=group, name=name, category=category, image=image + "?v=6",
+        recipes[key] = dict(id=key, group=group, name=name, category=category, image=image + ("?v=7" if key == "style-product" else "?v=6"),
                             brief=photo["brief"], style=style, prompt=prompt, layout=photo["layout"],
                             photoPrompt=photo_prompt, samplePrompt=sample_prompt, sampleTitle=photo["title"],
                             sampleClosing=photo["closing"], copyDirection=photo["copyDirection"], craftMethod=craft["id"], transfer=photo["transfer"],
                             titleInk=photo["titleInk"], titleFace=photo["titleFace"], typesetting=photo["typesetting"],
+                            surface=photo.get("surface"), artTitleAvailable=style != "ipscene", artTitlePrompt=title_prompt,
                             fontName=FACES[photo["titleFace"]][0], typeGuide=type_guidance(photo["titleFace"]), fontOptions=OPTIONS,
                             steps=[first, "可沿用样张标题，在需求里写主标题用「你的标题」，或让助理写稿。选定文案后确认积分。",
                                    "按报价中的制作方式生成整张海报，核对文字、商品和画幅后保存 PNG。"],
@@ -95,6 +100,8 @@ def apply_recipe(plan, recipe, asset, promoted):
         if plan["original"] == recipe["brief"] or type_only or re.search(r"沿用样张(?:定稿|标题|文案)", plan["original"]):
             plan["posterRecipe"]["sampleTitle"] = recipe["sampleTitle"]
         if not asset and recipe["style"] != "ipscene":
+            if photo.get("surface"):
+                plan["posterRecipe"]["surface"] = photo["surface"]
             plan["scenePhoto"] = "gallery/" + recipe["id"]
             plan["posterRecipe"]["photoPrompt"] = recipe["photoPrompt"]
             plan["posterRecipe"]["photoDirection"] = photo["prompt"]

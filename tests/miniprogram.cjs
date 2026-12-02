@@ -241,6 +241,16 @@ test(
     gallery.togglePhotoPrompt();
     assert.equal(gallery.data.showPhotoPrompt, true);
     assert.match(gallery.data.selected.photoPrompt, /菱纹玻璃杯/);
+    gallery.pickFont(input(gallery.data.selected.fontOptions.length + 1));
+    assert.equal(gallery.data.selected.fontId, "art-title");
+    assert.match(gallery.data.selected.previewPrompt, /黑纸/);
+    gallery.use();
+    assert.equal(app.globalData.sample.fontId, "art-title");
+    await home.onShow();
+    assert.equal(home.data.fontId, "art-title");
+    home.input(input("保留我的原创需求"));
+    route = "";
+    gallery.open(click({ id: "industry-tea" }));
     const fontIndex = gallery.data.selected.fontOptions.findIndex(f => f.id === "oblique") + 1;
     gallery.pickFont(input(fontIndex));
     assert.equal(gallery.data.selected.previewFont, "得意黑");
@@ -251,7 +261,7 @@ test(
     assert.equal(gallery.data.selected.id, "industry-tea");
     assert.equal(storage.get("trupic.draft").brief, "保留我的原创需求");
     assert.equal(route, "");
-    assert.equal(app.globalData.sample, undefined);
+    assert.equal(app.globalData.sample, null);
     confirmChange = true;
     gallery.use();
     await home.onShow();

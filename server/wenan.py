@@ -204,7 +204,8 @@ def concrete_exchange(review, title=""):
 def photo_observation(plan):
     source = plan.get("sourceReview") or {}
     detail = (plan.get("markedDetail") or source.get("visualDetail") or {}).get("label")
-    return "。".join(dict.fromkeys(v for v in (detail, source.get("reason")) if v))
+    relation = (source.get("surface") or {}).get("relation")
+    return "。".join(dict.fromkeys(v.rstrip("。") for v in (detail, relation, source.get("reason")) if v))
 
 
 def unconfirmed_channel(text, known):

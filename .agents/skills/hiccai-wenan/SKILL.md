@@ -3,7 +3,7 @@ name: hiccai-wenan
 description: 为品牌与产品创作、改写商业文案，包括广告语、海报、社媒、销售页、短视频、高端品牌表达、带社交货币的自传播文案与整合传播创意。根据传播目标、受众圈层、产品证据和媒介筛选创意，交付符合需求、具有品牌辨识度的成稿；适用于文案优化、洞察转创意及广告奖水准的创意打磨。
 metadata:
   version: 4.1.0
-  trupic_revision: 2
+  trupic_revision: 3
 ---
 
 # hiccai-wenan｜商业文案与品牌创意

@@ -203,7 +203,7 @@ Page({
     this.setData({ busy: true });
     try {
       const version = this.data.version;
-      const path = await api.download(event?.currentTarget?.dataset?.model ? version.modelPoster : version.download);
+      const path = await api.download(event?.currentTarget?.dataset?.titleLayer ? version.titleLayer : event?.currentTarget?.dataset?.model ? version.modelPoster : version.download);
       wx.showToast({ title: await saveToAlbum(path, this.data.work.kind === "video"), icon: "none" });
     } catch (e) {
       api.message(e);

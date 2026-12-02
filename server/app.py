@@ -310,6 +310,7 @@ def pack(c, w, all_versions=False):
                 asset=spec["asset"],
                 ratio=spec["ratio"],
                 poster=base + "/poster",
+                titleLayer=base + "/title-layer" if copy.get("titleArtReview") and (folder / "title-layer.png").is_file() else None,
                 modelPoster=base + "/model-poster" if copy.get("modelPosterEngine") else None,
                 offerPoster=base + "/offer-poster" if copy.get("merchantOfferProof") and w["kind"] == "video" else None,
                 post=base + "/post" if w["kind"] == "video" else None,
@@ -721,6 +722,11 @@ def plan_spec(c, t, v, *, original_photo=False, agent_profile=None):
     plan["kind"] = kind
     if recipe:
         apply_recipe(plan, recipe, asset, promoted)
+    if kind == "poster" and region:
+        plan["identityRegion"] = region
+    if kind == "poster":
+        from .visual_studies import prepare as prepare_study
+        prepare_study(plan, asset)
     if kind in ("poster", "video") and v.get("visualDetail") is not None:
         plan["markedDetail"] = merchant_detail(v, DATA / t / "assets" / asset / "original.png" if asset else None)
     if kind in ("poster", "video"):
@@ -736,6 +742,9 @@ def plan_spec(c, t, v, *, original_photo=False, agent_profile=None):
         if plan["lettering"] not in LETTERING_OPTIONS:
             raise ValueError("请选择支持的图形文字组合。")
         font_id = string(v.get("fontId") or "profile", 64)
+        if font_id == "art-title":
+            plan["artTitleRequested"] = True
+            font_id = "builtin"
         if font_id.startswith("face:"):
             selected_face = font_id.removeprefix("face:")
             if selected_face not in FACES:
@@ -848,6 +857,9 @@ def moment_spec(c, tenant, request):
         posterStyle="auto", ratio=ratio, resolution=1080, dpi=72, source="今天的朋友圈",
     ), original_photo=True)
     spec["plan"]["moment"] = dict(note=note, workflowVersion=2)
+    if spec["plan"].get("posterStudy") == "portrait":
+        spec["assetMode"] = "original"
+        spec["plan"]["visualSource"] = "photograph"
     if cutout:
         spec["plan"]["moment"]["roundSubject"] = moments.round_subject(info["path"])
     return spec
@@ -896,6 +908,10 @@ def enqueue(t, v, work=None, *, moment=False, agent_reserve=None):
             revisions.prepare(s, json.loads(r["copy"]), q["action"], q.get("ratio"), v.get("option", 0),q.get("instruction"),q.get("field"),q.get("region"))
             if isinstance(q.get("instruction"), dict) and "approvedAddition" in q["instruction"]:
                 s["posterCopySource"] = dict(work=work, version=q["base"])
+            s.pop("titleArtSourceVersion", None)
+            if art_selection := q.get("artTitleModel"):
+                s["plan"]["artTitleModel"] = art_selection
+                s["titleArtSourceVersion"] = q["base"]
             if selection := q.get("modelPoster"):
                 s["plan"]["modelPoster"] = selection
                 s["regenerateModelPoster"] = True
@@ -1037,7 +1053,10 @@ def make_revision_quote(t, id, v):
             if rewrite.get("reviewFlag"):
                 raise ValueError(rewrite.get("callError") or rewrite.get("revisionNote") or rewrite["reviewFlag"])
             spec["replacement"] = rewrite
-        selection = None
+        selection = art_selection = None
+        if spec["plan"].get("artTitleModel") and action != "region":
+            channel, cfg = model_poster.connection(False)
+            art_selection = dict(channel=channel, provider=cfg["provider"], model=cfg["model"])
         if spec["plan"].get("posterOutput") == "model":
             additions = isinstance(instruction, dict) and "approvedAddition" in instruction
             channel, cfg = model_poster.connection(bool(spec.get("asset") or model_poster.gallery_reference(spec["plan"]) or action == "region" or additions))
@@ -1048,7 +1067,7 @@ def make_revision_quote(t, id, v):
         cost = pricing.snapshot(spec, pricing.current(c), "revision")
         quote = quotes.dumps(dict(tenant=t, work=id, base=base, currentAtQuote=w["current"], action=action, rewrite=rewrite, ratio=v.get("ratio"),
                                   **({"approvalId": ident()} if action == "h3-background" else {}),
-                                  reuseFilm=reuse_film, endingPreview=wants_ending, modelPoster=selection,
+                                  reuseFilm=reuse_film, endingPreview=wants_ending, modelPoster=selection, artTitleModel=art_selection,
                                   pricingSnapshot=spec["pricingSnapshot"], cost=cost, instruction=instruction,field=v.get("field"),region=v.get("region"),duplicate=v.get("duplicate") is True), salt="revision")
         return dict(cost=cost, options=options, quote=quote, filmScope=film_scope, modelPoster=bool(selection), posterOutput=spec["plan"].get("posterOutput"),
                     changes={k:spec["replacement"].get(k) for k in ("title","body","cta","offer","terms")} if action in ("edit","revision","ending") else None)
@@ -1214,6 +1233,16 @@ def produce_job(id):
             if not (p.get("agentTask") and s.get("copySelected")) and (longer := long_form(p, cp)):
                 cp["longForm"] = longer
             cp["storyboard"] = storyboard(p, cp, ap)
+        if p.get("artTitleModel") and ap and p.get("visualSource") == "photograph":
+            from .gallery_layout import measure_surface
+            with Image.open(ap.with_name("original.png")) as photo:
+                review = p.setdefault("sourceReview", {})
+                review["surface"] = measure_surface(photo, review.get("surface"), s.get("identityRegion"), ap)
+                if not p["posterRecipe"].get("typePosition"):
+                    relation = review["surface"]["relation"].rstrip("。") + "。在与两个部件相邻的留白排标题，并读清收尾。"
+                    p["posterRecipe"]["layout"] = relation
+                    art = p.setdefault("posterArt", {})
+                    art["concept"] = art["modelConcept"] = relation
         if s["kind"] == "poster" and p.get("posterArt") and p.get("output"):
             if n == 1 or ("moment" in p and not s.get("regionEdit") and not p.get("layoutOverride")):
                 apply_poster_layout(p, cp)
@@ -1257,8 +1286,15 @@ def produce_job(id):
                 raise ValueError(visual["attempts"][-1]["issues"][0])
             finish_version(j, s, cp, checks, dest)
             return
+        if p.get("artTitleModel") and s.get("titleArtSourceVersion"):
+            master = dest.parent / str(s["titleArtSourceVersion"]) / "title-draft" / "model-poster.png"
+            target = dest / "title-draft" / "model-poster.png"
+            if master.is_file() and not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(master, target)
         if s["kind"] != "copy":
-            stage("正在生成视频画面" if s["kind"] == "video" else "正在准备海报画面")
+            stage("正在生成独立艺术标题并校字" if p.get("artTitleModel") else
+                  "正在生成视频画面" if s["kind"] == "video" else "正在准备海报画面")
         # "换一张" on a poster that has no real photo draws a new scene; the copy stays.
         new_scene = bool(s["kind"] == "poster" and not ap and p.get("visualSource") == "concept"
                          and p.get("layoutOverride") and s.get("variant", 0) > 0)
@@ -1279,7 +1315,7 @@ def produce_job(id):
             cfg = economy_config()
             p["videoBackground"] = str(prepare_background(dest, p, cp, cfg=cfg))
             background, visual_engine = None, cfg["model"]
-        elif s["kind"] == "poster" and p.get("posterRecipe") and p.get("posterOutput") == "layered":
+        elif s["kind"] == "poster" and p.get("posterRecipe") and p.get("posterOutput") in ("layered", "art-title"):
             background, visual_engine = None, "商品原图排版" if ap else "同款底图与文字排版"
         elif (n == 1 or s.get("regenerateModelPoster")) and p.get("modelPoster"):
             background, visual_engine = None, "商品分层排版"
@@ -1654,6 +1690,8 @@ def produce_job(id):
                     "detail": f"已核实 {dims[0]} × {dims[1]}、{output.get('duration',9)} 秒、24 fps 画面和声音轨道。",
                 }
             )
+        if report := cp.get("titleArtReview"):
+            checks.append(dict(label="独立标题层", detail=report["reason"]))
         cp.pop("modelPosterEngine", None)
         cp.pop("modelPosterReview", None)
         if (n == 1 or s.get("regenerateModelPoster")) and s["kind"] == "poster" and (selection := p.get("modelPoster")):
@@ -1679,7 +1717,7 @@ def finish_version(j, s, cp, checks, dest):
     with db(True) as c:
         if not c.execute("SELECT 1 FROM job WHERE id=? AND state='running' AND worker_pid=?", (id, os.getpid())).fetchone():
             return
-        object_storage.enqueue(c,dest,["poster.png","model-poster.png","offer-poster.png","copy.txt","poster.svg","video.mp4","edit.zip","open-design.zip","captions.srt"])
+        object_storage.enqueue(c,dest,["poster.png","title-layer.png","model-poster.png","offer-poster.png","copy.txt","poster.svg","video.mp4","edit.zip","open-design.zip","captions.srt"])
         if n == 1:
             c.execute(
                 "INSERT INTO work VALUES(?,?,?,?,?)", (work, t, s["kind"], 1, now())
@@ -1788,6 +1826,7 @@ def output(id, n, mode):
     file = {
         "poster": "poster.png",
         "model-poster": "model-poster.png",
+        "title-layer": "title-layer.png",
         "offer-poster": "offer-poster.png",
         "post": "copy.txt",
         "design-source": "poster.svg",
@@ -1800,14 +1839,15 @@ def output(id, n, mode):
         ],
     }.get(mode)
     path = DATA / t / "works" / id / str(n) / str(file)
-    if not file:
+    stored_copy = json.loads(r["copy"])
+    if not file or (mode == "title-layer" and not stored_copy.get("titleArtReview")):
         abort(404)
     if mode == "edit-source":
         path = downloadable_edit(path)
     suffix = "-OpenDesign.zip" if mode == "open-design-source" else path.suffix
-    filename = "响指出片-" + json.loads(r["copy"])["title"] + suffix
+    filename = "响指出片-" + stored_copy["title"] + ("-透明标题" if mode == "title-layer" else "") + suffix
     signed = None
-    if mode in ("download","design-source","edit-source","open-design-source","subtitles") and request.headers.get("X-Trupic-Native") != "1":
+    if mode in ("download","title-layer","design-source","edit-source","open-design-source","subtitles") and request.headers.get("X-Trupic-Native") != "1":
         with db() as c:
             signed = object_storage.download_url(c,path,filename)
     if not signed and not path.exists():
@@ -1825,7 +1865,7 @@ def output(id, n, mode):
         return response
     return send_file(
         path,
-        as_attachment=mode in ("download", "design-source", "edit-source", "open-design-source", "subtitles"),
+        as_attachment=mode in ("download", "title-layer", "design-source", "edit-source", "open-design-source", "subtitles"),
         download_name=filename,
         conditional=True,
     )

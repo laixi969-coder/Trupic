@@ -4,7 +4,8 @@ import { api, Modal } from "./ui.jsx";
 
 export function PosterRecipeDialog({ recipe, onClose, onUse }) {
   const [face, setFace] = useState("");
-  const preview = face ? `/api/poster-recipes/${recipe.id}/type/${face}.webp?v=6` : recipe.image;
+  const artwork = face === "art-title";
+  const preview = face && !artwork ? `/api/poster-recipes/${recipe.id}/type/${face}.webp?v=7` : recipe.image;
   const chosen = recipe.fontOptions?.find(font => font.id === face);
   return (
     <Modal title={recipe.name} wide onClose={onClose}>
@@ -19,12 +20,14 @@ export function PosterRecipeDialog({ recipe, onClose, onUse }) {
           {recipe.fontOptions && <label className="recipe-font">试排标题字体
             <select value={face} onChange={event => setFace(event.target.value)}>
               <option value="">样张用字 · {recipe.fontName}</option>
+              {recipe.artTitleAvailable && <option value="art-title">独立艺术标题 · 制作时生成</option>}
               {recipe.fontOptions.map(f => <option value={f.id} key={f.id}>{f.name}</option>)}
             </select>
           </label>}
+          {artwork && <p>制作时根据定稿设计字形，随海报提供透明标题 PNG。</p>}
           <details>
-            <summary>查看同款整图提示词</summary>
-            <p>{chosen ? recipe.samplePrompt.replace(recipe.typeGuide, chosen.guide) : recipe.samplePrompt}</p>
+            <summary>{artwork ? "查看独立标题提示词" : "查看同款整图提示词"}</summary>
+            <p>{artwork ? recipe.artTitlePrompt : chosen ? recipe.samplePrompt.replace(recipe.typeGuide, chosen.guide) : recipe.samplePrompt}</p>
           </details>
           <h3>画面提示词</h3>
           <p>{recipe.prompt}</p>
@@ -34,7 +37,7 @@ export function PosterRecipeDialog({ recipe, onClose, onUse }) {
           </details>
           <h3>制作步骤</h3>
           <ol>{recipe.steps.map(step => <li key={step}>{step}</li>)}</ol>
-          <button className="primary" onClick={() => onUse({ ...recipe, fontId: face ? "face:" + face : "profile" })}>做同款</button>
+          <button className="primary" onClick={() => onUse({ ...recipe, fontId: artwork ? "art-title" : face ? "face:" + face : "profile" })}>做同款</button>
         </div>
       </div>
     </Modal>
@@ -91,6 +94,7 @@ export function FontPicker({
         >
           {!profile && <option value="profile">跟随商家档案</option>}
           <option value={profile ? "" : "builtin"}>按版式配字</option>
+          {!profile && typefaces.length > 0 && <option value="art-title">独立艺术标题 · 制作时生成</option>}
           {typefaces.map(f => <option key={f.id} value={"face:" + f.id}>{f.name} · 标题</option>)}
           {fonts.map((f) => (
             <option key={f.id} value={f.id}>

@@ -16,6 +16,8 @@ def section(file, heading, root=ROOT):
 
 # Reference material is for the planner. The image model receives its chosen direction.
 PLANNING = re.sub(r"\[[^]]+\]\([^)]+\)", "", section("SKILL.md", "从简报排到画面")).replace("**", "")
+PHOTO_LETTERING = section("SKILL.md", "独立标题和商家自己的照片")
+TITLE_DRAWING = section("SKILL.md", "单独绘制标题字稿")
 LAYOUT = section("references/layout.md", "用实稿定网格").split("\n|", 1)[0].strip()
 COLOR = section("references/color.md", "起稿时做四个决定")
 MECHANISMS = (ROOT / "references/mechanisms.md").read_text(encoding="utf-8")
@@ -26,6 +28,8 @@ POSTER_BRIEF = section("references/posters.md", "生图提示词骨架", ROOT.pa
 
 def planner_guidance(plan):
     guidance = [direction(plan), PLANNING, LAYOUT, COLOR, MECHANISMS]
+    if plan.get("artTitleModel") or (plan.get("posterRecipe") and plan.get("visualSource") == "photograph"):
+        guidance.append(PHOTO_LETTERING)
     if re.search(r"杂志|编辑风|概念\s*(?:海报|KV)|展览|时装封面", plan["original"], re.I):
         guidance.append(EDITORIAL)
     if aesthetic := plan["skillPlan"].get("posterAesthetic"):

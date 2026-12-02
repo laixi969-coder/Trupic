@@ -1046,6 +1046,8 @@ function App() {
                     )}
                     {versionData.editSource && <a className="secondary" href={versionData.editSource} download>下载剪辑素材包</a>}
                     {versionData.subtitles && <a className="secondary" href={versionData.subtitles} download>下载口播字幕</a>}
+                    {versionData.titleLayer && <a className="secondary" href={versionData.titleLayer} download>下载透明标题 PNG</a>}
+                    {versionData.titleArtReview && <p>{versionData.titleArtReview.reason}</p>}
                     {versionData.designSource && <a className="secondary" href={versionData.designSource} download>下载分层 SVG</a>}
                     {versionData.modelPoster && <a className="secondary" href={versionData.modelPoster} download>下载模型创意稿</a>}
                     <a className="primary" href={versionData.download} download>
@@ -1579,7 +1581,7 @@ function App() {
             </div>
           </div>
           {preview.requiresCopyChoice && <CopyChoices key={preview.quote} quote={preview.quote} recipeChoice={preview.recipeChoice} value={chosenCopy?.quote === preview.quote ? chosenCopy.token : ""} onChange={setChosenCopy} disabled={!!busy} />}
-          {preview.plan.posterOutput === "model" ? <p>图像模型会绘制画面和定稿文字，生成整张海报。</p> : preview.plan.posterOutput === "layered" ? <p>本次使用商品原图或示意底图，按已选版式排印定稿。</p> : preview.plan.modelPoster && <p>本次同时交付模型整张创意稿与分层海报。</p>}
+          {preview.plan.posterOutput === "art-title" ? <p>单独生成标题，核对成图文字后交付透明标题 PNG。</p> : preview.plan.posterOutput === "model" ? <p>图像模型会绘制画面和定稿文字，生成整张海报。</p> : preview.plan.posterOutput === "layered" ? <p>本次使用商品原图或示意底图，按已选版式排印定稿。</p> : preview.plan.modelPoster && <p>本次同时交付模型整张创意稿与分层海报。</p>}
           <OptimizedBrief
             plan={preview.plan}
             fullPosterPrompt={preview.requiresCopyChoice ? (chosenCopy?.quote === preview.quote && chosenCopy.fullPosterPrompt) : preview.fullPosterPrompt}

@@ -9,9 +9,10 @@ from .posters import luminance
 from . import reference_style
 
 
-def brand_logo(asset, kit):
-    if asset and kit.get("logo"):
-        folder = asset.parent.parent / kit["logo"]
+def brand_logo(asset, kit, *, assets_dir=None):
+    root = asset.parent.parent if asset else assets_dir
+    if root and isinstance(kit.get("logo"), str) and re.fullmatch(r"[\da-f]{32}", kit["logo"]):
+        folder = root / kit["logo"]
         return next((path for path in (folder / "subject.png", folder / "original.png") if path.is_file()), None)
     return None
 

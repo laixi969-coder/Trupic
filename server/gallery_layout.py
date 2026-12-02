@@ -57,7 +57,126 @@ def split_heading(title, zones):
     return [(title, max(zones, key=lambda zone: (zone[2] - zone[0]) * (zone[3] - zone[1])))]
 
 
-def compose(size, plan, copy, asset, background, types):
+def safe_zones(zones, protected=None):
+    from .shot_detail import normalized_box
+    if not isinstance(zones, list) or len(zones) != 4:
+        return None
+    occupied = [protected] if protected else []
+    for ltrb in zones:
+        if not normalized_box(ltrb):
+            return None
+        l, t, r, b = ltrb
+        if r - l < .14 or b - t < .045:
+            return None
+        if any(l < rr and r > ll and t < bb and b > tt for ll, tt, rr, bb in occupied):
+            return None
+        occupied.append(ltrb)
+    return zones
+
+
+def measure_surface(photo, surface=None, protected=None, asset=None):
+    """Find quiet photographic areas near the two details without covering their centers."""
+    import numpy as np
+    grey = np.asarray(photo.convert("L").resize((90, 90), Image.Resampling.BOX), dtype=float)
+    subject = None
+    if asset and asset.name in ("original.png", "subject.png") and asset.with_name("subject.png").is_file():
+        with Image.open(asset.with_name("subject.png")) as cut:
+            if cut.size == photo.size and "A" in cut.getbands():
+                subject = np.asarray(cut.getchannel("A").resize((90,90), Image.Resampling.BOX)) > 80
+    def clear(bounds):
+        if subject is None:
+            return True
+        l,t,r,b = (round(v*90) for v in bounds)
+        return subject[t:b,l:r].mean() < .025
+    dy, dx = np.gradient(grey)
+    detail = abs(dy) + abs(dx)
+    def center(top, bottom):
+        patch = detail[top:bottom]
+        y, x = np.indices(patch.shape)
+        weight = patch + .1
+        return [round(float((x*weight).sum()/weight.sum()/90), 3),
+                round(float(((y+top)*weight).sum()/weight.sum()/90), 3)]
+    reading = dict(surface or {"first": center(12, 45), "second": center(46, 80),
+                               "relation": "依据原片上下两处轮廓密集的位置，在邻近的低纹理背景排字。"})
+    approved = safe_zones(reading.get("zones"), protected)
+    if approved and all(clear(z) for z in approved) and all(abs((z[1]+z[3])/2-point[1]) < .30
+                        for z,point in zip(approved, (reading["first"], reading["second"]))):
+        return reading
+    reading.pop("zones", None)
+    occupied = [protected] if protected else []
+    occupied += [[max(0,x-.055),max(0,y-.04),min(1,x+.055),min(1,y+.04)]
+                 for x,y in (reading["first"], reading["second"])]
+    zones = []
+    for preferred, height, target in ((.34,.13,reading["first"]), (.42,.17,reading["second"]),
+                                      (.32,.09,(.18,.08)), (.48,.10,(.68,.88))):
+        options = []
+        for width in (preferred, preferred*.8, preferred*.62):
+            for y in np.arange(.025, .985-height, .035):
+                for x in np.arange(.025, .985-width, .035):
+                    r,b = x+width,y+height
+                    if not clear((x,y,r,b)):
+                        continue
+                    if any(x < rr+.008 and r > ll-.008 and y < bb+.008 and b > tt-.008 for ll,tt,rr,bb in occupied):
+                        continue
+                    patch = grey[int(y*90):int(b*90), int(x*90):int(r*90)]
+                    edges = detail[int(y*90):int(b*90), int(x*90):int(r*90)]
+                    distance = abs(x+width/2-target[0]) + 3.8*abs(y+height/2-target[1])
+                    dy_from_detail = abs(y+height/2-target[1])
+                    cost = (np.percentile(edges, 85) + patch.std()*.14 + distance*19
+                            + max(0,dy_from_detail-.16)*120 + (preferred-width)*40)
+                    options.append((cost, [round(float(v),3) for v in (x,y,r,b)]))
+        if not options:
+            return reading
+        _, best = min(options)
+        occupied.append(best)
+        zones.append(best)
+    reading["zones"] = zones
+    return reading
+
+
+def anchored_scene(photo, size, surface, layout, protect_photo=False):
+    # Keep the photograph intact. Extend its edge light into the title margin and
+    # align the two text groups to the measured heights of the pictured details.
+    first, second = surface["first"], surface["second"]
+    if surface.get("zones") and not protect_photo:
+        fitted = ImageOps.contain(photo, size, Image.Resampling.LANCZOS)
+        x, y = (size[0] - fitted.width)//2, (size[1] - fitted.height)//2
+        box = (x, y, x + fitted.width, y + fitted.height)
+        rgb = photo.convert("RGB")
+        if photo.mode == "RGBA":
+            rgb = Image.new("RGB", photo.size, "#f6efe3")
+            rgb.paste(photo, mask=photo.getchannel("A"))
+        scene = extend_edges(rgb, size, box)
+        def zone(index, scale, align):
+            bounds = [100 * (box[i % 2] + v * fitted.size[i % 2]) / size[i % 2]
+                      for i, v in enumerate(surface["zones"][index])]
+            return [*bounds, scale, align]
+        return scene, {**layout, "title": [zone(0, 98, "left"), zone(1, 135, "left")],
+                       "body": zone(2, 37, "left"), "closing": zone(3, 41, "left")}, box
+    left = second[0] < 0.5
+    picture = (36, 0, 100, 85) if left else (0, 0, 64, 85)
+    scene = Image.new("RGB", size, "#f6efde")
+    box = place_photo(scene, photo, picture)
+    if photo.mode == "RGB":
+        scene = extend_edges(photo, size, box)
+    lo, hi, align = (3, 35, "right") if left else (65, 97, "left")
+    def height(point):
+        return 100 * (box[1] + point[1] * (box[3] - box[1])) / size[1]
+    small = max(3, min(63, height(first) - 6))
+    large = max(3, min(60, height(second) - 9))
+    if small < large + 20 and large < small + 13:
+        if small <= large:
+            small = max(3, min(small, large - 15))
+            large = max(large, small + 15)
+        else:
+            large = max(3, min(large, small - 22))
+            small = max(small, large + 22)
+    return scene, {**layout, "title": [[lo, small, hi, small + 13, 96, align],
+                                       [lo, large, hi, large + 20, 146, align]],
+                   "body": [4, 87, 44, 98, 39, "left"], "closing": [48, 87, 96, 98, 44, "right"]}, box
+
+
+def compose(size, plan, copy, asset, background, types, artist=None, *, repair=False):
     recipe = plan["posterRecipe"]
     layout = recipe["typesetting"]
     face = plan.get("design", {}).get("titleFace") or recipe["titleFace"]
@@ -77,7 +196,28 @@ def compose(size, plan, copy, asset, background, types):
     ample_copy = len(copy.get("body", "")) + len(copy.get("terms", "")) > 115 or len(copy["title"]) > 35
     mounted = bool(position) or not stock or not portrait or unsuitable_column or ample_copy
     box = None
-    if not mounted and (frame := layout.get("photoFrame")):
+    surface = ((plan.get("sourceReview") or {}).get("surface") if asset
+               else recipe.get("surface") if stock else None)
+    study = plan.get("posterStudy")
+    if asset and not position and not background and not (plan.get("brandKit") or {}).get("logo") and (surface or plan.get("artTitleModel") or study == "portrait"):
+        surface = measure_surface(photo, surface, plan.get("identityRegion"), asset)
+    if study == "portrait" and not plan.get("identityRegion"):
+        from .visual_studies import portrait_light
+        photo = portrait_light(photo)
+    if (plan.get("brandKit") or {}).get("logo"):
+        surface = None
+    if (plan.get("brandKit") or {}).get("logo") and not position:
+        # Leave an actual logo area above the intact image and the approved typography.
+        scene = Image.new("RGB", size, "#f7f1e7")
+        box = place_photo(scene, photo, (4, 16, 96, 62))
+        layout = {**layout, "title": [[23, 2, 94, 14, 96, "right"], [4, 64, 96, 81, 135, "left"]],
+                  "body": [4, 84, 47, 97, 38, "left"], "closing": [51, 84, 96, 97, 42, "right"]}
+    elif study in ("zine", "duotone") and not position and not ample_copy:
+        from .visual_studies import print_layout
+        scene, layout, box = print_layout(study, photo, size, surface, (plan.get("brandKit") or {}).get("color"))
+    elif surface and not position and not ample_copy and not background:
+        scene, layout, box = anchored_scene(photo, size, surface, layout, protect_photo=bool(asset and (repair or plan.get("identityRegion"))))
+    elif not mounted and (frame := layout.get("photoFrame")):
         scene = Image.new("RGB", size, frame["paper"])
         l, t, r, b = pixels(frame["box"], size)
         inset = ImageOps.fit(
@@ -85,7 +225,10 @@ def compose(size, plan, copy, asset, background, types):
         )
         scene.paste(inset, (l, t))
     elif mounted:
-        picture, adapted = mounted_layout(direction, size[0] > size[1] and not position)
+        quiet = (plan.get("photoFeatures") or {}).get("quietX") if asset and not position else None
+        if quiet and direction != "letter":
+            direction = "right" if quiet == "left" else "left"
+        picture, adapted = mounted_layout(direction, size[0] > size[1] and not position and not quiet)
         if direction == "letter" and size[0] <= size[1] and not ample_copy:
             picture = (43, 30, 99, 93)
         else:
@@ -114,6 +257,16 @@ def compose(size, plan, copy, asset, background, types):
 
     def ink(bounds):
         sample = scene.crop(bounds).resize((16, 16), Image.Resampling.BOX)
+        if surface:
+            from .reference_style import luminance
+            candidates = [preference, "#131410", "#fffdf7"]
+            def contrast(color):
+                from PIL import ImageColor
+                fg = luminance(ImageColor.getrgb(color))
+                values = sorted((max(bg, fg)+.05)/(min(bg, fg)+.05) for bg in backgrounds)
+                return values[len(values)//4]
+            backgrounds = [luminance(sample.getpixel((x, y))) for y in range(sample.height) for x in range(sample.width)]
+            return max(candidates, key=contrast)
         return readable_ink(ImageStat.Stat(sample).median, [preference, "#20221e", "#fff8ec"])
 
     def draw_text(value, zone, role):
@@ -127,11 +280,24 @@ def compose(size, plan, copy, asset, background, types):
             if re.fullmatch(r"[\u3400-\u9fff，。！？、：]{1,17}", value):
                 return types.draw_upright(draw, value, (x, y, r, b), size_px, role, ink)
             align = "left"
+        if role == face and (surface or artist) and len(value) <= 10 and "\n" not in value:
+            width = types.width(value, round(size_px), role)
+            if width > r-x:
+                size_px = max(.032*min(size), (r-x-2)*size_px/width)
         types.draw(draw, value, (x, y, r, b), size_px, role, ink, align, "top")
 
-    for phrase, zone in split_heading(copy["title"], layout["title"]):
-        draw_text(phrase, zone, face)
-    body = copy.get("body", "")
+    parts = split_heading(copy["title"], layout["title"])
+    artwork = artist.paint(scene, parts, face, ink, repair=repair) if artist else None
+    if artwork is None:
+        for phrase, zone in parts:
+            draw_text(phrase, zone, face)
+    else:
+        overlay.alpha_composite(artwork)
+    if artist and artwork is None:
+        artist.layer = overlay.copy()
+    elif artist and types.audit_text is not None:
+        types.audit_text.extend(artist.samples)
+    body = copy.get("posterDeck", copy.get("body")) or ""
     name = plan.get("brandKit", {}).get("name") or plan.get("profile", {}).get("name", "")
     body_text = "\n".join(dict.fromkeys(filter(None, (name, body))))
     draw_text(body_text, layout["body"], "body")

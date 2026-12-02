@@ -203,6 +203,10 @@ def storyboard(plan, copy, asset=None):
         for shot, start, end in zip(shots, cuts, cuts[1:]):
             shot.update(start=start, end=end)
     reference = plan.get("videoReference")
+    if reference and len(shots) == 3:
+        shots[0]["purpose"] = "首镜交代商品所在的空间与方向。" + shots[0].get("purpose", "")
+        shots[1]["purpose"] = "中镜呈现素材中可见的一处使用关系或细节。" + shots[1].get("purpose", "")
+        shots[2]["purpose"] = "末镜收住运动，留下与行动句相关的可辨物件。" + shots[2].get("purpose", "")
     if reference and reference["cuts"]:
         # Keep titles readable. Move each inner cut to a nearby measured scene transition.
         scale = duration / reference["duration"]

@@ -305,13 +305,19 @@ def inspect_export(dest, layout, original, asset, region, copy, output):
         ):
             return ["海报印刷精度与方案不符"]
         poster.verify()
-    source = alpha = None
+    source = alpha = original_subject = None
     if original:
         with Image.open(original) as im:
             source = im.convert("RGB")
         with Image.open(asset) as im:
             if "A" in im.getbands():
                 alpha = im.getchannel("A")
+        if asset == original and any(entry.get("photoInk") is not None for entry in frames):
+            matte = original.with_name("subject.png")
+            if matte.is_file():
+                with Image.open(matte) as cut:
+                    if cut.size == source.size and "A" in cut.getbands():
+                        original_subject = cut.getchannel("A")
     issues = []
     if len(frames) > 1:
         duration = output.get("duration", 9)
@@ -469,15 +475,29 @@ def inspect_export(dest, layout, original, asset, region, copy, output):
                 if index == 0 and asset == original:
                     # PNG is lossless. Verify every placed product pixel, including fine print.
                     l, t, r, b = (round(v) for v in entry["product"])
-                    expected_photo = source.resize(
+                    source_plate = source
+                    if entry.get("portraitLight") and not region:
+                        from .visual_studies import portrait_light
+                        source_plate = portrait_light(source)
+                    expected_photo = source_plate.resize(
                         (r - l, b - t), Image.Resampling.LANCZOS
                     )
+                    if (ink_layer := entry.get("photoInk")) is not None:
+                        # Reconstruct the expected final image from the source and only
+                        # the attested text pixels. The original remains independently checked.
+                        ink = ink_layer.crop((l,t,r,b))
+                        expected_photo.paste(ink.convert("RGB"), mask=ink.getchannel("A"))
+                        if region:
+                            kept = tuple(round(v * ink.size[i % 2]) for i,v in enumerate(region))
+                            if ink.getchannel("A").crop(kept).getbbox():
+                                issues.append(label + " · 文字遮住指定保真区域")
                     if ImageChops.difference(
                         expected_photo, image.crop((l, t, r, b))
                     ).getbbox():
                         issues.append(label + " · 商品原图像素发生改动")
                 box = map_box(entry["product"], zoom, dims)
-                reason = package_check(image, box, source, alpha, None, index in (0, 3))
+                subject_mask = original_subject if entry.get("photoInk") is not None and original_subject is not None else alpha
+                reason = package_check(image, box, source, subject_mask, None, index in (0, 3))
                 if not reason and region:
                     reason = package_check(image, box, source, alpha, region, True)
                 if not reason and (feature := entry.get("featureProof")):
@@ -729,6 +749,7 @@ def review_with(cfg, dest, original, spec, copy, layout):
                     "标识选区": spec.get("identityRegion"),
                     "分镜": copy.get("storyboard", []),
                     "美术命题": spec["plan"].get("posterArt", {}),
+                    "本次实拍的排字依据": (spec["plan"].get("sourceReview") or {}).get("surface"),
                     "技能验收要求": spec["plan"].get("skillPlan", {}).get("instructions", {}).get("qa", []),
                 },
                 ensure_ascii=False,
@@ -886,6 +907,8 @@ def _preflight_cache_key(cfg, spec, original, locate):
             cfg.get("model", ""),
             cfg.get("url", ""),
             bool(locate),
+            bool(spec["plan"].get("posterRecipe")),
+            "surface-v2",
             mtime,
             spec.get("identityRegion"),
             spec.get("plan", {}).get("original", ""),
@@ -978,6 +1001,17 @@ def preflight_with(cfg, spec, folder):
                     "claim": {"type": "string", "maxLength": 20},
                 }, "required": ["label", "region"], "additionalProperties": False,
             }
+    read_surface = spec["kind"] == "poster" and bool(plan.get("posterRecipe"))
+    if read_surface:
+        instructions += (" 另请观察原图，选取有先后阅读关系的两处实物细节，如手柄转轴和承接咖啡的杯口。"
+                         "surface.first 和 surface.second 分别为两处细节中心的 [x,y]，以完整原图左上为零、右下为一。"
+                         "surface.relation 用一句话点明两个位置上的物件、光向或轮廓关系。找不到细节就省略 surface。surface.zones 按顺序给出可排短标题、主标题、正文、行动句的四个互不重叠的空白矩形，逐个用 [左,上,右,下] 归一化坐标表示。前两个分别紧靠上述两处细节、避开人物、主体及标识，宁可移到一旁的干净背景。若确实没有可用空白则省略 zones。")
+        if "responseSchema" in cfg_for_review:
+            point = {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}
+            cfg_for_review["responseSchema"]["properties"]["surface"] = {
+                "type": "object", "properties": {"first": point, "second": point, "relation": {"type": "string"},
+                    "zones": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}},
+                "required": ["first", "second", "relation"], "additionalProperties": False}
     content = [{"type": "text", "text": request}] + source_images(original, spec.get("identityRegion"))
     try:
         result = model.chat_request(
@@ -990,7 +1024,7 @@ def preflight_with(cfg, spec, folder):
                 },
                 {"role": "user", "content": content},
             ],
-            640 if locate else 400,
+            1400 if read_surface else 640 if locate else 400,
             "vision",
         )
         if (
@@ -1012,6 +1046,15 @@ def preflight_with(cfg, spec, folder):
         "endpoint": endpoint,
         "reason": result["reason"][:200],
     }
+    surface = result.get("surface")
+    if read_surface and isinstance(surface, dict):
+        points = [surface.get(key) for key in ("first", "second")]
+        if (all(isinstance(p, list) and len(p) == 2 and all(type(v) in (float, int) and 0 <= v <= 1 for v in p) for p in points)
+                and isinstance(surface.get("relation"), str) and surface["relation"].strip()):
+            plan["sourceReview"]["surface"] = dict(first=points[0], second=points[1], relation=surface["relation"][:160])
+            from .gallery_layout import safe_zones
+            if zones := safe_zones(surface.get("zones"), spec.get("identityRegion")):
+                plan["sourceReview"]["surface"]["zones"] = zones
     if locate:
         plan["sourceReview"]["detailChecked"] = True
         raw = result.get("visualDetail")

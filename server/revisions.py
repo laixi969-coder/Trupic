@@ -225,6 +225,10 @@ def prepare(spec, cp, action, ratio=None, option=0, instruction=None, field=None
             spec["plan"]["design"] = next_style(design)
     else:
         raise ValueError("请选择有效的修改方式。")
+    if not plan.get("posterRecipe") and plan.pop("artTitleModel", None):
+        plan["posterOutput"] = "layered"
+        plan.pop("artTitleRequested", None)
+        cp.pop("titleArtReview", None)
     spec["replacement"] = cp
     spec["copySelected"] = True
     optimize(spec, infer=False, previous=plan.get("promptBrief"))

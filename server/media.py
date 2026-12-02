@@ -416,16 +416,51 @@ def render(
         catalog_page = plan.get("bundleSkill") in ("detail_page", "ecommerce_listing")
         keep_role_layout = style and not directed_cover
         if (kind == "poster" and (plan.get("posterRecipe") or {}).get("typesetting")
-                and not (dense or plan.get("bundleRole") or plan.get("moment") or plan.get("references")
+                and (plan.get("artTitleModel") or plan.get("posterStudy") or (
+                    not (dense or plan.get("bundleRole") or plan.get("moment") or plan.get("references")
                          or (plan.get("brandKit") or {}).get("logo"))
-                and plan.get("lettering") not in ("both", "han", "latin")):
+                    and plan.get("lettering") not in ("both", "han", "latin")))):
             from .gallery_layout import compose
             from .design_source import save_source
             typesetter.editable_text = []
-            plate, overlay, box = compose(dims, plan, copy, asset_path, background, typesetter)
-            save_source(folder / "poster.svg", dims, [("photograph", plate, (0, 0))], typesetter.editable_text)
+            from .title_art import TitleArt
+            artist = TitleArt(folder, plan) if plan.get("artTitleModel") else None
+            plate, overlay, box = compose(dims, plan, copy, asset_path, background, typesetter, artist, repair=repair)
+            planes = [("photograph", plate, (0, 0))]
+            if (plan.get("brandKit") or {}).get("logo") and (artist or plan.get("posterStudy")):
+                from .skill_render import brand_logo
+                assets_dir = folder.parents[2] / "assets" if folder.parent.parent.name == "works" else None
+                if logo_path := brand_logo(asset_path, plan["brandKit"], assets_dir=assets_dir):
+                    # Choose an unoccupied margin. The logo remains an independent source layer.
+                    with Image.open(logo_path) as original_logo:
+                        logo = ImageOps.contain(original_logo.convert("RGBA"), (max(1,dims[0]//10),max(1,dims[1]//16)))
+                    for ax,ay in ((.04,.035),(.84,.035),(.04,.88),(.84,.88),(.04,.45),(.84,.45)):
+                        x,y = round(ax*dims[0]),round(ay*dims[1])
+                        bounds = (x,y,x+logo.width,y+logo.height)
+                        if overlay.getchannel("A").crop(bounds).getbbox():
+                            continue
+                        if box and x < box[2] and bounds[2] > box[0] and y < box[3] and bounds[3] > box[1]:
+                            continue
+                        planes.append(("brand-logo",logo,(x,y)))
+                        break
+                    else:
+                        from .visual_review import LayoutOverflow
+                        raise LayoutOverflow("当前标题落点和品牌标识重叠，请选择其它标题位置。")
+            if artist:
+                artist.layer.save(folder / "title-layer.png")
+                copy["titleArtReview"] = {**artist.receipt, "prompt": artist.instruction}
+                if artist.receipt["status"] == "matched":
+                    planes.append(("title-art", artist.layer, (0, 0)))
+            save_source(folder / "poster.svg", dims, planes, typesetter.editable_text)
             image = plate.copy()
+            for name, extra, point in planes[1:]:
+                if name == "brand-logo":
+                    image.paste(extra, point, extra)
             image.paste(overlay, mask=overlay.getchannel("A"))
+            if box and asset_path:
+                layer_info["photoInk"] = overlay
+                if plan.get("posterStudy") == "portrait" and not plan.get("identityRegion"):
+                    layer_info["portraitLight"] = True
         elif plan.get("bundleRole") and kind == "poster" and asset_path and (catalog_page or keep_role_layout or not (plan.get("layoutOverride") or directed_cover)):
             from .product_bundle import render_product
             image, box = render_product(plan, copy, asset_path, dims, typesetter, background)
@@ -651,7 +686,7 @@ def render(
                 )
     return dict(
         frames=frames,
-        **({"requiredPosterWords": [copy["title"], copy.get("body"), copy.get("terms"), copy.get("cta")]}
+        **({"requiredPosterWords": [copy["title"], copy.get("posterDeck",copy.get("body")), copy.get("terms"), copy.get("cta")]}
            if kind == "poster" and plan.get("posterRecipe") else {}),
         videoRenderer=video_renderer,
         **({"narration": {key: narration[key] for key in ("provider", "speaker", "cues", "style", "styleApplied")

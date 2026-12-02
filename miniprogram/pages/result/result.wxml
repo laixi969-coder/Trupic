@@ -4,6 +4,8 @@
 <video wx:if="{{work.kind==='video' && media}}" class="movie" src="{{media}}" controls muted="{{!version.narration}}"/>
 <view class="panel"><text selectable>{{version.body}}</text><view wx:if="{{version.cta}}" class="spaced">{{version.cta}}</view></view>
 <button wx:if="{{work.kind!=='copy'}}" class="primary" disabled="{{busy || !media}}" loading="{{busy}}" bindtap="save">{{version.modelPoster?'保存分层交付稿到相册':'保存到相册'}}</button>
+<button wx:if="{{version.titleLayer}}" class="secondary" disabled="{{busy}}" data-title-layer="1" bindtap="save">保存透明标题 PNG</button>
+<view wx:if="{{version.titleArtReview}}" class="note">{{version.titleArtReview.reason}}</view>
 <button wx:if="{{version.modelPoster}}" class="secondary" bindtap="previewModelPoster">查看模型创意稿</button>
 <button wx:if="{{version.modelPoster}}" class="secondary" disabled="{{busy}}" data-model="1" bindtap="save">保存模型创意稿到相册</button>
 <view wx:if="{{version.modelPosterReview && version.modelPosterReview.status !== 'matched'}}" class="note">{{version.modelPosterReview.reason}}</view>

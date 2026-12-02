@@ -19,7 +19,8 @@
     <picker wx:if="{{selected.fontOptions}}" mode="selector" range="{{selected.fontLabels}}" value="{{selected.fontIndex || 0}}" bindchange="pickFont">
       <view class="link">试排标题字体 · {{selected.previewFont || selected.fontName}} ▾</view>
     </picker>
-    <button class="link" bindtap="togglePosterPrompt">{{showPosterPrompt?'收起整图提示词':'查看同款整图提示词'}}</button>
+    <view wx:if="{{selected.fontId === 'art-title'}}" class="note">制作时根据定稿设计字形，随海报提供透明标题 PNG。</view>
+    <button class="link" bindtap="togglePosterPrompt">{{showPosterPrompt?'收起提示词':selected.fontId==='art-title'?'查看独立标题提示词':'查看同款整图提示词'}}</button>
     <text wx:if="{{showPosterPrompt}}" class="note" user-select>{{selected.previewPrompt || selected.samplePrompt}}</text>
     <view class="heading">画面提示词</view><text class="note" user-select>{{selected.prompt}}</text>
     <button class="link" bindtap="togglePhotoPrompt">{{showPhotoPrompt?'收起底图提示词':'查看样张底图的原始提示词'}}</button>

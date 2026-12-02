@@ -339,6 +339,8 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         notes.append("海报沿用所选参考的色板与留白，风格已存入本店素材库。")
     if any(row["spec"]["plan"].get("posterOutput") == "model" for row in specs):
         notes.append("海报由图像模型绘制画面与定稿文字，确认后可下载整张 PNG。")
+    elif any(row["spec"]["plan"].get("posterOutput") == "art-title" for row in specs):
+        notes.append("单独生成艺术标题，合成后校字。交付海报及透明标题 PNG。")
     elif any(row["spec"]["plan"].get("posterOutput") == "layered" for row in specs):
         notes.append("本次按分层海报制作，使用商品原图或示意底图排印定稿。")
     elif any(row["spec"]["plan"].get("modelPoster") for row in specs):
@@ -390,6 +392,8 @@ def register(app, services):
                                 burned=" ".join(line["text"] for cue in proof["burnedCaptions"] for line in cue["readback"]))
             items.append({**item, "stage":job["stage"], "cost":job["cost"], "promptEngine":spec["plan"].get("promptBrief", {}).get("engine"),
                           "offerReadback": readback,
+                          "titleLayer": base + "/title-layer" if done and cp.get("titleArtReview") and (DATA / row["tenant"] / "works" / job["work"] / str(job["version"]) / "title-layer.png").is_file() else None,
+                          "titleArtReview": cp.get("titleArtReview") if done else None,
                           "modelPoster": base + "/model-poster" if done and cp.get("modelPosterEngine") else None,
                           "modelPosterReview": cp.get("modelPosterReview") if done else None,
                           "offerPoster": base + "/offer-poster" if done and spec["kind"] == "video" and cp.get("merchantOfferProof") else None,
@@ -517,6 +521,8 @@ def register(app, services):
                     path=folder/name
                     if not path.is_file(): raise ValueError("成品文件缺失，请联系管理员恢复。")
                     archive.write(path,f"{n:02d}-{item['label']}{path.suffix}")
+                    if item.get("titleLayer"):
+                        archive.write(folder/"title-layer.png", f"{n:02d}-{item['label']}-透明标题.png")
                     if item.get("modelPoster"):
                         archive.write(folder/"model-poster.png",f"{n:02d}-{item['label']}-模型创意稿.png")
                     for optional in ("offer-poster.png","copy.txt","captions.srt","edit.zip","open-design.zip") if item["kind"]=="video" else ():
