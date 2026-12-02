@@ -131,6 +131,62 @@ GENERIC_SALES_PICKS = [
     ("回去商量", "顾客说要回去跟家人商量，怎么回"),
     ("你家有啥不同", "顾客问你家和别家有什么不一样，怎么说"),
 ]
+
+# Adapted from the cross-industry sales research in docs/research. These are
+# decision aids, not claims about the merchant or a fixed conversation script.
+SALES_COACH_GUIDANCE = (
+    "紧扣客户已经说出的具体问题，先回答已知信息，再问一个会影响选择的问题。"
+    "客户比价时，已知价格就直接回答，并按实际规格、条件或服务核对差异；"
+    "客户说考虑时，确认还需了解什么；客户已有明确购买意向时，核对已知条件后可询问是否下单。"
+    "根据具体行业和交易阶段，提出合适的比较、体验、报价或确认等下一步，尊重客户拒绝或暂停的选择。"
+    "只使用商家提供或确认过的事实；缺少价格、优惠、库存、效果或售后信息时应先核实，"
+    "不得编造优惠、保障、案例、资质或承诺，也不要把客户的疑问当成已确定的购买意愿。"
+)
+
+_SALES_PROMISE = re.compile(
+    r"包(?:送货|配送|安装|邮|退换|退|换|修|售后)|"
+    r"免费(?:送货|配送|安装|退换|退货|维修|保修|试用)|"
+    r"(?:终身|永久|\d+年|\d+个月)(?:保修|质保|包换)|"
+    r"(?:保证|承诺)(?:退款|退货|换货|理赔|有效|治愈)|"
+    r"(?:咱店|咱们|我们|本店|店里|我家)(?:[^。！？!?，,]{0,8})(?:提供|包含|负责|支持|赠送)(?:送货|配送|安装|退货|换货|保修|维修)|"
+    r"(?:网上|别家|同行|其他商家)(?:[^。！？!?，,]{0,8})(?:都|很多|大多|通常)(?:[^。！？!?，,]{0,8})(?:不含|不包|没有|不提供)|"
+    r"随时(?:退货|退款|换货)|(?:本店|店里|我们|咱们)(?:[^。！？!?，,]{0,8})(?:有现货|现货充足)"
+)
+_SALES_AMOUNT = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(元|块|折|%|％|天|个月|年)")
+
+
+def _ground_sales_text(text, query, profile, recalled):
+    """Remove unconfirmed concrete promises and figures from generated replies."""
+    if not isinstance(text, str):
+        return ""
+    profile_facts = json.dumps(profile or {}, ensure_ascii=False)
+    memory_facts = " ".join(str(item.get("value", "")) for item in (recalled or []))
+    facts = profile_facts + memory_facts
+    for part in re.split(r"[，,。！？!?；;]", query or ""):
+        if (re.search(r"我们|我店|本店|店里|我家|本公司|我司", part)
+                and not re.search(r"顾客说|客户说|客人说|顾客问|客户问|客人问|是否|能否|有没有|可不可以|未核实|没核实|不确定|尚未|没有|不包|不提供|吗\s*$", part)):
+            facts += " " + part
+    def amounts(value):
+        return {
+            (float(m.group(1)), "元" if m.group(2) in ("元", "块") else m.group(2))
+            for m in _SALES_AMOUNT.finditer(value)
+        }
+
+    known_numbers = amounts(profile_facts + memory_facts + (query or ""))
+    # Two explicitly stated prices also support their arithmetic difference.
+    prices = sorted(number for number, unit in known_numbers if unit == "元")
+    if len(prices) == 2:
+        known_numbers.add((prices[1] - prices[0], "元"))
+    kept = []
+    for sentence in re.split(r"(?<=[。！？!?；;])", text):
+        if not sentence.strip():
+            continue
+        promises = _SALES_PROMISE.findall(sentence)
+        numbers = amounts(sentence)
+        if any(promise not in facts for promise in promises) or numbers - known_numbers:
+            continue
+        kept.append(sentence)
+    return "".join(kept).strip()
 KNOWLEDGE_PICKS = [
     ("怎么挑不踩坑", "顾客挑{s}最容易踩的坑，写一条科普"),
     ("贵和便宜差在哪", "为什么{s}价格差这么多，写一条通俗科普"),
@@ -171,7 +227,11 @@ def build_scenarios(profile, specs=None, knowledge=()):
     subject = subject_phrase(industry, profile.get("product") or "", role) or (
         "我们的服务" if role == "solo_advisor" else "我们家的东西"
     )
-    sales = SALES_PICKS.get(canonical, GENERIC_SALES_PICKS)
+    sales = [
+        *SALES_PICKS.get(canonical, GENERIC_SALES_PICKS),
+        ("顾客要商量", "顾客说需要再商量，怎么帮他确认下一步？"),
+        ("准备下单", "顾客已确认商品或方案和价格合适，怎么自然询问是否下单？"),
+    ]
     playbook = ADVISOR_PLAYBOOK_PICKS if role == "solo_advisor" else PLAYBOOK_PICKS
     picks = {
         "knowledge": [
@@ -1148,6 +1208,7 @@ def incubate_industry_assets(c, tenant, industry, role="store_owner", product=""
         "- 1 条 kind='playbook'（接地气低成本引流或获客玩法），payload 含 highlight, steps(3条数组), costEstimate, safetyAndCompliance, optionalMaterials(数组)\n"
         "- 1 条 kind='fictional_case'（真实感场景小故事，如属保险/医疗必须标【虚构情景示例】），payload 含 isFictionalCase(bool), headline, painPoint, keyPoints(3条), socialPost\n"
         "每条顶层含 kind, title(18字内), payload。\n"
+        + SALES_COACH_GUIDANCE
         + humanizer.PROMPT_GUIDANCE
     )
     try:
@@ -1245,6 +1306,10 @@ def build_recommendations(c, services, tenant, profile, offset=0, limit=3):
                 or "点击直接查看可直接使用的内容"
             )
             direct_text = payload.get("socialPost") or payload.get("sayDirectly") or ""
+            if a["kind"] == "sales_script" and a.get("sourceUrl", "").startswith(("seed://", "auto://")):
+                direct_text = _synthesize_cold_consult(
+                    "sales_coach", a["title"], profile, role, a["riskLevel"]
+                )["sayDirectly"]
             steps = payload.get("steps") or []
             preview = (
                 direct_text
@@ -1354,6 +1419,26 @@ def _pick_best_asset(assets, query, mode):
             return sum(len(term)**2 for term in matched)
         best = max(filtered, key=relevance)
         return best if relevance(best) or best["kind"] == "fictional_case" and ("案例" in q or "情景" in q) else None
+    if mode == "sales_coach":
+        # Generic words such as “顾客” and “怎么回” do not establish that
+        # two sales situations are the same. Require a substantive overlap in
+        # the scenario title before an asset can become an automatic fallback.
+        def scenario_text(text):
+            text = re.sub(r"顾客|客户|客人|买家|怎么|如何|咋|自然|回应|回复|话术|对客|销售|什么|问题", "", text)
+            return re.sub(r"[^\w]", "", text).lower()
+
+        query_text = scenario_text(q)
+        if len(query_text) < 3:
+            return None
+        query_grams = {query_text[i:i + 3] for i in range(len(query_text) - 2)}
+        matches = []
+        for asset in filtered:
+            title = scenario_text(asset["title"])
+            title_grams = {title[i:i + 3] for i in range(len(title) - 2)}
+            overlap = query_grams & title_grams
+            if overlap:
+                matches.append((len(overlap), asset))
+        return max(matches, key=lambda item: item[0])[1] if matches else None
     scored = []
     for a in filtered:
         score = 4
@@ -1419,9 +1504,10 @@ def _try_model_consult(
     rules = {
         "sales_coach": (
             "你是商家一线销售随身助理。只输出 JSON 对象，包含字段："
-            "title(12字内标题), sayDirectly(40-90字可直接对顾客说出口的自然口语), "
-            "whyExplain(1-2句背后的专业解释), followUp(1句顺势追问顾客的话), caution(1句避坑或合规提醒)。"
-            "杜绝AI腔和夸张推销。"
+            "title(12字内标题), sayDirectly(直接对当前顾客说的自然口语), "
+            "whyExplain(一句简短解释), followUp(适合当前阶段的一句后续提问), caution(需要核实的事项)。"
+            "用具体且简短的话回应当前问题，不要套用与客户无关的话术。"
+            + SALES_COACH_GUIDANCE
         ),
         "knowledge": (
             "你是行业痛点科普专家。从终端消费者真实疑问出发，只输出 JSON 对象，包含字段："
@@ -1437,6 +1523,8 @@ def _try_model_consult(
             "optionalMaterials(3-5项可选配套物料名称数组)。不擅自替商家承诺具体折扣。"
         ),
     }[mode]
+    if mode == "knowledge" and knowledge_visuals.requested_format(query):
+        rules += "把 painPoint 写成顾客会问的一句短问句。每个要点用一句话解释一个看得见的区别或动作，保留适用条件。"
     if previous_text:
         rules += (
             "\n重要：用户正在对上一版原文进行微调改写！请务必严格基于 previousText 的核心事实与意思按 query/tweakKind 要求重写，"
@@ -1457,7 +1545,14 @@ def _try_model_consult(
         "previousText": previous_text or None,
         "tweakKind": tweak_kind or None,
         "recalledMemories": [f"{m['name']}: {m['value']}" for m in (recalled or [])[:5]],
-        "reference": seed_asset["payload"] if seed_asset else None,
+        "reference": (
+            seed_asset["payload"]
+            if seed_asset and not (
+                mode == "sales_coach"
+                and seed_asset.get("sourceUrl", "").startswith(("seed://", "auto://"))
+            )
+            else None
+        ),
     }
     try:
         result, engine = model.ask(rules, payload, max_tokens=650)
@@ -1552,37 +1647,28 @@ def _synthesize_cold_consult(mode, query, profile, role, risk_level):
     ins = is_insurance_context(industry, clean_q)
 
     if mode == "sales_coach":
-        if re.search(r"贵|便宜|砍价|打折|太贵|网购|网上", clean_q):
-            say = (
-                f"您这个担心很正常，买{product}谁都想把钱花在明处。"
-                f"咱们这款贵就贵在用料和服务都透明，您先看清楚细节、试满意了再决定，后续有问题随时找我处理，买的就是省心。"
-                if not is_solo
-                else f"您先别急着比价格，{product}最重要的是先看清适不适合您当下的实际情况。"
-                     "我先把核心差异和不需要多花钱的地方帮您标出来，您对照完觉得值再考虑。"
-            )
-            why = "先接住顾客对价格的合理顾虑，不急于辩解或直接降价，把注意力转到「透明细节 + 售后安心」。"
-            follow = (
-                f"方便问下您这次选{product}，主要是自己日常用还是送人？我按您的预算顺便帮您挑个更划算的对照看看。"
-                if not is_solo
-                else "您现在最在意的是哪一块核心需求？我帮您先做个减法，看看哪些项目其实暂时不用配。"
-            )
+        if re.search(r"准备下单|准备订|决定买|确定购买|确认下单|已确认.{0,20}合适.{0,12}下单", clean_q):
+            say = "我们先把您选的内容、价格和交付条件核对清楚。如果这些都合适，您愿意现在确认吗？"
+            why = "在已确认条件的基础上，清楚提出下一步。"
+            follow = "还有哪一项需要我帮您核实？"
+        elif re.search(r"贵|便宜|砍价|打折|比价|网购|网上|多少钱|价格", clean_q):
+            say = "您想把价格和条件看清楚，我理解。您方便告诉我，您更在意预算，还是想比较另一款的差别？我把能确认的信息逐项和您对一下。"
+            why = "先确认价格顾虑，再根据已核实的规格和条件比较。"
+            follow = "您方便说说目前看到的价格或具体款式吗？"
+        elif re.search(r"考虑|想想|再看看|商量|犹豫", clean_q):
+            say = "好的，您可以再考虑一下。现在还有哪一点需要我帮您核对？我可以把您关心的信息整理清楚，您方便时再看。"
+            why = "先了解客户还缺什么信息，再决定是否需要跟进。"
+            follow = "您现在更想确认价格、使用情况，还是其他问题？"
         else:
-            say = (
-                f"您问到点子上了！很多朋友选{product}时都会关心这个问题。"
-                f"简单说，挑的时候重点看实际需求、真实做工和后续服务，适合自己当下情况的才是最划算的。"
-            )
-            why = f"用平实口语把顾客的问题拆成「需求匹配 + 真实细节」，既显专业又没有压迫感。"
-            follow = (
-                f"您平时大概多久用一次{product}？告诉我您的习惯，我给您推荐最省心的选法。"
-                if not is_solo
-                else "您可以说说大概的家庭阶段或顾虑点，我整理一页简单的对比清单发您参考。"
-            )
+            say = "您可以先说说这次最在意什么，我再根据您的情况，把适合的选择和需要确认的条件讲清楚。"
+            why = "先了解客户的实际需求，再按已确认的信息介绍。"
+            follow = "您这次主要想解决什么问题？"
         return {
             "title": (clean_q[:18] or f"{product}对客话术"),
             "sayDirectly": say,
             "whyExplain": why,
             "followUp": follow,
-            "caution": "请按本店/本人真实价格与服务承诺沟通，不夸大效果。",
+            "caution": "请先核实价格、商品和服务条件，再向客户说明。",
             "evidenceNote": "基于通用销售沟通框架结合当前经营信息生成。",
         }
 
@@ -1974,6 +2060,13 @@ def run_consult(
         tone_flags=tone_flags,
     ))
     source = "merchant" if supplied else "model"
+    if card and mode == "sales_coach":
+        card = dict(card)
+        for field in ("sayDirectly", "followUp", "whyExplain"):
+            if field in card:
+                card[field] = _ground_sales_text(card[field], query, profile, recalled)
+        if not card.get("sayDirectly"):
+            card = None
     if not card:
         if previous_text and inferred_tweak:
             base = _synthesize_cold_consult(mode, query, profile, role, risk)
@@ -1986,7 +2079,10 @@ def run_consult(
             base["title"] = (query[:20] if query else "微调后的表达")
             card = base
             source = "tweak_rewrite"
-        elif chosen_asset:
+        elif chosen_asset and not (
+            mode == "sales_coach"
+            and chosen_asset.get("sourceUrl", "").startswith(("seed://", "auto://"))
+        ):
             card = {
                 "title": chosen_asset["title"],
                 "kind": chosen_asset["kind"],
@@ -1997,7 +2093,8 @@ def run_consult(
             }
             source = "knowledge_asset"
         else:
-            card = _synthesize_cold_consult(mode, query, profile, role, risk)
+            fallback_query = query or (chosen_asset or {}).get("title", "")
+            card = _synthesize_cold_consult(mode, fallback_query, profile, role, risk)
             source = "cold_start"
         if not previous_text and tone_flags:
             card = _apply_tone_habit(card, mode, tone_flags)
@@ -2065,6 +2162,7 @@ def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None):
                 '{"style":"relaxed","label":"轻松破冰版","text":"30-65字像熟人聊天的轻松回复"}'
                 '],"followUp":"1句顺势追问顾客的话","caution":"1句避坑或合规提醒"}。\n'
                 "严禁 AI 腔、严禁虚构理赔或医疗疗效承诺。\n"
+                + SALES_COACH_GUIDANCE
                 + humanizer.PROMPT_GUIDANCE
             )
             user_text = f"商家行业：{industry or '普通零售'}；主打：{subject}；角色：{role}。"
@@ -2082,8 +2180,7 @@ def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None):
                     ],
                 },
             ]
-            raw = model.routed_chat(cfg, messages, 650, "vision")
-            obj = model.response_object(raw)
+            obj, _engine = model.routed_chat(cfg, messages, 650, "vision")
             if isinstance(obj, dict) and isinstance(obj.get("replies"), list) and len(obj["replies"]) >= 2:
                 parsed = obj
                 source = "vision"
@@ -2091,11 +2188,9 @@ def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None):
             parsed = None
 
     if not parsed:
-        concern = (
-            f"顾客重点在关心：{note[:36]}"
-            if note
-            else f"顾客在纠结{subject}的价格、真假或适不适合自己（未连接读图模型，先按高频比价/犹豫场景给出 3 句可直接复制的话）"
-        )
+        concern = "未能读取截图，请补充顾客说的话。"
+        if note:
+            concern += f" 您的补充：{note[:36]}"
         parsed = {
             "customerConcern": concern,
             "replies": [
@@ -2110,24 +2205,15 @@ def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None):
                 {
                     "style": "pro",
                     "label": "专业干货版",
-                    "text": (
-                        f"看着差不多的{subject}，真正拉开体验的往往是原料细节和后续兜底。"
-                        f"在咱们这儿所有细节明明白白，{'不适合您的项目我也会直接劝您别花冤枉钱' if role == 'solo_advisor' else '您先看实物试满意再带走，有事随时找我'}。"
-                    ),
+                    "text": "您可以告诉我最关心哪一点，我把已确认的规格、价格和条件整理清楚，咱们一起核对。",
                 },
                 {
                     "style": "relaxed",
                     "label": "轻松破冰版",
-                    "text": (
-                        f"哈哈您问得太细了，说明您是真的懂行！不买也没关系，您方便说说平时主要怎么用，我按实在话给您支两招。"
-                    ),
+                    "text": "您先说说这次主要想解决什么问题，我再按您的情况和您商量。",
                 },
             ],
-            "followUp": (
-                "您目前最在意的是预算控制，还是怕买回去不合适？告诉我我帮您精准筛一下。"
-                if role == "solo_advisor"
-                else f"方便问下您这次挑{subject}，是自己日常用还是送人？我按您的情况给您挑个最划算的。"
-            ),
+            "followUp": "您现在最想先确认什么？",
             "caution": "请结合顾客真实截图内容核对数字与承诺，不贬低同行、不夸大效果。",
         }
 
@@ -2135,7 +2221,10 @@ def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None):
     for idx, item in enumerate(parsed.get("replies") or []):
         if not isinstance(item, dict) or not item.get("text"):
             continue
-        txt = sanitize_efficacy(item["text"]) if risk in ("L2", "L3") else item["text"]
+        txt = _ground_sales_text(item["text"], note, profile, recalled)
+        if not txt:
+            continue
+        txt = sanitize_efficacy(txt) if risk in ("L2", "L3") else txt
         replies.append(
             {
                 "style": item.get("style") or f"opt_{idx + 1}",
@@ -2152,7 +2241,7 @@ def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None):
         "customerConcern": parsed.get("customerConcern") or "已根据截图整理顾客顾虑",
         "replies": replies,
         "sayDirectly": replies[0]["text"] if replies else "",
-        "followUp": parsed.get("followUp") or "",
+        "followUp": _ground_sales_text(parsed.get("followUp") or "", note, profile, recalled),
         "caution": parsed.get("caution") or "",
         "note": note,
         "convertActions": convert_actions_for("sales_coach", role, credit_guide(c)),

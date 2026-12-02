@@ -481,6 +481,9 @@ export function ConsultCard({
               可以这样说
             </div>
             <p className="da-say-text">{card.sayDirectly}</p>
+            {card.source === "cold_start" && (
+              <p className="da-detail-block">这是通用建议，可以补充顾客原话和商品情况。</p>
+            )}
             <div className="da-inline-tools">
               <button
                 type="button"

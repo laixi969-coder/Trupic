@@ -396,12 +396,20 @@ def register(app, services):
                 values = json.loads(row["input"])
                 mode = values["mode"]
                 recalled = values.get("recalled") or []
-                card = daily_assistant.run_consult(
-                    c, t, values["profile"], mode=mode, query=values["query"],
-                    asset_id=values.get("assetId"), recalled=recalled,
-                    previous_text=values.get("previousText", ""),
-                    tweak_kind=values.get("tweakKind", ""),
-                )
+                if mode == "screenshot_reply":
+                    asset = owner(c, "asset", values["assetId"], t)
+                    image_path = str(DATA / t / "assets" / asset["id"] / "original.png")
+                    card = daily_assistant.reply_to_screenshot(
+                        c, t, values["profile"], image_path,
+                        note=values.get("note", ""), recalled=recalled,
+                    )
+                else:
+                    card = daily_assistant.run_consult(
+                        c, t, values["profile"], mode=mode, query=values["query"],
+                        asset_id=values.get("assetId"), recalled=recalled,
+                        previous_text=values.get("previousText", ""),
+                        tweak_kind=values.get("tweakKind", ""),
+                    )
             payload = {
                 "mode": mode,
                 "card": card,
@@ -424,7 +432,7 @@ def register(app, services):
                     "UPDATE agent_consult_request SET result=?,input='{}' WHERE user_seq=? AND tenant=?",
                     (dump(card), user_seq, t),
                 )
-                title = card.get("title") or values["query"]
+                title = "看截图回复顾客" if mode == "screenshot_reply" else card.get("title") or values["query"]
                 c.execute(
                     "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
                     (title[:28], cid),
@@ -658,55 +666,34 @@ def register(app, services):
         note = (v.get("note") or "").strip()[:300]
         key = v.get("requestKey")
         with db(True) as c:
-            arow = owner(c, "asset", asset_id, t)
-            image_path = str(DATA / t / "assets" / arow["id"] / "original.png")
-            cid = v.get("conversation")
-            if cid:
-                conv = conversation(c, cid, t)
+            owner(c, "asset", asset_id, t)
+            cid = consult_conversation(c, t, v, key)
+            conv = conversation(c, cid, t)
+            old = c.execute(
+                "SELECT seq FROM agent_message WHERE conversation=? AND request_key=?", (cid, key),
+            ).fetchone() if key else None
+            if old:
+                queued = c.execute(
+                    "SELECT user_seq FROM agent_consult_request WHERE user_seq=? AND tenant=?", (old["seq"], t),
+                ).fetchone()
+                if not queued:
+                    return jsonify(conversation=detail(c, cid, t), consultQuota=daily_assistant.consult_quota(c, t))
+                user_seq = old["seq"]
             else:
-                cid = new_conversation(c, t, project_for(c, t, v.get("project")))
-                conv = conversation(c, cid, t)
-            if key and c.execute(
-                "SELECT 1 FROM agent_message WHERE conversation=? AND request_key=?",
-                (cid, key),
-            ).fetchone():
-                return jsonify(
-                    conversation=detail(c, cid, t),
-                    consultQuota=daily_assistant.consult_quota(c, t),
-                )
-            quota = daily_assistant.consume_consult(c, t)
-            profile = json.loads(
-                c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
-            )
-            _, recalled = context_memory.select_memories(
-                c, t, conv["project"], note or "顾客聊天截图回复", limit=5
-            )
-            card = daily_assistant.reply_to_screenshot(
-                c, t, profile, image_path, note=note, recalled=recalled
-            )
-            daily_assistant.record_signal(c, t, "screenshot_reply", kind="sales_coach")
-            user_text = note or "发来一张顾客聊天/比价截图，帮我看看怎么回"
-            message(c, cid, "user", "text", {"text": user_text, "asset": asset_id}, key=key)
-            message(
-                c,
-                cid,
-                "assistant",
-                "consult",
-                {
-                    "mode": "screenshot_reply",
-                    "card": card,
-                    "recalled": [{"id": r["id"], "name": r["name"]} for r in recalled],
-                },
-            )
-            c.execute(
-                "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
-                ("看截图回复顾客", cid),
-            )
-            return jsonify(
-                conversation=detail(c, cid, t),
-                card=card,
-                consultQuota=quota,
-            )
+                daily_assistant.consume_consult(c, t)
+                profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
+                _, recalled = context_memory.select_memories(c, t, conv["project"], note or "顾客聊天截图回复", limit=5)
+                daily_assistant.record_signal(c, t, "screenshot_reply", kind="sales_coach")
+                user_text = note or "发来一张顾客聊天/比价截图，帮我看看怎么回"
+                message(c, cid, "user", "text", {"text": user_text, "asset": asset_id}, key=key)
+                user_seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
+                queue_consult(c, t, cid, user_seq, {
+                    "mode": "screenshot_reply", "query": user_text, "profile": profile,
+                    "recalled": recalled, "assetId": asset_id, "note": note,
+                })
+        card = finish_consult(t, cid, user_seq)
+        with db() as c:
+            return jsonify(conversation=detail(c, cid, t), card=card, consultQuota=daily_assistant.consult_quota(c, t))
 
     @app.post("/api/agent/signals")
     def agent_signals():
@@ -792,29 +779,24 @@ def register(app, services):
             with db(True) as c:
                 cid = v.get("conversation") or new_conversation(c, t, project_for(c, t, v.get("project")))
                 conv = conversation(c, cid, t)
-                quota = daily_assistant.consume_consult(c, t)
+                daily_assistant.consume_consult(c, t)
                 profile = json.loads(
                     c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
                 )
                 q = f"把「{card.get('title') or ''}」转成直接能对顾客说的销售话术"
                 _, recalled = context_memory.select_memories(c, t, conv["project"], q, limit=5)
-                script_card = daily_assistant.run_consult(
-                    c, t, profile, mode="sales_coach", query=q, recalled=recalled
-                )
+                known = card.get("socialPost") or card.get("sayDirectly") or ""
+                if isinstance(known, str) and known.strip():
+                    q += "。参考内容：" + known.strip()[:600]
                 daily_assistant.record_signal(c, t, "convert", kind="sales_coach")
                 message(c, cid, "user", "text", {"text": q})
-                message(
-                    c,
-                    cid,
-                    "assistant",
-                    "consult",
-                    {"mode": "sales_coach", "card": script_card, "recalled": []},
-                )
-                return jsonify(
-                    conversation=detail(c, cid, t),
-                    card=script_card,
-                    consultQuota=quota,
-                )
+                user_seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
+                queue_consult(c, t, cid, user_seq, {
+                    "mode": "sales_coach", "query": q, "profile": profile, "recalled": recalled,
+                })
+            script_card = finish_consult(t, cid, user_seq)
+            with db() as c:
+                return jsonify(conversation=detail(c, cid, t), card=script_card, consultQuota=daily_assistant.consult_quota(c, t))
         if target_kind not in ("copy", "poster", "video"):
             raise ValueError("请选择要转换的成品类型（文案、海报、干货知识卡或视频）。")
         with db(True) as c:

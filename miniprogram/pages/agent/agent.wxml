@@ -41,6 +41,7 @@
 
       <block wx:else>
         <view wx:if="{{item.card.sayDirectly}}" class="locked-copy"><text selectable>{{item.card.sayDirectly}}</text></view>
+        <view wx:if="{{item.card.mode==='sales_coach' && item.card.source==='cold_start'}}" class="sub">这是通用建议，可以补充顾客原话和商品情况。</view>
         <view wx:if="{{item.card.socialPost && (item.card.mode!=='knowledge' || !item.card.keyPoints || !item.card.keyPoints.length || openPosts[item.seq])}}" class="locked-copy"><text selectable>{{item.card.socialPost}}</text></view>
         <view wx:if="{{item.card.sayDirectly || item.card.socialPost}}" class="quick-row">
           <button class="primary" data-text="{{item.card.sayDirectly || item.card.socialPost}}" data-kind="{{item.card.mode}}" bindtap="copy">{{item.card.mode==='knowledge'?'复制配文':'复制这句话'}}</button>
