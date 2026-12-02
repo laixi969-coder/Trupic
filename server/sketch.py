@@ -119,9 +119,11 @@ class Sketch:
         )
 
     def rect(self, x, y, w, h, fill, stroke=None, weight=2):
-        color = stroke or fill
+        pil_fill = None if fill in (None, "none") else fill
+        svg_fill = "none" if pil_fill is None else fill
+        color = stroke or (pil_fill or INK)
         self.draw.rectangle(
-            (x, y, x + w, y + h), fill=fill, outline=stroke, width=weight
+            (x, y, x + w, y + h), fill=pil_fill, outline=stroke, width=weight
         )
         ET.SubElement(
             self.group,
@@ -130,11 +132,11 @@ class Sketch:
             y=str(y),
             width=str(w),
             height=str(h),
-            fill=fill,
+            fill=svg_fill,
             stroke=stroke or "none",
             **{"stroke-width": str(weight)},
         )
-        self._element("rectangle", x, y, w, h, fill, color, weight if stroke else 0)
+        self._element("rectangle", x, y, w, h, svg_fill, color, weight if stroke else 0)
 
     def path(self, points, fill="none", stroke=INK, weight=3):
         if fill != "none":

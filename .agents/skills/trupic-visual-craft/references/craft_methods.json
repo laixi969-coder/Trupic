@@ -1,0 +1,116 @@
+{
+  "guizang_social_card": {
+    "id": "guizang_social_card",
+    "name": "系列图文（Swiss / 杂志排版）",
+    "label": "系列图文排版",
+    "pillar": "tutorial",
+    "pillarLabel": "做教程 · 字清楚",
+    "styleHint": "swiss",
+    "match": "Swiss|瑞士风|系列图文|杂志排版|工具推荐|教程图文|真实截图|小红书图文|公众号封面|电子墨水",
+    "copy": "先输出每页文案大纲供确认：封面只给一个具体阅读钩子，内页每张只讲一个重点，把补充细节留给正文配文，不往图片里硬塞段落。",
+    "visual": "优先使用真实截图或原片作为证据层，按原比例洁净装框不拉伸；采用 Swiss 国际主义（大字轻字重、严格左对齐细线网格、单高饱和强调色）或杂志编辑×纸纹层次，3:4 画布内容覆盖至少 75% 高度，禁止用空心空白带把内容挤成 PPT 感。",
+    "qa": "缩到手机 360px 宽度检查标题与截图字是否清晰；核对是否无文字溢出、无页脚碰撞、无无意义装饰圆点与嵌套卡片。",
+    "source": {
+      "title": "Guizang Social Card Skill",
+      "url": "https://github.com/op7418/guizang-social-card-skill",
+      "kind": "开源方法本地适配",
+      "definitionAvailable": true,
+      "observed": "2026-12-01"
+    }
+  },
+  "poster_style_explore": {
+    "id": "poster_style_explore",
+    "name": "海报风格探索（日式留白等）",
+    "label": "海报风格探索",
+    "pillar": "poster",
+    "pillarLabel": "做海报 · 有风格",
+    "styleHint": "quiet-light",
+    "match": "日式留白|留白海报|海报风格|活动封面|奢华极简|构成主义|野兽派|突出主标题|减少装饰|日式极简|品牌视觉海报",
+    "copy": "提炼清晰的主标题、支持信息与必要元信息；行动语只从原始需求提取，来源未提供时绝不编造「立即选购」「敬请期待」等套话。",
+    "visual": "只执行一种成体系的视觉风格（如日式留白以大面积呼吸负空间托出主标题与单一主体，减少一切无关装饰线与贴纸）；所有文字作为静态平面排版呈现，严禁画成网页按钮、胶囊或假 UI 标签。",
+    "qa": "核对主标题是否为第一眼绝对主角、风格是否纯粹统一、装饰是否克制，并确认没有凭空出现的假按钮或未确认行动语。",
+    "source": {
+      "title": "Poster Generator Skill",
+      "url": "https://github.com/howardz27/poster-generator-skill",
+      "kind": "开源方法本地适配",
+      "definitionAvailable": true,
+      "observed": "2026-12-01"
+    }
+  },
+  "epic_infographics": {
+    "id": "epic_infographics",
+    "name": "科普与数据信息图（蓝图/图版）",
+    "label": "科普数据信息图",
+    "pillar": "science",
+    "pillarLabel": "做科普 · 讲逻辑",
+    "styleHint": "editorial",
+    "match": "蓝图信息图|信息图|数据叙事|数据图|图表比例|博物志|剖面图|科普信息图|注明来源|数据可视化",
+    "copy": "围绕一个明确论点组织数据与逻辑层级，只保留支撑主论点的已核实数字与因果步骤，并在页脚明确注明数据来源或适用范围。",
+    "visual": "采用具象视觉语言（如工程蓝图深底细网格、博物志图版或剖面结构），拒绝 AI 味圆角卡片网格、默认亮蓝和 Emoji 图标；设立唯一视觉主锚点并搭配不同信息形态，条形与面积严格按数值诚实换算，禁用双纵轴，关键数字直接标注在图形旁。",
+    "qa": "逐项核对图表长度/面积比例与标注数值是否一致、来源是否完整落版、有无文字重叠或省略号截断，遮住文字后画面仍能传达主题。",
+    "source": {
+      "title": "Epic Infographics",
+      "url": "https://github.com/OrRon/EpicInfographics",
+      "kind": "开源方法本地适配",
+      "definitionAvailable": true,
+      "observed": "2026-12-01"
+    }
+  },
+  "baoyu_xhs_cards": {
+    "id": "baoyu_xhs_cards",
+    "name": "日常知识卡系列（极简拆解）",
+    "label": "系列知识卡",
+    "pillar": "tutorial",
+    "pillarLabel": "做教程 · 字清楚",
+    "styleHint": "editorial",
+    "match": "minimal|极简知识卡|知识卡|每张一个重点|拆成.{0,4}张.{0,6}(?:卡|图文)|干货卡|小红书知识卡|线稿知识卡",
+    "copy": "把文章或干货拆成封面 + 每页单重点 + 收尾的清晰结构，先确认各页标题与要点再出图，每张卡只保留一个核心结论与简短证据。",
+    "visual": "以 minimal 极简留白、瑞士网格或手绘笔记风格统一全套色调与字号层级；以首张封面为视觉锚点锁住后续卡片的边距、色板与字形，让信息密度克制、单屏一眼扫完。",
+    "qa": "逐张检查是否做到一页一重点、全套风格色调一致、正文清晰无糊字，且未出现文字遮挡或生硬贴字补丁。",
+    "source": {
+      "title": "Baoyu XHS Images",
+      "url": "https://github.com/JimLiu/baoyu-skills#baoyu-xhs-images",
+      "kind": "开源方法本地适配",
+      "definitionAvailable": true,
+      "observed": "2026-12-01"
+    }
+  },
+  "canvas_design_art": {
+    "id": "canvas_design_art",
+    "name": "艺术与概念视觉（视觉理念先行）",
+    "label": "艺术概念视觉",
+    "pillar": "poster",
+    "pillarLabel": "做海报 · 有风格",
+    "styleHint": "editorial",
+    "match": "视觉理念|艺术海报|概念视觉|概念海报|美学宣言|极简艺术|画布设计|展览视觉",
+    "copy": "先用简短精炼的视觉理念界定作品的气质、隐喻与情绪，落到画面的文字压缩至 10% 以内的核心词句与克制标注，避免大段说明。",
+    "visual": "以「90% 视觉表达 + 10% 精炼文字」组织画布：通过几何比例、色域关系、肌理质感与系统化留白直接传达主题，严守画布边距与元素呼吸，二轮打磨专注精简而非叠加装饰。",
+    "qa": "检查作品是否具备独立艺术张力而非套模板，核对留白比例、色彩克制度及所有元素无重叠、无出界。",
+    "source": {
+      "title": "Anthropic Canvas Design",
+      "url": "https://github.com/anthropics/skills/tree/main/skills/canvas-design",
+      "kind": "开源方法本地适配",
+      "definitionAvailable": true,
+      "observed": "2026-12-01"
+    }
+  },
+  "yingzao_photo_redesign": {
+    "id": "yingzao_photo_redesign",
+    "name": "摄影再设计（建筑/店铺编辑海报）",
+    "label": "摄影再设计",
+    "pillar": "poster",
+    "pillarLabel": "做海报 · 有风格",
+    "styleHint": "photo-grid",
+    "match": "营造|yingzao|建筑照片|建筑海报|街巷|古建|店铺实拍|摄影再设计|地点信息|编辑海报|在地文化|门头照片",
+    "copy": "只使用已核实、原图可见或用户确认的地点、建筑与店铺名称，绝不凭外观编造地名或年代；主标题精炼有力，资料小字另立层级。",
+    "visual": "先识别原片构图轴线并保护屋坡、飞檐、匾额、门头轮廓等真实身份锚点，统筹主体处理、主动背景、字形轮廓与图文遮挡/共边互动，打破「主体居中+标题居中」两座孤岛，拒绝简单给照片套滤镜。",
+    "qa": "对照原图核查建筑/店铺核心特征与标识是否走形，核实地点文字准确无编造，确认小图尺度下主体、背景与文字互动清晰可见。",
+    "source": {
+      "title": "Yingzao · 营造",
+      "url": "https://github.com/op7418/guizang-yingzao-skill",
+      "kind": "开源方法本地适配",
+      "definitionAvailable": true,
+      "observed": "2026-12-01"
+    }
+  }
+}

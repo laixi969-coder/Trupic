@@ -14,7 +14,7 @@ const labels = {
   failed: "制作未全部完成",
   cancelled: "已取消",
 };
-function turns(chat) {
+function turns(chat, seriesPage = {}) {
   const cards = new Map(chat.tasks.map((t) => [t.id, t]));
   const last = {};
   chat.messages.forEach((m) => {
@@ -24,29 +24,42 @@ function turns(chat) {
     .filter((m) => !m.task || last[m.task] === m.seq)
     .map((m) => {
       const card = cards.get(m.task);
-      return card
-        ? {
-            ...m,
-            card: {
-              ...card,
-              deliveryLabel: (card.deliveries || []).join("、") ||
-                ({ copy: "推广文案", poster: "营销海报", video: "宣传短片" })[card.kind],
-              recalledText: (card.recalledMemories || []).map((r) => r.name).join("、"),
-              stateText: labels[card.status],
-              canCancel: [
-                "planning",
-                "waiting_input",
-                "waiting_copy",
-                "waiting_script",
-                "quoted",
-                "queued",
-              ].includes(card.status),
-            },
-          }
-        : {
-            ...m,
-            recalledText: (m.recalled || []).map((r) => r.name).join("、"),
-          };
+      if (card) {
+        return {
+          ...m,
+          card: {
+            ...card,
+            deliveryLabel: (card.deliveries || []).join("、") ||
+              ({ copy: "推广文案", poster: "营销海报", video: "宣传短片" })[card.kind],
+            recalledText: (card.recalledMemories || []).map((r) => r.name).join("、"),
+            stateText: labels[card.status],
+            canCancel: [
+              "planning",
+              "waiting_input",
+              "waiting_copy",
+              "waiting_script",
+              "quoted",
+              "queued",
+            ].includes(card.status),
+          },
+        };
+      }
+      const kc = m.knowledgeCard;
+      if (kc) {
+        const pages = Array.isArray(kc.pages) && kc.pages.length ? kc.pages : null;
+        const idx = pages ? Math.min(Number(seriesPage[kc.id]) || 0, pages.length - 1) : 0;
+        return {
+          ...m,
+          recalledText: (m.recalled || []).map((r) => r.name).join("、"),
+          activePageIndex: idx,
+          activePage: pages ? pages[idx] : kc,
+          isCraftTheme: kc.format === "knowledge_blueprint" || kc.format === "knowledge_series",
+        };
+      }
+      return {
+        ...m,
+        recalledText: (m.recalled || []).map((r) => r.name).join("、"),
+      };
     });
 }
 
@@ -63,6 +76,7 @@ Page({
     error: "",
     asset: null,
     assetPhoto: "",
+    seriesPage: {},
     blindBriefId: "",
     focusedTask: "",
     workspaceReady: false,
@@ -198,7 +212,7 @@ Page({
     this.emptyNew = false;
     this.setData({
       chat: c,
-      turns: turns(c),
+      turns: turns(c, this.data.seriesPage),
       candidate: (c.candidates || [])[0] || null,
     });
     wx.setStorageSync("trupic.agent." + this.workspace, c.id);
@@ -206,18 +220,34 @@ Page({
   },
   loadPreviews(chat) {
     const pending = this.previewRequests || (this.previewRequests = new Set());
-    for (const m of chat.messages) {
-      const card = m.knowledgeCard || m.material;
-      if (!card) continue;
-      const guide = m.material && this.data.materialGuides[card.id];
-      const id = card.id + (guide ? "_guide" : "");
-      const url = guide ? card.guideUrl : card.imageUrl || card.previewUrl;
-      if (!url || pending.has(id) || this.data.previewFiles[id]) continue;
+    const enqueue = (id, url) => {
+      if (!url || pending.has(id) || this.data.previewFiles[id]) return;
       pending.add(id);
       api.download(url).then((file) => {
         if (this.previewRequests === pending) this.setData({ ["previewFiles." + id]: file });
       }).catch(() => {}).finally(() => pending.delete(id));
+    };
+    for (const m of chat.messages) {
+      const card = m.knowledgeCard || m.material;
+      if (!card) continue;
+      if (Array.isArray(card.pages) && card.pages.length) {
+        for (const p of card.pages) enqueue(p.id, p.imageUrl);
+        continue;
+      }
+      const guide = m.material && this.data.materialGuides[card.id];
+      const id = card.id + (guide ? "_guide" : "");
+      const url = guide ? card.guideUrl : card.imageUrl || card.previewUrl;
+      enqueue(id, url);
     }
+  },
+  pickSeriesPage(e) {
+    const { cardId, index } = e.currentTarget.dataset;
+    if (!cardId) return;
+    const next = { ...this.data.seriesPage, [cardId]: Number(index) || 0 };
+    this.setData({
+      seriesPage: next,
+      turns: this.data.chat ? turns(this.data.chat, next) : this.data.turns,
+    });
   },
   schedule() {
     clearTimeout(this.timer);

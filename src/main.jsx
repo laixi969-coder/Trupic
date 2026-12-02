@@ -136,6 +136,7 @@ function OptimizedBrief({ plan, fullPosterPrompt }) {
       <p className="fineprint">{brief.engine}</p>
       {plan.posterArt?.reference && <p>{plan.posterArt.reference}</p>}
       {plan.skillPlan?.commercialVisuals && <p>商业视觉制作 · {plan.skillPlan.commercialVisuals.label} · {plan.skillPlan.commercialVisuals.visual}</p>}
+      {plan.skillPlan?.visualCraft && <p>视觉质感优化 · {plan.skillPlan.visualCraft.pillarLabel} · {plan.skillPlan.visualCraft.name} · {plan.skillPlan.visualCraft.visual}</p>}
       {plan.skillPlan?.study && <p className="fineprint">本次取景参考 · <a href={plan.skillPlan.study.source} target="_blank" rel="noreferrer">{plan.skillPlan.study.title}</a></p>}
       {Object.entries(brief.prompts).map(([k, v]) => (
         <div key={k}>

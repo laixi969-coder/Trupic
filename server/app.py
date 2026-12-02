@@ -1491,6 +1491,11 @@ def produce_job(id):
             study = p["skillPlan"].get("study")
             title = f" · {study['title']}（{study['id']}）" if study else ""
             checks.append({"label": "商业视觉制作方法", "detail": method["label"] + title + " · " + method["visual"]})
+        if craft := p.get("skillPlan", {}).get("visualCraft"):
+            checks.append({
+                "label": "视觉质感优化方法",
+                "detail": f"{craft['pillarLabel']} · {craft['name']} · {craft['visual']}",
+            })
         if reference := p.get("learnedMethod"):
             checks.append(
                 {

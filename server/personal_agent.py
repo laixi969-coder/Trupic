@@ -414,7 +414,8 @@ def register(app, services):
                     if fmt == knowledge_visuals.ANIMATION:
                         card["visualTaskId"] = start_knowledge_film(c, t, cid, card)
                     else:
-                        save_knowledge_image(c, t, cid, card, fmt, values["profile"])
+                        theme = knowledge_visuals.default_theme(fmt, values.get("query", ""))
+                        save_knowledge_image(c, t, cid, card, fmt, values["profile"], theme)
                 c.execute(
                     "UPDATE agent_message SET kind='consult',content=? WHERE seq=? AND conversation=?",
                     (dump(payload), row["assistant_seq"], cid),
@@ -730,16 +731,17 @@ def register(app, services):
             abort(404)
         return send_file(path, mimetype=mime[extension], as_attachment=extension != "png")
 
-    def save_knowledge_image(c, t, cid, card, kind, profile, theme="paper"):
+    def save_knowledge_image(c, t, cid, card, kind, profile, theme=None):
+        resolved_theme = theme or knowledge_visuals.default_theme(kind)
         if kind == "knowledge_card":
-            image = print_material.render_knowledge_card(t, card, profile=profile, theme=theme)
+            image = print_material.render_knowledge_card(t, card, profile=profile, theme=resolved_theme)
             payload = {key: image[key] for key in ("id", "imageUrl", "theme", "headline")}
         else:
-            methods = skill_library.knowledge_methods(False, skill_library.effective_versions(c, t))
-            payload = knowledge_visuals.render_card(t, card, kind, profile, theme)
+            methods = skill_library.knowledge_methods(False, skill_library.effective_versions(c, t), format_kind=kind)
+            payload = knowledge_visuals.render_card(t, card, kind, profile, resolved_theme)
             payload["skills"] = methods["skills"]
         payload.update(socialPost=card.get("socialPost") or "", photoPairing=card.get("photoPairing") or [], sourceCard=card)
-        daily_assistant.record_signal(c, t, "knowledge_card", kind="knowledge", meta={"theme": theme, "format": kind})
+        daily_assistant.record_signal(c, t, "knowledge_card", kind="knowledge", meta={"theme": payload["theme"], "format": kind})
         message(c, cid, "assistant", "knowledge_card", {"knowledgeCard": payload})
         return payload
 
@@ -764,7 +766,7 @@ def register(app, services):
         if not isinstance(card, dict):
             raise ValueError("缺少要转换的内容卡片。")
         if target_kind == "knowledge_card" or target_kind in knowledge_visuals.LABELS:
-            theme = (v.get("theme") or "paper").strip()
+            theme = (v.get("theme") or "").strip() or None
             with db(True) as c:
                 cid = v.get("conversation") or new_conversation(c, t, project_for(c, t, v.get("project")))
                 conversation(c, cid, t)
@@ -1949,7 +1951,8 @@ def register(app, services):
                             c.execute("UPDATE agent_message SET content=? WHERE seq=?", (dump(dict(text=text, prepare=tid)), seq))
                             return cid, tid
                         record()
-                        save_knowledge_image(c, t, cid, source, fmt, profile)
+                        theme = knowledge_visuals.default_theme(fmt, text)
+                        save_knowledge_image(c, t, cid, source, fmt, profile, theme)
                         return cid, None
                 daily_assistant.consume_consult(c, t)
                 _, recalled = context_memory.select_memories(

@@ -225,8 +225,15 @@ def deliver(folder, selection, plan, copy, original):
         path = stage / "model-poster.png"
         report = review_words(path, original, words)
         corrections = [report["correction"]] if report["status"] == "review" else []
-        if method := plan.get("skillPlan", {}).get("commercialVisuals"):
-            appearance = review_appearance(path, original, method)
+        skill_plan = plan.get("skillPlan") or {}
+        method = skill_plan.get("commercialVisuals")
+        craft = skill_plan.get("visualCraft")
+        if method or craft:
+            review_spec = {
+                "visual": " ".join(filter(None, [(method or {}).get("visual"), (craft or {}).get("visual")])),
+                "qa": " ".join(filter(None, [(method or {}).get("qa"), (craft or {}).get("qa")])),
+            }
+            appearance = review_appearance(path, original, review_spec)
             if appearance:
                 report["appearance"] = appearance
                 if appearance["status"] == "repair":

@@ -15,12 +15,42 @@ CATALOG = json.loads(CATALOG_PATH.read_text())["skills"]
 BY_ID = {item["id"]: item for item in CATALOG}
 COMMERCIAL_SKILL = "trupic-commercial-visuals"
 COMMERCIAL_REFS = CATALOG_PATH.parents[2] / COMMERCIAL_SKILL / "references"
+VISUAL_CRAFT_REFS = CATALOG_PATH.parents[2] / "trupic-visual-craft" / "references"
+VISUAL_CRAFT_METHODS = json.loads((VISUAL_CRAFT_REFS / "craft_methods.json").read_text(encoding="utf-8"))
 VISUAL_MODES = json.loads((COMMERCIAL_REFS / "production.json").read_text(encoding="utf-8"))
 STUDIES = [case for case in json.loads((COMMERCIAL_REFS / "cases.json").read_text(encoding="utf-8"))
            if case["status"] == "tutorial"]
 STUDY_ID = re.compile(r"(?:课程|课例|案例|教程)[#编号第：:\s]*(\d{4})(?!\d)")
 FORMAT_TERMS = {"新品预热", "列表套图", "商品列表图", "电商套图", "商品详情长页", "详情长图",
                 "卖点海报", "卖点图", "品牌物料", "品牌规范", "品牌识别", "产品片"}
+
+
+def visual_craft_for(plan, kind):
+    """Select one of the 6 visual craft methods when a brief matches affirmatively."""
+    if kind != "poster":
+        return None
+    original = plan.get("original", "")
+    positive = visual_requests(original)
+    if not positive:
+        return None
+    rejected = re.findall(
+        r"(?:不要|避免|禁止|不用|别用|不想|不需要|不使用|不采用)([^，,。；;！？\n]*)",
+        original,
+    )
+    best, best_score = None, (0, 0)
+    for method in VISUAL_CRAFT_METHODS.values():
+        pattern = method.get("match", "")
+        if not pattern:
+            continue
+        if any(re.search(pattern, clause, re.I) for clause in rejected):
+            continue
+        hits = re.findall(pattern, positive, re.I)
+        if not hits:
+            continue
+        score = (len(hits), sum(len(h) for h in hits))
+        if score > best_score:
+            best, best_score = method, score
+    return best
 
 
 def study_for(plan, kind):
@@ -396,8 +426,15 @@ def manage_version(c, actor, data):
     )
 
 
-def knowledge_methods(animation, overrides):
-    ids = ("knowledge_motion", "knowledge_film_edit") if animation else ("knowledge_drawing", "knowledge_vector")
+def knowledge_methods(animation, overrides, format_kind=None):
+    if animation:
+        ids = ("knowledge_motion", "knowledge_film_edit")
+    elif format_kind == "knowledge_blueprint":
+        ids = ("epic_infographics", "knowledge_vector")
+    elif format_kind == "knowledge_series":
+        ids = ("baoyu_xhs_cards", "guizang_social_card", "knowledge_vector")
+    else:
+        ids = ("knowledge_drawing", "knowledge_vector")
     selected = snapshot(ids, overrides)
     if len(selected["skills"]) != len(ids):
         raise ValueError("此科普形式已在技能库停用，请选择其他形式。")
@@ -427,6 +464,9 @@ def attach(plan, kind, workflow=None, overrides=None):
                 and any(word.lower() in brief for word in item["match"])
             )
     brief = visual_requests(plan.get("original", "")).lower()
+    craft = visual_craft_for(plan, kind)
+    if craft:
+        ids.append(craft["id"])
     study = study_for(plan, kind)
     mode = commercial_mode(plan, kind, workflow, brief, study)
     if mode:
@@ -443,6 +483,21 @@ def attach(plan, kind, workflow=None, overrides=None):
         ):
             ids.extend([*item["requires"], item["id"]])
     chosen = snapshot(ids, overrides)
+    if craft and any(item["id"] == craft["id"] for item in chosen["skills"]):
+        live_craft = (overrides or {}).get(craft["id"])
+        live_inst = (live_craft or {}).get("instructions") or {}
+        chosen["visualCraft"] = {
+            "id": craft["id"],
+            "name": craft["name"],
+            "label": craft["label"],
+            "pillar": craft["pillar"],
+            "pillarLabel": craft["pillarLabel"],
+            "styleHint": craft["styleHint"],
+            "copy": live_inst.get("copy") or craft["copy"],
+            "visual": live_inst.get("image") or craft["visual"],
+            "qa": live_inst.get("qa") or craft["qa"],
+            "source": copy.deepcopy(craft["source"]),
+        }
     if mode and any(item["id"] == COMMERCIAL_SKILL for item in chosen["skills"]):
         guide = VISUAL_MODES[mode]
         role = guide.get("roles", {}).get(plan.get("bundleRole"), {})

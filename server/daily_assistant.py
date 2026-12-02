@@ -1690,6 +1690,8 @@ def convert_actions_for(mode, role, rates=None):
         ]
     actions = [
         {"kind": "knowledge_card", "cost": 0, "label": "生成干货知识卡 · 免费"},
+        {"kind": "knowledge_blueprint", "cost": 0, "label": "做蓝图信息图 · 免费"},
+        {"kind": "knowledge_series", "cost": 0, "label": "拆3张极简知识卡 · 免费"},
         {"kind": "knowledge_comic", "cost": 0, "label": "画成问答漫画 · 免费"},
         {"kind": "knowledge_diagram", "cost": 0, "label": "画成手绘图解 · 免费"},
         {"kind": "knowledge_animation", "cost": video_cost + copy_cost, "label": f"做科普小动画 · {_cost_tag(video_cost + copy_cost)}"},

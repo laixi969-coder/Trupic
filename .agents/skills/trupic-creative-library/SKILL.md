@@ -17,7 +17,9 @@ description: 为 Trupic 商家创作选择海报、商品图、广告、社交�
 
 文案和画面共用商品事实、目标受众、核心命题及版式约束。文案为画面保留可读空间，画面反馈标题长度与遮挡问题。价格、规格和限定条件不参与创意改写。视频增加统一的镜头编号、时间、画面动作、字幕与声音指令。
 
-商家给顾客讲知识时，从已选知识卡取问题、要点与适用条件。问答漫画把疑问放在首格，后面用人物对话、动作和物件回答。手绘图解给每个要点配一幅相应的图。分享图导出 PNG，同时提供可继续编辑的白板和 SVG 图层。[Excalidraw 场景格式](https://docs.excalidraw.com/docs/codebase/json-schema) · [Penpot](https://github.com/penpot/penpot)
+商家给顾客讲知识时，从已选知识卡取问题、要点与适用条件。问答漫画把疑问放在首格，后面用人物对话、动作和物件回答。手绘图解给每个要点配一幅相应的图。蓝图信息图按诚实比例绘制数据条或工程结构并注明来源；系列知识卡把要点拆成 3 张极简或 Swiss 网格 3:4 图文。分享图导出 PNG，同时提供可继续编辑的白板和 SVG 图层。[Excalidraw 场景格式](https://docs.excalidraw.com/docs/codebase/json-schema) · [Penpot](https://github.com/penpot/penpot)
+
+优化 AI 出图质感、系列教程字清、海报风格探索（日式留白 / 艺术概念视觉）、建筑店铺摄影再设计以及科普数据逻辑时，按需求自动路由 [视觉质感方法](../trupic-visual-craft/SKILL.md)（含 [方法索引](../trupic-visual-craft/references/craft_methods.json)）。
 
 商家选择科普动画时，把同一份定稿拆成带起止时间的镜头，逐笔画出解释对象，留出读字幕的时间。报价确认后，本地渲染并交付配乐 MP4、SRT 和含 SVG 字层的 Motion Canvas 工程。[Motion Canvas 动画时序](https://motioncanvas.io/docs/flow/) · [MoneyPrinterTurbo 视频流程](https://github.com/harry0703/MoneyPrinterTurbo/blob/main/app/services/task.py)
 

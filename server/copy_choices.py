@@ -96,6 +96,8 @@ def write_options(spec, tenant, previous=()):
     }
     if method := plan.get("skillPlan", {}).get("commercialVisuals"):
         inputs["本件物料的选稿要求"] = method["copy"]
+    if craft := plan.get("skillPlan", {}).get("visualCraft"):
+        inputs["视觉质感与文案结构要求"] = craft["copy"]
     if study := plan.get("skillPlan", {}).get("study"):
         inputs["画面构思可用的取景方法（商品事实仍取自商家资料）"] = study["direction"]
     if plan.get("moment"):

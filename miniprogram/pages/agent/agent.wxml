@@ -102,16 +102,25 @@
     <block wx:elif="{{item.kind==='knowledge_card' && item.knowledgeCard}}">
       <view class="between"><view class="card-state">{{item.knowledgeCard.formatLabel || "干货知识卡"}} · 3:4 朋友圈图</view><text class="sub">免费</text></view>
       <view class="request-line">{{item.knowledgeCard.headline}}</view>
-      <image class="mat-preview-img" src="{{previewFiles[item.knowledgeCard.id]}}" mode="widthFix" data-url="{{item.knowledgeCard.imageUrl}}" bindtap="previewServerImage"/>
-      <view class="quick-row">
+      <view wx:if="{{item.knowledgeCard.proportions && item.knowledgeCard.proportions.length}}" class="sub">已核对 {{item.knowledgeCard.proportions.length}} 组实值比例</view>
+      <view wx:if="{{item.knowledgeCard.pages && item.knowledgeCard.pages.length > 1}}" class="quick-row">
+        <button wx:for="{{item.knowledgeCard.pages}}" wx:for-item="pg" wx:for-index="pidx" wx:key="id" class="scenario-pill {{item.activePageIndex===pidx?'active':''}}" data-card-id="{{item.knowledgeCard.id}}" data-index="{{pidx}}" bindtap="pickSeriesPage">0{{pg.index}} {{pg.label}}</button>
+      </view>
+      <image class="mat-preview-img" src="{{previewFiles[item.activePage.id]}}" mode="widthFix" data-url="{{item.activePage.imageUrl}}" bindtap="previewServerImage"/>
+      <view wx:if="{{item.isCraftTheme}}" class="quick-row">
+        <button class="scenario-pill {{item.knowledgeCard.theme==='blueprint'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.knowledgeCard.format}}" data-theme="blueprint" bindtap="restyleKnowledgeCard" disabled="{{busy}}">工程蓝图</button>
+        <button class="scenario-pill {{item.knowledgeCard.theme==='swiss'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.knowledgeCard.format}}" data-theme="swiss" bindtap="restyleKnowledgeCard" disabled="{{busy}}">瑞士网格</button>
+        <button class="scenario-pill {{item.knowledgeCard.theme==='minimal'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.knowledgeCard.format}}" data-theme="minimal" bindtap="restyleKnowledgeCard" disabled="{{busy}}">极简留白</button>
+      </view>
+      <view wx:else class="quick-row">
         <button class="scenario-pill {{item.knowledgeCard.theme==='paper'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.knowledgeCard.format}}" data-theme="paper" bindtap="restyleKnowledgeCard" disabled="{{busy}}">纸感墨绿</button>
         <button class="scenario-pill {{item.knowledgeCard.theme==='warm'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.knowledgeCard.format}}" data-theme="warm" bindtap="restyleKnowledgeCard" disabled="{{busy}}">暖橘日常</button>
         <button class="scenario-pill {{item.knowledgeCard.theme==='slate'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.knowledgeCard.format}}" data-theme="slate" bindtap="restyleKnowledgeCard" disabled="{{busy}}">清爽灰蓝</button>
       </view>
       <view class="quick-row">
-        <button class="primary" data-url="{{item.knowledgeCard.imageUrl}}" data-post="{{item.knowledgeCard.socialPost}}" bindtap="saveKnowledgeCard" disabled="{{busy}}">存图并复制配文</button>
-        <button wx:if="{{item.knowledgeCard.svgUrl}}" class="small-action" data-url="{{item.knowledgeCard.svgUrl}}" data-name="科普图.svg" bindtap="shareDrawing">导出 SVG</button>
-        <button wx:if="{{item.knowledgeCard.drawingUrl}}" class="small-action" data-url="{{item.knowledgeCard.drawingUrl}}" data-name="科普图.excalidraw" bindtap="shareDrawing">导出白板源稿</button>
+        <button class="primary" data-url="{{item.activePage.imageUrl}}" data-post="{{item.knowledgeCard.socialPost}}" bindtap="saveKnowledgeCard" disabled="{{busy}}">{{item.knowledgeCard.pages && item.knowledgeCard.pages.length > 1 ? '存本页并复制配文' : '存图并复制配文'}}</button>
+        <button wx:if="{{item.activePage.svgUrl}}" class="small-action" data-url="{{item.activePage.svgUrl}}" data-name="科普图.svg" bindtap="shareDrawing">导出 SVG</button>
+        <button wx:if="{{item.activePage.drawingUrl}}" class="small-action" data-url="{{item.activePage.drawingUrl}}" data-name="科普图.excalidraw" bindtap="shareDrawing">导出白板源稿</button>
       </view>
     </block>
     <block wx:elif="{{item.kind==='material_quote' && item.quote}}">

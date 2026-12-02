@@ -34,7 +34,7 @@ def route_request(brief):
     only_copy = bool(re.search(r"(?:只|仅).{0,5}(?:文案|文字)", positive))
     video = bool(re.search(r"视频|短片|短视频|动态海报", positive)) and not only_copy
     brand_set = bool(re.search(r"品牌(?:识别|物料套[装包]|物料套图|规范卡|应用卡|横幅)|品牌物料", positive))
-    image_words = brand_set or bool(re.search(r"海报|主图|卖点图|场景图|白底图|图片|组图|上新|上架|新品|封面|横幅|素材包|详情页|详情长[图页]|列表套图|商品列表图|电商套图", positive))
+    image_words = brand_set or bool(re.search(r"海报|主图|卖点图|场景图|白底图|图片|组图|图文|知识卡|信息图|上新|上架|新品|封面|横幅|素材包|详情页|详情长[图页]|列表套图|商品列表图|电商套图", positive))
     pictures = not only_copy and (not video or image_words)
     if not image_words and re.search(r"(?:只|仅).{0,5}(?:视频|短片)", positive):
         pictures = False
@@ -59,7 +59,7 @@ def route_request(brief):
             workflow, roles = "live", ["announcement", "livecover", "livebackground", "overlay"]
         elif re.search(r"促销|优惠|折扣|满减", positive):
             workflow, roles = "promotion", ["campaign"] if single else ["campaign", "price", "banner"]
-        elif "小红书" in positive:
+        elif "小红书" in positive or re.search(r"系列图文|(?:[2-9]|两|三|四|五|多)张.{0,10}(?:图文|知识卡)|swiss.{0,6}图文", positive):
             workflow, roles = "social", ["cover"] if single else ["cover", "detail", "closing"]
         elif not single and re.search(r"上新|上架|新品|素材包|一套", positive):
             workflow, roles = "launch", ["hero", "benefit", "scene"]
@@ -114,7 +114,7 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         return dict(ready=False, message=route["unsupported"], questions=[])
     requested_pack = (route["workflow"] in SHOP_PAGES | {"brand"} or
                       route["workflow"] in ("launch", "promotion", "social") and
-                      bool(re.search(r"套(?:图|物料|装)|一套|组图|素材包|主图.{0,8}卖点图|价格图.{0,8}横幅", visual_requests(brief))))
+                      bool(re.search(r"套(?:图|物料|装)|一套|组图|系列图文|(?:[2-9]|两|三|四|五|多)张.{0,10}(?:图文|知识卡)|素材包|主图.{0,8}卖点图|价格图.{0,8}横幅", visual_requests(brief))))
     if mode and not (mode == "image" and requested_pack):
         route = dict(workflow=None, roles=["copy", "motion"] if mode == "video" else ["copy", "poster", "alternate"][:count + 1])
     if agent_context is not None and agent_context["kind"] == "copy":

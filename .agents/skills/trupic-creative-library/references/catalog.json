@@ -2,6 +2,120 @@
   "schemaVersion": 1,
   "skills": [
     {
+      "id": "guizang_social_card",
+      "name": "系列图文（Swiss / 杂志排版）",
+      "category": "教程图文",
+      "status": "integrated",
+      "version": "1.0.0",
+      "source": {"title": "Guizang Social Card Skill", "url": "https://github.com/op7418/guizang-social-card-skill", "kind": "开源方法本地适配", "definitionAvailable": true, "observed": "2026-12-01"},
+      "inputs": ["文章或工具笔记", "真实截图或实拍", "目标张数与风格"],
+      "output": "Swiss 国际主义或杂志风系列图文（PNG + 可编辑 SVG）",
+      "instructions": {
+        "copy": "先输出每页文案大纲供确认：封面只给一个具体阅读钩子，内页每张只讲一个重点，把补充细节留给正文配文，不往图片里硬塞段落。",
+        "image": "优先使用真实截图或原片作为证据层，按原比例洁净装框不拉伸；采用 Swiss 国际主义（大字轻字重、严格左对齐细线网格、单强调色）或杂志编辑风，3:4 画布内容覆盖至少 75% 高度。",
+        "video": "",
+        "qa": "缩到手机 360px 宽度检查标题与截图字是否清晰；核对是否无文字溢出、无页脚碰撞、无无意义装饰圆点与嵌套卡片。"
+      },
+      "limits": "本地渲染支持 Swiss / 极简系列卡导出 PNG 与 SVG，真实截图海报按画幅装框保护原像素。",
+      "match": [],
+      "workflow": null
+    },
+    {
+      "id": "poster_style_explore",
+      "name": "海报风格探索（日式留白等）",
+      "category": "基础设计",
+      "status": "integrated",
+      "version": "1.0.0",
+      "source": {"title": "Poster Generator Skill", "url": "https://github.com/howardz27/poster-generator-skill", "kind": "开源方法本地适配", "definitionAvailable": true, "observed": "2026-12-01"},
+      "inputs": ["活动或品牌内容", "风格方向（如日式留白）", "投放画幅"],
+      "output": "风格统一、主标题突出的商业海报",
+      "instructions": {
+        "copy": "提炼清晰的主标题、支持信息与必要元信息；行动语只从原始需求提取，来源未提供时绝不编造「立即选购」「敬请期待」等套话。",
+        "image": "只执行一种成体系的视觉风格（如日式留白以大面积呼吸负空间托出主标题与单一主体，减少一切无关装饰线与贴纸）；所有文字作为静态平面排版呈现，严禁画成网页按钮或假 UI 标签。",
+        "video": "",
+        "qa": "核对主标题是否为第一眼绝对主角、风格是否纯粹统一、装饰是否克制，并确认没有凭空出现的假按钮或未确认行动语。"
+      },
+      "limits": "沿用 Trupic 本地版式与整图模型双轨执行，不编造未确认活动信息。",
+      "match": [],
+      "workflow": null
+    },
+    {
+      "id": "epic_infographics",
+      "name": "科普与数据信息图（蓝图/图版）",
+      "category": "图画科普",
+      "status": "integrated",
+      "version": "1.0.0",
+      "source": {"title": "Epic Infographics", "url": "https://github.com/OrRon/EpicInfographics", "kind": "开源方法本地适配", "definitionAvailable": true, "observed": "2026-12-01"},
+      "inputs": ["科普要点或真实数据", "数据来源说明"],
+      "output": "蓝图或图版风科普信息图（PNG + 分层 SVG + 白板源稿）",
+      "instructions": {
+        "copy": "围绕一个明确论点组织数据与逻辑层级，只保留支撑主论点的已核实数字与因果步骤，并在页脚明确注明数据来源或适用范围。",
+        "image": "采用工程蓝图等具象视觉语言，拒绝 AI 味圆角卡片、默认亮蓝和 Emoji 图标；设立唯一视觉主锚点，条形与面积严格按真实数值比例换算，禁用双纵轴，关键数字直接标注。",
+        "video": "",
+        "qa": "逐项核对图表长度/面积比例与标注数值是否一致、来源是否完整落版、有无文字重叠或省略号截断。"
+      },
+      "limits": "严格按已有数据按比例绘制，不编造统计数字。",
+      "match": [],
+      "workflow": null
+    },
+    {
+      "id": "baoyu_xhs_cards",
+      "name": "日常知识卡系列（极简拆解）",
+      "category": "图画科普",
+      "status": "integrated",
+      "version": "1.0.0",
+      "source": {"title": "Baoyu XHS Images", "url": "https://github.com/JimLiu/baoyu-skills#baoyu-xhs-images", "kind": "开源方法本地适配", "definitionAvailable": true, "observed": "2026-12-01"},
+      "inputs": ["干货文章或知识要点", "风格选择（如 minimal / Swiss）"],
+      "output": "3 张以上系列知识卡（每页 PNG + 可编辑 SVG）",
+      "instructions": {
+        "copy": "把文章或干货拆成封面 + 每页单重点 + 收尾的清晰结构，先确认各页标题与要点再出图，每张卡只保留一个核心结论与简短证据。",
+        "image": "以 minimal 极简留白或瑞士网格统一全套色调与字号层级；以首张封面为视觉锚点锁住后续卡片的边距、色板与字形，让信息密度克制、单屏一眼扫完。",
+        "video": "",
+        "qa": "逐张检查是否做到一页一重点、全套风格色调一致、正文清晰无糊字，且未出现文字遮挡或生硬贴字补丁。"
+      },
+      "limits": "默认拆成 3 张 3:4 系列知识卡，支持极简、瑞士网格、蓝图三种质感主题即时切换。",
+      "match": [],
+      "workflow": null
+    },
+    {
+      "id": "canvas_design_art",
+      "name": "艺术与概念视觉（视觉理念先行）",
+      "category": "基础设计",
+      "status": "integrated",
+      "version": "1.0.0",
+      "source": {"title": "Anthropic Canvas Design", "url": "https://github.com/anthropics/skills/tree/main/skills/canvas-design", "kind": "开源方法本地适配", "definitionAvailable": true, "observed": "2026-12-01"},
+      "inputs": ["视觉主题", "气质与氛围方向"],
+      "output": "先定视觉理念再落画布的艺术/概念海报",
+      "instructions": {
+        "copy": "先用简短精炼的视觉理念界定作品的气质、隐喻与情绪，落到画面的文字压缩至 10% 以内的核心词句与克制标注，避免大段说明。",
+        "image": "以「90% 视觉表达 + 10% 精炼文字」组织画布：通过几何比例、色域关系、肌理质感与系统化留白直接传达主题，严守画布边距与元素呼吸，二轮打磨专注精简而非叠加装饰。",
+        "video": "",
+        "qa": "检查作品是否具备独立艺术张力而非套模板，核对留白比例、色彩克制度及所有元素无重叠、无出界。"
+      },
+      "limits": "优先用于品牌概念、展览与艺术海报；硬促销或精确价目仍走促销海报路径。",
+      "match": [],
+      "workflow": null
+    },
+    {
+      "id": "yingzao_photo_redesign",
+      "name": "摄影再设计（建筑/店铺编辑海报）",
+      "category": "基础设计",
+      "status": "integrated",
+      "version": "1.0.0",
+      "source": {"title": "Yingzao · 营造", "url": "https://github.com/op7418/guizang-yingzao-skill", "kind": "开源方法本地适配", "definitionAvailable": true, "observed": "2026-12-01"},
+      "inputs": ["建筑、街巷、店铺或器物实拍", "已核实的地点或店铺信息"],
+      "output": "保留真实主体特征与地点信息的编辑海报",
+      "instructions": {
+        "copy": "只使用已核实、原图可见或用户确认的地点、建筑与店铺名称，绝不凭外观编造地名或年代；主标题精炼有力，资料小字另立层级。",
+        "image": "先识别原片构图轴线并保护屋坡、飞檐、匾额、门头轮廓等真实身份锚点，统筹主体处理、主动背景、字形轮廓与图文遮挡/共边互动，打破「主体居中+标题居中」两座孤岛，拒绝简单给照片套滤镜。",
+        "video": "",
+        "qa": "对照原图核查建筑/店铺核心特征与标识是否走形，核实地点文字准确无编造，确认小图尺度下主体、背景与文字互动清晰可见。"
+      },
+      "limits": "不凭照片外观臆造历史地点或建筑名称；保护原片主体结构。",
+      "match": [],
+      "workflow": null
+    },
+    {
       "id": "knowledge_drawing", "name": "科普漫画与手绘图解", "category": "图画科普", "status": "integrated", "version": "1.0.0",
       "source": {"title": "Excalidraw 场景与图元", "url": "https://github.com/excalidraw/excalidraw", "kind": "开放文件格式的本地适配", "definitionAvailable": true, "observed": "2026-12-01"},
       "inputs": ["顾客问题", "已确认的科普要点"], "output": "漫画分格或关联图解、PNG 和 Excalidraw 源文件",

@@ -90,12 +90,28 @@ def full_poster_prompt(plan, copy):
     skill_plan = plan.get("skillPlan") or {}
     study = skill_plan.get("study", {})
     method = (skill_plan.get("commercialVisuals") or {}).get("visual") or study.get("direction")
+    craft = skill_plan.get("visualCraft") or {}
     idea = (copy.get("visualIdea") or art.get("modelConcept") or reading.get("visual")
             or reading.get("focus"))
     if idea:
         brief.append(idea)
     if method and method not in (idea or ""):
         brief.append(method)
+    if craft_visual := craft.get("visual"):
+        if craft_visual not in (idea or "") and craft_visual not in (method or ""):
+            brief.append(f"视觉质感标准（{craft.get('label', '')}）：{craft_visual}")
+    if craft.get("id") == "poster_style_explore":
+        brief.append("主标题为第一视觉，减少多余装饰；严禁把文字画成网页按钮、胶囊或假标签，不编造未提供的行动语。")
+    elif craft.get("id") == "canvas_design_art":
+        brief.append("先确立统一的视觉理念（空间、色彩、肌理与比例），以 90% 视觉表达承载 10% 精炼文字，克制留白、杜绝堆砌。")
+    elif craft.get("id") == "yingzao_photo_redesign":
+        brief.append("保护原片建筑、匾额或门店的真实轮廓与身份特征，打破主体与标题双居中，让展示字形与建筑轮廓产生遮挡或共边互动；地点文字仅限已核实信息。")
+    elif craft.get("id") == "guizang_social_card":
+        brief.append("真实截图按原比例装框且文字清晰可读；大字轻字重、左对齐细线网格与单强调色，3:4 画面饱满无空心留白带。")
+    elif craft.get("id") == "epic_infographics":
+        brief.append("按真实数值诚实绘制图表比例，直接标注数值并注明来源；禁止圆角卡片网格、默认蓝和 Emoji 图标。")
+    elif craft.get("id") == "baoyu_xhs_cards":
+        brief.append("单页只讲一个核心重点，字形清晰高对比，极简留白且同组保持统一色板与字号层级。")
     if (light := PRODUCT_LIGHTS.get(art.get("productLight"))) and study.get("light") != art["productLight"]:
         brief.append(light)
     design = plan.get("design") or {}

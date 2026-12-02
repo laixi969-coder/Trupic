@@ -785,9 +785,19 @@ const KC_THEMES = [
   { id: "warm", label: "暖橘日常" },
   { id: "slate", label: "清爽灰蓝" },
 ];
+const KC_CRAFT_THEMES = [
+  { id: "blueprint", label: "工程蓝图" },
+  { id: "swiss", label: "瑞士网格" },
+  { id: "minimal", label: "极简留白" },
+];
 
 export function KnowledgeCardResult({ knowledgeCard, busy, onRestyle, onSignal, tip }) {
+  const [pageIdx, setPageIdx] = useState(0);
   if (!knowledgeCard) return null;
+  const pages = Array.isArray(knowledgeCard.pages) && knowledgeCard.pages.length > 0 ? knowledgeCard.pages : null;
+  const current = pages ? pages[Math.min(pageIdx, pages.length - 1)] : knowledgeCard;
+  const isCraft = ["knowledge_blueprint", "knowledge_series"].includes(knowledgeCard.format);
+  const themes = isCraft ? KC_CRAFT_THEMES : KC_THEMES;
   return (
     <article className="da-card da-material-card">
       <header className="da-card-head">
@@ -797,16 +807,37 @@ export function KnowledgeCardResult({ knowledgeCard, busy, onRestyle, onSignal, 
         <span className="da-free-tag">免费</span>
       </header>
       <h3 className="da-card-title">{knowledgeCard.headline}</h3>
+      {Array.isArray(knowledgeCard.proportions) && knowledgeCard.proportions.length > 0 && (
+        <p className="da-fineprint">
+          已核对 {knowledgeCard.proportions.length} 组实值比例（{knowledgeCard.proportions.map((p) => `${p.label} ${p.display}`).join(" · ")}）
+        </p>
+      )}
+      {pages && pages.length > 1 && (
+        <div className="da-pill-row" role="tablist" aria-label="系列卡片页码">
+          {pages.map((p, idx) => (
+            <button
+              key={p.id || idx}
+              type="button"
+              role="tab"
+              aria-selected={Math.min(pageIdx, pages.length - 1) === idx}
+              className={"da-choice-pill" + (Math.min(pageIdx, pages.length - 1) === idx ? " active" : "")}
+              onClick={() => setPageIdx(idx)}
+            >
+              0{p.index || idx + 1} {p.label || `第 ${idx + 1} 张`}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="da-mat-preview-wrap">
         <img
-          src={knowledgeCard.imageUrl}
-          alt={knowledgeCard.headline}
+          src={current.imageUrl}
+          alt={current.headline || knowledgeCard.headline}
           className="da-mat-preview"
         />
         <div className="da-mat-meta">
           {onRestyle && knowledgeCard.sourceCard && (
             <div className="da-pill-row">
-              {KC_THEMES.map((th) => (
+              {themes.map((th) => (
                 <button
                   key={th.id}
                   type="button"
@@ -814,7 +845,10 @@ export function KnowledgeCardResult({ knowledgeCard, busy, onRestyle, onSignal, 
                   className={
                     "da-choice-pill" + (knowledgeCard.theme === th.id ? " active" : "")
                   }
-                  onClick={() => onRestyle(knowledgeCard.sourceCard, th.id, knowledgeCard.format || "knowledge_card")}
+                  onClick={() => {
+                    setPageIdx(0);
+                    onRestyle(knowledgeCard.sourceCard, th.id, knowledgeCard.format || "knowledge_card");
+                  }}
                 >
                   {th.label}
                 </button>
@@ -824,14 +858,14 @@ export function KnowledgeCardResult({ knowledgeCard, busy, onRestyle, onSignal, 
           <div className="da-inline-tools">
             <a
               className="da-primary-btn"
-              href={knowledgeCard.imageUrl}
+              href={current.imageUrl}
               download
               onClick={() => onSignal?.("download", "knowledge")}
             >
-              <Download size={14} /> 保存图片
+              <Download size={14} /> {pages ? `保存第 ${current.index || 1} 张` : "保存图片"}
             </a>
-            {knowledgeCard.svgUrl && <a className="da-ghost-btn da-compact-btn" href={knowledgeCard.svgUrl} download>下载 SVG</a>}
-            {knowledgeCard.drawingUrl && <a className="da-ghost-btn da-compact-btn" href={knowledgeCard.drawingUrl} download>下载白板源稿</a>}
+            {current.svgUrl && <a className="da-ghost-btn da-compact-btn" href={current.svgUrl} download>下载 SVG</a>}
+            {current.drawingUrl && <a className="da-ghost-btn da-compact-btn" href={current.drawingUrl} download>下载白板源稿</a>}
             {knowledgeCard.socialPost && (
               <button
                 type="button"
