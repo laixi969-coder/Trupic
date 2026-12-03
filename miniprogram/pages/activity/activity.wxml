@@ -1,12 +1,12 @@
 <view class="page">
-  <image class="cover" mode="aspectFit" src="{{result || cover}}"/>
+  <image class="cover {{portrait ? 'portrait-cover' : ''}}" mode="aspectFit" src="{{result || cover}}"/>
   <view class="sub">{{result ? '本次排版' : '版式示例'}}</view>
   <view wx:for="{{fields}}" wx:key="0" class="field"><label>{{item[1]}}</label><textarea auto-height disabled="{{busy}}" maxlength="{{item[2]}}" value="{{draft[item[0]]}}" data-key="{{item[0]}}" bindinput="edit"/></view>
-  <button class="secondary" disabled="{{busy}}" data-key="photo" bindtap="pick">替换横版背景</button>
+  <button class="secondary" disabled="{{busy}}" data-key="photo" bindtap="pick">{{portrait ? '替换整张竖版背景' : '替换横版背景'}}</button>
   <button wx:if="{{draft.photo}}" disabled="{{busy}}" data-key="photo" bindtap="remove">移除背景</button>
-  <button class="secondary" disabled="{{busy}}" data-key="qr" bindtap="pick">上传活动码</button>
+  <button wx:if="{{!portrait}}" class="secondary" disabled="{{busy}}" data-key="qr" bindtap="pick">上传活动码</button>
   <button wx:if="{{draft.qr}}" disabled="{{busy}}" data-key="qr" bindtap="remove">移除活动码</button>
   <view wx:if="{{error}}">{{error}}</view>
-  <button class="primary" disabled="{{busy || !fields.length}}" bindtap="render">{{busy ? '处理中…' : '生成横版海报'}}</button>
+  <button class="primary" disabled="{{busy || !fields.length}}" bindtap="render">{{busy ? '处理中…' : portrait ? '生成竖版海报' : '生成横版海报'}}</button>
   <button wx:if="{{result}}" class="secondary" bindtap="save">保存 PNG</button>
 </view>

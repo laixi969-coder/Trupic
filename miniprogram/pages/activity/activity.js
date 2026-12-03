@@ -1,10 +1,15 @@
 const api = require("../../lib/api");
 Page({
   data: {fields:[], draft:{}, busy:false, result:"", error:""},
-  async onLoad() {
+  async onLoad(options = {}) {
     try {
-      const {fields,...draft} = await api.request("activity-guide");
-      this.setData({fields,draft,cover:api.base()+"/designs/monthly-guide.webp"});
+      const id = options.template;
+      const template = id ? (await api.request("portrait-templates"))[id] : await api.request("activity-guide");
+      if (!template || !Array.isArray(template.fields)) throw new Error("找不到该模板。");
+      const {fields,name,...draft} = template;
+      this.endpoint = id ? "portrait-templates/"+id : "activity-guide";
+      if (name) wx.setNavigationBarTitle({title:name});
+      this.setData({fields,draft,portrait:!!id,cover:api.base()+"/designs/"+(id || "monthly-guide")+".webp"});
     } catch(e) {this.setData({error:e.message});}
   },
   change(key,value) {
@@ -23,7 +28,7 @@ Page({
   async render() {
     this.setData({busy:true,error:""});
     try {
-      const {png} = await api.request("activity-guide","POST",this.data.draft);
+      const {png} = await api.request(this.endpoint,"POST",this.data.draft);
       const path = wx.env.USER_DATA_PATH+"/activity-guide.png";
       wx.getFileSystemManager().writeFileSync(path,png,"base64");
       this.setData({result:path});

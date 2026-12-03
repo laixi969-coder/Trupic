@@ -7,3 +7,10 @@
 .activity-editor label{display:grid;gap:4px}
 .activity-editor textarea{width:100%;box-sizing:border-box;font:inherit;padding:6px}
 @media(max-width:650px){.activity-editor{grid-template-columns:1fr}}
+.guide-catalog{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
+.guide-catalog .activity-entry{margin:0}
+.guide-catalog .wide{grid-column:1/-1}
+.guide-catalog .portrait{display:grid;align-content:start;gap:8px}
+.guide-catalog .portrait img{width:100%;aspect-ratio:3/4}
+.mp-list-page .guide-catalog{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:650px){.guide-catalog{grid-template-columns:repeat(2,minmax(0,1fr))}}

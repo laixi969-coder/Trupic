@@ -341,6 +341,12 @@ def pack(c, w, all_versions=False):
     )
 
 
+@app.get("/api/portrait-templates")
+def portrait_catalog():
+    from .portrait_templates import CATALOG
+    return jsonify(CATALOG)
+
+
 @app.get("/api/activity-guide")
 def activity_template():
     from .activity_guide import TEMPLATE
@@ -348,21 +354,26 @@ def activity_template():
 
 
 @app.post("/api/activity-guide")
-def activity_guide():
+@app.post("/api/portrait-templates/<template_id>")
+def activity_guide(template_id=None):
     import base64
     from .activity_guide import render
+    from . import portrait_templates
+    if template_id and template_id not in portrait_templates.CATALOG:
+        abort(404)
     values = body()
     t = reqtenant()
     paths = {}
     with db() as c:
-        for key in ("photo", "qr"):
+        for key in (("photo",) if template_id else ("photo", "qr")):
             if asset_id := values.get(key):
                 if not isinstance(asset_id, str):
                     raise ValueError("请选择有效素材。")
                 row = owner(c, "asset", asset_id, t)
                 paths[key] = DATA / t / "assets" / row["id"] / "original.png"
     output = BytesIO()
-    render(values, **paths).save(output, format="PNG")
+    poster = portrait_templates.render(template_id, values, **paths) if template_id else render(values, **paths)
+    poster.save(output, format="PNG")
     return jsonify(png=base64.b64encode(output.getvalue()).decode("ascii"))
 
 

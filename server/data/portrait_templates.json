@@ -1,0 +1,18 @@
+{
+  "club-sticker": {
+    "name":"蓝绿贴纸派对","brand":"OFF DUTY CLUB","english":"TAKE IT EASY","title":"放空计划","subtitle":"把周末还给自己","detail":"先躺一会儿，再去跳舞。",
+    "fields":[["brand","主办方",30],["english","英文口号",32],["title","贴纸主标题",12],["subtitle","荧光标签",22],["detail","活动信息",48]]
+  },
+  "coffee-macro": {
+    "name":"冰饮特写","brand":"慢萃咖啡社","english":"Cold Brew","title":"冰意正浓","subtitle":"SLOW STEEPED","detail":"夏日冷萃系列",
+    "fields":[["brand","品牌",30],["english","英文刊头",24],["title","饮品主标题",16],["subtitle","英文副标题",32],["detail","系列或上新日期",32]]
+  },
+  "market-cut": {
+    "name":"红白鲜品价签","brand":"山间肉铺","english":"butcher.","title":"鲜切\n猪排","subtitle":"今日鲜切","detail":"¥ 29.9 / 斤",
+    "fields":[["brand","商家名称",24],["english","英文刊头",22],["title","商品名称（可换行）",16],["subtitle","卖点",24],["detail","售价与单位",24]]
+  },
+  "pear-manifesto": {
+    "name":"黄色剪影宣言","brand":"果园来信","english":"PEAR SEASON","title":"给生活\n留一点\n清甜。","subtitle":"今天吃梨","detail":"从果园到餐桌，刚好熟成。",
+    "fields":[["brand","品牌",24],["english","英文侧标",30],["title","主文案（可换行）",36],["subtitle","产品短句",18],["detail","底部说明",40]]
+  }
+}

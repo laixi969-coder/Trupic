@@ -23,6 +23,12 @@ Page({
         this.setData({ loading: false });
       }
     }
+    if (!this.data.portraits) {
+      try {
+        const catalog = await api.request("portrait-templates");
+        this.setData({ portraits:Object.entries(catalog).map(([id,t]) => ({id,name:t.name,cover:api.base()+"/designs/"+id+".webp"})) });
+      } catch(e) { this.setData({error:e.message}); }
+    }
     const app = getApp();
     if (app.globalData.showSample) {
       this.setData({ selected: this.catalog.find(s => s.id === app.globalData.showSample) || null, showPhotoPrompt: false, showPosterPrompt: false });
