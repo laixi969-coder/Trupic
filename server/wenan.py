@@ -415,3 +415,109 @@ def record(plan, mode):
     if plan.get("kind") == "poster":
         record["posterHeadings"] = True
     return record
+
+
+def _clean_slot(text, limit):
+    text = re.sub(AI_CLICHE, "", str(text or "")).strip()
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    if len(text) > limit:
+        text = text[:limit].rstrip("，,、；;：:")
+    return text
+
+
+def _fallback_template_copy(template, brief, archetype):
+    """Deterministic hiccai-wenan slot writer when no text LLM is configured."""
+    raw = brief.strip()
+    parts = [p.strip() for p in re.split(r"[，,。；;！!\n]+", raw) if p.strip()]
+    offer = next((m.group(0) for m in [re.search(r"(?:满\d+减\d+|第[二2][杯件份]半价|买[一1]送[一1]|限时\d+(?:\.\d+)?折|\d+(?:\.\d+)?折|立减\d+元?|¥\s*\d+(?:\.\d+)?(?:/\S+)?|\d+(?:\.\d+)?元(?:/\S+)?)", raw)] if m), "")
+    date = next((m.group(0) for m in [re.search(r"\d{4}[./-]\d{1,2}[./-]\d{1,2}|\d{1,2}[./月]\d{1,2}日?(?:\s*[-~至]\s*\d{1,2}[./月]\d{1,2}日?)?", raw)] if m), "")
+    subject = re.sub(r"^(?:为|给|帮我|做一张|做一个|做|出|写|生成)?", "", parts[0] if parts else raw).strip()
+    subject = re.sub(r"(?:海报|活动|上新|促销|宣传图)$", "", subject).strip() or template.get("title", "新品上市")
+    lead_hook = offer or (parts[1] if len(parts) > 1 else "限时上新")
+    sub_note = parts[1] if len(parts) > 1 else f"{subject} · 精选现货"
+    out = {}
+    for key, label, limit in template["fields"]:
+        default = template.get(key, "")
+        if key == "title":
+            val = subject[:limit]
+            if "\n" in default and len(val) >= 4 and "\n" not in val:
+                mid = min(len(val) // 2, max(2, limit // 2 - 1))
+                val = val[:mid] + "\n" + val[mid:]
+        elif key in ("tag1", "subtitle", "card_title"):
+            val = lead_hook if key == "tag1" else sub_note
+        elif key == "tag2":
+            val = parts[2] if len(parts) > 2 else ("到店即享" if offer else "门店同步上新")
+        elif key in ("date", "card_date"):
+            val = date or offer or default
+        elif key == "detail":
+            val = " · ".join(dict.fromkeys(x for x in (offer, sub_note, "门店与小程序同步") if x))
+        elif key == "kicker":
+            val = f"{subject}，{lead_hook}" if lead_hook != subject else f"今天把「{subject}」带回家"
+        elif key in ("brand", "english", "side"):
+            val = default
+        elif key == "quote":
+            val = f"关于{subject}，\n我们只留最耐看的那一面。"
+        elif key.startswith("metric"):
+            idx = int(key[-1]) - 1
+            metrics = [
+                f"{offer or 'NEW'}\n核心亮点",
+                f"{subject[:4]}\n精选实拍",
+                "门店\n同步发售",
+            ]
+            val = metrics[idx] if idx < len(metrics) else default
+        elif key in ("left_note", "right_note", "location"):
+            val = sub_note if key == "left_note" else (offer or default)
+        else:
+            val = sub_note or default
+        out[key] = _clean_slot(val or default, limit) or _clean_slot(default, limit)
+    return out
+
+
+def write_template_copy(template, brief):
+    """Generate slot-calibrated commercial poster copy using hiccai-wenan rules."""
+    import json as _json
+    from . import model
+
+    text = (brief or "").strip()
+    if not text:
+        raise ValueError("请用一句话说明商品、卖点或活动信息。")
+    plan = {"original": text, "facts": "", "profile": {}}
+    arch = poster_archetype(plan)
+    slots_desc = "\n".join(f'- "{k}"（{label}，最多 {limit} 字，示例：{template.get(k, "")}）'
+                           for k, label, limit in template["fields"])
+    system = (
+        "你是 Trupic 的商业海报文案总监，严格执行 hiccai-wenan 商业文案标准。\n"
+        f"本次原型：{arch['label']}（{arch['copyGuide']}）\n"
+        "硬性规则：\n"
+        "1. 只输出一个合法 JSON 对象，键名与给定槽位完全一致，不要任何解释或代码块标记。\n"
+        "2. 每个字段严格不超过字数上限；严禁使用空洞 AI 套话（如匠心打造、震撼来袭、不容错过、极致体验、绝绝子、天花板）。\n"
+        "3. 严禁写看图找细节的观察提问题；食品/餐饮/饮品必须突出真实口感与食欲；价格、折扣、日期只能使用用户提到的事实，不编造。\n"
+        "4. 英文刊头/侧标槽位保留简短高级的英文短语。"
+    )
+    user = f"模板名称：{template['name']}\n商家需求：{text}\n请为以下槽位写出成稿 JSON：\n{slots_desc}"
+
+    fields = None
+    try:
+        cfg = model.route("text")
+        if cfg.get("model") and cfg.get("url"):
+            raw = model.chat(cfg, [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                             temperature=0.65, max_tokens=500)
+            match = re.search(r"\{.*\}", raw, re.S)
+            if match:
+                parsed = _json.loads(match.group(0))
+                if isinstance(parsed, dict):
+                    fields = {}
+                    for k, _, limit in template["fields"]:
+                        val = _clean_slot(parsed.get(k, template.get(k, "")), limit)
+                        fields[k] = val or _clean_slot(template.get(k, ""), limit)
+    except Exception:
+        fields = None
+
+    if not fields:
+        fields = _fallback_template_copy(template, text, arch)
+
+    return {
+        "fields": fields,
+        "archetype": arch["label"],
+        "skill": {"name": "hiccai-wenan", "version": VERSION},
+    }

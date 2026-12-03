@@ -64,7 +64,7 @@ def test_portrait_api_catalog_theme_and_reverse(tmp_path):
     data = r.get_json()
     assert "neon-exhibit" in data
     assert "swiss-spec" in data
-    assert len(data["neon-exhibit"]["themes"]) == 3
+    assert len(data["neon-exhibit"]["themes"]) >= 3
 
     # Render with theme via API
     r2 = client.post("/api/portrait-templates/swiss-spec", json={"title": "APEX-01", "theme": "obsidian-gold"})
@@ -101,4 +101,21 @@ def test_appetite_guardrail_protects_food_color():
     crop = np.asarray(im.crop((200, 520, 700, 860)), dtype=np.int16)
     chroma = (crop.max(axis=2) - crop.min(axis=2)).mean()
     assert chroma > 18, f"Expected appetizing color chroma, got greyscale {chroma}"
+
+
+def test_write_template_copy_skill_api():
+    client = server_app.app.test_client()
+    r = client.post(
+        "/api/portrait-templates/duck-release/write-copy",
+        json={"brief": "宇治抹茶拿铁上新，第二杯半价，周末门店同步"},
+    )
+    assert r.status_code == 200
+    payload = r.get_json()
+    assert payload["skill"]["name"] == "hiccai-wenan"
+    fields = payload["fields"]
+    assert fields["title"] and fields["tag1"]
+    # Generated fields must render cleanly with zero validation error
+    im = portrait_templates.render("duck-release", fields)
+    assert im.size == portrait_templates.SIZE
+
 

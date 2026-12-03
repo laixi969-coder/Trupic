@@ -3,3 +3,4 @@
 .theme-row{display:flex;flex-wrap:wrap;gap:12rpx;margin:16rpx 0}
 .theme-chip{padding:10rpx 22rpx;border-radius:999rpx;border:2rpx solid #ccd9ce;background:#fff;font-size:24rpx;color:#173a29}
 .theme-chip.active{border-color:#173a29;background:#edf5ef;font-weight:600}
+.brief-input{background:white;padding:16rpx;border-radius:8rpx;margin-top:8rpx}

@@ -34,12 +34,24 @@ function GuideEditor({id,onClose}) {
   }));
   const [png,setPng] = useState("");
   const [reversed,setReversed] = useState(null);
+  const [copyBrief,setCopyBrief] = useState("");
+  const [copyNote,setCopyNote] = useState("");
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   function change(key,value) {
     setDraft(previous => ({...previous,[key]:value}));
     setPng("");
     setError("");
+  }
+  async function writeCopy() {
+    if (!copyBrief.trim()) { setError("请先用一句话说明商品、卖点或活动信息。"); return; }
+    setBusy(true); setError("");
+    try {
+      const res = await api(`/portrait-templates/${id}/write-copy`, "POST", {brief: copyBrief});
+      setDraft(previous => ({...previous, ...res.fields}));
+      setCopyNote(`已按 ${res.skill.name}（${res.archetype}）生成全套槽位文案`);
+      setPng("");
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   async function upload(key,file) {
     if (!file) return;
@@ -83,6 +95,11 @@ function GuideEditor({id,onClose}) {
           {activeJson && <details className="guide-json"><summary>查看模板 JSON</summary><pre>{JSON.stringify(activeJson, null, 2)}</pre></details>}
         </div>
       <fieldset disabled={busy}>
+        {portrait && <div className="copy-skill-box">
+          <label>文案 Skill 一键写全套字段<input type="text" placeholder="例如：抹茶拿铁上新，第二杯半价，周末门店同步" value={copyBrief} onChange={e=>setCopyBrief(e.target.value)}/></label>
+          <button type="button" onClick={writeCopy}>{busy?"写稿中…":"按文案 Skill 写全套文案"}</button>
+          {copyNote && <small>{copyNote}</small>}
+        </div>}
         {portrait && template.themes?.length > 0 && <div className="theme-strip">
           <span>配色主题</span>
           <div>{template.themes.map(t => {

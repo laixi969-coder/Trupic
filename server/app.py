@@ -347,6 +347,18 @@ def portrait_catalog():
     return jsonify(public_catalog())
 
 
+@app.post("/api/portrait-templates/<template_id>/write-copy")
+def portrait_write_copy(template_id):
+    from . import portrait_templates, wenan
+    if template_id not in portrait_templates.CATALOG:
+        abort(404)
+    values = body()
+    brief = values.get("brief")
+    if not isinstance(brief, str) or not brief.strip():
+        raise ValueError("请用一句话说明商品、卖点或活动信息。")
+    return jsonify(wenan.write_template_copy(portrait_templates.CATALOG[template_id], brief))
+
+
 @app.post("/api/portrait-templates/reverse")
 def portrait_reverse():
     import base64

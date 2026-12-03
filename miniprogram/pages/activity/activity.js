@@ -1,7 +1,7 @@
 const api = require("../../lib/api");
 const FILTERS = [["auto","模板默认"],["none","保留原色"],["warm_fresh","美食增鲜"],["bw_contrast","黑白高对比"]];
 Page({
-  data: {fields:[], themes:[], filters:FILTERS, draft:{}, reversedName:"", busy:false, result:"", error:""},
+  data: {fields:[], themes:[], filters:FILTERS, draft:{}, copyBrief:"", copyNote:"", reversedName:"", busy:false, result:"", error:""},
   async onLoad(options = {}) {
     try {
       const id = options.template;
@@ -11,10 +11,20 @@ Page({
       template.fields.forEach(([key]) => { draft[key] = template[key] || ""; });
       const themes = Array.isArray(template.themes) ? template.themes : [];
       if (themes.length) draft.theme = themes[0].id;
+      this.templateId = id || "";
       this.endpoint = id ? "portrait-templates/"+id : "activity-guide";
       if (template.name) wx.setNavigationBarTitle({title:template.name});
       this.setData({fields:template.fields, themes, draft, portrait:!!id, cover:api.base()+"/designs/"+(id || "monthly-guide")+".webp"});
     } catch(e) {this.setData({error:e.message});}
+  },
+  editBrief(e) { this.setData({copyBrief:e.detail.value, error:""}); },
+  async writeCopy() {
+    if (!this.data.copyBrief.trim()) { this.setData({error:"请先用一句话说明商品、卖点或活动信息。"}); return; }
+    this.setData({busy:true, error:""});
+    try {
+      const res = await api.request("portrait-templates/"+this.templateId+"/write-copy","POST",{brief:this.data.copyBrief});
+      this.setData({draft:{...this.data.draft, ...res.fields}, copyNote:"已按 "+res.skill.name+"（"+res.archetype+"）生成文案", result:""});
+    } catch(e) {this.setData({error:e.message});} finally {this.setData({busy:false});}
   },
   change(key,value) {
     this.setData({["draft."+key]:value,result:"",error:""});
