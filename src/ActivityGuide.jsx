@@ -10,11 +10,17 @@ const PHOTO_FILTERS = [
   ["warm_fresh", "美食增鲜"],
   ["bw_contrast", "黑白高对比"],
 ];
-const templates = {"monthly-guide":{...landscape,name:"横版活动导览"},...portraits};
+const TEMPLATE_GROUPS = ["全部", "餐饮茶饮", "促销价签", "活动快闪", "品牌画报", "社交爆款"];
+const templates = {"monthly-guide":{...landscape,name:"横版活动导览",group:"活动快闪"},...portraits};
 export function ActivityGuide() {
   const [selected,select] = useState("");
+  const [group,setGroup] = useState("全部");
+  const entries = Object.entries(templates).filter(([,t]) => group === "全部" || (t.group || "品牌画报") === group);
   return <>
-    <div className="guide-catalog">{Object.entries(templates).map(([id,t])=>
+    <div className="theme-strip" style={{margin:"10px 0 4px"}}>
+      <div>{TEMPLATE_GROUPS.map(g => <button type="button" key={g} className={"theme-pill"+(group===g?" active":"")} onClick={()=>setGroup(g)}>{g}{g==="全部"?` (${Object.keys(templates).length})`:""}</button>)}</div>
+    </div>
+    <div className="guide-catalog">{entries.map(([id,t])=>
       <button type="button" className={"activity-entry "+(id==="monthly-guide"?"wide":"portrait")} key={id} onClick={()=>select(id)}>
         <img src={"/designs/"+id+".webp"} alt="" />
         <span><strong>{t.name}</strong>{t.tag && <small>{t.tag}</small>}</span>

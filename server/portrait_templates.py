@@ -150,6 +150,20 @@ class PosterCanvas:
             self.draw.rectangle((w - t, 0, w - 1, h - 1), fill=c)
         elif kind == "line":
             self.draw.line(tuple(layer["points"]), fill=self.color(layer.get("color", "$ink")), width=layer.get("width", 3))
+        elif kind == "dashed_line":
+            x1, y1, x2, y2 = layer["points"]
+            c = self.color(layer.get("color", "$ink"))
+            w = layer.get("width", 3)
+            dash = layer.get("dash", 16)
+            gap = layer.get("gap", 12)
+            dx, dy = x2 - x1, y2 - y1
+            length = max(1.0, (dx * dx + dy * dy) ** 0.5)
+            ux, uy = dx / length, dy / length
+            pos = 0.0
+            while pos < length:
+                end = min(length, pos + dash)
+                self.draw.line((x1 + ux * pos, y1 + uy * pos, x1 + ux * end, y1 + uy * end), fill=c, width=w)
+                pos += dash + gap
         elif kind == "corner_marks":
             l, t, r, b = layer["box"]
             arm = layer.get("arm", 32)
@@ -166,7 +180,11 @@ class PosterCanvas:
             l, t, r, b = layer["box"]
             w, h = max(1, r - l), max(1, b - t)
             active_filter = self.photo_filter if self.photo_filter is not None else layer.get("filter")
-            if _has_transparency(self.source):
+            src = self.source
+            if cb := layer.get("crop_box"):
+                sw, sh = src.size
+                src = src.crop((int(sw * cb[0]), int(sh * cb[1]), max(1, int(sw * cb[2])), max(1, int(sh * cb[3]))))
+            if _has_transparency(src):
                 bg_fill = self.color(layer.get("stage_fill", "$paper"))
                 radius = layer.get("radius", 0)
                 if layer.get("stage_fill", True) is not False:
@@ -174,12 +192,12 @@ class PosterCanvas:
                         self.draw.rounded_rectangle((l, t, r, b), radius=radius, fill=bg_fill)
                     else:
                         self.draw.rectangle((l, t, r, b), fill=bg_fill)
-                rgb = _apply_filter(self.source.convert("RGB"), active_filter, self.tokens)
+                rgb = _apply_filter(src.convert("RGB"), active_filter, self.tokens)
                 rgba = rgb.convert("RGBA")
-                rgba.putalpha(self.source.getchannel("A"))
+                rgba.putalpha(src.getchannel("A"))
                 _paste_cutout(self.image, rgba, (l, t, r, b), pad=layer.get("pad", 22))
             else:
-                fitted = ImageOps.fit(self.source.convert("RGB"), (w, h), method=Image.Resampling.LANCZOS)
+                fitted = ImageOps.fit(src.convert("RGB"), (w, h), method=Image.Resampling.LANCZOS)
                 fitted = _apply_filter(fitted, active_filter, self.tokens)
                 radius = layer.get("radius", 0)
                 if radius > 0:
@@ -440,6 +458,7 @@ def public_catalog():
         item = {
             "id": key,
             "name": t["name"],
+            "group": t.get("group", "品牌画报"),
             "category": t.get("category", "商业竖版"),
             "tag": t.get("tag", ""),
             "fields": t["fields"],

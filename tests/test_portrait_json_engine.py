@@ -9,9 +9,9 @@ from server import app as server_app
 from server import portrait_templates, poster_reverse
 
 
-def test_all_twenty_json_templates_render_and_support_themes():
+def test_all_forty_json_templates_render_and_support_themes():
     catalog = portrait_templates.public_catalog()
-    assert len(catalog) >= 20
+    assert len(catalog) >= 40
     for key, item in catalog.items():
         assert item["schema"]["version"] == 1
         assert len(item["themes"]) >= 3

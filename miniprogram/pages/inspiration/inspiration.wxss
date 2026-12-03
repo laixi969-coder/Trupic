@@ -48,5 +48,8 @@ page {
   margin-top: 10rpx;
 }
 .activity-entry { display:flex; align-items:center; gap:24rpx; margin:22rpx 0; font-weight:650; }
+.portrait-tabs { display:flex; flex-wrap:wrap; gap:12rpx; margin:12rpx 0 18rpx; }
+.portrait-tab { padding:8rpx 20rpx; border-radius:999rpx; border:2rpx solid #ccd9ce; font-size:24rpx; color:#173a29; background:#fff; }
+.portrait-tab.active { border-color:#173a29; background:#edf5ef; font-weight:600; }
 .activity-entry image { width:220rpx; height:124rpx; border-radius:10rpx; }
 .portrait-grid{display:grid;grid-template-columns:1fr 1fr;gap:20rpx}.portrait-grid image{display:block;width:100%;height:56vw}.portrait-grid text{font-weight:650}

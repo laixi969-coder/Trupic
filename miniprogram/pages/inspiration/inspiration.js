@@ -26,7 +26,9 @@ Page({
     if (!this.data.portraits) {
       try {
         const catalog = await api.request("portrait-templates");
-        this.setData({ portraits:Object.entries(catalog).map(([id,t]) => ({id,name:t.name,cover:api.base()+"/designs/"+id+".webp"})) });
+        const all = Object.entries(catalog).map(([id,t]) => ({id,name:t.name,group:t.group||"品牌画报",cover:api.base()+"/designs/"+id+".webp"}));
+        this.allPortraits = all;
+        this.setData({ portraitGroups:["全部","餐饮茶饮","促销价签","活动快闪","品牌画报","社交爆款"], portraitGroup:"全部", portraits:all });
       } catch(e) { this.setData({error:e.message}); }
     }
     const app = getApp();
@@ -34,6 +36,11 @@ Page({
       this.setData({ selected: this.catalog.find(s => s.id === app.globalData.showSample) || null, showPhotoPrompt: false, showPosterPrompt: false });
       app.globalData.showSample = null;
     }
+  },
+  switchPortraitGroup(e) {
+    const group = e.currentTarget.dataset.group;
+    const all = this.allPortraits || [];
+    this.setData({ portraitGroup: group, portraits: group === "全部" ? all : all.filter(item => item.group === group) });
   },
   filter(e) {
     const category = e.currentTarget.dataset.cat;

@@ -3,6 +3,7 @@
   <view wx:if="{{loading}}" class="note">正在加载样张…</view>
   <view wx:if="{{error}}" class="note">{{error}}<button class="link" bindtap="onShow">重新加载样张</button></view>
   <navigator class="activity-entry" url="/pages/activity/activity"><image mode="aspectFit" src="{{guideCover}}"/><view>横版活动导览<view class="sub">双语标题 · 编号注解 · 16:9</view></view></navigator>
+  <view wx:if="{{portraitGroups.length}}" class="portrait-tabs"><view wx:for="{{portraitGroups}}" wx:key="*this" class="portrait-tab {{portraitGroup === item ? 'active' : ''}}" data-group="{{item}}" bindtap="switchPortraitGroup">{{item}}</view></view>
   <view class="portrait-grid"><navigator wx:for="{{portraits}}" wx:key="id" url="/pages/activity/activity?template={{item.id}}"><image mode="aspectFit" src="{{item.cover}}"/><text>{{item.name}}</text></navigator></view>
   <scroll-view class="filter" scroll-x><button wx:for="{{categories}}" wx:key="*this" class="chip {{category===item?'active':''}}" aria-pressed="{{category===item}}" data-cat="{{item}}" bindtap="filter">{{item}}</button></scroll-view>
   <view class="grid"><button wx:for="{{samples}}" wx:key="id" class="card" bindtap="open" data-id="{{item.id}}">
