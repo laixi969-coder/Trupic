@@ -5,7 +5,7 @@ import { api, Modal } from "./ui.jsx";
 export function PosterRecipeDialog({ recipe, onClose, onUse }) {
   const [face, setFace] = useState("");
   const artwork = face === "art-title";
-  const preview = face && !artwork ? `/api/poster-recipes/${recipe.id}/type/${face}.webp?v=7` : recipe.image;
+  const preview = face && !artwork ? `/api/poster-recipes/${recipe.id}/type/${face}.webp?v=9` : recipe.image;
   const chosen = recipe.fontOptions?.find(font => font.id === face);
   return (
     <Modal title={recipe.name} wide onClose={onClose}>

@@ -50,7 +50,7 @@ Page({
     this.setData({ selected: { ...selected, fontId: art ? "art-title" : face ? "face:" + face.id : "profile",
       previewFont: art ? "独立艺术标题 · 制作时生成" : face?.name || "", fontIndex: index,
       previewPrompt: art ? selected.artTitlePrompt : face ? selected.samplePrompt.replace(selected.typeGuide, face.guide) : "",
-      previewImage: face ? api.base() + "/api/poster-recipes/" + selected.id + "/type/" + face.id + ".webp?v=7" : "" } });
+      previewImage: face ? api.base() + "/api/poster-recipes/" + selected.id + "/type/" + face.id + ".webp?v=9" : "" } });
   },
   close() {
     this.setData({ selected: null });
