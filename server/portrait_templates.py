@@ -71,6 +71,37 @@ def _round_mask(size, radius):
     return mask
 
 
+def _has_transparency(image):
+    if "A" not in image.getbands():
+        return False
+    lo, hi = image.getchannel("A").getextrema()
+    return lo < 220 and hi > 40
+
+
+def _trim_alpha(image):
+    bbox = image.getchannel("A").getbbox()
+    return image.crop(bbox) if bbox else image
+
+
+def _paste_cutout(canvas_img, cutout_rgba, box, pad=18):
+    l, t, r, b = box
+    w, h = max(1, r - l - pad * 2), max(1, b - t - pad * 2)
+    trimmed = _trim_alpha(cutout_rgba)
+    fitted = ImageOps.contain(trimmed, (w, h), method=Image.Resampling.LANCZOS)
+    x = l + (r - l - fitted.width) // 2
+    y = t + (b - t - fitted.height) // 2
+    # Soft grounded shadow underneath the cutout subject
+    shadow = Image.new("RGBA", canvas_img.size, (0, 0, 0, 0))
+    sh_w = max(20, int(fitted.width * 0.72))
+    sh_h = max(10, int(fitted.height * 0.055))
+    sx = x + (fitted.width - sh_w) // 2
+    sy = min(canvas_img.height - sh_h - 4, y + fitted.height - sh_h // 2)
+    ImageDraw.Draw(shadow).ellipse((sx, sy, sx + sh_w, sy + sh_h), fill=(15, 22, 24, 58))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(14))
+    canvas_img.paste(shadow, (0, 0), shadow)
+    canvas_img.paste(fitted, (x, y), fitted.getchannel("A"))
+
+
 class PosterCanvas:
     def __init__(self, image, source, fields, tokens, photo_filter=None):
         self.image = image
@@ -134,15 +165,29 @@ class PosterCanvas:
         elif kind == "photo":
             l, t, r, b = layer["box"]
             w, h = max(1, r - l), max(1, b - t)
-            fitted = ImageOps.fit(self.source, (w, h), method=Image.Resampling.LANCZOS)
             active_filter = self.photo_filter if self.photo_filter is not None else layer.get("filter")
-            fitted = _apply_filter(fitted, active_filter, self.tokens)
-            radius = layer.get("radius", 0)
-            if radius > 0:
-                self.image.paste(fitted, (l, t), _round_mask((w, h), radius))
+            if _has_transparency(self.source):
+                bg_fill = self.color(layer.get("stage_fill", "$paper"))
+                radius = layer.get("radius", 0)
+                if layer.get("stage_fill", True) is not False:
+                    if radius > 0:
+                        self.draw.rounded_rectangle((l, t, r, b), radius=radius, fill=bg_fill)
+                    else:
+                        self.draw.rectangle((l, t, r, b), fill=bg_fill)
+                rgb = _apply_filter(self.source.convert("RGB"), active_filter, self.tokens)
+                rgba = rgb.convert("RGBA")
+                rgba.putalpha(self.source.getchannel("A"))
+                _paste_cutout(self.image, rgba, (l, t, r, b), pad=layer.get("pad", 22))
             else:
-                self.image.paste(fitted, (l, t))
+                fitted = ImageOps.fit(self.source.convert("RGB"), (w, h), method=Image.Resampling.LANCZOS)
+                fitted = _apply_filter(fitted, active_filter, self.tokens)
+                radius = layer.get("radius", 0)
+                if radius > 0:
+                    self.image.paste(fitted, (l, t), _round_mask((w, h), radius))
+                else:
+                    self.image.paste(fitted, (l, t))
             if layer.get("outline"):
+                radius = layer.get("radius", 0)
                 if radius > 0:
                     self.draw.rounded_rectangle((l, t, r, b), radius=radius, outline=self.color(layer["outline"]), width=layer.get("width", 3))
                 else:
@@ -338,7 +383,8 @@ def render_spec(template, values, photo=None, *, theme=None, tokens_override=Non
     photo_path = photo or (ROOT / "scenes" / f"{scene_name}.webp" if scene_name else None)
     if photo_path and Path(photo_path).is_file():
         with Image.open(photo_path) as raw:
-            source = ImageOps.exif_transpose(raw).convert("RGB")
+            transposed = ImageOps.exif_transpose(raw)
+            source = transposed.convert("RGBA") if _has_transparency(transposed) else transposed.convert("RGB")
     else:
         source = Image.new("RGB", size, _resolve_color("$bg", tokens))
 
@@ -346,6 +392,12 @@ def render_spec(template, values, photo=None, *, theme=None, tokens_override=Non
     mode = surface.get("mode", "full_bleed")
     if mode == "solid":
         plate = Image.new("RGB", size, _resolve_color(surface.get("color", "$bg"), tokens))
+    elif _has_transparency(source):
+        plate = Image.new("RGB", size, _resolve_color(surface.get("color", "$paper"), tokens))
+        if surface.get("split_fill"):
+            split_y = int(size[1] * surface.get("split_ratio", 0.72))
+            ImageDraw.Draw(plate).rectangle((0, split_y, size[0], size[1]), fill=_resolve_color(surface["split_fill"], tokens))
+        _paste_cutout(plate, source, surface.get("subject_box", [140, 210, 760, 1080]), pad=10)
     else:
         plate = ImageOps.fit(source, size, method=Image.Resampling.LANCZOS)
         base_surf = effective_filter if effective_filter is not None else surface.get("filter")
