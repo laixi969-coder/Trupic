@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw, ImageOps, ImageStat
 from .campaign import poster_footer
 from .posters import SCENES, extend_edges, screen_ink
 from .reference_style import readable_ink
+from .poster_faces import paired_lead
 
 
 def pixels(zone, size):
@@ -215,6 +216,25 @@ def compose(size, plan, copy, asset, background, types, artist=None, *, repair=F
     elif study in ("zine", "duotone") and not position and not ample_copy:
         from .visual_studies import print_layout
         scene, layout, box = print_layout(study, photo, size, surface, (plan.get("brandKit") or {}).get("color"))
+    elif (asset and (mount := layout.get("merchantFrame")) and portrait and not artist and not study
+          and not position and not ample_copy and not unsuitable_column and not background):
+        if photo.height > 1.15 * photo.width and mount.get("portrait"):
+            mount = {**mount, **mount["portrait"]}
+        scene = Image.new("RGB", size, mount["paper"])
+        # Add subtle editorial hairline framing outside the intact photograph bounds.
+        box = place_photo(scene, photo, mount["box"])
+        frame_draw = ImageDraw.Draw(scene)
+        bx0, by0, bx1, by1 = box
+        hairline = readable_ink(scene.getpixel((0, 0)), [recipe["titleInk"], "#20221e", "#fff8ec"])
+        if bx0 > 2 and by0 > 2 and bx1 < size[0] - 2 and by1 < size[1] - 2:
+            # Blend hairline softly with paper so it reads as refined print craft, not a heavy border.
+            from PIL import ImageColor
+            p_rgb = scene.getpixel((0, 0))
+            h_rgb = ImageColor.getrgb(hairline)
+            soft = tuple(round(p_rgb[i] * 0.78 + h_rgb[i] * 0.22) for i in range(3))
+            frame_draw.rectangle((bx0 - 1, by0 - 1, bx1, by1), outline=soft, width=1)
+        layout = {**layout, "title": mount.get("title", layout["title"]),
+                  "body": mount["body"], "closing": mount["closing"]}
     elif surface and not position and not ample_copy and not background:
         scene, layout, box = anchored_scene(photo, size, surface, layout, protect_photo=bool(asset and (repair or plan.get("identityRegion"))))
     elif not mounted and (frame := layout.get("photoFrame")):
@@ -280,17 +300,18 @@ def compose(size, plan, copy, asset, background, types, artist=None, *, repair=F
             if re.fullmatch(r"[\u3400-\u9fff，。！？、：]{1,17}", value):
                 return types.draw_upright(draw, value, (x, y, r, b), size_px, role, ink)
             align = "left"
-        if role == face and (surface or artist) and len(value) <= 10 and "\n" not in value:
+        if role in (face, lead) and (surface or artist or (asset and layout.get("merchantFrame"))) and len(value) <= 10 and "\n" not in value:
             width = types.width(value, round(size_px), role)
             if width > r-x:
                 size_px = max(.032*min(size), (r-x-2)*size_px/width)
         types.draw(draw, value, (x, y, r, b), size_px, role, ink, align, "top")
 
     parts = split_heading(copy["title"], layout["title"])
+    lead = paired_lead(plan, face) if len(parts) == 2 else None
     artwork = artist.paint(scene, parts, face, ink, repair=repair) if artist else None
     if artwork is None:
-        for phrase, zone in parts:
-            draw_text(phrase, zone, face)
+        for index, (phrase, zone) in enumerate(parts):
+            draw_text(phrase, zone, lead if index == 0 and lead else face)
     else:
         overlay.alpha_composite(artwork)
     if artist and artwork is None:
@@ -320,7 +341,7 @@ def sample_preview(recipe_id, face):
     from .typography import Typesetter
 
     recipe = RECIPES[recipe_id]
-    plan = {"posterRecipe": recipe, "scenePhoto": "gallery/" + recipe_id, "design": {"titleFace": face}}
+    plan = {"posterRecipe": recipe, "scenePhoto": "gallery/" + recipe_id, "design": {"titleFace": face}, "titleTypeface": face}
     copy = {"title": recipe["sampleTitle"], "body": "", "cta": recipe["sampleClosing"]}
     asset = SCENES / "gallery" / (recipe_id + ".webp") if recipe["style"] == "ipscene" else None
     plate, overlay, _ = compose((540, 720), plan, copy, asset, None, Typesetter())

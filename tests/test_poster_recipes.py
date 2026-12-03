@@ -149,6 +149,54 @@ class GalleryTests(TestCase):
             canvas.putpixel((120, 170), (1, 2, 3))
             self.assertIn("海报 · 商品原图像素发生改动", issues())
 
+    def test_merchant_photo_frames_keep_the_whole_product_and_reserve_distinct_copy_areas(self):
+        from itertools import combinations
+        from server.gallery_layout import compose
+        from server.typography import Typesetter
+
+        # The same neutral upload must keep its actual pixels in every style, even a
+        # merchant shot with a different aspect ratio from the gallery background.
+        photo = Path("server/scenes/matcha.webp")
+        with Image.open(photo) as source:
+            original = source.convert("RGB")
+        for recipe in self.state["posterRecipes"]:
+            layout = recipe["typesetting"]
+            if "merchantFrame" not in layout:
+                self.assertEqual(recipe["id"], "style-product")
+                continue
+            with self.subTest(recipe=recipe["id"]):
+                self.assertIn(layout["leadFace"], FACES)
+                frame = layout["merchantFrame"]
+                for variant in (frame, frame.get("portrait") or frame):
+                    zones = [variant["box"], variant["body"], variant["closing"],
+                             *variant.get("title", layout["title"])]
+                    for a, b in combinations(zones, 2):
+                        self.assertFalse(max(a[0], b[0]) < min(a[2], b[2]) and max(a[1], b[1]) < min(a[3], b[3]))
+                plan = {"posterRecipe":recipe}
+                scene, overlay, box = compose((540, 720), plan, {"title":recipe["sampleTitle"],
+                    "cta":recipe["sampleClosing"]}, photo, None, Typesetter())
+                self.assertIsNone(overlay.crop(box).getbbox())
+                placed = scene.crop(box)
+                self.assertEqual(placed.tobytes(), original.resize(placed.size, Image.Resampling.LANCZOS).tobytes())
+
+    def test_incompatible_photo_omits_old_sample_copy_and_keeps_merchant_approved_words(self):
+        from server.copy_choices import recipe_draft
+        recipe = self.state["posterRecipes"][0]
+        q = post(self.client, "preview", kind="poster", recipeId=recipe["id"], brief=recipe["brief"]).json
+        spec = studio.quotes.loads(q["quote"])["spec"]
+        spec["plan"]["sourceReview"] = {"sampleCopyFits":False}
+        self.assertIsNone(recipe_draft(spec))
+        from server.poster_recipes import adapt_sample_brief
+        adapt_sample_brief(spec["plan"])
+        self.assertEqual(spec["plan"]["galleryBrief"], recipe["brief"])
+        self.assertNotEqual(spec["plan"]["original"], recipe["brief"])
+        spec["plan"]["original"] +=  "主标题用「车窗这道线」，收尾用「沿着玻璃边，看线条在哪里转弯。」"
+        merchant_brief = spec["plan"]["original"]
+        adapt_sample_brief(spec["plan"])
+        self.assertEqual(spec["plan"]["original"], merchant_brief)
+        approved = recipe_draft(spec)
+        self.assertEqual((approved["title"], approved["cta"]), ("车窗这道线", "沿着玻璃边，看线条在哪里转弯。"))
+
     def test_every_cover_has_a_printable_recipe_and_signed_visual_prompt(self):
         rows = self.client.get("/api/poster-recipes").json
         self.assertEqual(rows, self.state["posterRecipes"])
@@ -292,9 +340,9 @@ class GalleryTests(TestCase):
 
     def test_writing_and_independent_review_receive_the_selected_recipe(self):
         row = next(r for r in self.state["posterRecipes"] if r["id"] == "industry-tea")
-        quote = post(self.client, "preview", kind="poster", brief=row["brief"], recipeId=row["id"]).json["quote"]
+        quote = post(self.client, "preview", kind="poster", brief=row["brief"] + "邀请顾客到店体验。", recipeId=row["id"]).json["quote"]
         replies = [dict(title=title, body="杯壁的两种颜色还没混开。", cta="转一下杯子，看看奶纹绕到哪儿。",
-                        visualIdea="把杯壁分界线放到标题下方。")
+                        visualIdea="把杯壁分界线放到标题下方。", emphasis=title[:3], englishAccent="MATCHA LATTE")
                    for title in ("慢点搅，还有一层绿", "牛奶绕了个弯", "先看看杯壁，再喝一口")]
         hooks = [{"index": i, "hookFact": "杯壁" if i != 1 else "没有依据的赠品", "hookLine": "转一下杯子"} for i in range(3)]
         with patch.object(model, "route", return_value={"provider": "fixture", "model": "writer"}), \
@@ -309,9 +357,44 @@ class GalleryTests(TestCase):
         for option in result.json["options"]:
             self.assertIn(option["title"], option["fullPosterPrompt"])
             self.assertIn(option["cta"], option["fullPosterPrompt"])
+            self.assertIn("MATCHA LATTE", option["fullPosterPrompt"])
+            self.assertEqual(option["archetype"], "promotion")
             record = studio.quotes.loads(option["token"], salt="trupic-copy-choice")["draft"]
             self.assertEqual(record["closingReview"]["hookFact"], "杯壁")
             self.assertEqual(record["writingSkill"]["projectRevision"], wenan.PROJECT_REVISION)
+
+    def test_brand_kv_unblocks_model_poster_and_passes_copy_design_handoff(self):
+        row = next(r for r in self.state["posterRecipes"] if r["id"] == "industry-tea")
+        with Path("server/scenes/matcha.webp").open("rb") as photo:
+            asset = self.client.post("/api/assets", data={"image": (photo, "抹茶实拍.webp")}).json
+        cfg = dict(provider="test", model="gpt-image-1", url="https://model.example/v1/images/generations", key="")
+        empty = dict(provider="", model="", url="", key="")
+        with patch.object(model, "route", side_effect=lambda kind: cfg if kind == "image" else empty), \
+             patch.object(model, "engine_name", return_value=""):
+            res = post(self.client, "preview", kind="poster", brief=row["brief"], recipeId=row["id"],
+                       asset=asset["id"], assetMode="original", assetConfirmed=True)
+            self.assertEqual(res.status_code, 200, res.json)
+            preview = res.json
+        spec = studio.quotes.loads(preview["quote"])["spec"]
+        self.assertEqual(spec["plan"]["posterOutput"], "model")
+        self.assertIn("满版出血商业摄影", preview["fullPosterPrompt"])
+        replies = [
+            dict(title="先别搅", body="宇治初摘抹茶", cta="", visualIdea="满版微距侧逆光，呈现深绿抹茶坠入厚乳的云雾感。",
+                 emphasis="别搅", englishAccent="FIRST POUR"),
+            dict(title="一口入夏", body="", cta="", visualIdea="高对比冷暖光影，杯身凝结水珠，上方留白排大字。",
+                 emphasis="入夏", englishAccent="MATCHA"),
+        ]
+        with patch.object(model, "route", side_effect=lambda kind: {"provider": "fixture", "model": "writer"} if kind == "text" else empty), \
+             patch.object(model, "ask", side_effect=[({"options": replies}, "writer"), ({"approved": [0, 1]}, "reviewer")]):
+            choices = post(self.client, "copy-options", quote=preview["quote"]).json["options"]
+        self.assertEqual(len(choices), 2)
+        self.assertEqual(choices[0]["archetype"], "brand_kv")
+        self.assertEqual(choices[0]["cta"], "")
+        self.assertEqual(choices[0]["emphasis"], "别搅")
+        self.assertEqual(choices[0]["englishAccent"], "FIRST POUR")
+        self.assertIn("FIRST POUR", choices[0]["fullPosterPrompt"])
+        self.assertIn("别搅", choices[0]["fullPosterPrompt"])
+        self.assertIn("克制留白", choices[0]["fullPosterPrompt"])
 
     def test_commercial_closings_are_specific_and_respect_an_explicit_headline_only_request(self):
         row = next(r for r in self.state["posterRecipes"] if r["id"] == "industry-tea")

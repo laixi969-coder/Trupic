@@ -29,11 +29,65 @@ PRODUCT_NARRATION = """把资料变成店员对一个顾客说的话，读起来
 现在写真实商品。称呼、部位、颜色从输入中选。未说明朝向或部位时，说“这里”就好。不要添加上下位置、口味、功效、价格等新信息，不照搬示范商品。"""
 
 
+POSTER_ARCHETYPES = {
+    "brand_kv": {
+        "id": "brand_kv",
+        "label": "品牌氛围 KV",
+        "titleBudget": "2–8 字极简有力，不强行用逗号拆成两句",
+        "requireCta": False,
+        "copyGuide": "视觉占 85%+，文字只补画面之外的欲望、情绪或态度；禁止复述照片可见形状或出观察提问题；无明确商业入口时 cta 留空。",
+        "visualGuide": "Pinterest 杂志级满版商业摄影（Full-Bleed），棚拍定向光影与材质特写铺满画幅，利用自然负空间安排大号主标题与极简英文/品牌点缀，严禁纯色纸底贴矩形方框图。",
+    },
+    "product_feature": {
+        "id": "product_feature",
+        "label": "卖点种草海报",
+        "titleBudget": "6–12 字核心利益或体验反差",
+        "requireCta": False,
+        "copyGuide": "主标题打中核心利益，body 提炼 2–3 条基于已知事实的短卖点（每条不超过 8 字），不写大段散文；有真实转化入口再写 cta。",
+        "visualGuide": "70% 满版商品质感特写 + 30% 干净信息层级，主标题与短卖点对齐清晰网格，保持杂志感与商业说服力。",
+    },
+    "promotion": {
+        "id": "promotion",
+        "label": "促销转化海报",
+        "titleBudget": "4–10 字利益主张",
+        "requireCta": True,
+        "copyGuide": "价格、折扣或核心活动利益作第一视觉锚点，门槛与适用条件清楚配对，cta 写具体可执行的下一步动作与真实理由。",
+        "visualGuide": "强商业吸睛构图，商品主体清晰饱满，价格/优惠与活动条件自成高对比视觉模块，兼顾现代商业设计感与一眼可读。",
+    },
+    "social_currency": {
+        "id": "social_currency",
+        "label": "社交传播海报",
+        "titleBudget": "6–14 字有记忆点的社交金句",
+        "requireCta": False,
+        "copyGuide": "交出一句受众愿意拍给朋友或转发接话的表达，画面接住反差；不强行加催单尾巴，除非商家明确要求行动入口。",
+        "visualGuide": "强视觉反差或编辑风大字报构图，主体与大字形成情绪呼应，克制留白、适合社媒缩略图一眼停留。",
+    },
+}
+
+
+def poster_archetype(plan, action=None):
+    """Classify the poster's commercial archetype to govern copy slots, length budget, and art direction."""
+    brief = plan.get("original", "")
+    action = poster_action(plan) if action is None else action
+    has_offer = bool(
+        (plan.get("replacement") or {}).get("offer")
+        or re.search(r"促销|满减|特惠|打折|折扣|优惠|开业|限时|买一送一|\d+(?:\.\d+)?元|\d+折", brief)
+    )
+    if action or has_offer or re.search(r"转化海报|促销海报|活动海报|闭环", brief):
+        return POSTER_ARCHETYPES["promotion"]
+    if wants_social_currency(plan):
+        return POSTER_ARCHETYPES["social_currency"]
+    if wants_additions(brief) or re.search(r"卖点|种草|成分|原料|功效|参数|规格|功能|对比", brief):
+        return POSTER_ARCHETYPES["product_feature"]
+    return POSTER_ARCHETYPES["brand_kv"]
+
+
 POSTER_HEADINGS = (
-    "按本次媒介、商家要求与阅读距离确定字数。title 写最值得先读的一句，指定标题逐字沿用。"
-    "在主标题基础上加支持文案。body 从已确认的原料、用法、搭配、规格或原图里提炼顾客在意的亮点；有多项可分行并列。"
+    "按本次海报原型与字数预算写作：title 写最值得先读的一句，指定标题逐字沿用。"
+    "严格遵守图文分工：画面已经拍出来的形状或分层不要重复描写，禁止写看图找细节的观察提问题。"
+    "body 仅从已确认的原料、用法、搭配、规格里提炼短亮点，无明确卖点可留空。"
     "有报价时价格和适用条件配对排印，已有独立价行可省去正文里的重复。"
-    "cta 把标题里的发现交给读者亲手验证、选择或回应。指明与这件商品有关的动作及理由，再按已确认的门店或预约入口引导。"
+    "仅当有明确转化目标、促销条件或商家要求收尾时写 cta；品牌氛围 KV 允许 cta 留空，不硬凑废话。"
     "没有依据的卖点、价格、地址和渠道留空。只要标题时按原要求。socialPost 是另行发布的配文。"
 )
 CLOSING_HOOK = (ROOT / "references/trupic-closing.md").read_text(encoding="utf-8").strip()
@@ -309,8 +363,9 @@ def literal_closing(plan):
 def requires_closing(plan, action=None):
     if no_cta(plan) or factual_only(plan["original"]):
         return False
-    return bool(action or plan.get("posterRecipe") or refresh_closing(plan["original"]) or
-                re.search(r"闭环|转化海报|营销海报|广告海报", plan["original"]))
+    action = poster_action(plan) if action is None else action
+    return bool(action or refresh_closing(plan["original"]) or
+                re.search(r"闭环|转化海报|促销海报", plan["original"]))
 
 
 def needs_closing_hook(cta, plan):

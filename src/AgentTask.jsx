@@ -199,11 +199,12 @@ export default function AgentTask({
               }
             >
               <span className="agent-choice-head">
-                <small>方案 {i + 1}{o.angle ? ` · ${o.angle}` : ""}</small>
+                <small>方案 {i + 1}{o.archetypeLabel ? ` · ${o.archetypeLabel}` : ""}{o.angle ? ` · ${o.angle}` : ""}</small>
                 <em>点此选用</em>
               </span>
               <b>{o.title}</b>
-              <span className="agent-choice-body">{o.body}</span>
+              {o.englishAccent && <small className="agent-choice-body">{o.englishAccent}</small>}
+              {o.body && <span className="agent-choice-body">{o.body}</span>}
               {o.dealLine && <span className="agent-choice-body">{o.dealLine}</span>}
               {o.cta && <span className="agent-choice-cta">{o.cta}</span>}
               {o.shareTo && (

@@ -99,6 +99,8 @@ def write_options(spec, tenant, previous=()):
             "文案切口": recipe.get("copyDirection") or "从本店商品可确认的一个细节写出顾客的动作。",
             "图文关系": recipe.get("layout") or recipe["prompt"],
         }
+    if (plan.get("sourceReview") or {}).get("sampleCopyFits") is False:
+        inputs["实拍换款"] = "样张里的物件或细节已经改变。依据本次原图观察重新写标题与收尾，沿用样张的阅读节奏。"
     if method := plan.get("skillPlan", {}).get("commercialVisuals"):
         inputs["本件物料的选稿要求"] = method["copy"]
     if craft := plan.get("skillPlan", {}).get("visualCraft"):
@@ -191,14 +193,24 @@ def write_options(spec, tenant, previous=()):
     action = wenan.poster_action(plan)
     if action:
         inputs["行动目标"] = action
+    archetype = wenan.poster_archetype(plan, action)
+    inputs["海报原型与字数预算"] = {
+        "原型": archetype["label"],
+        "主标题字数预算": archetype["titleBudget"],
+        "文案原则": archetype["copyGuide"],
+        "画面原则": archetype["visualGuide"],
+    }
     creative_title = wenan.social_headline(plan)
     exchange_required = creative_title and bool(re.search(r"接话|怎么回|对话|一问一答", plan["original"]))
     single_price = re.fullmatch(r"\d+(?:\.\d+)?元", (base["offer"] or "").strip())
-    fields = ("title", "body", "cta", "visualIdea")
+    fields = ("title", "body", "cta", "visualIdea", "emphasis", "englishAccent")
     task = (
-        '返回 JSON {"options":[{"title":"","body":"","cta":"","visualIdea":""}]}。'
-        "按本次物料写三种有区别的候选。指定标题逐字沿用，用正文或画面区分。"
-        "visualIdea 用一句话说明画面怎样支持该句。逐字核对商品名、价格、适用条件和指定入口。"
+        '返回 JSON {"options":[{"title":"","body":"","cta":"","visualIdea":"","emphasis":"","englishAccent":""}]}。'
+        "按本次海报原型写三种有区别的商业候选。指定标题逐字沿用，用正文或画面区分。"
+        "visualIdea 用一句话说明满版商业摄影的构图、光影与负空间怎样承接这句文案（严禁纯色纸底贴方框图）。"
+        "emphasis 标出 title 里最值得放大或撞色的 2–4 个核心字（无须强调可留空）。"
+        "englishAccent 给一句极简英文刊头或品类词作杂志排版点缀（如 MATCHA LATTE / NEW SEASON，不得编造品牌名或卖点，不适用可留空）。"
+        "逐字核对商品名、价格、适用条件和指定入口。"
     ) + wenan.POSTER_HEADINGS
     if exchange_required:
         fields += ("shareTo", "reply")
@@ -230,7 +242,9 @@ def write_options(spec, tenant, previous=()):
         review_task += "如有创作的行动句，单读收尾要能指出这件商品给顾客的具体行动理由。只催到店、套在同类商品上也成立，退稿并点出缺失的理由。商家指定原句和交易通知按原要求核对。"
         hook_required = wenan.requires_closing(plan, action)
         if hook_required:
-            task += " 每组 cta 必填。让顾客能在本次画面里验证一个细节或作出一个选择。"
+            task += " 每组 cta 必填，给顾客清晰可执行的下一步动作及真实理由。"
+        else:
+            task += " 如无明确促销或转化入口，cta 可直接留空，保持高审美商业海报的克制感。"
         audit_hooks = hook_required and not wenan.literal_closing(plan)
         if audit_hooks:
             inputs["收尾依据"] = inputs["原图观察"] or plan.get("posterRecipe", {}).get("photoDirection") or plan["original"]
@@ -356,9 +370,30 @@ def write_options(spec, tenant, previous=()):
                     if isinstance(row.get("socialPost"), str)
                     else ""
                 )
-                draft_item = {"title": title, "body": body, "cta": cta, "angle": angle_tag}
+                draft_item = {
+                    "title": title,
+                    "body": body,
+                    "cta": cta,
+                    "angle": angle_tag,
+                    "archetype": archetype["id"],
+                    "archetypeLabel": archetype["label"],
+                }
                 if visual_idea:
                     draft_item["visualIdea"] = visual_idea
+                emphasis = (
+                    row.get("emphasis", "").strip()[:12]
+                    if isinstance(row.get("emphasis"), str)
+                    else ""
+                )
+                if emphasis and emphasis in title:
+                    draft_item["emphasis"] = emphasis
+                english_accent = (
+                    row.get("englishAccent", "").strip()[:36]
+                    if isinstance(row.get("englishAccent"), str)
+                    else ""
+                )
+                if english_accent and re.fullmatch(r"[A-Za-z0-9\s/&·\-+.]+", english_accent):
+                    draft_item["englishAccent"] = english_accent
                 if social_post and not (unsupported_copy(social_post, known) or wenan.unconfirmed_channel(social_post, known) or wenan.cliche_error(social_post, plan["original"])):
                     draft_item["socialPost"] = social_post
                 if isinstance(row.get("shareTo"), str) and row["shareTo"].strip():
@@ -369,7 +404,7 @@ def write_options(spec, tenant, previous=()):
             if not drafts:
                 inputs["改写要求"] = (draft_error or "缺少不同角度的合规候选") + "。请生成三组新的候选。"
                 continue
-            reviewed = {i: {k: v for k, v in d.items() if k not in ("shareTo", "reply", "angle")} for i, d in enumerate(drafts)}
+            reviewed = {i: {k: v for k, v in d.items() if k not in ("shareTo", "reply", "angle", "archetype", "archetypeLabel", "emphasis", "englishAccent")} for i, d in enumerate(drafts)}
             review_schema = object_schema(
                 feedback={"type": "string", "maxLength": 80},
                 approved={"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 2}},
@@ -436,16 +471,19 @@ def recipe_draft(spec):
     plan = spec["plan"]
     base = copy_inputs(plan)
     locked = base["title"]
-    title = locked or recipe.get("sampleTitle")
+    fits_photo = (plan.get("sourceReview") or {}).get("sampleCopyFits") is not False
+    title = locked or (recipe.get("sampleTitle") if fits_photo else None)
     if not title or wenan.wants_additions(plan["original"]):
         return None
-    closing = wenan.literal_closing(plan) or recipe.get("sampleClosing", "")
+    closing = wenan.literal_closing(plan) or (recipe.get("sampleClosing", "") if fits_photo else "")
     if wenan.no_cta(plan) or wenan.factual_only(plan["original"]):
         closing = ""
     if wenan.requires_closing(plan) and (not closing or wenan.generic_closing(closing, plan)):
         return None
     label = "商家指定标题" if locked else "样张定稿"
+    archetype = wenan.poster_archetype(plan)
     return {**base, **spec.get("replacement", {}), "title": title, "cta": closing, "angle": label, "engine": label,
+            "archetype": archetype["id"], "archetypeLabel": archetype["label"],
             "recipeCopy": True, "writingSkill": wenan.record(plan, label)}
 
 
@@ -454,7 +492,7 @@ def signed_option(quotes, token, spec, draft, single):
         {"quoteId": _quote_id(token), "draft": draft, "asset": spec.get("asset"),
          "sourceReview": spec["plan"].get("sourceReview")}, salt="trupic-copy-choice"
     )
-    option = display_copy(draft, "angle", "recipeCopy", "shareTo", "reply", "socialPost", "visualIdea")
+    option = display_copy(draft, "angle", "archetype", "archetypeLabel", "emphasis", "englishAccent", "recipeCopy", "shareTo", "reply", "socialPost", "visualIdea")
     if single:
         from .prompt_agent import apply_poster_layout, full_poster_prompt
 

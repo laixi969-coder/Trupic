@@ -7,7 +7,7 @@ from .creative import METHODS, promotion_terms
 from .art_direction import PRODUCT_LIGHTS, direct, first_draft_treatment, poster_reading
 from .design import choose_style, requested_style
 from .skill_library import attach as attach_skills
-from .poster_faces import FACES, type_guidance
+from .poster_faces import FACES, paired_lead, type_guidance
 
 PACE = {
     "steady": "自然推进",
@@ -90,8 +90,8 @@ def full_poster_prompt(plan, copy):
         recipe = plan["posterRecipe"]
         surface = (plan.get("sourceReview") or {}).get("surface") or recipe.get("surface") or {}
         parts = split_heading(copy["title"], recipe["typesetting"]["title"])
-        design = art_prompt(parts, (plan.get("design") or {}).get("titleFace") or recipe["titleFace"],
-                            surface.get("relation") or recipe.get("layout", ""))
+        face = (plan.get("design") or {}).get("titleFace") or recipe["titleFace"]
+        design = art_prompt(parts, face, surface.get("relation") or recipe.get("layout", ""), paired_lead(plan, face))
         return design + "\n合成阶段按实物、留白和所选画幅定位。以真实字体排印其余定稿：\n" + "\n".join(w for w in poster_words(plan, copy) if w != copy["title"])
     brief = [f"为「{subject}」设计一张完整的中文广告海报，{ratio}，目标尺寸 {output['width']} × {output['height']}。"]
     if plan.get("visualSource") in ("cutout", "photograph"):
@@ -109,11 +109,23 @@ def full_poster_prompt(plan, copy):
         brief.append(DIRECTIONS[study_mode])
     face = plan.get("design", {}).get("titleFace")
     if face in FACES:
-        brief.append(type_guidance(face))
+        brief.append(type_guidance(face, paired_lead(plan, face)))
     if plan.get("brandType"):
         brief.append("商家指定的品牌字体为「" + plan["brandType"]["name"] + "」。标题字形以此为准。")
     if plan.get("posterOutput") == "model" and not haibao.selected(plan):
         brief.append("请在输出图像中直接排印定稿汉字。主标题、正文、价格和条件都由你完成排版，成图即供商家发布。")
+    archetype = wenan.poster_archetype(plan)
+    brief.append(
+        f"商业海报审美标准（{archetype['label']}）：{archetype['visualGuide']}"
+        "采用满版出血商业摄影或真实材质场景，让商品与环境光影、投影、色温自然融合；"
+        "严禁把商品照片原样贴在纯色背景矩形框里做成 PPT 或相册卡片。"
+    )
+    if emphasis := (copy.get("emphasis") or "").strip():
+        brief.append(f"排版视觉重音：主标题中重点放大或用对比色强调「{emphasis}」，形成杂志级字号与字重反差。")
+    if accent := (copy.get("englishAccent") or "").strip():
+        brief.append(f"版面呼吸感点缀：在留白或边角以极小号无衬线/等宽英文排印「{accent}」作为杂志眉标或元数据装饰。")
+    if not (copy.get("cta") or "").strip() and archetype["id"] == "brand_kv":
+        brief.append("克制留白：仅排印已定稿文字，不编造底部行动语、按钮或多余装饰字。")
     if surface := (plan.get("sourceReview") or {}).get("surface"):
         brief.append(f"本次实拍的图文关系：{surface['relation']}。分别依据原图归一化位置 {surface['first']} 和 {surface['second']} 安排两段标题，避开实物标识。")
     detail = plan.get("markedDetail") or (plan.get("sourceReview") or {}).get("visualDetail") or {}

@@ -18,20 +18,22 @@ def gallery_recipes():
         photo_prompt = photo["prompt"] if style == "ipscene" else GALLERY["direction"] + "\n" + photo["prompt"]
         craft = VISUAL_CRAFT_METHODS[photo.get("craft", "poster_style_explore")]
         sample_prompt = (GALLERY["posterDirection"] + "\n文案意图（仅作为指导）：" + photo["copyDirection"] +
-                         "\n美术指导：" + photo["layout"] + "\n" + type_guidance(photo["titleFace"]) + "\n" + craft["visual"] +
+                         "\n美术指导：" + photo["layout"] + "\n" + type_guidance(photo["titleFace"], photo["typesetting"].get("leadFace")) + "\n" + craft["visual"] +
                          "\n逐字排印两项定稿。第一项作主标题，第二项按画面里的视觉落点收尾。保留标点，无额外文字或水印。\n"
                          + photo["title"] + "\n" + photo["closing"])
+        lead = photo["typesetting"].get("leadFace")
+        face_name = FACES[photo["titleFace"]][0]
         title_prompt = art_prompt(split_heading(photo["title"], photo["typesetting"]["title"]), photo["titleFace"],
-                                  (photo.get("surface") or {}).get("relation") or photo["layout"])
+                                  (photo.get("surface") or {}).get("relation") or photo["layout"], lead)
         first = ("上传品牌角色原图，填写这次的场景和动作。" if style == "ipscene"
                  else "换成本店的商品和需求，可上传商品实拍图。")
-        recipes[key] = dict(id=key, group=group, name=name, category=category, image=image + ("?v=7" if key == "style-product" else "?v=6"),
+        recipes[key] = dict(id=key, group=group, name=name, category=category, image=image + ("?v=7" if key == "style-product" else "?v=8"),
                             brief=photo["brief"], style=style, prompt=prompt, layout=photo["layout"],
                             photoPrompt=photo_prompt, samplePrompt=sample_prompt, sampleTitle=photo["title"],
                             sampleClosing=photo["closing"], copyDirection=photo["copyDirection"], craftMethod=craft["id"], transfer=photo["transfer"],
                             titleInk=photo["titleInk"], titleFace=photo["titleFace"], typesetting=photo["typesetting"],
-                            surface=photo.get("surface"), artTitleAvailable=style != "ipscene", artTitlePrompt=title_prompt,
-                            fontName=FACES[photo["titleFace"]][0], typeGuide=type_guidance(photo["titleFace"]), fontOptions=OPTIONS,
+                            surface=photo.get("surface"), artTitleAvailable=True, artTitlePrompt=title_prompt,
+                            fontName=(FACES[lead][0] + " / " + face_name) if lead else face_name, typeGuide=type_guidance(photo["titleFace"], photo["typesetting"].get("leadFace")), fontOptions=OPTIONS,
                             steps=[first, "可沿用样张标题，在需求里写主标题用「你的标题」，或让助理写稿。选定文案后确认积分。",
                                    "按报价中的制作方式生成整张海报，核对文字、商品和画幅后保存 PNG。"],
                             **settings)
@@ -79,6 +81,21 @@ def selected_recipe(key):
 
 def matches_subject(recipe, text):
     return re.search(GALLERY["photos"][recipe["id"]]["match"], visual_requests(text), re.I) is not None
+
+
+def adapt_sample_brief(plan):
+    """Only rebase the untouched gallery example. Merchant-written requirements stay authoritative."""
+    review = plan.get("sourceReview") or {}
+    recipe = plan.get("posterRecipe") or {}
+    sample = RECIPES.get(recipe.get("id"))
+    if not sample or review.get("sampleCopyFits") is not False or plan["original"] != sample["brief"]:
+        return
+    plan["galleryBrief"] = sample["brief"]
+    plan["original"] = "沿用所选样张的商业视觉质感与字体层级，为上传实拍中的主体制作高审美商业海报。"
+    plan["subject"] = review.get("photoSubject") or "实拍中的主体"
+    recipe["copyDirection"] = "基于上传实拍的主体与商业氛围，写一句有记忆点、克制高级的主标题；无明确促销或到店入口时不强加收尾。"
+    recipe["layout"] = "优先满版商业光影融合与清晰的杂志级字号层级，完整保留本张实拍中的主体特征。"
+    recipe["prompt"] = recipe["layout"]
 
 
 def apply_recipe(plan, recipe, asset, promoted):

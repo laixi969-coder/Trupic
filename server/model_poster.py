@@ -346,9 +346,9 @@ def deliver(folder, selection, plan, copy, original, *, region=None):
         review_spec["thumbnailReview"] = True
     recipe = plan.get("posterRecipe") or {}
     if recipe.get("typesetting") and not region:
-        from .poster_faces import type_guidance
+        from .poster_faces import paired_lead, type_guidance
         face = (plan.get("design") or {}).get("titleFace") or recipe["titleFace"]
-        review_spec["visual"] += " " + type_guidance(face) + " " + (recipe.get("layout") or recipe["prompt"])
+        review_spec["visual"] += " " + type_guidance(face, paired_lead(plan, face)) + " " + (recipe.get("layout") or recipe["prompt"])
         review_spec["qa"] += (" 对照这张定稿的字形特征、两段的主次、横竖方向以及与商品边缘的关系。"
                             "请从成图指出实际落点。清晰偏离要求或遮住商品才返修；同一字形风格可有光学调整。")
         review_spec["thumbnailReview"] = True
