@@ -1,3 +1,4 @@
+import { ActivityGuide } from "./ActivityGuide.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import ReferenceStylePicker from "./ReferenceStylePicker.jsx";
 import { PosterRecipeDialog } from "./PosterDesign.jsx";
@@ -1347,6 +1348,7 @@ export default function MiniProgramPreview({
                 <b>同行在发</b>
                 <small>选一张样张，查看提示词和制作步骤。</small>
               </div>
+              <ActivityGuide />
               {data.posterRecipes.map((ex) => (
                 <div key={ex.id} className="mp-peer-card">
                   <button type="button" className="gallery-cover" onClick={() => setRecipePreview(ex)} aria-label={"查看" + ex.name + "的同款做法"}>

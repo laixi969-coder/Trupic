@@ -2,6 +2,7 @@
   <view class="between"><view class="title">同行在发</view><button class="new" bindtap="create">自主创作</button></view>
   <view wx:if="{{loading}}" class="note">正在加载样张…</view>
   <view wx:if="{{error}}" class="note">{{error}}<button class="link" bindtap="onShow">重新加载样张</button></view>
+  <navigator class="activity-entry" url="/pages/activity/activity"><image mode="aspectFit" src="{{guideCover}}"/><view>横版活动导览<view class="sub">双语标题 · 编号注解 · 16:9</view></view></navigator>
   <scroll-view class="filter" scroll-x><button wx:for="{{categories}}" wx:key="*this" class="chip {{category===item?'active':''}}" aria-pressed="{{category===item}}" data-cat="{{item}}" bindtap="filter">{{item}}</button></scroll-view>
   <view class="grid"><button wx:for="{{samples}}" wx:key="id" class="card" bindtap="open" data-id="{{item.id}}">
     <image src="{{item.img}}" mode="aspectFit" webp lazy-load/><view class="name">{{item.name}}</view><text class="sub">{{item.category}}</text>

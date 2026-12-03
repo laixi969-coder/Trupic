@@ -1,0 +1,9 @@
+.activity-entry{display:flex;align-items:center;gap:16px;padding:10px;margin:14px 0;width:100%;text-align:left;border:1px solid #ccd9ce;background:white;border-radius:12px;color:#173a29}
+.activity-entry img{width:clamp(110px,24%,230px);aspect-ratio:16/9;object-fit:cover;border-radius:6px}
+.activity-entry small,.activity-editor small{display:block;color:#5a685e;margin-top:5px}
+.activity-editor{display:grid;grid-template-columns:1.15fr 1fr;gap:20px}
+.activity-editor img{width:100%;height:auto}
+.activity-editor fieldset{display:grid;gap:10px;min-width:0;padding:0;border:0}
+.activity-editor label{display:grid;gap:4px}
+.activity-editor textarea{width:100%;box-sizing:border-box;font:inherit;padding:6px}
+@media(max-width:650px){.activity-editor{grid-template-columns:1fr}}

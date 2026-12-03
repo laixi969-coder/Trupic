@@ -2,6 +2,7 @@
   "pages": [
     "pages/home/home",
     "pages/inspiration/inspiration",
+    "pages/activity/activity",
     "pages/mine/mine",
     "pages/confirm/confirm",
     "pages/result/result",

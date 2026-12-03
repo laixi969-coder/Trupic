@@ -1,3 +1,4 @@
+import { ActivityGuide } from "./ActivityGuide.jsx";
 import CopyChoices from "./CopyChoices.jsx";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -729,6 +730,7 @@ function App() {
                 title="同行在发"
                 desc="看看同行都在发什么，喜欢哪张直接照着做一份。"
               />
+              <ActivityGuide />
               <div className="sectionhead">
                 <h2>本周热门选题</h2>
                 <small className="muted">免费看</small>

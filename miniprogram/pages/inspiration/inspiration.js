@@ -12,6 +12,7 @@ Page({
         this.catalog = recipes.map(recipe => ({ ...recipe, img: api.base() + recipe.image,
           fontLabels: ["样张用字 · " + recipe.fontName, ...(recipe.fontOptions || []).map(font => font.name), ...(recipe.artTitleAvailable ? ["独立艺术标题 · 制作时生成"] : [])] }));
         this.setData({
+          guideCover: api.base() + "/designs/monthly-guide.webp",
           categories: ["全部", ...new Set(this.catalog.map(recipe => recipe.category))],
           samples: this.catalog,
         });

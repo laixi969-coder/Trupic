@@ -341,6 +341,31 @@ def pack(c, w, all_versions=False):
     )
 
 
+@app.get("/api/activity-guide")
+def activity_template():
+    from .activity_guide import TEMPLATE
+    return jsonify(TEMPLATE)
+
+
+@app.post("/api/activity-guide")
+def activity_guide():
+    import base64
+    from .activity_guide import render
+    values = body()
+    t = reqtenant()
+    paths = {}
+    with db() as c:
+        for key in ("photo", "qr"):
+            if asset_id := values.get(key):
+                if not isinstance(asset_id, str):
+                    raise ValueError("请选择有效素材。")
+                row = owner(c, "asset", asset_id, t)
+                paths[key] = DATA / t / "assets" / row["id"] / "original.png"
+    output = BytesIO()
+    render(values, **paths).save(output, format="PNG")
+    return jsonify(png=base64.b64encode(output.getvalue()).decode("ascii"))
+
+
 @app.get("/api/poster-recipes")
 def poster_recipes():
     return jsonify(list(RECIPES.values()))

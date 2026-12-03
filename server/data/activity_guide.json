@@ -1,0 +1,11 @@
+{
+  "brand": "周末俱乐部  /  WEEKEND CLUB",
+  "english": "The Weekend\nEdit",
+  "title": "周末好去处",
+  "subtitle": "逛一圈，把喜欢的带回家。",
+  "notes": "喝一杯｜Drinks\n挑好物｜Shopping\n试穿搭｜Style\n看场戏｜Cinema",
+  "fields": [
+    ["brand","品牌或主办方",45], ["english","英文主标题",48], ["title","中文标题",20],
+    ["subtitle","活动说明",40], ["notes","分区注解（每行一组，中文｜英文，最多四组）",160]
+  ]
+}
