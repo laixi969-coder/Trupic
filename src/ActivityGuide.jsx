@@ -4,6 +4,12 @@ import landscape from "../server/data/activity_guide.json";
 import portraits from "../server/data/portrait_templates.json";
 import "./activity-guide.css";
 
+const PHOTO_FILTERS = [
+  ["auto", "模板默认"],
+  ["none", "保留原色"],
+  ["warm_fresh", "美食增鲜"],
+  ["bw_contrast", "黑白高对比"],
+];
 const templates = {"monthly-guide":{...landscape,name:"横版活动导览"},...portraits};
 export function ActivityGuide() {
   const [selected,select] = useState("");
@@ -86,6 +92,10 @@ function GuideEditor({id,onClose}) {
               <i style={{background:swatch}}/>{t.name}
             </button>;
           })}</div>
+        </div>}
+        {portrait && <div className="theme-strip">
+          <span>主图质感</span>
+          <div>{PHOTO_FILTERS.map(([val, label]) => <button type="button" key={val} className={"theme-pill"+((draft.photoFilter || "auto")===val?" active":"")} onClick={()=>change("photoFilter", val)}>{label}</button>)}</div>
         </div>}
         {template.fields.map(([key,label,max])=><label key={key}>{label}<textarea rows={key==="notes"?4:key==="english"||key==="title"?2:1} maxLength={max} value={draft[key]} onChange={e=>change(key,e.target.value)}/></label>)}
         {(portrait ? [["photo","替换竖版主图/背景"]] : [["photo","替换横版背景"],["qr","上传活动码"]]).map(([key,label])=><div key={key}><label>{label}<input type="file" accept="image/*" onChange={e=>upload(key,e.target.files?.[0])}/></label>{draft[key] && <button type="button" onClick={()=>change(key,"")}>移除素材</button>}</div>)}

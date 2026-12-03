@@ -87,3 +87,18 @@ def test_portrait_api_catalog_theme_and_reverse(tmp_path):
     assert payload["baseId"] == "duotone-story"
     assert payload["template"]["version"] == 1
     assert len(base64.b64decode(payload["png"])) > 1000
+
+
+def test_appetite_guardrail_protects_food_color():
+    import numpy as np
+    bakery = Path("server/scenes/bakery.webp")
+    # Even on neon-exhibit (which defaults to bw_contrast), food copy must keep warm appetizing color
+    im = portrait_templates.render("neon-exhibit", {
+        "english": "AUTUMN BAKERY POP-UP",
+        "title": "黄油与麦香",
+    }, photo=bakery)
+    # Sample center of the photo frame (48, 326, 852, 1020) and verify non-grey chroma
+    crop = np.asarray(im.crop((200, 520, 700, 860)), dtype=np.int16)
+    chroma = (crop.max(axis=2) - crop.min(axis=2)).mean()
+    assert chroma > 18, f"Expected appetizing color chroma, got greyscale {chroma}"
+

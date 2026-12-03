@@ -1,6 +1,7 @@
 const api = require("../../lib/api");
+const FILTERS = [["auto","模板默认"],["none","保留原色"],["warm_fresh","美食增鲜"],["bw_contrast","黑白高对比"]];
 Page({
-  data: {fields:[], themes:[], draft:{}, reversedName:"", busy:false, result:"", error:""},
+  data: {fields:[], themes:[], filters:FILTERS, draft:{}, reversedName:"", busy:false, result:"", error:""},
   async onLoad(options = {}) {
     try {
       const id = options.template;
@@ -25,6 +26,9 @@ Page({
     const draft = {...this.data.draft, theme};
     delete draft.tokens;
     this.setData({draft, reversedName:"", result:"", error:""});
+  },
+  pickFilter(e) {
+    this.change("photoFilter", e.currentTarget.dataset.id);
   },
   pick(e) {
     const key = e.currentTarget.dataset.key;

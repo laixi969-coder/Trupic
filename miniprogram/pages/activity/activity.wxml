@@ -4,6 +4,9 @@
   <view wx:if="{{portrait && themes.length}}" class="theme-row">
     <view wx:for="{{themes}}" wx:key="id" class="theme-chip {{!draft.tokens && draft.theme === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="pickTheme">{{item.name}}</view>
   </view>
+  <view wx:if="{{portrait}}" class="theme-row">
+    <view wx:for="{{filters}}" wx:key="0" class="theme-chip {{(draft.photoFilter || 'auto') === item[0] ? 'active' : ''}}" data-id="{{item[0]}}" bindtap="pickFilter">{{item[1]}}</view>
+  </view>
   <view wx:for="{{fields}}" wx:key="0" class="field"><label>{{item[1]}}</label><textarea auto-height disabled="{{busy}}" maxlength="{{item[2]}}" value="{{draft[item[0]]}}" data-key="{{item[0]}}" bindinput="edit"/></view>
   <button class="secondary" disabled="{{busy}}" data-key="photo" bindtap="pick">{{portrait ? '替换竖版主图/背景' : '替换横版背景'}}</button>
   <button wx:if="{{draft.photo}}" disabled="{{busy}}" data-key="photo" bindtap="remove">移除背景</button>

@@ -186,8 +186,9 @@
     },
     "themes": [
       {"id": "default", "name": "达利荧光绿", "tokens": {"bg": "#FFFFFF", "accent": "#00FF38", "ink": "#111113", "muted": "#4A4F55"}},
+      {"id": "butter-warm", "name": "黄油暖橙·原色", "photo_filter": "warm_fresh", "tokens": {"bg": "#FFFDF7", "accent": "#F4A226", "ink": "#2B1810", "muted": "#6B4E3D"}},
       {"id": "acid-yellow", "name": "先锋柠檬黄", "tokens": {"bg": "#FAF9F5", "accent": "#FFE600", "ink": "#111113", "muted": "#4A4F55"}},
-      {"id": "signal-orange", "name": "国际信号橙", "tokens": {"bg": "#FFFFFF", "accent": "#FF5500", "ink": "#111113", "muted": "#4A4F55"}}
+      {"id": "signal-orange", "name": "国际信号橙", "photo_filter": "none", "tokens": {"bg": "#FFFFFF", "accent": "#FF5500", "ink": "#111113", "muted": "#4A4F55"}}
     ],
     "surface": {"mode": "solid", "color": "$bg"},
     "layers": [

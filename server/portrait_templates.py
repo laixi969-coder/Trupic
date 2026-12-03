@@ -1,6 +1,7 @@
 """Declarative JSON-driven portrait poster engine with theme tokens and visual filters."""
 import copy
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +12,10 @@ from .typography import Typesetter
 ROOT = Path(__file__).parent
 CATALOG = json.loads((ROOT / "data/portrait_templates.json").read_text())
 SIZE = (900, 1200)
+APPETITE_RE = re.compile(
+    r"面包|烘焙|黄油|麦香|牛角|可颂|蛋糕|甜品|咖啡|拿铁|冷萃|奶茶|鲜果|鲜榨|水果|生鲜|猪肉|猪排|牛肉|火锅|烤肉|烧烤|寿司|料理|小吃|餐饮|美食|bakery|coffee|latte|cake|bread|food|tea|citrus|pear|butcher",
+    re.I,
+)
 
 
 def _rgb(value):
@@ -48,6 +53,13 @@ def _apply_filter(image, mode, tokens):
         dots = (np.sin(xx * np.pi / 4.0) * np.sin(yy * np.pi / 4.0)) * 28.0
         toned = np.clip(arr + dots, 0, 255).astype(np.uint8)
         return Image.fromarray(toned, mode="L").convert("RGB")
+    if mode == "warm_fresh":
+        out = ImageEnhance.Color(image).enhance(1.16)
+        out = ImageEnhance.Contrast(out).enhance(1.06)
+        arr = np.asarray(out, dtype=np.float32)
+        arr[:, :, 0] = np.clip(arr[:, :, 0] * 1.04, 0, 255)
+        arr[:, :, 2] = np.clip(arr[:, :, 2] * 0.96, 0, 255)
+        return Image.fromarray(arr.astype(np.uint8), mode="RGB")
     if mode == "darken":
         return ImageEnhance.Brightness(image).enhance(0.76)
     return image
@@ -60,11 +72,12 @@ def _round_mask(size, radius):
 
 
 class PosterCanvas:
-    def __init__(self, image, source, fields, tokens):
+    def __init__(self, image, source, fields, tokens, photo_filter=None):
         self.image = image
         self.source = source
         self.fields = fields
         self.tokens = tokens
+        self.photo_filter = photo_filter
         self.draw = ImageDraw.Draw(self.image)
         self.types = Typesetter()
 
@@ -122,7 +135,8 @@ class PosterCanvas:
             l, t, r, b = layer["box"]
             w, h = max(1, r - l), max(1, b - t)
             fitted = ImageOps.fit(self.source, (w, h), method=Image.Resampling.LANCZOS)
-            fitted = _apply_filter(fitted, layer.get("filter"), self.tokens)
+            active_filter = self.photo_filter if self.photo_filter is not None else layer.get("filter")
+            fitted = _apply_filter(fitted, active_filter, self.tokens)
             radius = layer.get("radius", 0)
             if radius > 0:
                 self.image.paste(fitted, (l, t), _round_mask((w, h), radius))
@@ -287,22 +301,37 @@ def _validate_fields(template, values):
 
 def _merge_tokens(template, theme=None, overrides=None):
     tokens = dict(template.get("tokens") or {})
+    theme_filter = None
     if theme:
         for item in template.get("themes") or ():
             if item.get("id") == theme:
                 tokens.update(item.get("tokens") or {})
+                if "photo_filter" in item:
+                    theme_filter = item["photo_filter"]
                 break
     if isinstance(overrides, dict):
         for k, v in overrides.items():
             if isinstance(k, str) and isinstance(v, str) and v.startswith("#") and len(v) in (4, 7):
                 tokens[k] = v
-    return tokens
+    return tokens, theme_filter
 
 
-def render_spec(template, values, photo=None, *, theme=None, tokens_override=None):
+def _protect_appetite(filter_name, fields, explicit_filter):
+    if explicit_filter not in (None, "", "auto"):
+        return explicit_filter
+    if filter_name in ("bw_contrast", "halftone", "duotone"):
+        joined = " ".join(v for v in fields.values() if isinstance(v, str))
+        if APPETITE_RE.search(joined):
+            return "warm_fresh"
+    return filter_name
+
+
+def render_spec(template, values, photo=None, *, theme=None, tokens_override=None, photo_filter=None):
     """Render any declarative PosterTemplateJSON v1 specification to a PIL Image."""
     fields = _validate_fields(template, values or {})
-    tokens = _merge_tokens(template, theme=theme, overrides=tokens_override)
+    tokens, theme_filter = _merge_tokens(template, theme=theme, overrides=tokens_override)
+    explicit = photo_filter if photo_filter not in (None, "", "auto") else None
+    effective_filter = explicit if explicit is not None else theme_filter
     size = tuple(template.get("canvas") or SIZE)
 
     scene_name = template.get("scene")
@@ -319,9 +348,19 @@ def render_spec(template, values, photo=None, *, theme=None, tokens_override=Non
         plate = Image.new("RGB", size, _resolve_color(surface.get("color", "$bg"), tokens))
     else:
         plate = ImageOps.fit(source, size, method=Image.Resampling.LANCZOS)
-        plate = _apply_filter(plate, surface.get("filter"), tokens)
+        base_surf = effective_filter if effective_filter is not None else surface.get("filter")
+        surf_filter = _protect_appetite(base_surf, fields, explicit)
+        plate = _apply_filter(plate, surf_filter, tokens)
 
-    canvas = PosterCanvas(plate, source, fields, tokens)
+    # Protect food/beverage subjects from accidental greyscale de-saturation unless explicitly requested
+    layer_filter = effective_filter
+    if layer_filter is None and explicit is None:
+        if any(l.get("type") == "photo" and l.get("filter") in ("bw_contrast", "halftone", "duotone") for l in (template.get("layers") or ())):
+            guarded = _protect_appetite("bw_contrast", fields, explicit)
+            if guarded != "bw_contrast":
+                layer_filter = guarded
+
+    canvas = PosterCanvas(plate, source, fields, tokens, photo_filter=layer_filter)
     for layer in template.get("layers") or ():
         canvas.render_layer(layer)
     return canvas.image
@@ -338,6 +377,7 @@ def render(key, values, photo=None):
         photo=photo,
         theme=values.get("theme"),
         tokens_override=values.get("tokens"),
+        photo_filter=values.get("photoFilter"),
     )
 
 
