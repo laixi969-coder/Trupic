@@ -1,100 +1,367 @@
-"""Four independent portrait compositions with editable type over full-bleed artwork."""
+"""Declarative JSON-driven portrait poster engine with theme tokens and visual filters."""
+import copy
 import json
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageOps
+import numpy as np
+from PIL import Image, ImageColor, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from .typography import Typesetter
 
 ROOT = Path(__file__).parent
 CATALOG = json.loads((ROOT / "data/portrait_templates.json").read_text())
 SIZE = (900, 1200)
-CREAM = "#fff1bf"
-INK = "#111113"
 
 
-class Poster:
-    def __init__(self, plate, fields):
-        self.image = plate
+def _rgb(value):
+    return ImageColor.getrgb(value)
+
+
+def _resolve_color(value, tokens):
+    if isinstance(value, str) and value.startswith("$"):
+        return tokens.get(value[1:], "#111113")
+    return value or tokens.get("ink", "#111113")
+
+
+def _apply_filter(image, mode, tokens):
+    if not mode or mode == "none":
+        return image
+    if mode == "bw_contrast":
+        gray = ImageOps.grayscale(image)
+        gray = ImageOps.autocontrast(gray, cutoff=2)
+        gray = ImageEnhance.Contrast(gray).enhance(1.38)
+        return gray.convert("RGB")
+    if mode == "duotone":
+        gray = ImageOps.autocontrast(ImageOps.grayscale(image), cutoff=2)
+        gray = ImageEnhance.Contrast(gray).enhance(1.28)
+        dark = np.array(_rgb(tokens.get("duotone_dark", tokens.get("accent", "#1916D8"))), dtype=np.float32)
+        light = np.array(_rgb(tokens.get("duotone_light", tokens.get("paper", "#F5F7FF"))), dtype=np.float32)
+        t = (np.asarray(gray, dtype=np.float32) / 255.0)[..., None]
+        rgb = np.clip(dark * (1.0 - t) + light * t, 0, 255).astype(np.uint8)
+        return Image.fromarray(rgb, mode="RGB")
+    if mode == "halftone":
+        gray = ImageOps.autocontrast(ImageOps.grayscale(image), cutoff=2)
+        gray = ImageEnhance.Contrast(gray).enhance(1.22)
+        arr = np.asarray(gray, dtype=np.float32)
+        h, w = arr.shape
+        yy, xx = np.mgrid[0:h, 0:w]
+        dots = (np.sin(xx * np.pi / 4.0) * np.sin(yy * np.pi / 4.0)) * 28.0
+        toned = np.clip(arr + dots, 0, 255).astype(np.uint8)
+        return Image.fromarray(toned, mode="L").convert("RGB")
+    if mode == "darken":
+        return ImageEnhance.Brightness(image).enhance(0.76)
+    return image
+
+
+def _round_mask(size, radius):
+    mask = Image.new("L", size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, size[0] - 1, size[1] - 1), radius=radius, fill=255)
+    return mask
+
+
+class PosterCanvas:
+    def __init__(self, image, source, fields, tokens):
+        self.image = image
+        self.source = source
         self.fields = fields
-        self.draw = ImageDraw.Draw(plate)
+        self.tokens = tokens
+        self.draw = ImageDraw.Draw(self.image)
         self.types = Typesetter()
 
-    def text(self, key, box, size, role="hunter-narrow-cn", color=INK, align="left"):
-        self.types.draw(self.draw, self.fields[key], box, size, role, color, align)
+    def color(self, value):
+        return _resolve_color(value, self.tokens)
 
-    def strip(self, key, x, y, width, height, color, angle):
-        tile = Image.new("RGBA", (width,height),color)
-        self.types.draw(ImageDraw.Draw(tile), self.fields[key], (17,4,width-17,height-4),
-                        height*.85,"hunter-narrow-cn",INK)
-        tile = tile.rotate(angle,Image.Resampling.BICUBIC,expand=True)
-        self.image.paste(tile,(x,y),tile)
+    def content(self, layer):
+        if "field" in layer:
+            text = self.fields.get(layer["field"], "")
+        else:
+            text = layer.get("text", "")
+        prefix = layer.get("prefix", "")
+        suffix = layer.get("suffix", "")
+        return f"{prefix}{text}{suffix}" if text else ""
+
+    def render_layer(self, layer):
+        kind = layer["type"]
+        if kind == "rect":
+            fill = self.color(layer["fill"]) if layer.get("fill") else None
+            outline = self.color(layer["outline"]) if layer.get("outline") else None
+            self.draw.rectangle(tuple(layer["box"]), fill=fill, outline=outline, width=layer.get("width", 1))
+        elif kind == "rounded_rect":
+            fill = self.color(layer["fill"]) if layer.get("fill") else None
+            outline = self.color(layer["outline"]) if layer.get("outline") else None
+            self.draw.rounded_rectangle(
+                tuple(layer["box"]),
+                radius=layer.get("radius", 24),
+                fill=fill,
+                outline=outline,
+                width=layer.get("width", 1),
+            )
+        elif kind == "border_frame":
+            t = layer.get("thickness", 20)
+            w, h = self.image.size
+            c = self.color(layer.get("color", "$accent"))
+            self.draw.rectangle((0, 0, w - 1, t - 1), fill=c)
+            self.draw.rectangle((0, h - t, w - 1, h - 1), fill=c)
+            self.draw.rectangle((0, 0, t - 1, h - 1), fill=c)
+            self.draw.rectangle((w - t, 0, w - 1, h - 1), fill=c)
+        elif kind == "line":
+            self.draw.line(tuple(layer["points"]), fill=self.color(layer.get("color", "$ink")), width=layer.get("width", 3))
+        elif kind == "corner_marks":
+            l, t, r, b = layer["box"]
+            arm = layer.get("arm", 32)
+            w = layer.get("width", 8)
+            c = self.color(layer.get("color", "$accent"))
+            for pts in (
+                (l, t, l + arm, t), (l, t, l, t + arm),
+                (r - arm, t, r, t), (r, t, r, t + arm),
+                (l, b, l + arm, b), (l, b - arm, l, b),
+                (r - arm, b, r, b), (r, b - arm, r, b),
+            ):
+                self.draw.line(pts, fill=c, width=w)
+        elif kind == "photo":
+            l, t, r, b = layer["box"]
+            w, h = max(1, r - l), max(1, b - t)
+            fitted = ImageOps.fit(self.source, (w, h), method=Image.Resampling.LANCZOS)
+            fitted = _apply_filter(fitted, layer.get("filter"), self.tokens)
+            radius = layer.get("radius", 0)
+            if radius > 0:
+                self.image.paste(fitted, (l, t), _round_mask((w, h), radius))
+            else:
+                self.image.paste(fitted, (l, t))
+            if layer.get("outline"):
+                if radius > 0:
+                    self.draw.rounded_rectangle((l, t, r, b), radius=radius, outline=self.color(layer["outline"]), width=layer.get("width", 3))
+                else:
+                    self.draw.rectangle((l, t, r, b), outline=self.color(layer["outline"]), width=layer.get("width", 3))
+        elif kind == "text":
+            text = self.content(layer)
+            if text:
+                self.types.draw(
+                    self.draw,
+                    text,
+                    tuple(layer["box"]),
+                    layer["size"],
+                    layer.get("role", "hunter-narrow-cn"),
+                    self.color(layer.get("color", "$ink")),
+                    layer.get("align", "left"),
+                )
+        elif kind == "outlined_text":
+            text = self.content(layer)
+            if text:
+                x, y, w, h = layer["canvas_box"]
+                pad = layer.get("pad", 14)
+                mask = Image.new("L", (w, h), 0)
+                self.types.draw(
+                    ImageDraw.Draw(mask),
+                    text,
+                    (pad, pad, w - pad, h - pad),
+                    layer["size"],
+                    layer.get("role", "hunter-narrow-cn"),
+                    255,
+                    layer.get("align", "center"),
+                )
+                stroke = layer.get("stroke", 17)
+                if stroke % 2 == 0:
+                    stroke += 1
+                self.image.paste(self.color(layer.get("outline", "#ffffff")), (x, y), mask.filter(ImageFilter.MaxFilter(stroke)))
+                self.image.paste(self.color(layer.get("color", "$ink")), (x, y), mask)
+        elif kind == "vertical_text":
+            text = self.content(layer)
+            if text:
+                w, h = layer["tile_size"]
+                tile = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+                self.types.draw(
+                    ImageDraw.Draw(tile),
+                    text,
+                    (2, 2, w - 2, h - 2),
+                    layer["size"],
+                    layer.get("role", "display"),
+                    self.color(layer.get("color", "$ink")),
+                    layer.get("align", "left"),
+                )
+                direction = layer.get("rotate", 270)
+                transpose = Image.Transpose.ROTATE_90 if direction == 90 else Image.Transpose.ROTATE_270
+                rotated = tile.transpose(transpose)
+                self.image.paste(rotated, tuple(layer["pos"]), rotated)
+        elif kind == "strip":
+            text = self.content(layer)
+            if text:
+                w, h = layer["width"], layer["height"]
+                tile = Image.new("RGBA", (w, h), self.color(layer.get("fill", "$accent")))
+                pad_x = layer.get("pad_x", 17)
+                self.types.draw(
+                    ImageDraw.Draw(tile),
+                    text,
+                    (pad_x, 4, w - pad_x, h - 4),
+                    layer.get("size", round(h * 0.85)),
+                    layer.get("role", "hunter-narrow-cn"),
+                    self.color(layer.get("color", "$ink")),
+                    layer.get("align", "left"),
+                )
+                if layer.get("angle", 0):
+                    tile = tile.rotate(layer["angle"], Image.Resampling.BICUBIC, expand=True)
+                self.image.paste(tile, (layer["x"], layer["y"]), tile)
+        elif kind == "highlight":
+            text = self.content(layer)
+            if text:
+                l, t, r, b = layer["box"]
+                fill = self.color(layer.get("fill", "$accent"))
+                outline = self.color(layer["outline"]) if layer.get("outline") else None
+                radius = layer.get("radius", 0)
+                if radius > 0:
+                    self.draw.rounded_rectangle((l, t, r, b), radius=radius, fill=fill, outline=outline, width=layer.get("width", 2))
+                else:
+                    self.draw.rectangle((l, t, r, b), fill=fill, outline=outline, width=layer.get("width", 2))
+                px = layer.get("pad_x", 16)
+                py = layer.get("pad_y", 8)
+                self.types.draw(
+                    self.draw,
+                    text,
+                    (l + px, t + py, r - px, b - py),
+                    layer["size"],
+                    layer.get("role", "hunter-narrow-cn"),
+                    self.color(layer.get("color", "$ink")),
+                    layer.get("align", "center"),
+                )
+        elif kind == "pill":
+            text = self.content(layer)
+            if text:
+                l, t, r, b = layer["box"]
+                rad = layer.get("radius", (b - t) // 2)
+                fill = self.color(layer.get("fill", "$accent"))
+                outline = self.color(layer["outline"]) if layer.get("outline") else None
+                self.draw.rounded_rectangle((l, t, r, b), radius=rad, fill=fill, outline=outline, width=layer.get("width", 2))
+                px = layer.get("pad_x", 24)
+                py = layer.get("pad_y", 10)
+                self.types.draw(
+                    self.draw,
+                    text,
+                    (l + px, t + py, r - px, b - py),
+                    layer["size"],
+                    layer.get("role", "book-song"),
+                    self.color(layer.get("color", "$ink")),
+                    layer.get("align", "center"),
+                )
+        elif kind == "badge":
+            text = self.content(layer)
+            if text:
+                l, t, r, b = layer["box"]
+                fill = self.color(layer["fill"]) if layer.get("fill") else None
+                outline = self.color(layer["outline"]) if layer.get("outline") else None
+                self.draw.ellipse((l, t, r, b), fill=fill, outline=outline, width=layer.get("width", 3))
+                pad = layer.get("pad", 18)
+                self.types.draw(
+                    self.draw,
+                    text,
+                    (l + pad, t + pad, r - pad, b - pad),
+                    layer["size"],
+                    layer.get("role", "hunter-narrow-cn"),
+                    self.color(layer.get("color", "$ink")),
+                    "center",
+                )
+        elif kind == "barcode":
+            l, t, r, b = layer["box"]
+            c = self.color(layer.get("color", "$ink"))
+            pattern = [3, 2, 6, 2, 2, 4, 5, 2, 3, 2, 7, 3, 2, 4, 2, 5, 3, 2, 6, 2, 3, 4]
+            x = l
+            i = 0
+            while x < r:
+                w = pattern[i % len(pattern)]
+                if i % 2 == 0:
+                    self.draw.rectangle((x, t, min(r, x + w - 1), b), fill=c)
+                x += w + 2
+                i += 1
 
 
-def sticker(p):
-    p.text("brand",(33,30,866,122),85,"display")
-    p.draw.line((34,145,866,145),fill=INK,width=3)
-    p.text("english",(35,159,850,222),54,"display")
-    # A white die-cut silhouette follows the outline of the editable headline.
-    mask = Image.new("L", (840,220))
-    p.types.draw(ImageDraw.Draw(mask),p.fields["title"],(14,12,826,208),203,
-                 "hunter-narrow-cn",255,"center")
-    p.image.paste("white",(30,248),mask.filter(ImageFilter.MaxFilter(17)))
-    p.image.paste(INK,(30,248),mask)
-    p.strip("subtitle",30,808,795,114,"#88ff13",4)
-    p.strip("detail",75,958,789,82,"#fffdf4",-3)
-    p.draw.line((35,1137,864,1137),fill=INK,width=3)
-    p.text("brand",(35,1143,860,1180),28,"display",align="right")
+def _validate_fields(template, values):
+    fields = {}
+    for field, label, limit in template["fields"]:
+        value = values.get(field, template.get(field, ""))
+        if not isinstance(value, str) or len(value) > limit:
+            raise ValueError(f"{label}最多可用 {limit} 个字符。")
+        fields[field] = value.strip()
+    if not fields.get("title"):
+        raise ValueError("请填写主标题。")
+    return fields
 
 
-def coffee(p):
-    p.text("brand",(35,25,862,77),38,"body",CREAM)
-    p.draw.line((36,87,864,87),fill=CREAM,width=2)
-    p.text("english",(25,95,875,337),232,"display",CREAM,"center")
-    p.text("title",(52,610,848,752),132,"hunter-narrow-cn",CREAM,"center")
-    p.text("subtitle",(60,754,840,827),66,"display",CREAM,"center")
-    p.draw.rounded_rectangle((128,1006,772,1130),radius=62,fill=CREAM)
-    p.text("detail",(155,1018,745,1115),70,"book-song","#643322","center")
+def _merge_tokens(template, theme=None, overrides=None):
+    tokens = dict(template.get("tokens") or {})
+    if theme:
+        for item in template.get("themes") or ():
+            if item.get("id") == theme:
+                tokens.update(item.get("tokens") or {})
+                break
+    if isinstance(overrides, dict):
+        for k, v in overrides.items():
+            if isinstance(k, str) and isinstance(v, str) and v.startswith("#") and len(v) in (4, 7):
+                tokens[k] = v
+    return tokens
 
 
-def market(p):
-    red = "#ce302a"
-    p.text("english",(34,32,864,224),182,"grotesk",red)
-    p.text("title",(45,265,319,674),116)
-    p.text("subtitle",(647,320,864,510),52,align="right")
-    p.draw.line((745,531,864,531), fill=INK,width=5)
-    p.draw.rectangle((30,980,869,1167),outline="white",width=4)
-    p.text("detail",(42,998,287,1145),83,"hunter-narrow-cn","white")
-    p.text("brand",(531,1001,848,1142),64,"hunter-narrow-cn","white","right")
+def render_spec(template, values, photo=None, *, theme=None, tokens_override=None):
+    """Render any declarative PosterTemplateJSON v1 specification to a PIL Image."""
+    fields = _validate_fields(template, values or {})
+    tokens = _merge_tokens(template, theme=theme, overrides=tokens_override)
+    size = tuple(template.get("canvas") or SIZE)
 
+    scene_name = template.get("scene")
+    photo_path = photo or (ROOT / "scenes" / f"{scene_name}.webp" if scene_name else None)
+    if photo_path and Path(photo_path).is_file():
+        with Image.open(photo_path) as raw:
+            source = ImageOps.exif_transpose(raw).convert("RGB")
+    else:
+        source = Image.new("RGB", size, _resolve_color("$bg", tokens))
 
-def pear(p):
-    p.text("brand",(41,38,659,116),54)
-    label = Image.new("RGBA",(525,52))
-    p.types.draw(ImageDraw.Draw(label),p.fields["english"],(1,1,524,50),47,"display",INK)
-    label = label.transpose(Image.Transpose.ROTATE_270)
-    p.image.paste(label,(829,62),label)
-    p.text("title",(45,195,738,644),125,"grotesk")
-    p.text("subtitle",(49,650,555,748),81)
-    p.draw.rectangle((0,1100,900,1200),fill="#efeee9")
-    p.draw.line((46,1110,851,1110),fill=INK,width=3)
-    p.text("detail",(46,1119,851,1183),42,"body")
+    surface = template.get("surface") or {"mode": "full_bleed"}
+    mode = surface.get("mode", "full_bleed")
+    if mode == "solid":
+        plate = Image.new("RGB", size, _resolve_color(surface.get("color", "$bg"), tokens))
+    else:
+        plate = ImageOps.fit(source, size, method=Image.Resampling.LANCZOS)
+        plate = _apply_filter(plate, surface.get("filter"), tokens)
 
-
-LAYOUTS = {"club-sticker":sticker,"coffee-macro":coffee,"market-cut":market,"pear-manifesto":pear}
+    canvas = PosterCanvas(plate, source, fields, tokens)
+    for layer in template.get("layers") or ():
+        canvas.render_layer(layer)
+    return canvas.image
 
 
 def render(key, values, photo=None):
+    if key not in CATALOG:
+        raise ValueError("找不到该竖版模板。")
     template = CATALOG[key]
-    fields = {}
-    for field,label,limit in template["fields"]:
-        value = values.get(field,template[field])
-        if not isinstance(value,str) or len(value)>limit:
-            raise ValueError(f"{label}最多可用 {limit} 个字符。")
-        fields[field] = value.strip()
-    if not fields["title"]:
-        raise ValueError("请填写主标题。")
-    with Image.open(photo or ROOT / "scenes" / (key+".webp")) as source:
-        plate = ImageOps.fit(ImageOps.exif_transpose(source).convert("RGB"), SIZE)
-    LAYOUTS[key](Poster(plate,fields))
-    return plate
+    values = values or {}
+    return render_spec(
+        template,
+        values,
+        photo=photo,
+        theme=values.get("theme"),
+        tokens_override=values.get("tokens"),
+    )
+
+
+def public_catalog():
+    """Return client-facing catalog metadata including schema tokens & theme presets."""
+    out = {}
+    for key, t in CATALOG.items():
+        item = {
+            "id": key,
+            "name": t["name"],
+            "category": t.get("category", "商业竖版"),
+            "tag": t.get("tag", ""),
+            "fields": t["fields"],
+            "tokens": t.get("tokens", {}),
+            "themes": t.get("themes", []),
+            "schema": {
+                "version": t.get("version", 1),
+                "canvas": t.get("canvas", list(SIZE)),
+                "tokens": copy.deepcopy(t.get("tokens", {})),
+                "surface": copy.deepcopy(t.get("surface", {})),
+                "layers": copy.deepcopy(t.get("layers", [])),
+            },
+        }
+        for field, _, _ in t["fields"]:
+            item[field] = t.get(field, "")
+        out[key] = item
+    return out

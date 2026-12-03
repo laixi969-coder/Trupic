@@ -1,18 +1,393 @@
 {
   "club-sticker": {
-    "name":"蓝绿贴纸派对","brand":"OFF DUTY CLUB","english":"TAKE IT EASY","title":"放空计划","subtitle":"把周末还给自己","detail":"先躺一会儿，再去跳舞。",
-    "fields":[["brand","主办方",30],["english","英文口号",32],["title","贴纸主标题",12],["subtitle","荧光标签",22],["detail","活动信息",48]]
+    "version": 1,
+    "name": "蓝绿贴纸派对",
+    "category": "活动派对",
+    "tag": "贴纸拼贴",
+    "scene": "club-sticker",
+    "canvas": [900, 1200],
+    "brand": "OFF DUTY CLUB",
+    "english": "TAKE IT EASY",
+    "title": "放空计划",
+    "subtitle": "把周末还给自己",
+    "detail": "先躺一会儿，再去跳舞。",
+    "fields": [
+      ["brand", "主办方", 30],
+      ["english", "英文口号", 32],
+      ["title", "贴纸主标题", 12],
+      ["subtitle", "荧光标签", 22],
+      ["detail", "活动信息", 48]
+    ],
+    "tokens": {
+      "ink": "#111113",
+      "accent": "#88FF13",
+      "paper": "#FFFDF4",
+      "outline": "#FFFFFF"
+    },
+    "themes": [
+      {"id": "default", "name": "荧光酸绿", "tokens": {"ink": "#111113", "accent": "#88FF13", "paper": "#FFFDF4"}},
+      {"id": "cyber-yellow", "name": "明黄派对", "tokens": {"ink": "#111113", "accent": "#FFE600", "paper": "#FFFFFF"}},
+      {"id": "coral-pop", "name": "珊瑚撞色", "tokens": {"ink": "#141418", "accent": "#FF5C35", "paper": "#FFF8EE"}}
+    ],
+    "surface": {"mode": "full_bleed"},
+    "layers": [
+      {"type": "text", "field": "brand", "box": [33, 30, 866, 122], "size": 85, "role": "display", "color": "$ink"},
+      {"type": "line", "points": [34, 145, 866, 145], "color": "$ink", "width": 3},
+      {"type": "text", "field": "english", "box": [35, 159, 850, 222], "size": 54, "role": "display", "color": "$ink"},
+      {"type": "outlined_text", "field": "title", "canvas_box": [30, 248, 840, 220], "size": 203, "role": "hunter-narrow-cn", "color": "$ink", "outline": "$outline", "stroke": 17, "pad": 14, "align": "center"},
+      {"type": "strip", "field": "subtitle", "x": 30, "y": 808, "width": 795, "height": 114, "fill": "$accent", "color": "$ink", "angle": 4},
+      {"type": "strip", "field": "detail", "x": 75, "y": 958, "width": 789, "height": 82, "fill": "$paper", "color": "$ink", "angle": -3},
+      {"type": "line", "points": [35, 1137, 864, 1137], "color": "$ink", "width": 3},
+      {"type": "text", "field": "brand", "box": [35, 1143, 860, 1180], "size": 28, "role": "display", "color": "$ink", "align": "right"}
+    ]
   },
   "coffee-macro": {
-    "name":"冰饮特写","brand":"慢萃咖啡社","english":"Cold Brew","title":"冰意正浓","subtitle":"SLOW STEEPED","detail":"夏日冷萃系列",
-    "fields":[["brand","品牌",30],["english","英文刊头",24],["title","饮品主标题",16],["subtitle","英文副标题",32],["detail","系列或上新日期",32]]
+    "version": 1,
+    "name": "冰饮特写",
+    "category": "饮品咖啡",
+    "tag": "氛围满版",
+    "scene": "coffee-macro",
+    "canvas": [900, 1200],
+    "brand": "慢萃咖啡社",
+    "english": "Cold Brew",
+    "title": "冰意正浓",
+    "subtitle": "SLOW STEEPED",
+    "detail": "夏日冷萃系列",
+    "fields": [
+      ["brand", "品牌", 30],
+      ["english", "英文刊头", 24],
+      ["title", "饮品主标题", 16],
+      ["subtitle", "英文副标题", 32],
+      ["detail", "系列或上新日期", 32]
+    ],
+    "tokens": {
+      "ink": "#FFF1BF",
+      "accent": "#FFF1BF",
+      "pill_ink": "#643322"
+    },
+    "themes": [
+      {"id": "default", "name": "焦糖奶霜", "tokens": {"ink": "#FFF1BF", "accent": "#FFF1BF", "pill_ink": "#643322"}},
+      {"id": "ivory-roast", "name": "象牙深烘", "tokens": {"ink": "#FFFFFF", "accent": "#FFFFFF", "pill_ink": "#2B1B14"}},
+      {"id": "matcha-cream", "name": "抹茶冰乳", "tokens": {"ink": "#F3F8DF", "accent": "#D9F28E", "pill_ink": "#1D3B26"}}
+    ],
+    "surface": {"mode": "full_bleed"},
+    "layers": [
+      {"type": "text", "field": "brand", "box": [35, 25, 862, 77], "size": 38, "role": "body", "color": "$ink"},
+      {"type": "line", "points": [36, 87, 864, 87], "color": "$ink", "width": 2},
+      {"type": "text", "field": "english", "box": [25, 95, 875, 337], "size": 232, "role": "display", "color": "$ink", "align": "center"},
+      {"type": "text", "field": "title", "box": [52, 610, 848, 752], "size": 132, "role": "hunter-narrow-cn", "color": "$ink", "align": "center"},
+      {"type": "text", "field": "subtitle", "box": [60, 754, 840, 827], "size": 66, "role": "display", "color": "$ink", "align": "center"},
+      {"type": "pill", "field": "detail", "box": [128, 1006, 772, 1130], "radius": 62, "fill": "$accent", "color": "$pill_ink", "size": 70, "role": "book-song", "pad_x": 27, "pad_y": 12}
+    ]
   },
   "market-cut": {
-    "name":"红白鲜品价签","brand":"山间肉铺","english":"butcher.","title":"鲜切\n猪排","subtitle":"今日鲜切","detail":"¥ 29.9 / 斤",
-    "fields":[["brand","商家名称",24],["english","英文刊头",22],["title","商品名称（可换行）",16],["subtitle","卖点",24],["detail","售价与单位",24]]
+    "version": 1,
+    "name": "红白鲜品价签",
+    "category": "生鲜餐饮",
+    "tag": "撞色价签",
+    "scene": "market-cut",
+    "canvas": [900, 1200],
+    "brand": "山间肉铺",
+    "english": "butcher.",
+    "title": "鲜切\n猪排",
+    "subtitle": "今日鲜切",
+    "detail": "¥ 29.9 / 斤",
+    "fields": [
+      ["brand", "商家名称", 24],
+      ["english", "英文刊头", 22],
+      ["title", "商品名称（可换行）", 16],
+      ["subtitle", "卖点", 24],
+      ["detail", "售价与单位", 24]
+    ],
+    "tokens": {
+      "ink": "#111113",
+      "accent": "#CE302A",
+      "paper": "#FFFFFF"
+    },
+    "themes": [
+      {"id": "default", "name": "鲜切正红", "tokens": {"ink": "#111113", "accent": "#CE302A", "paper": "#FFFFFF"}},
+      {"id": "organic-green", "name": "农场翠绿", "tokens": {"ink": "#111113", "accent": "#1E8E4E", "paper": "#FFFFFF"}},
+      {"id": "seafood-blue", "name": "深海鲜蓝", "tokens": {"ink": "#111113", "accent": "#185ADB", "paper": "#FFFFFF"}}
+    ],
+    "surface": {"mode": "full_bleed"},
+    "layers": [
+      {"type": "text", "field": "english", "box": [34, 32, 864, 224], "size": 182, "role": "grotesk", "color": "$accent"},
+      {"type": "text", "field": "title", "box": [45, 265, 319, 674], "size": 116, "role": "hunter-narrow-cn", "color": "$ink"},
+      {"type": "text", "field": "subtitle", "box": [647, 320, 864, 510], "size": 52, "role": "hunter-narrow-cn", "color": "$ink", "align": "right"},
+      {"type": "line", "points": [745, 531, 864, 531], "color": "$ink", "width": 5},
+      {"type": "rect", "box": [30, 980, 869, 1167], "outline": "$paper", "width": 4},
+      {"type": "text", "field": "detail", "box": [42, 998, 287, 1145], "size": 83, "role": "hunter-narrow-cn", "color": "$paper"},
+      {"type": "text", "field": "brand", "box": [531, 1001, 848, 1142], "size": 64, "role": "hunter-narrow-cn", "color": "$paper", "align": "right"}
+    ]
   },
   "pear-manifesto": {
-    "name":"黄色剪影宣言","brand":"果园来信","english":"PEAR SEASON","title":"给生活\n留一点\n清甜。","subtitle":"今天吃梨","detail":"从果园到餐桌，刚好熟成。",
-    "fields":[["brand","品牌",24],["english","英文侧标",30],["title","主文案（可换行）",36],["subtitle","产品短句",18],["detail","底部说明",40]]
+    "version": 1,
+    "name": "黄色剪影宣言",
+    "category": "水果生鲜",
+    "tag": "留白宣言",
+    "scene": "pear-manifesto",
+    "canvas": [900, 1200],
+    "brand": "果园来信",
+    "english": "PEAR SEASON",
+    "title": "给生活\n留一点\n清甜。",
+    "subtitle": "今天吃梨",
+    "detail": "从果园到餐桌，刚好熟成。",
+    "fields": [
+      ["brand", "品牌", 24],
+      ["english", "英文侧标", 30],
+      ["title", "主文案（可换行）", 36],
+      ["subtitle", "产品短句", 18],
+      ["detail", "底部说明", 40]
+    ],
+    "tokens": {
+      "ink": "#111113",
+      "paper": "#EFEEE9"
+    },
+    "themes": [
+      {"id": "default", "name": "暖纸墨黑", "tokens": {"ink": "#111113", "paper": "#EFEEE9"}},
+      {"id": "forest-ink", "name": "松林墨绿", "tokens": {"ink": "#153D2C", "paper": "#EDF3EC"}},
+      {"id": "citrus-warm", "name": "暖杏棕墨", "tokens": {"ink": "#4A2715", "paper": "#F7EFE4"}}
+    ],
+    "surface": {"mode": "full_bleed"},
+    "layers": [
+      {"type": "text", "field": "brand", "box": [41, 38, 659, 116], "size": 54, "role": "hunter-narrow-cn", "color": "$ink"},
+      {"type": "vertical_text", "field": "english", "tile_size": [525, 52], "pos": [829, 62], "size": 47, "role": "display", "color": "$ink", "rotate": 270},
+      {"type": "text", "field": "title", "box": [45, 195, 738, 644], "size": 125, "role": "grotesk", "color": "$ink"},
+      {"type": "text", "field": "subtitle", "box": [49, 650, 555, 748], "size": 81, "role": "hunter-narrow-cn", "color": "$ink"},
+      {"type": "rect", "box": [0, 1100, 900, 1200], "fill": "$paper"},
+      {"type": "line", "points": [46, 1110, 851, 1110], "color": "$ink", "width": 3},
+      {"type": "text", "field": "detail", "box": [46, 1119, 851, 1183], "size": 42, "role": "body", "color": "$ink"}
+    ]
+  },
+  "neon-exhibit": {
+    "version": 1,
+    "name": "荧光绿展讯夹心",
+    "category": "快闪展览",
+    "tag": "反推·荧光边框",
+    "scene": "optics-projection",
+    "canvas": [900, 1200],
+    "english": "POP-UP GALLERY",
+    "title": "遇见光影",
+    "date": "2026.05.01 - 05.31",
+    "location": "城市艺术空间 · B1展厅",
+    "detail": "限时开放 · 免费预约入场",
+    "fields": [
+      ["english", "顶部英文刊头", 24],
+      ["title", "括号主标题", 10],
+      ["date", "活动时间", 24],
+      ["location", "地点标签", 24],
+      ["detail", "底部说明", 36]
+    ],
+    "tokens": {
+      "bg": "#FFFFFF",
+      "accent": "#00FF38",
+      "ink": "#111113",
+      "muted": "#4A4F55"
+    },
+    "themes": [
+      {"id": "default", "name": "达利荧光绿", "tokens": {"bg": "#FFFFFF", "accent": "#00FF38", "ink": "#111113", "muted": "#4A4F55"}},
+      {"id": "acid-yellow", "name": "先锋柠檬黄", "tokens": {"bg": "#FAF9F5", "accent": "#FFE600", "ink": "#111113", "muted": "#4A4F55"}},
+      {"id": "signal-orange", "name": "国际信号橙", "tokens": {"bg": "#FFFFFF", "accent": "#FF5500", "ink": "#111113", "muted": "#4A4F55"}}
+    ],
+    "surface": {"mode": "solid", "color": "$bg"},
+    "layers": [
+      {"type": "border_frame", "thickness": 22, "color": "$accent"},
+      {"type": "text", "field": "english", "box": [48, 44, 852, 134], "size": 82, "role": "display", "color": "$ink"},
+      {"type": "text", "field": "title", "prefix": "(", "suffix": ")", "box": [48, 136, 852, 276], "size": 124, "role": "hunter-narrow-cn", "color": "$ink"},
+      {"type": "line", "points": [48, 294, 852, 294], "color": "$ink", "width": 3},
+      {"type": "photo", "box": [48, 326, 852, 1020], "filter": "bw_contrast", "outline": "$ink", "width": 3},
+      {"type": "highlight", "text": "[ 活动时间 ]", "box": [66, 354, 286, 412], "fill": "$accent", "color": "$ink", "size": 32, "role": "grotesk", "pad_x": 12, "pad_y": 8},
+      {"type": "highlight", "field": "date", "box": [66, 422, 560, 502], "fill": "$accent", "color": "$ink", "size": 52, "role": "display", "pad_x": 16, "pad_y": 10, "align": "left"},
+      {"type": "highlight", "field": "location", "box": [220, 910, 834, 988], "fill": "$accent", "color": "$ink", "size": 44, "role": "hunter-narrow-cn", "pad_x": 18, "pad_y": 10, "align": "center"},
+      {"type": "text", "field": "detail", "box": [48, 1046, 610, 1138], "size": 36, "role": "grotesk", "color": "$ink"},
+      {"type": "barcode", "box": [644, 1048, 846, 1134], "color": "$ink"}
+    ]
+  },
+  "duck-release": {
+    "version": 1,
+    "name": "解构粗黑贴纸报",
+    "category": "茶饮促销",
+    "tag": "反推·取景贴纸",
+    "scene": "matcha",
+    "canvas": [900, 1200],
+    "brand": "HANDMADE TEA STUDIO",
+    "kicker": "打工人你好，今天都是自由人",
+    "title": "解放压力\n拒绝沉闷",
+    "tag1": "新品限时8折",
+    "tag2": "到点放工来一杯",
+    "detail": "每日现捣鲜果 · 门店及小程序同步上新",
+    "fields": [
+      ["brand", "顶部品牌通栏", 28],
+      ["kicker", "顶部情绪导语", 24],
+      ["title", "双行超大主标题", 16],
+      ["tag1", "绿色斜贴纸1", 14],
+      ["tag2", "深色斜贴纸2", 16],
+      ["detail", "底部说明", 36]
+    ],
+    "tokens": {
+      "bg": "#FAFAF6",
+      "ink": "#181A17",
+      "accent": "#2E8B57",
+      "lime": "#7CEB22",
+      "paper": "#FFFFFF"
+    },
+    "themes": [
+      {"id": "default", "name": "青柠茶绿", "tokens": {"bg": "#FAFAF6", "ink": "#181A17", "accent": "#2E8B57", "lime": "#7CEB22", "paper": "#FFFFFF"}},
+      {"id": "citrus-pop", "name": "鲜橙汽水", "tokens": {"bg": "#FFFBF4", "ink": "#1B1612", "accent": "#E85D04", "lime": "#FFD60A", "paper": "#FFFFFF"}},
+      {"id": "berry-club", "name": "玫红潮流", "tokens": {"bg": "#FDF9FB", "ink": "#19151B", "accent": "#C9184A", "lime": "#FF8FA3", "paper": "#FFFFFF"}}
+    ],
+    "surface": {"mode": "solid", "color": "$bg"},
+    "layers": [
+      {"type": "text", "field": "brand", "box": [44, 30, 856, 114], "size": 76, "role": "display", "color": "$accent", "align": "center"},
+      {"type": "line", "points": [44, 124, 856, 124], "color": "$accent", "width": 4},
+      {"type": "text", "field": "kicker", "box": [44, 140, 856, 192], "size": 34, "role": "grotesk", "color": "$ink", "align": "center"},
+      {"type": "corner_marks", "box": [46, 214, 854, 654], "arm": 38, "width": 10, "color": "$accent"},
+      {"type": "text", "field": "title", "box": [72, 266, 828, 600], "size": 156, "role": "hunter-narrow-cn", "color": "$ink", "align": "center"},
+      {"type": "strip", "field": "tag1", "x": 54, "y": 212, "width": 292, "height": 60, "fill": "$lime", "color": "$ink", "angle": 8, "size": 34},
+      {"type": "strip", "field": "tag2", "x": 512, "y": 584, "width": 330, "height": 60, "fill": "$accent", "color": "$paper", "angle": -5, "size": 34},
+      {"type": "photo", "box": [46, 692, 854, 1086], "radius": 18, "outline": "$ink", "width": 3},
+      {"type": "line", "points": [44, 1112, 856, 1112], "color": "$ink", "width": 3},
+      {"type": "text", "field": "detail", "box": [44, 1124, 856, 1178], "size": 32, "role": "grotesk", "color": "$ink", "align": "center"}
+    ]
+  },
+  "duotone-story": {
+    "version": 1,
+    "name": "双色调人物志",
+    "category": "品牌故事",
+    "tag": "反推·克莱因蓝",
+    "scene": "optics-light",
+    "canvas": [900, 1200],
+    "brand": "FOUNDER STORY",
+    "title": "主理人",
+    "quote": "一个理想主义者的\n十年品牌手记。",
+    "english": "# AN IDEALIST BRAND STORY",
+    "side": "NO SHORTCUTS / ONLY CRAFT",
+    "fields": [
+      ["brand", "右上角栏目名", 24],
+      ["title", "左上角大标题", 10],
+      ["quote", "左下角金句（可换行）", 32],
+      ["english", "底部英文标签", 36],
+      ["side", "右侧竖排副标", 30]
+    ],
+    "tokens": {
+      "duotone_dark": "#1410C8",
+      "duotone_light": "#AEB9FF",
+      "ink": "#FFFFFF",
+      "accent": "#2220FF"
+    },
+    "themes": [
+      {"id": "default", "name": "克莱因蓝紫", "tokens": {"duotone_dark": "#1410C8", "duotone_light": "#AEB9FF", "ink": "#FFFFFF", "accent": "#2220FF"}},
+      {"id": "crimson-noir", "name": "胶片绯红", "tokens": {"duotone_dark": "#8E0E1A", "duotone_light": "#F2B6B0", "ink": "#FFFFFF", "accent": "#D92332"}},
+      {"id": "emerald-press", "name": "暗房墨绿", "tokens": {"duotone_dark": "#0B4635", "duotone_light": "#9AD5BD", "ink": "#FFFFFF", "accent": "#157A5E"}}
+    ],
+    "surface": {"mode": "full_bleed", "filter": "duotone"},
+    "layers": [
+      {"type": "rect", "box": [0, 770, 900, 1200], "fill": "$duotone_dark"},
+      {"type": "text", "field": "title", "box": [44, 34, 590, 224], "size": 176, "role": "hunter-narrow-cn", "color": "$ink"},
+      {"type": "highlight", "field": "brand", "box": [618, 46, 856, 108], "fill": "$ink", "color": "$duotone_dark", "size": 30, "role": "display", "pad_x": 14, "pad_y": 8},
+      {"type": "vertical_text", "field": "side", "tile_size": [620, 48], "pos": [826, 146], "size": 34, "role": "display", "color": "$ink", "rotate": 270},
+      {"type": "line", "points": [44, 796, 856, 796], "color": "$ink", "width": 3},
+      {"type": "text", "field": "quote", "box": [44, 826, 816, 1044], "size": 86, "role": "book-song", "color": "$ink"},
+      {"type": "text", "field": "english", "box": [44, 1076, 856, 1142], "size": 40, "role": "display", "color": "$ink"}
+    ]
+  },
+  "swiss-spec": {
+    "version": 1,
+    "name": "瑞士极简工业刊",
+    "category": "数码家居",
+    "tag": "反推·参数网格",
+    "scene": "auto",
+    "canvas": [900, 1200],
+    "brand": "STUDIO EDITION",
+    "title": "PRECISION",
+    "subtitle": "旗舰工业设计 · 2026 春夏首发",
+    "metric1": "240H\n续航表现",
+    "metric2": "0.1MM\n精工切面",
+    "metric3": "3 YEAR\n官方质保",
+    "fields": [
+      ["brand", "顶部小标", 24],
+      ["title", "大字型号或名称", 18],
+      ["subtitle", "产品副标题", 32],
+      ["metric1", "左栏参数（可换行）", 18],
+      ["metric2", "中栏参数（可换行）", 18],
+      ["metric3", "右栏参数（可换行）", 18]
+    ],
+    "tokens": {
+      "bg": "#F2F3F0",
+      "ink": "#121315",
+      "accent": "#E63946",
+      "muted": "#5C6066",
+      "panel": "#121315",
+      "panel_ink": "#FFFFFF"
+    },
+    "themes": [
+      {"id": "default", "name": "瑞士冷灰红", "tokens": {"bg": "#F2F3F0", "ink": "#121315", "accent": "#E63946", "muted": "#5C6066", "panel": "#121315", "panel_ink": "#FFFFFF"}},
+      {"id": "titanium-blue", "name": "钛金极简蓝", "tokens": {"bg": "#EFF3F8", "ink": "#0F172A", "accent": "#2563EB", "muted": "#475569", "panel": "#0F172A", "panel_ink": "#FFFFFF"}},
+      {"id": "obsidian-gold", "name": "黑曜石暖金", "tokens": {"bg": "#151618", "ink": "#F5F5F4", "accent": "#EAB308", "muted": "#A8A29E", "panel": "#26272B", "panel_ink": "#F5F5F4"}}
+    ],
+    "surface": {"mode": "solid", "color": "$bg"},
+    "layers": [
+      {"type": "text", "field": "brand", "box": [48, 36, 560, 86], "size": 36, "role": "display", "color": "$ink"},
+      {"type": "highlight", "text": "NEW SPEC", "box": [686, 36, 852, 86], "fill": "$accent", "color": "#FFFFFF", "size": 28, "role": "display", "pad_x": 10, "pad_y": 6},
+      {"type": "line", "points": [48, 102, 852, 102], "color": "$ink", "width": 3},
+      {"type": "photo", "box": [48, 130, 852, 710], "outline": "$ink", "width": 2},
+      {"type": "text", "field": "title", "box": [48, 738, 630, 858], "size": 110, "role": "display", "color": "$ink"},
+      {"type": "barcode", "box": [650, 756, 850, 844], "color": "$ink"},
+      {"type": "text", "field": "subtitle", "box": [48, 868, 852, 926], "size": 36, "role": "grotesk", "color": "$muted"},
+      {"type": "rect", "box": [0, 956, 900, 1200], "fill": "$panel"},
+      {"type": "line", "points": [300, 988, 300, 1168], "color": "$muted", "width": 2},
+      {"type": "line", "points": [600, 988, 600, 1168], "color": "$muted", "width": 2},
+      {"type": "text", "field": "metric1", "box": [36, 990, 276, 1166], "size": 52, "role": "hunter-narrow-cn", "color": "$panel_ink", "align": "center"},
+      {"type": "text", "field": "metric2", "box": [324, 990, 576, 1166], "size": 52, "role": "hunter-narrow-cn", "color": "$panel_ink", "align": "center"},
+      {"type": "text", "field": "metric3", "box": [624, 990, 864, 1166], "size": 52, "role": "hunter-narrow-cn", "color": "$panel_ink", "align": "center"}
+    ]
+  },
+  "editorial-frame": {
+    "version": 1,
+    "name": "潮牌撞色上新卡",
+    "category": "门店开业",
+    "tag": "反推·撞色卡片",
+    "scene": "retail",
+    "canvas": [900, 1200],
+    "english": "FIRSTFLOOR",
+    "title": "成都线下概念店",
+    "left_note": "成都市锦江区大业路\n全天候自由试穿与体验",
+    "right_note": "2026 春夏全新胶囊系列\n到店即享限定周边礼遇",
+    "card_title": "如期见面",
+    "card_date": "2026.05.20",
+    "fields": [
+      ["english", "顶部品牌英文", 20],
+      ["title", "中文主标题", 14],
+      ["left_note", "左栏说明（可换行）", 36],
+      ["right_note", "右栏说明（可换行）", 36],
+      ["card_title", "卡片大字主题", 10],
+      ["card_date", "卡片醒目日期", 16]
+    ],
+    "tokens": {
+      "bg": "#F7F7F5",
+      "ink": "#111113",
+      "accent": "#D91E2A",
+      "paper": "#FFFFFF",
+      "muted": "#4B5056"
+    },
+    "themes": [
+      {"id": "default", "name": "先锋潮红", "tokens": {"bg": "#F7F7F5", "ink": "#111113", "accent": "#D91E2A", "paper": "#FFFFFF", "muted": "#4B5056"}},
+      {"id": "cobalt-drop", "name": "电光钴蓝", "tokens": {"bg": "#F5F7FA", "ink": "#10141C", "accent": "#1D4ED8", "paper": "#FFFFFF", "muted": "#475569"}},
+      {"id": "acid-olive", "name": "街头军绿", "tokens": {"bg": "#F6F6F2", "ink": "#151814", "accent": "#3F6212", "paper": "#FFFFFF", "muted": "#52584E"}}
+    ],
+    "surface": {"mode": "solid", "color": "$bg"},
+    "layers": [
+      {"type": "text", "field": "english", "box": [44, 36, 856, 152], "size": 112, "role": "display", "color": "$ink"},
+      {"type": "text", "field": "title", "box": [44, 158, 856, 266], "size": 94, "role": "hunter-narrow-cn", "color": "$ink"},
+      {"type": "line", "points": [44, 286, 856, 286], "color": "$ink", "width": 3},
+      {"type": "text", "field": "left_note", "box": [44, 304, 430, 412], "size": 28, "role": "body", "color": "$muted"},
+      {"type": "text", "field": "right_note", "box": [470, 304, 856, 412], "size": 28, "role": "body", "color": "$muted"},
+      {"type": "rounded_rect", "box": [44, 438, 856, 1148], "radius": 44, "fill": "$accent"},
+      {"type": "photo", "box": [66, 460, 834, 780], "radius": 28},
+      {"type": "rounded_rect", "box": [86, 738, 814, 1106], "radius": 24, "fill": "$paper", "outline": "$ink", "width": 5},
+      {"type": "text", "field": "card_title", "box": [116, 774, 784, 934], "size": 136, "role": "hunter-narrow-cn", "color": "$ink", "align": "center"},
+      {"type": "line", "points": [136, 948, 764, 948], "color": "$ink", "width": 3},
+      {"type": "text", "field": "card_date", "box": [116, 966, 784, 1084], "size": 106, "role": "display", "color": "$accent", "align": "center"}
+    ]
   }
 }

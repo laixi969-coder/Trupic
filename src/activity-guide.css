@@ -14,3 +14,10 @@
 .guide-catalog .portrait img{width:100%;aspect-ratio:3/4}
 .mp-list-page .guide-catalog{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:650px){.guide-catalog{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.theme-strip{display:grid;gap:6px}
+.theme-strip>div{display:flex;flex-wrap:wrap;gap:6px}
+.theme-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid #ccd9ce;border-radius:999px;background:#fff;color:#173a29;font-size:12px;cursor:pointer}
+.theme-pill i{width:10px;height:10px;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.15)}
+.theme-pill.active{border-color:#173a29;background:#edf5ef;font-weight:600}
+.guide-json{margin-top:10px;font-size:12px;color:#4a5a50}
+.guide-json pre{max-height:220px;overflow:auto;background:#f5f7f5;border:1px solid #d6e0d8;border-radius:8px;padding:8px;font-size:11px;line-height:1.4}

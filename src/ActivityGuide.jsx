@@ -10,7 +10,8 @@ export function ActivityGuide() {
   return <>
     <div className="guide-catalog">{Object.entries(templates).map(([id,t])=>
       <button type="button" className={"activity-entry "+(id==="monthly-guide"?"wide":"portrait")} key={id} onClick={()=>select(id)}>
-        <img src={"/designs/"+id+".webp"} alt="" /><strong>{t.name}</strong>
+        <img src={"/designs/"+id+".webp"} alt="" />
+        <span><strong>{t.name}</strong>{t.tag && <small>{t.tag}</small>}</span>
       </button>)}</div>
     {selected && <GuideEditor key={selected} id={selected} onClose={()=>select("")}/>}
   </>;
@@ -21,8 +22,12 @@ function GuideEditor({id,onClose}) {
   const cover = "/designs/"+id+".webp";
   const portrait = id !== "monthly-guide";
   const endpoint = portrait ? "/portrait-templates/"+id : "/activity-guide";
-  const [draft,setDraft] = useState(() => Object.fromEntries(template.fields.map(([key]) => [key,template[key]])));
+  const [draft,setDraft] = useState(() => ({
+    ...Object.fromEntries(template.fields.map(([key]) => [key,template[key]])),
+    ...(template.themes?.length ? {theme: template.themes[0].id} : {}),
+  }));
   const [png,setPng] = useState("");
+  const [reversed,setReversed] = useState(null);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   function change(key,value) {
@@ -32,11 +37,24 @@ function GuideEditor({id,onClose}) {
   }
   async function upload(key,file) {
     if (!file) return;
-    setBusy(true);
+    setBusy(true); setError("");
     try {
       const form = new FormData();
       form.append("image",file);
       change(key,(await api("/assets","POST",form)).id);
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
+  }
+  async function reverseFromRef(file) {
+    if (!file) return;
+    setBusy(true); setError("");
+    try {
+      const form = new FormData();
+      form.append("image",file);
+      const asset = await api("/assets","POST",form);
+      const res = await api("/portrait-templates/reverse","POST",{reference: asset.id, ...(draft.photo ? {photo: draft.photo} : {})});
+      setReversed(res);
+      setDraft(previous => ({...previous, theme: "", tokens: res.tokens}));
+      setPng("data:image/png;base64,"+res.png);
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   async function render() {
@@ -44,11 +62,34 @@ function GuideEditor({id,onClose}) {
     try { setPng("data:image/png;base64,"+(await api(endpoint,"POST",draft)).png); }
     catch (e) { setError(e.message); } finally { setBusy(false); }
   }
+  const activeJson = reversed ? reversed.template : (portrait ? {
+    version: template.version || 1,
+    canvas: template.canvas,
+    tokens: draft.tokens || (template.themes?.find(t => t.id === draft.theme)?.tokens) || template.tokens,
+    surface: template.surface,
+    layers: template.layers,
+  } : null);
   return <Modal title={template.name} wide onClose={onClose}>
-      <div className="activity-editor"><div><img src={png || cover} alt={png ? "本次排版" : "活动导览样张"} /><small>{png ? "本次排版" : "版式示例"}</small></div>
+      <div className="activity-editor">
+        <div>
+          <img src={png || cover} alt={png ? "本次排版" : "活动导览样张"} />
+          <small>{reversed ? `已反推：${reversed.styleName}（主强调色 ${reversed.analysis.accent}）` : png ? "本次排版" : "版式示例"}</small>
+          {activeJson && <details className="guide-json"><summary>查看模板 JSON</summary><pre>{JSON.stringify(activeJson, null, 2)}</pre></details>}
+        </div>
       <fieldset disabled={busy}>
-        {template.fields.map(([key,label,max])=><label key={key}>{label}<textarea rows={key==="notes"?4:key==="english"?2:1} maxLength={max} value={draft[key]} onChange={e=>change(key,e.target.value)}/></label>)}
-        {(portrait ? [["photo","替换整张竖版背景"]] : [["photo","替换横版背景"],["qr","上传活动码"]]).map(([key,label])=><div key={key}><label>{label}<input type="file" accept="image/*" onChange={e=>upload(key,e.target.files?.[0])}/></label>{draft[key] && <button type="button" onClick={()=>change(key,"")}>移除素材</button>}</div>)}
+        {portrait && template.themes?.length > 0 && <div className="theme-strip">
+          <span>配色主题</span>
+          <div>{template.themes.map(t => {
+            const swatch = t.tokens.accent || t.tokens.duotone_dark || t.tokens.ink;
+            const active = !draft.tokens && draft.theme === t.id;
+            return <button type="button" key={t.id} className={"theme-pill"+(active?" active":"")} onClick={()=>{setReversed(null); setDraft(p=>({...p, theme:t.id, tokens:undefined})); setPng("");}}>
+              <i style={{background:swatch}}/>{t.name}
+            </button>;
+          })}</div>
+        </div>}
+        {template.fields.map(([key,label,max])=><label key={key}>{label}<textarea rows={key==="notes"?4:key==="english"||key==="title"?2:1} maxLength={max} value={draft[key]} onChange={e=>change(key,e.target.value)}/></label>)}
+        {(portrait ? [["photo","替换竖版主图/背景"]] : [["photo","替换横版背景"],["qr","上传活动码"]]).map(([key,label])=><div key={key}><label>{label}<input type="file" accept="image/*" onChange={e=>upload(key,e.target.files?.[0])}/></label>{draft[key] && <button type="button" onClick={()=>change(key,"")}>移除素材</button>}</div>)}
+        {portrait && <div><label>上传参考海报反推 JSON 配色<input type="file" accept="image/*" onChange={e=>reverseFromRef(e.target.files?.[0])}/></label>{reversed && <button type="button" onClick={()=>{setReversed(null); setDraft(p=>({...p, tokens:undefined, theme:template.themes?.[0]?.id||""})); setPng("");}}>还原默认色板</button>}</div>}
         {error && <p role="alert">{error}</p>}
         <button className="primary" onClick={render}>{busy?"处理中…":portrait?"生成竖版海报":"生成横版海报"}</button>
         {png && <a download={template.name+".png"} href={png}>下载 PNG</a>}

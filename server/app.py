@@ -343,8 +343,33 @@ def pack(c, w, all_versions=False):
 
 @app.get("/api/portrait-templates")
 def portrait_catalog():
-    from .portrait_templates import CATALOG
-    return jsonify(CATALOG)
+    from .portrait_templates import public_catalog
+    return jsonify(public_catalog())
+
+
+@app.post("/api/portrait-templates/reverse")
+def portrait_reverse():
+    import base64
+    from . import portrait_templates, poster_reverse
+    values = body()
+    ref_id = values.get("reference")
+    if not isinstance(ref_id, str) or not ref_id:
+        raise ValueError("请先上传一张参考海报图。")
+    t = reqtenant()
+    with db() as c:
+        ref_row = owner(c, "asset", ref_id, t)
+        ref_path = DATA / t / "assets" / ref_row["id"] / "original.png"
+        photo_path = None
+        if photo_id := values.get("photo"):
+            if not isinstance(photo_id, str):
+                raise ValueError("请选择有效素材。")
+            photo_row = owner(c, "asset", photo_id, t)
+            photo_path = DATA / t / "assets" / photo_row["id"] / "original.png"
+    result = poster_reverse.reverse_poster(ref_path)
+    output = BytesIO()
+    portrait_templates.render_spec(result["template"], values, photo=photo_path).save(output, format="PNG")
+    result["png"] = base64.b64encode(output.getvalue()).decode("ascii")
+    return jsonify(result)
 
 
 @app.get("/api/activity-guide")
