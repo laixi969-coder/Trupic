@@ -29,11 +29,11 @@ class GalleryTests(TestCase):
         row = next(r for r in self.state["posterRecipes"] if r["id"] == "style-product")
         def generate(folder, selection, instruction, original, output):
             self.assertIsNone(original)
-            self.assertIn("你来压", instruction)
+            self.assertIn("压出第一道油脂", instruction)
             folder.mkdir(exist_ok=True, parents=True)
             page = Image.new("RGB", (1024, 1024))
             pen = ImageDraw.Draw(page)
-            for center, phrase in ((256,"你来压，"), (768,"我来接咖啡")):
+            for center, phrase in ((256,"压出第一道"), (768,"油脂")):
                 pen.text((512,center), phrase, font=ImageFont.truetype(str(SANS),96), anchor="mm", fill="white")
             page.save(folder/"model-poster.png")
         with patch.object(model_poster, "connection", return_value=("image",dict(provider="test",model="title"))), \
