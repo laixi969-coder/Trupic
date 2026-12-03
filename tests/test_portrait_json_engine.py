@@ -9,23 +9,12 @@ from server import app as server_app
 from server import portrait_templates, poster_reverse
 
 
-def test_all_nine_json_templates_render_and_support_themes():
+def test_all_twenty_json_templates_render_and_support_themes():
     catalog = portrait_templates.public_catalog()
-    assert len(catalog) >= 9
-    for key in (
-        "club-sticker",
-        "coffee-macro",
-        "market-cut",
-        "pear-manifesto",
-        "neon-exhibit",
-        "duck-release",
-        "duotone-story",
-        "swiss-spec",
-        "editorial-frame",
-    ):
-        assert key in catalog
-        assert catalog[key]["schema"]["version"] == 1
-        assert len(catalog[key]["themes"]) >= 3
+    assert len(catalog) >= 20
+    for key, item in catalog.items():
+        assert item["schema"]["version"] == 1
+        assert len(item["themes"]) >= 3
         im = portrait_templates.render(key, {})
         assert im.size == portrait_templates.SIZE
 
