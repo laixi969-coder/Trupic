@@ -49,6 +49,7 @@ Page({
     const art = selected.artTitleAvailable && index === selected.fontOptions.length + 1;
     this.setData({ selected: { ...selected, fontId: art ? "art-title" : face ? "face:" + face.id : "profile",
       previewFont: art ? "独立艺术标题 · 制作时生成" : face?.name || "", fontIndex: index,
+      fontGuide: face?.id.startsWith("hunter-") ? face.guide : "",
       previewPrompt: art ? selected.artTitlePrompt : face ? selected.samplePrompt.replace(selected.typeGuide, face.guide) : "",
       previewImage: face ? api.base() + "/api/poster-recipes/" + selected.id + "/type/" + face.id + ".webp?v=9" : "" } });
   },

@@ -9,7 +9,8 @@ from PIL import Image, ImageDraw, ImageOps, ImageStat
 from .campaign import poster_footer
 from .posters import SCENES, extend_edges, screen_ink
 from .reference_style import readable_ink
-from .poster_faces import paired_lead
+from .poster_faces import ORNAMENTS, paired_lead
+from .lettering import glyphs
 
 
 def pixels(zone, size):
@@ -311,6 +312,18 @@ def compose(size, plan, copy, asset, background, types, artist=None, *, repair=F
     artwork = artist.paint(scene, parts, face, ink, repair=repair) if artist else None
     if artwork is None:
         for index, (phrase, zone) in enumerate(parts):
+            if index == 0 and face in ORNAMENTS and plan.get("lettering") != "off":
+                # Give the initial its own space in the title area, including on vertical layouts.
+                zone = list(zone)
+                left, top, right, bottom = pixels(zone, size)
+                side = min((right-left)//5, (bottom-top)//2, round(zone[4]*min(size)/1080))
+                if side >= 8:
+                    mark = glyphs(ORNAMENTS[face], side, types, face, False)
+                    if mark is not None:
+                        mark.thumbnail((side, side), Image.Resampling.LANCZOS)
+                        overlay.paste(ink((left, top, left+side, top+side)), (left, top), mark)
+                        axis = 1 if zone[5] == "column" else 0
+                        zone[axis] += 110 * side / size[axis]
             draw_text(phrase, zone, lead if index == 0 and lead else face)
     else:
         overlay.alpha_composite(artwork)

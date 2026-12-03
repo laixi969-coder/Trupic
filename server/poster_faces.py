@@ -1,6 +1,8 @@
 """Display faces shipped with TruPic. Body copy and commercial details have their own roles."""
 
+import os
 import re
+from pathlib import Path
 
 # The IDs are persisted with quotes. Keep older IDs readable when extending the library.
 FACES = {
@@ -15,7 +17,27 @@ FACES = {
         0.035,
     ),
     "hand": ("站酷快乐体", "ZCOOLKuaiLe-Regular.ttf", "手绘笔形带轻微起伏，收笔圆钝，短句像当面说话", 0.024),
+    "hunter-narrow-cn": ("Hunter Narrow CN", "HunterNarrowCN-Heavy.ttf", "窄身重笔画，适合紧凑的中文大标题", 0),
 }
+
+
+# Private installations supply the six Latin faces alongside the bundled OFL face.
+HUNTER_DIR = Path(os.environ.get("TRUPIC_HUNTER_FONT_DIR") or
+                  Path(__file__).resolve().parents[1] / ".trupic" / "hunter-fonts").expanduser().resolve()
+ORNAMENTS = {}
+for slug, family, weight, detail, glyph in (
+    ("block", "Block", "Heavy", "厚重块面", "B"),
+    ("air", "Air", "Light", "纤细圆线", "A"),
+    ("wave", "Wave", "Regular", "横向连续曲线", "W"),
+    ("edge", "Edge", "Bold", "锐利切角", "E"),
+    ("mech", "Mech", "Heavy", "机械重笔画", "M"),
+    ("facet", "Facet", "Regular", "宽体折面", "F"),
+):
+    path = HUNTER_DIR / f"Hunter{family}-{weight}.ttf"
+    if path.is_file():
+        key = "hunter-" + slug
+        FACES[key] = ("Hunter " + family, str(path), detail, 0)
+        ORNAMENTS[key] = glyph
 
 
 def requested_face(brief):
@@ -27,7 +49,7 @@ def requested_face(brief):
         ):
             continue
         for key, (name, *_) in FACES.items():
-            if name in clause:
+            if name.casefold() in clause.casefold():
                 return key
         for alias, key in (
             ("细宋|秀丽宋", "fine-song"),
@@ -62,8 +84,19 @@ def choose_face(plan, style, sector):
     return "grotesk"
 
 
-def type_guidance(face):
+def paired_lead(plan, face):
+    recipe = plan.get("posterRecipe") or {}
+    if (face == recipe.get("titleFace") and not plan.get("titleTypeface") and not plan.get("brandType")
+            and not requested_face(plan.get("original", ""))):
+        return recipe.get("typesetting", {}).get("leadFace")
+
+
+def type_guidance(face, lead=None):
     name, _, strokes, _ = FACES[face]
+    if face in ORNAMENTS:
+        return f"{name} 的{strokes}用于标题中的英文、数字和装饰字母，中文搭配思源黑体。"
+    if lead in FACES:
+        return f"有前后两段时，引句用{FACES[lead][0]}，重句用{name}，{strokes}。单段标题用{name}。正文和行动句用清楚的中黑体。"
     return f"标题以{name}的字形排印，{strokes}。正文和行动句用清楚的中黑体，金额与单位排在一起。"
 
 

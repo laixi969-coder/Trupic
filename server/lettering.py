@@ -4,6 +4,7 @@ from PIL import Image, ImageDraw, ImageChops, ImageOps, ImageStat
 import re
 
 from .campaign import copy_route
+from .poster_faces import ORNAMENTS
 
 OPTIONS = {"auto", "both", "han", "latin", "off"}
 # One dominant letterform and its optical center in each full-bleed original plate.
@@ -84,14 +85,15 @@ def apply_lettering(
 
     def place(lang, cx, cy, width, opacity, outline=False, rotate=False):
         word = han if lang == "han" else latin
+        selected = plan.get("design", {}).get("titleFace")
+        role = "serif" if lang == "han" and (key in ("tea", "home", "beauty") or style == "editorial") else "display"
+        if selected == "hunter-narrow-cn" or (lang == "latin" and selected in ORNAMENTS):
+            role = selected
         mark = glyphs(
             word,
             max(1, round(width * w)),
             ts,
-            "serif"
-            if lang == "han"
-            and (key in ("tea", "home", "beauty") or style == "editorial")
-            else "display",
+            role,
             outline,
         )
         if mark is None:

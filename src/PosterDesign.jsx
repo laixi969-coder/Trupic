@@ -24,6 +24,7 @@ export function PosterRecipeDialog({ recipe, onClose, onUse }) {
               {recipe.fontOptions.map(f => <option value={f.id} key={f.id}>{f.name}</option>)}
             </select>
           </label>}
+          {chosen?.id.startsWith("hunter-") && <p>{chosen.guide}</p>}
           {artwork && <p>制作时根据定稿设计字形，随海报提供透明标题 PNG。</p>}
           <details>
             <summary>{artwork ? "查看独立标题提示词" : "查看同款整图提示词"}</summary>

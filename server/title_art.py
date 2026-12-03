@@ -7,10 +7,10 @@ from PIL import Image, ImageColor, ImageFilter, ImageOps
 
 from . import haibao
 from .gallery_layout import pixels
-from .poster_faces import type_guidance
+from .poster_faces import paired_lead, type_guidance
 
 
-def prompt(parts, face, direction):
+def prompt(parts, face, direction, lead=None):
     rows = []
     for index, (words, zone) in enumerate(parts, 1):
         axis = "从上往下单列竖排" if zone[5] == "column" else "从左到右排成一行"
@@ -19,7 +19,7 @@ def prompt(parts, face, direction):
         f"为商业海报单独绘制中文标题字稿。正方形黑纸，纯白实心笔画。{haibao.TITLE_DRAWING}"
         "字形清楚，禁止画商品、色块、图标、边框或小字。"
         f"画布从上到下分成{len(parts)}个等高横带，各组居中，四边留黑，横带之间留足黑色间距。"
-        + type_guidance(face).split("。")[0]
+        + type_guidance(face, lead if len(parts) == 2 else None).split("。")[0]
         + "。构图意图仅指导笔形："
         + direction.rstrip("。")
         + "。仅排印："
@@ -47,7 +47,7 @@ class TitleArt:
             or (self.plan["posterRecipe"].get("surface") or {}).get("relation")
             or self.plan["posterRecipe"].get("layout", "")
         )
-        instruction = prompt(parts, face, direction)
+        instruction = prompt(parts, face, direction, paired_lead(self.plan, face))
         self.instruction = instruction
         draft = self.folder / "title-draft"
         model_poster.render_draft(
