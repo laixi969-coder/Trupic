@@ -16,14 +16,14 @@
   ],
   "window": {
     "navigationBarTitleText": "响指出片 · 懂生意的随身助理",
-    "navigationBarBackgroundColor": "#eef3f1",
+    "navigationBarBackgroundColor": "#e8ecf2",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#eef3f1"
+    "backgroundColor": "#e8ecf2"
   },
   "tabBar": {
-    "color": "#4b5f54",
-    "selectedColor": "#145b38",
-    "backgroundColor": "#f6faf8",
+    "color": "#5c6675",
+    "selectedColor": "#11151d",
+    "backgroundColor": "#f5f7fa",
     "borderStyle": "white",
     "list": [
       {
