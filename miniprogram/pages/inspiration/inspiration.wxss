@@ -3,9 +3,9 @@
 }
 .new {
   min-height: 44px;
-  color: #ffffff;
-  background: #191a1a;
-  border: 1px solid #191a1a;
+  color: #fdfcf9;
+  background: #171614;
+  border: 1px solid #171614;
   box-shadow: none;
   border-radius: 12rpx;
   padding: 14rpx 24rpx;
@@ -35,22 +35,63 @@
   width: 100%;
   border-radius: 16rpx;
   height: calc(64vw - 46rpx);
-  border: 1px solid #e8e8e4;
-  box-shadow: none;
+  border: 1px solid rgba(23, 22, 20, 0.085);
+  box-shadow: 0 2rpx 10rpx rgba(23, 22, 20, 0.05);
 }
 .name {
   font-weight: 650;
   font-size: 31rpx;
-  margin-top: 8rpx;
+  color: #171614;
+  margin-top: 10rpx;
 }
 .example {
   width: 100%;
   height: 39vh;
   margin-top: 10rpx;
 }
-.activity-entry { display:flex; align-items:center; gap:24rpx; margin:22rpx 0; font-weight:650; }
-.portrait-tabs { display:flex; flex-wrap:wrap; gap:12rpx; margin:12rpx 0 18rpx; }
-.portrait-tab { padding:8rpx 20rpx; border-radius:999rpx; border:2rpx solid #ccd9ce; font-size:24rpx; color:#173a29; background:#fff; }
-.portrait-tab.active { border-color:#173a29; background:#edf5ef; font-weight:600; }
-.activity-entry image { width:220rpx; height:124rpx; border-radius:10rpx; }
-.portrait-grid{display:grid;grid-template-columns:1fr 1fr;gap:20rpx}.portrait-grid image{display:block;width:100%;height:56vw}.portrait-grid text{font-weight:650}
+.activity-entry {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  margin: 22rpx 0;
+  font-weight: 650;
+}
+.portrait-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin: 12rpx 0 18rpx;
+}
+.portrait-tab {
+  padding: 8rpx 20rpx;
+  border-radius: 12rpx;
+  border: 1px solid rgba(23, 22, 20, 0.14);
+  font-size: 24rpx;
+  color: #43403a;
+  background: #fdfcf9;
+}
+.portrait-tab.active {
+  border-color: #171614;
+  background: #171614;
+  color: #fdfcf9;
+  font-weight: 600;
+}
+.activity-entry image {
+  width: 220rpx;
+  height: 124rpx;
+  border-radius: 12rpx;
+}
+.portrait-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20rpx;
+}
+.portrait-grid image {
+  display: block;
+  width: 100%;
+  height: 56vw;
+  border-radius: 16rpx;
+}
+.portrait-grid text {
+  font-weight: 650;
+}

@@ -1459,9 +1459,8 @@ export default function PersonalAgent({
                 <PanelLeftOpen size={18} />
               </button>
             )}
-            <div className="pa-topbar-title">
+            <div className={"pa-topbar-title" + (showWelcome && !railCollapsed ? " is-welcome-open" : "")}>
               <strong>{showWelcome ? "响指出片" : chat?.title || "响指出片"}</strong>
-              {showWelcome && <span className="da-slogan-pill">懂生意的随身助理</span>}
               {projectName && projectName !== chat?.title && !chat?.title?.startsWith(projectName.slice(0, 12)) && (
                 <button
                   type="button"

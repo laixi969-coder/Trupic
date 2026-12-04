@@ -16,14 +16,14 @@
   ],
   "window": {
     "navigationBarTitleText": "响指出片",
-    "navigationBarBackgroundColor": "#fafaf7",
+    "navigationBarBackgroundColor": "#f5f3ee",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#fafaf7"
+    "backgroundColor": "#f5f3ee"
   },
   "tabBar": {
-    "color": "#6e6d6a",
-    "selectedColor": "#c73e14",
-    "backgroundColor": "#ffffff",
+    "color": "#68645c",
+    "selectedColor": "#bf3b12",
+    "backgroundColor": "#fdfcf9",
     "borderStyle": "black",
     "list": [
       {

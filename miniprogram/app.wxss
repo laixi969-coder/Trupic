@@ -1,6 +1,6 @@
 page {
-  background: #fafaf7;
-  color: #121212;
+  background: #f5f3ee;
+  color: #171614;
   font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
   font-size: 30rpx;
   line-height: 1.55;
@@ -14,15 +14,15 @@ page {
   font-size: 50rpx;
   line-height: 1.2;
   letter-spacing: -1.5rpx;
-  color: #121212;
+  color: #171614;
 }
 .heading {
   font-size: 34rpx;
   font-weight: 700;
-  color: #121212;
+  color: #171614;
 }
 .sub {
-  color: #6e6d6a;
+  color: #68645c;
   font-size: 26rpx;
 }
 .row,
@@ -40,12 +40,12 @@ page {
   margin-top: 32rpx;
 }
 .panel {
-  background: #ffffff;
-  border: 1px solid #e8e8e4;
+  background: #fdfcf9;
+  border: 1px solid rgba(23, 22, 20, 0.085);
   padding: 26rpx;
   border-radius: 20rpx;
   margin: 24rpx 0;
-  box-shadow: none;
+  box-shadow: 0 2rpx 8rpx rgba(23, 22, 20, 0.04);
 }
 button {
   width: auto;
@@ -73,23 +73,23 @@ button::after {
   box-sizing: border-box;
 }
 .primary {
-  background: #191a1a;
-  color: #ffffff;
+  background: #171614;
+  color: #fdfcf9;
   box-shadow: none;
 }
 .primary[disabled] {
-  background: #e8e8e4;
-  color: #9b9a95;
+  background: #eeece5;
+  color: #8f8a81;
   box-shadow: none;
 }
 .secondary {
-  background: #ffffff;
-  border: 1px solid #d6d6d0;
-  color: #121212;
+  background: #fdfcf9;
+  border: 1px solid rgba(23, 22, 20, 0.15);
+  color: #171614;
   box-shadow: none;
 }
 .link {
-  color: #c73e14;
+  color: #bf3b12;
   min-height: 44px;
   display: flex;
   align-items: center;
@@ -102,18 +102,18 @@ button::after {
   padding: 12rpx 22rpx;
   white-space: nowrap;
   font-size: 28rpx;
-  background: #ffffff;
-  border: 1px solid #e8e8e4;
+  background: #fdfcf9;
+  border: 1px solid rgba(23, 22, 20, 0.085);
   box-shadow: none;
 }
 .active {
-  background: #191a1a;
-  border-color: #191a1a;
-  color: #ffffff;
+  background: #171614;
+  border-color: #171614;
+  color: #fdfcf9;
 }
 .field {
-  background: #fafaf7;
-  border: 1px solid #d6d6d0;
+  background: #f5f3ee;
+  border: 1px solid rgba(23, 22, 20, 0.15);
   box-shadow: none;
   padding: 20rpx;
   border-radius: 16rpx;
