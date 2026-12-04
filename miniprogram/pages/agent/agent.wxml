@@ -8,8 +8,8 @@
       <view class="agent-menu-lines" aria-hidden="true"><view></view><view></view></view>
     </button>
     <view class="agent-bar-center">
-      <view class="conversation-title">{{chat.title || '经营助理'}}</view>
-      <view class="agent-bar-sub">参考建议，发出前请核对价格与规则</view>
+      <view class="conversation-title">{{chat.title || '响指出片'}}</view>
+      <view class="agent-bar-sub">懂生意的随身助理</view>
     </view>
     <view class="agent-bar-right">
       <button class="agent-ico-btn {{callActive ? 'active' : ''}}" bindtap="toggleCall" disabled="{{busy || speaking || (!callActive && voiceState !== 'idle')}}" aria-label="连续语音对话">☎</button>
@@ -29,7 +29,10 @@
     <view class="agent-drawer-primary">
       <button class="agent-drawer-nav" bindtap="goHomeToday">
         <image class="agent-drawer-brand" src="/images/assistant-mark.png" aria-hidden="true"/>
-        <text>今日推荐</text>
+        <view class="agent-drawer-brand-copy">
+          <text class="agent-drawer-brand-title">响指出片</text>
+          <text class="agent-drawer-brand-sub">懂生意的随身助理</text>
+        </view>
       </button>
       <button class="agent-drawer-nav" bindtap="goInspiration">
         <text class="agent-drawer-ico" aria-hidden="true">✦</text>

@@ -700,6 +700,25 @@
   border-radius: 50%;
 }
 
+.agent-drawer-brand-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.agent-drawer-brand-title {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #141518;
+}
+
+.agent-drawer-brand-sub {
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  font-weight: 500;
+  color: #6b717e;
+}
+
 .agent-drawer-ico {
   width: 40rpx;
   text-align: center;

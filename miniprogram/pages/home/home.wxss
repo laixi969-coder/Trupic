@@ -1624,6 +1624,40 @@
   border-radius: 50%;
 }
 
+.drawer-brand-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.drawer-brand-title {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #141518;
+}
+
+.drawer-brand-sub {
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  font-weight: 500;
+  color: #6b717e;
+}
+
+.home-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  margin-bottom: 20rpx;
+}
+
+.home-id-chip {
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid var(--line);
+}
+
 .drawer-ico {
   width: 42rpx;
   text-align: center;

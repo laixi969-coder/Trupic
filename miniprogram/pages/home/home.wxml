@@ -9,13 +9,12 @@
     <button class="bar-ico-btn" bindtap="homeOpenDrawer" aria-label="打开侧边菜单" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
       <view class="bar-menu-lines" aria-hidden="true"><view></view><view></view></view>
     </button>
-    <button class="bar-center-btn" bindtap="homeToggleProfile" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
+    <view class="bar-center-btn">
       <view class="bar-title-row">
-        <text class="bar-title-text">{{homeIndustry ? homeIndustry + ' · 经营助理' : '选择行业 · 经营助理'}}</text>
-        <text class="bar-title-arrow">›</text>
+        <text class="bar-title-text">响指出片</text>
       </view>
-      <text class="bar-disclaimer">参考建议，发出前请核对价格与规则</text>
-    </button>
+      <text class="bar-disclaimer">懂生意的随身助理</text>
+    </view>
     <view class="bar-right">
       <button class="bar-ico-btn" bindtap="homeCall" aria-label="连续语音对话" disabled="{{homeNavigating || homeVoiceState !== 'idle' || homeUploading || (homePhoto && !homeAsset)}}">
         <text class="bar-call-glyph" aria-hidden="true">☎</text>
@@ -35,7 +34,10 @@
     <view class="drawer-primary">
       <button class="drawer-nav active" bindtap="homeCloseDrawer">
         <image class="drawer-brand-ico" src="/images/assistant-mark.png" aria-hidden="true"/>
-        <text>今日推荐</text>
+        <view class="drawer-brand-copy">
+          <text class="drawer-brand-title">响指出片</text>
+          <text class="drawer-brand-sub">懂生意的随身助理</text>
+        </view>
       </button>
       <button class="drawer-nav" bindtap="homeGoInspiration">
         <text class="drawer-ico" aria-hidden="true">✦</text>
@@ -91,6 +93,14 @@
 
   <scroll-view scroll-y class="assistant-scroll">
     <view class="assistant-content">
+      <view class="home-subbar">
+        <button class="identity-pill home-id-chip" bindtap="homeToggleProfile" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
+          <text class="identity-text">{{homeIndustry ? homeIndustry : '选择行业'}}</text>
+          <text wx:if="{{homeIndustry}}" class="identity-edit">换</text>
+        </button>
+        <text wx:if="{{homeConsultQuota}}" class="quota-pill">免费 {{homeConsultQuota.remaining}} 次</text>
+      </view>
+
       <view wx:if="{{(homeNeedsOnboarding && !homeOnboardingDismissed) || homeShowProfile}}" class="onboard-card">
         <view wx:if="{{homeOnboardStep===1}}">
           <view class="onboard-head onboard-step2-head">

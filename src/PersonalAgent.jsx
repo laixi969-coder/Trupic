@@ -1499,7 +1499,7 @@ export default function PersonalAgent({
         <nav className="pa-drawer-primary" aria-label="核心空间">
           <button
             type="button"
-            className={"pa-drawer-nav-item" + (showWelcome ? " active" : "")}
+            className={"pa-drawer-nav-item pa-drawer-brand-row" + (showWelcome ? " active" : "")}
             onClick={() => {
               startFresh("");
               setRailOpen(false);
@@ -1508,7 +1508,10 @@ export default function PersonalAgent({
             <span className="pa-drawer-brand-icon">
               <img src="/favicon.svg" alt="" />
             </span>
-            <span>今日推荐</span>
+            <span className="pa-drawer-brand-copy">
+              <b>响指出片</b>
+              <small>懂生意的随身助理</small>
+            </span>
           </button>
           <button
             type="button"
@@ -1864,20 +1867,12 @@ export default function PersonalAgent({
 
           <div className="pa-topbar-center">
             {showWelcome ? (
-              <button
-                type="button"
-                className="pa-topbar-title-btn"
-                disabled={!!busy || !ready}
-                onClick={() => setEditingQuickProfile((v) => !v)}
-              >
-                <strong>
-                  {home.industry ? `${home.industry} · 经营助理` : "选择行业 · 经营助理"}
-                </strong>
-                <ChevronRight size={14} />
-              </button>
+              <div className="pa-topbar-title-row">
+                <strong>响指出片</strong>
+              </div>
             ) : (
               <div className="pa-topbar-title-row">
-                <strong>{chat?.title || "经营助理"}</strong>
+                <strong>{chat?.title || "响指出片"}</strong>
                 {projectName &&
                   projectName !== chat?.title &&
                   !chat?.title?.startsWith(projectName.slice(0, 12)) && (
@@ -1892,7 +1887,7 @@ export default function PersonalAgent({
               </div>
             )}
             <span className="pa-topbar-disclaimer">
-              参考建议，发出前请核对价格与规则
+              {showWelcome ? "懂生意的随身助理" : "响指出片 · 懂生意的随身助理"}
             </span>
           </div>
 
@@ -1940,6 +1935,19 @@ export default function PersonalAgent({
                     home.industry,
                   )}
                 </h1>
+                <div className="da-identity-strip">
+                  <button
+                    type="button"
+                    className="da-identity-pill"
+                    disabled={!!busy || !ready}
+                    onClick={() => setEditingQuickProfile((v) => !v)}
+                  >
+                    <span>
+                      {home.industry ? home.industry : "选择行业"}
+                    </span>
+                    {home.industry && <em>切换</em>}
+                  </button>
+                </div>
               </div>
 
               {((home.needsOnboarding && !onboardingDismissed) ||

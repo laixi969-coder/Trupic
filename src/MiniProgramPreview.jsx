@@ -744,23 +744,14 @@ export default function MiniProgramPreview({
               "我的"
             ) : screen === "chat" ? (
               <span className="mp-wx-brand-stack">
-                <b>{chat?.title || "经营助理"}</b>
-                <small>参考建议，发出前请核对价格与规则</small>
+                <b>{chat?.title || "响指出片"}</b>
+                <small>懂生意的随身助理</small>
               </span>
             ) : (
-              <button
-                type="button"
-                className="mp-wx-brand-btn"
-                onClick={() => setShowProfileEdit((v) => !v)}
-              >
-                <span className="mp-wx-brand-stack">
-                  <b>
-                    {home.industry ? `${home.industry} · 经营助理` : "选择行业 · 经营助理"}
-                    <ChevronRight size={13} />
-                  </b>
-                  <small>参考建议，发出前请核对价格与规则</small>
-                </span>
-              </button>
+              <span className="mp-wx-brand-stack">
+                <b>响指出片</b>
+                <small>懂生意的随身助理</small>
+              </span>
             )}
           </div>
           <div className="mp-wx-right-group">
@@ -843,7 +834,10 @@ export default function MiniProgramPreview({
               <span className="mp-drawer-brand-ico">
                 <img src="/favicon.svg" alt="" />
               </span>
-              <span>今日推荐</span>
+              <span className="mp-drawer-brand-copy">
+                <b>响指出片</b>
+                <small>懂生意的随身助理</small>
+              </span>
             </button>
             <button
               type="button"
@@ -1054,6 +1048,22 @@ export default function MiniProgramPreview({
               <div className="mp-stage-scroll">
                 {screen === "home" ? (
                   <div className="mp-home">
+                    <div className="mp-home-subbar">
+                      <button
+                        type="button"
+                        className="mp-id-pill mp-id-chip"
+                        onClick={() => setShowProfileEdit((v) => !v)}
+                      >
+                        <span>{home.industry ? home.industry : "选择行业"}</span>
+                        {home.industry && <em>换</em>}
+                      </button>
+                      {home.consultQuota && (
+                        <span className="mp-quota-pill">
+                          免费 {home.consultQuota.remaining} 次
+                        </span>
+                      )}
+                    </div>
+
                     {((home.needsOnboarding && !onboardingDismissed) ||
                       showProfileEdit) && (
                       <div className="mp-onboard-wrap">
