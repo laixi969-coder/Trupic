@@ -2567,7 +2567,7 @@ export default function PersonalAgent({
               </>
             )}
             <label>
-              已有文案（选填，填写后跳过候选直接报价）
+              已有文案（选填，填写后直接使用）
               <textarea
                 maxLength={360}
                 placeholder={activeKind === "video" && (options.asset || task?.asset) && (options.duration || task?.duration || 15) === 15

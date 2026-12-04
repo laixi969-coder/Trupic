@@ -32,7 +32,7 @@ _TASK_STATE_LABELS = {
     "waiting_input": "等待补充信息",
     "waiting_copy": "等待选择文案",
     "waiting_script": "等待确认脚本",
-    "quoted": "已出报价，待确认制作",
+    "quoted": "待确认制作",
     "queued": "排队等待制作",
     "running": "正在制作",
     "reviewing": "正在核验成片",
@@ -326,7 +326,7 @@ def _build_account_help(c, tenant, mode, question, packet):
             "像美图秀秀、醒图这类工具主打手动修图、加滤镜和套模板，需要你自己想卖点、写文案、排版和反复检查；",
             "响指出片（Trupic）是专门给实体门店和商家做的 AI 营销助理，核心区别有三点：",
             "1. 先懂店再出稿：能记住你的招牌产品、门店地址和品牌风格，顺手还能答复顾客嫌贵话术、出门店引流玩法（日常问答每天有免费额度）。",
-            "2. 价格和文案先核对再花钱：海报、带货短片和印刷物料都先出方案和积分报价，你点「确认制作」才扣积分，失败项自动退回。",
+            "2. 先核对再开始：海报、带货短片和印刷物料都会先出方案让你看，点「确认制作」才扣积分，失败项自动退回。",
             "3. 成品自动把关：活动价海报和口播视频交付前会自动核对画面文字、字幕和语音里的商品与价格，减少写错价、漏字的问题。",
         ]
         fallback = "\n".join(lines)
@@ -361,7 +361,7 @@ def _build_account_help(c, tenant, mode, question, packet):
             if guide.get("copy"):
                 cost_parts.append(f"纯文案约 {guide['copy']} 积分")
             if cost_parts:
-                lines.append("常用创作消耗：" + "、".join(cost_parts) + "；实际制作前任务卡都会先明确报价，确认后才扣积分。日常问答、对客话术、科普和引流建议不消耗制作积分。")
+                lines.append("常用创作消耗：" + "、".join(cost_parts) + "；正式制作前会在任务卡上标明所需积分，确认后才扣除。日常问答、对客话术、科普和引流建议免费，不扣积分。")
         lines.append("充值入口：点击下方「打开套餐与积分」（小程序在「我的 → 套餐与积分」）选择套餐下单支付即可。")
         if ledger:
             rec = "；".join(
@@ -520,14 +520,14 @@ def _build_work_status(c, tenant, cid, mode, question, packet):
             f"查到最近一条{t0['kindLabel']}任务「{t0['brief'] or t0['kindLabel']}」（{t0['created']}），目前状态是：{t0['statusLabel']}。"
         ]
         if t0["status"] == "quoted" and t0["cost"] is not None:
-            lines.append(f"报价为 {t0['cost']} 积分，还没扣积分，在对应任务卡点「确认制作」后才会开始制作。")
+            lines.append(f"本次需要 {t0['cost']} 积分，目前还没扣分，在对应任务卡点「确认制作」后才会开始做。")
         elif t0["note"]:
             lines.append(f"备注：{t0['note']}")
         actions.append({"type": "open_works", "label": "查看我的作品"})
         fallback = "\n".join(lines)
     else:
         title = "暂无制作任务记录"
-        fallback = "当前账号下还没有发起过海报、文案或短片制作任务。您可以直接告诉我产品和活动主题，我先免费帮您规划方案并报价。"
+        fallback = "当前账号下还没有发起过海报、文案或短片制作任务。直接告诉我产品和想法就行，我先免费帮你理出方案。"
         actions.append({"type": "send_prompt", "label": "做一张门店海报", "prompt": "帮我做一张海报"})
 
     sys_prompt = (
@@ -663,13 +663,13 @@ def _build_general_qa(c, tenant, mode, question, packet):
         badge = "任务答疑"
         kind_label = _KIND_LABELS.get(active_task.get("kind"), "作品")
         st_label = _TASK_STATE_LABELS.get(active_task.get("status"), active_task.get("status") or "")
-        facts.append(f"当前任务：{kind_label} · {st_label}（未改动报价）")
+        facts.append(f"当前任务：{kind_label} · {st_label}")
         locked = active_task.get("locked") or {}
         parts = [f"当前任务还没有改动：这是一份{kind_label}（画幅 {active_task.get('ratio') or '默认'}，状态：{st_label}）。"]
         if locked.get("title"):
             parts.append(f"已锁定的标题是「{locked['title']}」。")
         if active_task.get("cost") is not None:
-            parts.append(f"当前报价为 {active_task['cost']} 积分，只有您点任务卡上的「确认制作」后才会扣积分。")
+            parts.append(f"这项任务需要 {active_task['cost']} 积分，只有你点任务卡上的「确认制作」后才会开始。")
         if re.search(r"画幅|尺寸|比例|朋友圈|抖音|小红书", question):
             parts.append("画幅建议：发朋友圈和图文优先 3:4 竖图，短视频和抖音优先 9:16 竖屏，门店横屏或公众号封面选 16:9。")
         elif re.search(r"积分|贵|扣|费用|多少钱", question):

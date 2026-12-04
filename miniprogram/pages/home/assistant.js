@@ -27,7 +27,7 @@ const pendingLabels = {
   waiting_input: ["需要补充", "补充需求"],
   waiting_copy: ["待选文案", "去选文案"],
   waiting_script: ["待核对脚本", "查看脚本"],
-  quoted: ["等待确认", "核对报价"],
+  quoted: ["等待确认", "查看确认"],
 };
 
 const roleLabels = {

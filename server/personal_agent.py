@@ -2120,7 +2120,7 @@ def register(app, services):
                 cid,
                 "assistant",
                 "text",
-                {"text": "文案已选定，请查看任务卡上的报价。"},
+                {"text": "文案已选定，核对无误后点下方「确认制作」就可以开始。"},
             )
             return cid, None
         if ordinal is not None and last and last["kind"] == "topics":

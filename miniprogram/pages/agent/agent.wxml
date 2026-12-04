@@ -257,7 +257,7 @@
           </view>
         </block>
         <button class="primary" data-action="approve" data-card="{{item.card}}" bindtap="stage" disabled="{{busy || (item.card.voiceRevision && !item.card.selectedEnding)}}">确认制作 · {{item.card.cost}} 积分</button>
-        <view class="sub">排队时可取消。开始制作后继续执行，失败项自动退回积分。</view><button class="link" data-card="{{item.card}}" bindtap="requote" disabled="{{busy}}">刷新报价</button></block>
+        <view class="sub">排队时可取消。开始制作后继续执行，失败项自动退回积分。</view><button class="link" data-card="{{item.card}}" bindtap="requote" disabled="{{busy}}">重新核算</button></block>
       <button wx:if="{{item.card.canCancel}}" class="link" data-action="cancel" data-card="{{item.card}}" bindtap="stage" disabled="{{busy}}">取消任务</button>
       <view wx:for="{{item.card.items}}" wx:for-item="out" wx:key="job" class="line"><text>{{out.label}}　{{out.stage}}</text>
         <view wx:if="{{out.state==='failed'}}" class="error">生成失败，积分已退回。{{out.error}}</view>

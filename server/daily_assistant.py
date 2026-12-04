@@ -2496,7 +2496,7 @@ def create_content_plan(c, tenant, profile, days=7, focus=""):
         "items": items,
         "created": ts,
         "updated": ts,
-        "note": "仅生成选题计划，不扣制作积分；点选具体条目并确认报价后才开始制作。",
+        "note": "仅生成选题计划，不扣积分；选定具体条目并确认后才开始制作。",
     }
 
 

@@ -1146,7 +1146,7 @@ export default function MiniProgramPreview({
                           <div className="mp-pending-btm">
                             <span>{home.pending.title || "未完成的创作任务"}</span>
                             <em>
-                              {home.pending.status === "quoted" ? "核对报价" : "继续"} ›
+                              {home.pending.status === "quoted" ? "查看确认" : "继续"} ›
                             </em>
                           </div>
                         </button>
