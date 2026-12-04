@@ -80,6 +80,7 @@ import {
   PosterRecipeDialog,
 } from "./PosterDesign.jsx";
 import "./style.css";
+import "./liquid-glass.css";
 
 const navs = [
   ["home", "创作工作台", LayoutDashboard],
