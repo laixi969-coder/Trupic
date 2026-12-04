@@ -16,7 +16,7 @@ from .typography import Typesetter
 
 def _board(content, shot, index, count, size, types, terms):
     w, h = size
-    paper, accent, sage, clay = kv.PALETTES["paper"]
+    paper, accent, sage, clay = kv.PALETTES["illustration"]
     page = Sketch(size, paper, types)
     page.layer("heading")
     page.text(

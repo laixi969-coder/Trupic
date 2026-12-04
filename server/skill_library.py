@@ -432,10 +432,6 @@ def manage_version(c, actor, data):
 def knowledge_methods(animation, overrides, format_kind=None):
     if animation:
         ids = ("knowledge_motion", "knowledge_film_edit")
-    elif format_kind == "knowledge_blueprint":
-        ids = ("epic_infographics", "knowledge_vector")
-    elif format_kind == "knowledge_series":
-        ids = ("baoyu_xhs_cards", "guizang_social_card", "knowledge_vector")
     else:
         ids = ("knowledge_drawing", "knowledge_vector")
     selected = snapshot(ids, overrides)

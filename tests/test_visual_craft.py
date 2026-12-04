@@ -105,37 +105,37 @@ class VisualCraftSkillTests(unittest.TestCase):
         client = studio.app.test_client()
         cid = post(client, "agent/conversations").json["id"]
 
-        # Intent router recognizes blueprint infographics and 3-card minimal/Swiss series
+        # Legacy blueprint/series phrases and new story phrases route cleanly into story-driven formats
         r_bp = intent_router.classify_fast("把生普和熟普的数据做成蓝图信息图，注明来源并核对图表比例")
-        self.assertEqual((r_bp["intent"], r_bp["visualFormat"]), ("fast_consult", knowledge_visuals.BLUEPRINT))
-        r_ser = intent_router.classify_fast("用 minimal 风格，把文章拆成3张知识卡，每张一个重点")
-        self.assertEqual((r_ser["intent"], r_ser["visualFormat"]), ("fast_consult", knowledge_visuals.SERIES))
-        self.assertEqual(knowledge_visuals.default_theme(knowledge_visuals.SERIES, "做成3张 Swiss 风知识卡"), "swiss")
-        self.assertEqual(knowledge_visuals.default_theme(knowledge_visuals.SERIES, "用 minimal 风格拆成3张知识卡"), "minimal")
+        self.assertEqual((r_bp["intent"], r_bp["visualFormat"]), ("fast_consult", knowledge_visuals.STORY_CONTRAST))
+        r_ser = intent_router.classify_fast("用胶片感把文章拆成3张连环故事图")
+        self.assertEqual((r_ser["intent"], r_ser["visualFormat"]), ("fast_consult", knowledge_visuals.STORY_SERIES))
+        self.assertEqual(knowledge_visuals.default_theme(knowledge_visuals.STORY_SERIES, "用实拍剧照感做3张连环故事图"), "photo")
+        self.assertEqual(knowledge_visuals.default_theme(knowledge_visuals.STORY_SERIES, "用胶片感做3张连环故事图"), "film")
+        self.assertEqual(knowledge_visuals.default_theme(knowledge_visuals.STORY_CONTRAST), "photo")
+        self.assertEqual(knowledge_visuals.default_theme(knowledge_visuals.STORY_SINGLE), "illustration")
 
-        # Skill library tracks dedicated craft skills for blueprint & series
-        self.assertIn("epic_infographics", [s["id"] for s in knowledge_methods(False, {}, knowledge_visuals.BLUEPRINT)["skills"]])
-        self.assertIn("baoyu_xhs_cards", [s["id"] for s in knowledge_methods(False, {}, knowledge_visuals.SERIES)["skills"]])
+        self.assertIn("knowledge_drawing", [s["id"] for s in knowledge_methods(False, {}, knowledge_visuals.STORY_CONTRAST)["skills"]])
+        self.assertIn("knowledge_drawing", [s["id"] for s in knowledge_methods(False, {}, knowledge_visuals.STORY_SERIES)["skills"]])
 
         card = {
             "mode": "knowledge",
-            "title": "生普与熟普核心成分对照",
-            "painPoint": "为什么生普和熟普喝起来口感差别很大？",
+            "title": "生普与熟普喝起来为什么差别这么大",
+            "painPoint": "第一次买普洱总分不清生普和熟普，怕买错不合胃口？",
             "keyPoints": [
-                "生普茶多酚占比：约 28%，鲜爽收敛感强。",
-                "熟普茶多酚占比：约 14%，发酵后温和醇厚。",
-                "老茶头果胶含量：约 22%，汤感更稠滑。",
+                "生普茶气鲜爽带微涩，更适合喜欢回甘层次的老茶客。",
+                "熟普经渥堆发酵温和醇厚，饭后或晚上喝更顺口。",
+                "新手先从试泡对比入手，一口就能分清自己偏爱哪一种。",
             ],
-            "sourceCaption": "来源：公开检测区间示例",
+            "sourceCaption": "来源：门店日常品茶笔记",
         }
+        # Legacy targetKind="knowledge_blueprint" transparently upgrades to story_contrast (photo default)
         bp_res = post(client, "agent/consult/convert", card=card, targetKind="knowledge_blueprint", conversation=cid)
         self.assertEqual(bp_res.status_code, 200, bp_res.json)
         bp = bp_res.json["knowledgeCard"]
-        self.assertEqual(bp["format"], "knowledge_blueprint")
-        self.assertEqual(bp["theme"], "blueprint")
-        self.assertEqual([p["ratio"] for p in bp["proportions"]], [1.0, 0.5, 0.7857])
+        self.assertEqual(bp["format"], "story_contrast")
+        self.assertEqual(bp["theme"], "photo")
 
-        # Verify PNG dimensions, SVG well-formedness & source text, Excalidraw JSON
         with client.get(bp["imageUrl"], headers={"X-Trupic-Native": "1"}) as resp:
             self.assertEqual(resp.status_code, 200)
             with Image.open(io.BytesIO(resp.data)) as im:
@@ -144,19 +144,17 @@ class VisualCraftSkillTests(unittest.TestCase):
             self.assertEqual(resp.status_code, 200)
             svg_root = ElementTree.fromstring(resp.data)
             svg_text = "".join(svg_root.itertext())
-            self.assertIn("公开检测区间示例", svg_text)
-            self.assertIn("28%", svg_text)
-            self.assertIn("14%", svg_text)
+            self.assertIn("门店日常品茶笔记", svg_text)
         with client.get(bp["drawingUrl"], headers={"X-Trupic-Native": "1"}) as resp:
             self.assertEqual(resp.status_code, 200)
             self.assertEqual(json.loads(resp.data)["type"], "excalidraw")
 
-        # 3-card minimal series & theme switch to swiss
-        ser_res = post(client, "agent/consult/convert", card=card, targetKind="knowledge_series", conversation=cid)
+        # 3-slide sequential story series & style switch to film
+        ser_res = post(client, "agent/consult/convert", card=card, targetKind="story_series", conversation=cid)
         self.assertEqual(ser_res.status_code, 200, ser_res.json)
         series = ser_res.json["knowledgeCard"]
-        self.assertEqual(series["format"], "knowledge_series")
-        self.assertEqual(series["theme"], "minimal")
+        self.assertEqual(series["format"], "story_series")
+        self.assertEqual(series["theme"], "illustration")
         self.assertEqual(len(series["pages"]), 3)
         for p in series["pages"]:
             with client.get(p["imageUrl"], headers={"X-Trupic-Native": "1"}) as resp:
@@ -164,10 +162,10 @@ class VisualCraftSkillTests(unittest.TestCase):
                 with Image.open(io.BytesIO(resp.data)) as im:
                     self.assertEqual(im.size, (900, 1200))
 
-        sw_res = post(client, "agent/consult/convert", card=card, targetKind="knowledge_series", theme="swiss", conversation=cid)
-        self.assertEqual(sw_res.status_code, 200, sw_res.json)
-        self.assertEqual(sw_res.json["knowledgeCard"]["theme"], "swiss")
-        self.assertEqual(len(sw_res.json["knowledgeCard"]["pages"]), 3)
+        film_res = post(client, "agent/consult/convert", card=card, targetKind="story_series", theme="film", conversation=cid)
+        self.assertEqual(film_res.status_code, 200, film_res.json)
+        self.assertEqual(film_res.json["knowledgeCard"]["theme"], "film")
+        self.assertEqual(len(film_res.json["knowledgeCard"]["pages"]), 3)
 
 
 if __name__ == "__main__":

@@ -315,9 +315,9 @@ def register(app, services):
             card = turn.get("card") or {}
             if turn["kind"] != "consult":
                 continue
-            if card.get("mode") == "knowledge":
+            if card.get("mode") in ("knowledge", "sales_coach"):
                 rates = rates or daily_assistant.credit_guide(c)
-                card["convertActions"] = daily_assistant.convert_actions_for("knowledge", card.get("businessRole"), rates)
+                card["convertActions"] = daily_assistant.convert_actions_for(card.get("mode"), card.get("businessRole"), rates)
             if card.get("mode") == "playbook" and card.get("campaignId"):
                 if specs is None:
                     specs = print_material.list_specs(c)
@@ -794,44 +794,44 @@ def register(app, services):
         return send_file(path, mimetype=mime[extension], as_attachment=extension != "png")
 
     def save_knowledge_image(c, t, cid, card, kind, profile, theme=None):
-        resolved_theme = theme or knowledge_visuals.default_theme(kind)
-        if kind == "knowledge_card":
-            image = print_material.render_knowledge_card(t, card, profile=profile, theme=resolved_theme)
-            payload = {key: image[key] for key in ("id", "imageUrl", "theme", "headline", "format", "formatLabel") if key in image}
-            payload.setdefault("cost", 0)
-            payload.setdefault("renderMode", "local")
-        else:
-            methods = skill_library.knowledge_methods(False, skill_library.effective_versions(c, t), format_kind=kind)
-            payload = knowledge_visuals.render_card(t, card, kind, profile, resolved_theme)
-            payload["skills"] = method_names(methods["skills"])
-            payload.setdefault("cost", 0)
-            payload.setdefault("renderMode", "local")
+        norm_kind = knowledge_visuals.normalize_format(kind)
+        if not knowledge_visuals.is_story_format(norm_kind):
+            norm_kind = knowledge_visuals.STORY_SINGLE
+        resolved_theme = knowledge_visuals.normalize_theme(norm_kind, theme)
+        methods = skill_library.knowledge_methods(False, skill_library.effective_versions(c, t), format_kind=norm_kind)
+        payload = knowledge_visuals.render_card(t, card, norm_kind, profile, resolved_theme)
+        payload["skills"] = method_names(methods["skills"])
+        payload.setdefault("cost", 0)
+        payload.setdefault("renderMode", "local")
         payload.update(socialPost=card.get("socialPost") or "", photoPairing=card.get("photoPairing") or [], sourceCard=card)
-        daily_assistant.record_signal(c, t, "knowledge_card", kind="knowledge", meta={"theme": payload["theme"], "format": kind})
+        daily_assistant.record_signal(c, t, "knowledge_card", kind="knowledge", meta={"theme": payload["theme"], "format": norm_kind})
         message(c, cid, "assistant", "knowledge_card", {"knowledgeCard": payload})
         return payload
 
     def produce_knowledge_image(t, cid, card, kind, profile, theme=None):
-        """Render via super-admin configured image model (with atomic credit charge) when active,
-        falling back to local vector layout for blueprint/series or unconfigured environments."""
-        resolved_theme = theme or knowledge_visuals.default_theme(kind)
+        """Render any of the 5 story-driven image formats via super-admin configured image model
+        (with unified atomic credit charge) when active, falling back to local storyboards offline."""
+        norm_kind = knowledge_visuals.normalize_format(kind)
+        if not knowledge_visuals.is_story_format(norm_kind):
+            norm_kind = knowledge_visuals.STORY_SINGLE
+        resolved_theme = knowledge_visuals.normalize_theme(norm_kind, theme)
         use_model = (
-            kind in knowledge_model_art.MODEL_KNOWLEDGE_KINDS
+            norm_kind in knowledge_model_art.MODEL_KNOWLEDGE_KINDS
             and knowledge_model_art.active_image_route() is not None
         )
         if not use_model:
             with db(True) as c:
-                return save_knowledge_image(c, t, cid, card, kind, profile, resolved_theme)
+                return save_knowledge_image(c, t, cid, card, norm_kind, profile, resolved_theme)
 
         job_ref = "kcard:" + ident()
         with db(True) as c:
             rates = pricing.current(c)
-            cost = knowledge_model_art.credit_cost(rates, kind)
+            cost = knowledge_model_art.credit_cost(rates, norm_kind)
             if cost > 0:
                 wallet.reserve(c, t, job_ref, cost)
         try:
             payload = knowledge_model_art.render_with_model(
-                t, card, kind, profile=profile, theme=resolved_theme, cost=cost
+                t, card, norm_kind, profile=profile, theme=resolved_theme, cost=cost
             )
             if payload is None:
                 raise ValueError("当前生图模型连接不可用，请检查后台模型配置。")
@@ -846,7 +846,7 @@ def register(app, services):
                     wallet.finish(c, t, job_ref, False)
             raise
 
-        label = knowledge_model_art.FORMAT_LABELS.get(kind, "手绘干货卡")
+        label = knowledge_model_art.FORMAT_LABELS.get(norm_kind, "剧情科普单图")
         with db(True) as c:
             if cost > 0:
                 wallet.finish(c, t, job_ref, True)
@@ -857,7 +857,7 @@ def register(app, services):
                 )
             daily_assistant.record_signal(
                 c, t, "knowledge_card", kind="knowledge",
-                meta={"theme": payload["theme"], "format": kind, "model": payload.get("model")},
+                meta={"theme": payload["theme"], "format": norm_kind, "model": payload.get("model")},
             )
             message(c, cid, "assistant", "knowledge_card", {"knowledgeCard": payload})
             return payload
@@ -882,7 +882,8 @@ def register(app, services):
         card = v.get("card")
         if not isinstance(card, dict):
             raise ValueError("缺少要转换的内容卡片。")
-        if target_kind == "knowledge_card" or target_kind in knowledge_visuals.LABELS:
+        if knowledge_visuals.is_knowledge_visual(target_kind):
+            norm_kind = knowledge_visuals.normalize_format(target_kind)
             theme = (v.get("theme") or "").strip() or None
             with db(True) as c:
                 cid = v.get("conversation") or new_conversation(c, t, project_for(c, t, v.get("project")))
@@ -891,18 +892,18 @@ def register(app, services):
                     c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
                 )
                 headline = card.get("headline") or card.get("title") or "行家挑选指南"
-                label = knowledge_model_art.FORMAT_LABELS.get(target_kind) or knowledge_visuals.LABELS.get(target_kind, "手绘干货卡")
+                label = knowledge_visuals.format_label(norm_kind)
                 message(c, cid, "user", "text", {"text": f"生成{label}：{headline}"})
                 c.execute(
                     "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
                     (headline[:28], cid),
                 )
-                if target_kind == knowledge_visuals.ANIMATION:
+                if norm_kind == knowledge_visuals.ANIMATION:
                     tid = start_knowledge_film(c, t, cid, card)
                 else:
                     tid = None
-            if target_kind != knowledge_visuals.ANIMATION:
-                payload = produce_knowledge_image(t, cid, card, target_kind, profile, theme)
+            if norm_kind != knowledge_visuals.ANIMATION:
+                payload = produce_knowledge_image(t, cid, card, norm_kind, profile, theme)
                 with db() as c:
                     credits_left = c.execute("SELECT credits FROM merchant WHERE id=?", (t,)).fetchone()[0]
                     return jsonify(conversation=detail(c, cid, t), knowledgeCard=payload, credits=credits_left)
@@ -933,7 +934,7 @@ def register(app, services):
             with db() as c:
                 return jsonify(conversation=detail(c, cid, t), card=script_card, consultQuota=daily_assistant.consult_quota(c, t))
         if target_kind not in ("copy", "poster", "video"):
-            raise ValueError("请选择要转换的成品类型（文案、海报、干货知识卡或视频）。")
+            raise ValueError("请选择要转换的成品类型（文案、海报、故事科普图或视频）。")
         with db(True) as c:
             cid = v.get("conversation") or new_conversation(c, t, project_for(c, t, v.get("project")))
             conversation(c, cid, t)

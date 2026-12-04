@@ -786,36 +786,48 @@ export function ConsultCard({
 }
 
 const KC_THEMES = [
-  { id: "paper", label: "纸感墨绿" },
-  { id: "warm", label: "暖橘日常" },
-  { id: "slate", label: "清爽灰蓝" },
-];
-const KC_CRAFT_THEMES = [
-  { id: "blueprint", label: "工程蓝图" },
-  { id: "swiss", label: "瑞士网格" },
-  { id: "minimal", label: "极简留白" },
+  { id: "illustration", label: "手绘插画" },
+  { id: "photo", label: "生活实拍感" },
+  { id: "film", label: "复古胶片感" },
 ];
 const KC_FORMATS = [
-  { id: "knowledge_card", label: "手绘干货卡", model: true },
-  { id: "knowledge_comic", label: "四格漫画", model: true },
-  { id: "knowledge_diagram", label: "手绘图解", model: true },
-  { id: "knowledge_blueprint", label: "蓝图信息图", model: false },
+  { id: "story_single", label: "剧情科普单图" },
+  { id: "story_comic", label: "四格小故事" },
+  { id: "story_series", label: "3张连环故事图" },
+  { id: "story_contrast", label: "反差对比剧情图" },
+  { id: "story_dialogue", label: "门店对话小剧场" },
 ];
+const KC_FORMAT_ALIASES = {
+  knowledge_card: "story_single",
+  knowledge_diagram: "story_single",
+  knowledge_comic: "story_comic",
+  knowledge_series: "story_series",
+  knowledge_blueprint: "story_contrast",
+};
+const KC_THEME_ALIASES = {
+  paper: "illustration",
+  minimal: "illustration",
+  swiss: "illustration",
+  warm: "film",
+  slate: "photo",
+  blueprint: "photo",
+};
 
 export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, onRestyle, onSignal, tip }) {
   const [pageIdx, setPageIdx] = useState(0);
   if (!knowledgeCard) return null;
   const pages = Array.isArray(knowledgeCard.pages) && knowledgeCard.pages.length > 0 ? knowledgeCard.pages : null;
   const current = pages ? pages[Math.min(pageIdx, pages.length - 1)] : knowledgeCard;
-  const currentFormat = knowledgeCard.format || "knowledge_card";
-  const isCraft = ["knowledge_blueprint", "knowledge_series"].includes(currentFormat);
-  const themes = isCraft ? KC_CRAFT_THEMES : KC_THEMES;
+  const rawFormat = knowledgeCard.format || "story_single";
+  const currentFormat = KC_FORMAT_ALIASES[rawFormat] || rawFormat;
+  const rawTheme = knowledgeCard.theme || "illustration";
+  const currentTheme = KC_THEME_ALIASES[rawTheme] || rawTheme;
   const cardCost = Number(knowledgeCard.cost || 0);
   return (
     <article className="da-card da-material-card">
       <header className="da-card-head">
         <span className="da-badge">
-          <Sparkles size={11} /> {knowledgeCard.formatLabel || "手绘干货卡"} · 3:4 朋友圈图
+          <Sparkles size={11} /> {knowledgeCard.formatLabel || "剧情科普单图"} · 3:4 朋友圈图
         </span>
         <span className="da-free-tag">{cardCost > 0 ? `${cardCost} 积分` : "免费"}</span>
       </header>
@@ -823,13 +835,8 @@ export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, 
       {knowledgeCard.model && (
         <p className="da-fineprint">大模型直出 · {knowledgeCard.model}</p>
       )}
-      {Array.isArray(knowledgeCard.proportions) && knowledgeCard.proportions.length > 0 && (
-        <p className="da-fineprint">
-          已核对 {knowledgeCard.proportions.length} 组实值比例（{knowledgeCard.proportions.map((p) => `${p.label} ${p.display}`).join(" · ")}）
-        </p>
-      )}
       {pages && pages.length > 1 && (
-        <div className="da-pill-row" role="tablist" aria-label="系列卡片页码">
+        <div className="da-pill-row" role="tablist" aria-label="连环故事幕次">
           {pages.map((p, idx) => (
             <button
               key={p.id || idx}
@@ -853,9 +860,9 @@ export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, 
         <div className="da-mat-meta">
           {onRestyle && knowledgeCard.sourceCard && (
             <>
-              <div className="da-pill-row" aria-label="切换图解形式">
+              <div className="da-pill-row" aria-label="切换故事玩法">
                 {KC_FORMATS.map((fmt) => {
-                  const fmtCost = fmt.model ? Number(modelVisualCost || 0) : 0;
+                  const fmtCost = Number(modelVisualCost || 0);
                   return (
                     <button
                       key={fmt.id}
@@ -872,14 +879,14 @@ export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, 
                   );
                 })}
               </div>
-              <div className="da-pill-row" aria-label="切换配色">
-                {themes.map((th) => (
+              <div className="da-pill-row" aria-label="切换画风">
+                {KC_THEMES.map((th) => (
                   <button
                     key={th.id}
                     type="button"
                     disabled={busy}
                     className={
-                      "da-choice-pill" + (knowledgeCard.theme === th.id ? " active" : "")
+                      "da-choice-pill" + (currentTheme === th.id ? " active" : "")
                     }
                     onClick={() => {
                       setPageIdx(0);

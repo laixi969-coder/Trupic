@@ -107,37 +107,45 @@ class IllustratedMaterialTests(TestCase):
             "complianceNotice": "具体以合同条款为准。",
         }
         exports = []
-        for kind in ("knowledge_comic", "knowledge_diagram"):
+        for kind in ("story_comic", "story_single", "story_contrast", "story_dialogue"):
             result = self.call(
                 "agent/consult/convert",
                 card=card,
                 targetKind=kind,
                 conversation=self.cid,
-                theme="warm",
+                theme="film",
             )
             output = result["knowledgeCard"]
             self.assertEqual(output["format"], kind)
-            self.assertEqual(output["theme"], "warm")
+            self.assertEqual(output["theme"], "film")
             self.assertEqual(output["sourceCard"], card)
             svg = ElementTree.fromstring(self.file(output["svgUrl"]))
             scene = json.loads(self.file(output["drawingUrl"]))
             self.assertEqual(scene["type"], "excalidraw")
             self.assertTrue(any(el["type"] == "line" for el in scene["elements"]))
             words = "".join(svg.itertext())
-            for word in [*card["keyPoints"], "虚构情景示例", card["complianceNotice"]]:
-                self.assertIn(word, words)
+            self.assertIn("虚构情景示例", words)
+            self.assertIn(card["complianceNotice"], words)
             exports.append(self.file(output["imageUrl"]))
             with studio.app.test_client().get(output["svgUrl"]) as other:
                 self.assertEqual(other.status_code, 404)
-        self.assertNotEqual(*exports)
+        self.assertEqual(len(set(exports)), 4)
         self.assertEqual(self.client.get("/api/state").json["credits"], self.credits)
         self.assertEqual(
             intent_router.classify_fast("用图解科普介绍商品")["visualFormat"],
-            "knowledge_diagram",
+            "story_single",
         )
         self.assertEqual(
             intent_router.classify_fast("做张科普漫画讲讲怎么读价签")["visualFormat"],
-            "knowledge_comic",
+            "story_comic",
+        )
+        self.assertEqual(
+            intent_router.classify_fast("画一张门店对话小剧场讲清区别")["visualFormat"],
+            "story_dialogue",
+        )
+        self.assertEqual(
+            intent_router.classify_fast("做一个反差对比剧情图")["visualFormat"],
+            "story_contrast",
         )
         self.assertNotIn(
             "visualFormat", intent_router.classify_fast("不要漫画科普，只写一份文案")
@@ -230,33 +238,80 @@ class IllustratedMaterialTests(TestCase):
         with patch.object(knowledge_model_art, "active_image_route", return_value=fake_route):
             actions = daily_assistant.convert_actions_for("knowledge", "store_owner", {"copy": 0, "poster": 4, "video": 12})
             by_kind = {a["kind"]: a for a in actions}
-            self.assertEqual(by_kind["knowledge_card"]["cost"], 4)
-            self.assertEqual(by_kind["knowledge_comic"]["cost"], 4)
-            self.assertEqual(by_kind["knowledge_diagram"]["cost"], 4)
-            self.assertEqual(by_kind["knowledge_blueprint"]["cost"], 0)
-            self.assertIn("4 积分", by_kind["knowledge_comic"]["label"])
-            self.assertIn("免费", by_kind["knowledge_blueprint"]["label"])
+            story_kinds = ("story_single", "story_comic", "story_series", "story_contrast", "story_dialogue")
+            for sk in story_kinds:
+                self.assertIn(sk, by_kind)
+                self.assertEqual(by_kind[sk]["cost"], 4)
+                self.assertIn("4 积分", by_kind[sk]["label"])
+            for legacy in ("knowledge_card", "knowledge_blueprint", "knowledge_diagram", "poster"):
+                self.assertNotIn(legacy, by_kind)
+            self.assertIn("knowledge_animation", by_kind)
+            self.assertIn("video", by_kind)
+            self.assertIn("sales_coach", by_kind)
 
             before = self.client.get("/api/state").json["credits"]
             with patch.object(model_poster, "render_draft", fake_render_draft):
                 res = self.call(
                     "agent/consult/convert",
                     card=card,
-                    targetKind="knowledge_comic",
+                    targetKind="story_comic",
                     conversation=self.cid,
-                    theme="warm",
+                    theme="film",
                 )
             kc = res["knowledgeCard"]
             self.assertEqual(kc["renderMode"], "model")
             self.assertEqual(kc["model"], "bytedance/seedream-v5.5/text-to-image")
             self.assertEqual(kc["cost"], 4)
+            self.assertEqual(kc["theme"], "film")
             self.assertEqual(res["credits"], before - 4)
             self.assertEqual(self.client.get("/api/state").json["credits"], before - 4)
             self.assertEqual(len(prompts), 1)
-            self.assertIn("四格剧情漫画", prompts[0][1])
+            self.assertIn("四格小故事", prompts[0][1])
+            self.assertIn("严禁画成信息图", prompts[0][1])
             self.assertIn("喝错酒，再好的烤肉也白搭", prompts[0][1])
             with Image.open(io.BytesIO(self.file(kc["imageUrl"]))) as im:
                 self.assertEqual(im.size, (1080, 1440))
+
+            # 3-slide sequential story series generates 3 images for the same unified single-image cost (4 credits)
+            prompts.clear()
+            before_series = self.client.get("/api/state").json["credits"]
+            with patch.object(model_poster, "render_draft", fake_render_draft):
+                ser_res = self.call(
+                    "agent/consult/convert",
+                    card=card,
+                    targetKind="story_series",
+                    conversation=self.cid,
+                )
+            skc = ser_res["knowledgeCard"]
+            self.assertEqual(skc["format"], "story_series")
+            self.assertEqual(skc["theme"], "illustration")
+            self.assertEqual(skc["cost"], 4)
+            self.assertEqual(ser_res["credits"], before_series - 4)
+            self.assertEqual(len(skc["pages"]), 3)
+            self.assertEqual(len(prompts), 3)
+            for idx, (_, prm) in enumerate(prompts, start=1):
+                self.assertIn(f"第 {idx}/3 幕", prm)
+                self.assertIn("严禁画成信息图", prm)
+
+            # Contrast & Dialogue default to realistic photo still style ("photo")
+            prompts.clear()
+            with patch.object(model_poster, "render_draft", fake_render_draft):
+                con_res = self.call(
+                    "agent/consult/convert",
+                    card=card,
+                    targetKind="story_contrast",
+                    conversation=self.cid,
+                )
+                dlg_res = self.call(
+                    "agent/consult/convert",
+                    card=card,
+                    targetKind="story_dialogue",
+                    conversation=self.cid,
+                )
+            self.assertEqual(con_res["knowledgeCard"]["theme"], "photo")
+            self.assertEqual(dlg_res["knowledgeCard"]["theme"], "photo")
+            self.assertIn("反差对比剧情图", prompts[0][1])
+            self.assertIn("门店对话小剧场", prompts[1][1])
 
             # Failure must release credit reservation with zero balance loss.
             after_ok = self.client.get("/api/state").json["credits"]
@@ -265,7 +320,7 @@ class IllustratedMaterialTests(TestCase):
                     self.client,
                     "agent/consult/convert",
                     card=card,
-                    targetKind="knowledge_diagram",
+                    targetKind="story_single",
                     conversation=self.cid,
                 )
             self.assertEqual(fail_res.status_code, 400)

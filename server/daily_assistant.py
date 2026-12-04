@@ -979,7 +979,7 @@ def photo_pairing_for(industry="", product="", role="store_owner", mode="knowled
     subject = named or ("专业服务" if role == "solo_advisor" else "主打商品")
     if role == "solo_advisor":
         return [
-            f"图 1：用下方生成的「干货知识卡」当首图，大家刷到一眼能看懂重点",
+            f"图 1：用下方生成的「剧情科普图」或「四格小故事」当首图，大家刷到一眼能看进去",
             f"图 2：拍一张自己手写笔记或桌面整理{subject}资料的真实一角，显得靠谱不生硬",
             "图 3：可选配一张日常工作咖啡/通勤自然照，拉近熟人距离",
         ]
@@ -991,7 +991,7 @@ def photo_pairing_for(industry="", product="", role="store_owner", mode="knowled
         ]
     return [
         f"图 1：手机贴近拍一张「{subject}」刚做好或细节最清楚的实拍特写（别加滤镜太重）",
-        "图 2：放一张下方生成的「干货知识卡」，顾客看不懂文字也能看图秒懂",
+        "图 2：配一张下方生成的「剧情科普图」或「门店对话小剧场」，用生活小故事帮顾客秒懂",
         "图 3：拍一张店里干净整齐的环境或正在打包/准备的真实画面，最容易赢信任",
     ]
 
@@ -1761,7 +1761,7 @@ def credit_guide(c):
         "copy": int(rates.get("copy", 0)),
         "poster": int(rates.get("poster", 4)),
         "video": int(rates.get("video", 12)),
-        "knowledgeVisual": knowledge_model_art.credit_cost(rates, "knowledge_comic"),
+        "knowledgeVisual": knowledge_model_art.credit_cost(rates, "story_single"),
         "knowledgeVisualModel": route[1]["model"] if route else "",
     }
 
@@ -1777,13 +1777,12 @@ def convert_actions_for(mode, role, rates=None):
     copy_cost = int(r.get("copy", 0))
     poster_cost = int(r.get("poster", 4))
     video_cost = int(r.get("video", 12))
-    kcard_cost = knowledge_model_art.credit_cost(r, "knowledge_card")
-    kcomic_cost = knowledge_model_art.credit_cost(r, "knowledge_comic")
-    kdiag_cost = knowledge_model_art.credit_cost(r, "knowledge_diagram")
+    story_cost = knowledge_model_art.credit_cost(r, "story_single")
     if mode == "sales_coach":
         return [
             {"kind": "copy", "cost": copy_cost, "label": f"转成朋友圈配文 · {_cost_tag(copy_cost)}"},
-            {"kind": "poster", "cost": poster_cost, "label": f"配张科普图 · {_cost_tag(poster_cost)}"},
+            {"kind": "story_dialogue", "cost": story_cost, "label": f"门店对话小剧场 · {_cost_tag(story_cost)}"},
+            {"kind": "story_single", "cost": story_cost, "label": f"剧情科普单图 · {_cost_tag(story_cost)}"},
         ]
     if mode == "playbook":
         return [
@@ -1792,13 +1791,12 @@ def convert_actions_for(mode, role, rates=None):
             {"kind": "video", "cost": video_cost, "label": f"拍预热短片 · {_cost_tag(video_cost)}"},
         ]
     actions = [
-        {"kind": "knowledge_card", "cost": kcard_cost, "label": f"生成手绘干货卡 · {_cost_tag(kcard_cost)}"},
-        {"kind": "knowledge_comic", "cost": kcomic_cost, "label": f"画成四格漫画 · {_cost_tag(kcomic_cost)}"},
-        {"kind": "knowledge_diagram", "cost": kdiag_cost, "label": f"画成手绘图解 · {_cost_tag(kdiag_cost)}"},
-        {"kind": "knowledge_blueprint", "cost": 0, "label": "做蓝图信息图 · 免费"},
-        {"kind": "knowledge_series", "cost": 0, "label": "拆3张极简知识卡 · 免费"},
+        {"kind": "story_single", "cost": story_cost, "label": f"剧情科普单图 · {_cost_tag(story_cost)}"},
+        {"kind": "story_comic", "cost": story_cost, "label": f"四格小故事 · {_cost_tag(story_cost)}"},
+        {"kind": "story_series", "cost": story_cost, "label": f"3张连环故事图 · {_cost_tag(story_cost)}"},
+        {"kind": "story_contrast", "cost": story_cost, "label": f"反差对比剧情图 · {_cost_tag(story_cost)}"},
+        {"kind": "story_dialogue", "cost": story_cost, "label": f"门店对话小剧场 · {_cost_tag(story_cost)}"},
         {"kind": "knowledge_animation", "cost": video_cost + copy_cost, "label": f"做科普小动画 · {_cost_tag(video_cost + copy_cost)}"},
-        {"kind": "poster", "cost": poster_cost, "label": f"配张科普图 · {_cost_tag(poster_cost)}"},
         {"kind": "video", "cost": video_cost, "label": f"拍 15 秒口播 · {_cost_tag(video_cost)}"},
     ]
     if role != "solo_advisor":
@@ -2294,8 +2292,13 @@ def build_convert_brief(card, target_kind, profile):
         parts.append("活动步骤：" + "；".join(card["steps"][:3]))
     if card.get("complianceNotice") and card.get("riskLevel") in ("L2", "L3"):
         parts.append(f"合规底线：{card['complianceNotice']}")
-    kind_label = {"copy": "朋友圈配文", "poster": "科普宣传海报", "video": "15秒口播短视频"}[target_kind]
-    return f"请把下面内容制作成{kind_label}：" + " ".join(parts)
+    kind_label = {"copy": "朋友圈配文", "poster": "剧情故事科普图", "video": "15秒口播短视频"}[target_kind]
+    extra = (
+        " 画面要求：用有生活故事情节的人物互动或反差场景把道理演出来，文字极简点缀，严禁做成生硬的信息文字图、要点列表卡或数据图表。"
+        if target_kind == "poster" and card.get("mode") in ("knowledge", "sales_coach")
+        else ""
+    )
+    return f"请把下面内容制作成{kind_label}：" + " ".join(parts) + extra
 
 
 PLAN_ANGLES = [
@@ -2309,8 +2312,8 @@ PLAN_ANGLES = [
 
 
 PHOTO_TIPS_BY_ANGLE = {
-    "痛点科普": "图 1 放生成的干货知识卡，图 2 拍一张{s}细节近照",
-    "情景案例": "配一张平时真实工作/接待一角照片，或一张简洁文字卡片",
+    "痛点科普": "图 1 放生成的剧情科普图或四格小故事，图 2 拍一张{s}细节近照",
+    "情景案例": "配一张平时真实工作/接待一角照片，或一张门店对话小剧场图",
     "客户高频疑问": "手机近拍实物对比细节，直接对着光线拍清楚最有说服力",
     "产品/服务细节": "拍一张刚准备好的{s}特写，光线亮一点，别加厚滤镜",
     "专业观点": "自己手拿{s}拍 15 秒自然口播，或配一张手写要点便签照",
@@ -2374,7 +2377,7 @@ def _try_model_content_plan(industry, product, role, risk, days, start_date, foc
                 "angle": angle,
                 "title": title,
                 "brief": humanizer.humanize_text(str(src.get("brief") or title).strip()[:120]),
-                "photoTip": str(src.get("photoTip") or "配一张自然实拍近照或干货知识卡").strip()[:80],
+                "photoTip": str(src.get("photoTip") or "配一张自然实拍近照或剧情科普图").strip()[:80],
                 "suggestedKind": sk,
                 "consultMode": "sales_coach" if "疑问" in angle else "knowledge",
                 "assetId": None,
@@ -2441,7 +2444,7 @@ def _make_plan_item(day_index, start_date, angle_tuple, industry, product, role,
     if is_fictional and "虚构情景" not in title:
         title = "【虚构情景示例】" + title
 
-    photo_tip = PHOTO_TIPS_BY_ANGLE.get(angle_label, "配一张自然实拍照片或干货知识卡").format(s=subject)
+    photo_tip = PHOTO_TIPS_BY_ANGLE.get(angle_label, "配一张自然实拍照片或剧情科普图").format(s=subject)
     return {
         "day": day_index + 1,
         "date": target_date,

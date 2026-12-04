@@ -49,12 +49,30 @@ function turns(chat, seriesPage = {}) {
       if (kc) {
         const pages = Array.isArray(kc.pages) && kc.pages.length ? kc.pages : null;
         const idx = pages ? Math.min(Number(seriesPage[kc.id]) || 0, pages.length - 1) : 0;
+        const fmtAliases = {
+          knowledge_card: "story_single",
+          knowledge_diagram: "story_single",
+          knowledge_comic: "story_comic",
+          knowledge_series: "story_series",
+          knowledge_blueprint: "story_contrast",
+        };
+        const themeAliases = {
+          paper: "illustration",
+          minimal: "illustration",
+          swiss: "illustration",
+          warm: "film",
+          slate: "photo",
+          blueprint: "photo",
+        };
+        const rawFmt = kc.format || "story_single";
+        const rawTheme = kc.theme || "illustration";
         return {
           ...m,
           recalledText: (m.recalled || []).map((r) => r.name).join("、"),
           activePageIndex: idx,
           activePage: pages ? pages[idx] : kc,
-          isCraftTheme: kc.format === "knowledge_blueprint" || kc.format === "knowledge_series",
+          storyFormat: fmtAliases[rawFmt] || rawFmt,
+          storyTheme: themeAliases[rawTheme] || rawTheme,
         };
       }
       return {
@@ -474,7 +492,7 @@ Page({
     return this.act(async (valid) => {
       const res = await api.request("agent/consult/convert", "POST", {
         card,
-        targetKind: format || "knowledge_card",
+        targetKind: format || "story_single",
         theme,
         conversation: this.data.chat?.id || null,
       });
@@ -508,7 +526,7 @@ Page({
         api.request("agent/signals", "POST", { signalType: "download", kind: "knowledge" }).catch(() => {});
       }
       if (valid() && wx.showToast) {
-        wx.showToast({ title: post ? "已存干货图并复制配文" : "已保存到相册", icon: "none" });
+        wx.showToast({ title: post ? "已存故事图并复制配文" : "已保存到相册", icon: "none" });
       }
     });
   },

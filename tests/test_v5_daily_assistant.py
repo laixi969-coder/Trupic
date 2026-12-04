@@ -695,19 +695,20 @@ class DailyAssistantV51Tests(TestCase):
         self.assertIn("简短", next_c.json["card"].get("learnedHabitHint", ""))
         self.assertTrue(len(next_c.json["card"].get("photoPairing", [])) >= 2)
 
-        # 5. Free 3:4 Knowledge Card PNG generation (0 production credits)
+        # 5. Story-driven 3:4 Knowledge visual generation (legacy alias normalizes cleanly)
         kc_res = post(
             self.c,
             "agent/consult/convert",
             card=next_c.json["card"],
-            targetKind="knowledge_card",
-            theme="warm",
+            targetKind="story_single",
+            theme="film",
             conversation=cid,
         )
         self.assertEqual(kc_res.status_code, 200, kc_res.json)
         self.assertEqual(self.credits(), before_credits)
         kc = kc_res.json["knowledgeCard"]
-        self.assertEqual(kc["theme"], "warm")
+        self.assertEqual(kc["format"], "story_single")
+        self.assertEqual(kc["theme"], "film")
         img_resp = self.c.get(kc["imageUrl"])
         self.assertEqual(img_resp.status_code, 200)
         self.assertEqual(img_resp.mimetype, "image/png")

@@ -1,4 +1,4 @@
-"""Illustrated editions of an existing knowledge card. Keep the approved facts on the page."""
+"""Story-driven illustrated editions of an existing knowledge card. Keep the approved facts in concrete life scenes."""
 
 import re
 
@@ -6,113 +6,148 @@ from .design import visual_requests
 from .sketch import INK, Sketch
 from .store import DATA, ident
 
-COMIC = "knowledge_comic"
-DIAGRAM = "knowledge_diagram"
-BLUEPRINT = "knowledge_blueprint"
-SERIES = "knowledge_series"
+STORY_SINGLE = "story_single"
+STORY_COMIC = "story_comic"
+STORY_SERIES = "story_series"
+STORY_CONTRAST = "story_contrast"
+STORY_DIALOGUE = "story_dialogue"
 ANIMATION = "knowledge_animation"
+
+# Backward-compatible aliases so legacy callers / saved links route cleanly into story formats.
+COMIC = STORY_COMIC
+DIAGRAM = STORY_SINGLE
+BLUEPRINT = STORY_CONTRAST
+SERIES = STORY_SERIES
+
+STORY_FORMATS = (
+    STORY_SINGLE,
+    STORY_COMIC,
+    STORY_SERIES,
+    STORY_CONTRAST,
+    STORY_DIALOGUE,
+)
+
+FORMAT_ALIASES = {
+    "knowledge_card": STORY_SINGLE,
+    "knowledge_diagram": STORY_SINGLE,
+    "knowledge_comic": STORY_COMIC,
+    "knowledge_series": STORY_SERIES,
+    "knowledge_blueprint": STORY_CONTRAST,
+}
+
 LABELS = {
-    COMIC: "问答漫画",
-    DIAGRAM: "手绘图解",
-    BLUEPRINT: "蓝图信息图",
-    SERIES: "系列知识卡",
+    STORY_SINGLE: "剧情科普单图",
+    STORY_COMIC: "四格小故事",
+    STORY_SERIES: "3张连环故事图",
+    STORY_CONTRAST: "反差对比剧情图",
+    STORY_DIALOGUE: "门店对话小剧场",
     ANIMATION: "科普小动画",
 }
-CRAFT_FORMATS = {BLUEPRINT, SERIES}
+
+STYLES = ("illustration", "photo", "film")
+STYLE_LABELS = {
+    "illustration": "手绘插画",
+    "photo": "生活实拍感",
+    "film": "复古胶片感",
+}
+DEFAULT_STYLE_BY_FORMAT = {
+    STORY_SINGLE: "illustration",
+    STORY_COMIC: "illustration",
+    STORY_SERIES: "illustration",
+    STORY_CONTRAST: "photo",
+    STORY_DIALOGUE: "photo",
+}
+THEME_ALIASES = {
+    "paper": "illustration",
+    "minimal": "illustration",
+    "swiss": "illustration",
+    "warm": "film",
+    "slate": "photo",
+    "blueprint": "photo",
+}
+
 MERCHANT_NOTE = "可结合本店真实商品、价格与服务细节微调，不编造未确认的优惠。"
+
+# Story-first fallback palettes (used only when no AI image model is configured).
 PALETTES = {
-    "paper": ("#faf4e5", "#36624e", "#dce7c6", "#efce9e"),
-    "warm": ("#fff4e4", "#94492d", "#f5ddad", "#edbfaf"),
-    "slate": ("#f0f4f2", "#37566b", "#d9e6e8", "#dddec0"),
+    "illustration": ("#faf4e5", "#36624e", "#dce7c6", "#efce9e"),
+    "photo": ("#f2f4f2", "#2f4e5d", "#d8e3e6", "#e7dfd1"),
+    "film": ("#fdf2e4", "#91452b", "#f3d8a8", "#e8b9a5"),
 }
-CRAFT_PALETTES = {
-    "blueprint": {
-        "bg": "#0e2943",
-        "grid": "#183e63",
-        "panel": "#133556",
-        "border": "#366692",
-        "ink": "#f1f7fc",
-        "muted": "#9ec2e0",
-        "accent": "#4cc9f0",
-        "highlight": "#f5b731",
-        "tag": "BLUEPRINT · 工程蓝图",
-        "titleRole": "serif",
-        "gridStep": 60,
-    },
-    "swiss": {
-        "bg": "#f7f7f4",
-        "grid": "",
-        "panel": "#efefea",
-        "border": "#181818",
-        "ink": "#111111",
-        "muted": "#585852",
-        "accent": "#002fa7",
-        "highlight": "#ff4d00",
-        "tag": "SWISS · 国际主义网格",
-        "titleRole": "body",
-        "gridStep": 0,
-    },
-    "minimal": {
-        "bg": "#f8f5ee",
-        "grid": "",
-        "panel": "#efeae0",
-        "border": "#cfc6b8",
-        "ink": "#1e1b18",
-        "muted": "#6c6358",
-        "accent": "#8c4a2f",
-        "highlight": "#2d5a47",
-        "tag": "MINIMAL · 极简知识卡",
-        "titleRole": "serif",
-        "gridStep": 0,
-    },
-}
+
 FORMATS = (
     (
         ANIMATION,
         re.compile(
-            r"(?:科普|图解|手绘|白板|漫画|知识点).{0,5}(?:动画|短片|视频)|动画.{0,5}(?:科普|图解|讲解)"
+            r"(?:科普|图解|手绘|白板|漫画|故事|知识点).{0,5}(?:动画|短片|视频)|动画.{0,5}(?:科普|图解|讲解|故事)"
         ),
     ),
     (
-        BLUEPRINT,
+        STORY_SERIES,
         re.compile(
-            r"蓝图信息图|科普信息图|蓝图(?:科普|图解|数据)|(?:把|将).{0,14}(?:做成|画成|生成)信息图|信息图.{0,8}(?:注明来源|比例)"
-        ),
-    ),
-    (
-        SERIES,
-        re.compile(
-            r"(?:拆成|做成|分成).{0,8}(?:[2-9]|两|三|四|五|多)张.{0,8}知识卡|系列知识卡|极简知识卡|(?:minimal|swiss).{0,10}知识卡",
+            r"(?:拆成|做成|分成|画成|生成).{0,8}(?:[2-9]|两|三|四|五|多)张.{0,8}(?:连环|故事|知识卡|图文)|"
+            r"连环故事图?|连环画|系列知识卡|极简知识卡|(?:minimal|swiss).{0,10}知识卡",
             re.I,
         ),
     ),
     (
-        COMIC,
+        STORY_CONTRAST,
         re.compile(
-            r"四格漫画|科普漫画|漫画科普|问答漫画|漫画.{0,7}(?:解释|科普|讲|介绍)|"
+            r"反差对比|对比剧情|踩坑对比|前后对比图|蓝图信息图|科普信息图|蓝图(?:科普|图解|数据)|"
+            r"(?:把|将).{0,14}(?:做成|画成|生成)(?:对比图|信息图)|信息图.{0,8}(?:注明来源|比例)"
+        ),
+    ),
+    (
+        STORY_DIALOGUE,
+        re.compile(
+            r"门店对话|对话小剧场|小剧场|对话剧场|一问一答(?:场景|图)"
+        ),
+    ),
+    (
+        STORY_COMIC,
+        re.compile(
+            r"四格小故事|四格漫画|科普漫画|漫画科普|问答漫画|漫画.{0,7}(?:解释|科普|讲|介绍)|"
             r"(?:知识点?|科普|步骤).{0,8}(?:做成|画成|用)漫画|把(?:这|上面|刚才|它).{0,8}画成漫画"
         ),
     ),
     (
-        DIAGRAM,
+        STORY_SINGLE,
         re.compile(
-            r"手绘(?:科普|图解|步骤图|流程图|知识图)|图解科普|科普图解|用图解.{0,6}(?:解释|讲|画)"
+            r"剧情科普|剧情单图|故事科普图|手绘(?:干货卡|科普|图解|步骤图|流程图|知识图)|"
+            r"干货知识卡|图解科普|科普图解|用图解.{0,6}(?:解释|讲|画)"
         ),
     ),
 )
 
-_METRIC_RE = re.compile(
-    r"(\d+(?:\.\d+)?)\s*(%|％|倍|分钟|小时|天|年|度|℃|°C|克|g|ml|毫升|元|cm|mm|米|公里|万|亿)",
-    re.I,
-)
-_UNIT_NORM = {
-    "％": "%",
-    "℃": "°C",
-    "度": "°C",
-    "°c": "°C",
-    "克": "g",
-    "毫升": "ml",
-}
+
+def normalize_format(kind):
+    raw = (kind or "").strip()
+    if raw in FORMAT_ALIASES:
+        return FORMAT_ALIASES[raw]
+    return raw
+
+
+def is_story_format(kind):
+    return normalize_format(kind) in STORY_FORMATS
+
+
+def is_knowledge_visual(kind):
+    norm = normalize_format(kind)
+    return norm in STORY_FORMATS or norm == ANIMATION
+
+
+def format_label(kind):
+    norm = normalize_format(kind)
+    return LABELS.get(norm, LABELS[STORY_SINGLE])
+
+
+def normalize_theme(kind, theme=None):
+    raw = (theme or "").strip().lower()
+    if raw in STYLES:
+        return raw
+    if raw in THEME_ALIASES:
+        return THEME_ALIASES[raw]
+    return default_theme(kind)
 
 
 def requested_format(text):
@@ -123,16 +158,16 @@ def requested_format(text):
 
 
 def default_theme(kind, query=""):
+    norm = normalize_format(kind)
     positive = visual_requests(query or "")
-    if kind in CRAFT_FORMATS:
-        if re.search(r"swiss|瑞士", positive, re.I):
-            return "swiss"
-        if re.search(r"蓝图|blueprint", positive, re.I):
-            return "blueprint"
-        if re.search(r"minimal|极简|留白", positive, re.I):
-            return "minimal"
-        return "blueprint" if kind == BLUEPRINT else "minimal"
-    return "paper"
+    if positive:
+        if re.search(r"实拍|剧照|摄影|纪实|真实场景|生活实拍", positive, re.I):
+            return "photo"
+        if re.search(r"胶片|复古|电影感|怀旧|film", positive, re.I):
+            return "film"
+        if re.search(r"手绘|插画|漫画|绘本|水彩", positive, re.I):
+            return "illustration"
+    return DEFAULT_STYLE_BY_FORMAT.get(norm, "illustration")
 
 
 def supplied_card(query):
@@ -161,7 +196,7 @@ def card_content(card):
     def field(key, limit):
         value = card.get(key) or ""
         if not isinstance(value, str) or len(value) > limit:
-            raise ValueError("知识卡文字过长或格式有误，请精简后再制作。")
+            raise ValueError("内容文字过长或格式有误，请精简后再制作。")
         return value.strip()
 
     title = field("headline", 180) or field("title", 180)
@@ -177,7 +212,6 @@ def card_content(card):
         raise ValueError("请先提供科普主题和至少一个要点。")
     if any(not isinstance(p, str) or not p.strip() for p in points):
         raise ValueError("科普要点需要使用文字。")
-    # The question occupies the first panel. Group extra related sentences without dropping facts.
     groups = min(len(points), 3)
     points = [
         " ".join(
@@ -187,7 +221,7 @@ def card_content(card):
     ]
     if any(len(p) > 300 for p in points):
         raise ValueError("每个科普要点请使用 1–300 字的文字。")
-    question = field("painPoint", 400) or field("title", 180) or title
+    question = field("painPoint", 400) or field("customerConcern", 400) or field("title", 180) or title
     notice = field("complianceNotice", 350)
     if notice == MERCHANT_NOTE:
         notice = field("sourceCaption", 220)
@@ -197,39 +231,10 @@ def card_content(card):
         "title": title,
         "question": question,
         "points": points,
+        "sayDirectly": field("sayDirectly", 400),
         "fictional": bool(card.get("isFictionalCase")),
         "notice": notice,
     }
-
-
-def extract_metrics(points):
-    """Extract comparable numeric values with the same unit so chart bars stay mathematically truthful."""
-    buckets = {}
-    for idx, text in enumerate(points):
-        m = _METRIC_RE.search(text)
-        if not m:
-            continue
-        val = float(m.group(1))
-        if val <= 0:
-            continue
-        raw_unit = m.group(2)
-        unit = _UNIT_NORM.get(raw_unit.lower(), _UNIT_NORM.get(raw_unit, raw_unit))
-        label_head, sep, _ = text.partition("：")
-        if not sep:
-            label_head, sep, _ = text.partition(":")
-        label = (label_head if sep and len(label_head) <= 14 else text[:12]).strip(" ，。；：:")
-        display = f"{int(val) if val.is_integer() else val}{unit}"
-        buckets.setdefault(unit, []).append(
-            {"index": idx, "label": label or f"要点 {idx + 1}", "value": val, "unit": unit, "display": display}
-        )
-    best = max(buckets.values(), key=len, default=[])
-    if len(best) < 2:
-        return []
-    peak = max(item["value"] for item in best)
-    return [
-        {**item, "ratio": round(item["value"] / peak, 4)}
-        for item in best
-    ]
 
 
 def _subject(words, context, default):
@@ -253,6 +258,15 @@ def _subject(words, context, default):
     return default
 
 
+def _short_caption(text, limit=18):
+    clean = re.sub(r"\s+", " ", (text or "").strip())
+    for sep in ("：", ":", "。", "！", "？", "；"):
+        head, found, _ = clean.partition(sep)
+        if found and 4 <= len(head.strip()) <= limit:
+            return head.strip()
+    return clean[:limit]
+
+
 def _footer(page, content, shop, y, w, h, color=INK, rule_color=INK):
     notice = content["notice"] or shop
     if content["fictional"] and "虚构情景示例" not in notice:
@@ -266,16 +280,18 @@ def _footer(page, content, shop, y, w, h, color=INK, rule_color=INK):
 def _comic(page, content, colors, top, bottom):
     paper, _accent, sage, clay = colors
     items = [content["question"], *content["points"]]
-    rows = (len(items) + 1) // 2
+    while len(items) < 4:
+        items.append(content["title"])
+    items = items[:4]
+    rows = 2
     gap, left, width = 14, 50, 800
     cell_w = (width - gap) / 2
     cell_h = (bottom - top - gap * (rows - 1)) / rows
     for i, words in enumerate(items):
         x, y = left + (i % 2) * (cell_w + gap), top + (i // 2) * (cell_h + gap)
-        w = width if len(items) % 2 and i == len(items) - 1 else cell_w
         page.layer(f"panel-{i + 1}")
-        page.rect(x, y, w, cell_h, (sage, clay, "#f0dfba", "#cddcd3")[i], INK, 3)
-        bx, by, bw, bh = x + 15, y + 16, w - 30, cell_h * 0.43
+        page.rect(x, y, cell_w, cell_h, (sage, clay, "#f0dfba", "#cddcd3")[i], INK, 3)
+        bx, by, bw, bh = x + 15, y + 16, cell_w - 30, cell_h * 0.40
         tail = bx + bw * (0.28 if i % 2 == 0 else 0.67)
         page.path(
             [
@@ -292,255 +308,120 @@ def _comic(page, content, colors, top, bottom):
             INK,
             2,
         )
-        page.text(words, (bx + 13, by + 7, bx + bw - 13, by + bh - 7), 30)
+        page.text(words, (bx + 13, by + 7, bx + bw - 13, by + bh - 7), 28)
         ay = by + bh + 14
         ah = cell_h - (ay - y) - 9
         if i == 0:
-            page.art("reader", (x + w * 0.16, ay, w * 0.72, ah))
+            page.art("reader", (x + cell_w * 0.16, ay, cell_w * 0.72, ah))
         elif i == 2:
             page.art(
-                _subject(words, content["title"], "lens"),
-                (x + w * 0.14, ay, w * 0.72, ah),
+                _subject(words, content["title"], "cup"),
+                (x + cell_w * 0.14, ay, cell_w * 0.72, ah),
             )
         else:
-            page.art("guide", (x + w * 0.02, ay, w * 0.57, ah))
+            page.art("guide", (x + cell_w * 0.02, ay, cell_w * 0.57, ah))
             page.art(
-                _subject(words, content["title"], "notes"),
-                (x + w * 0.54, ay + ah * 0.14, w * 0.44, ah * 0.78),
+                _subject(words, content["title"], "leaf"),
+                (x + cell_w * 0.54, ay + ah * 0.14, cell_w * 0.44, ah * 0.78),
             )
 
 
-def _diagram(page, content, colors, top, bottom):
-    _, accent, sage, clay = colors
-    points = content["points"]
-    row_h = (bottom - top) / len(points)
-    for i, words in enumerate(points):
-        y = top + i * row_h
-        page.layer(f"point-{i + 1}")
-        page.rect(52, y + 8, 248, row_h - 17, sage if i % 2 == 0 else clay)
-        page.art(
-            _subject(words, content["title"], ("lens", "notes", "tag")[i]),
-            (54, y + 16, 242, row_h - 32),
-        )
-        if i != len(points) - 1:
-            page.path(
-                [(175, y + row_h - 7), (177, y + row_h + 12)], stroke=accent, weight=3
-            )
-        page.path(
-            [(284, y + row_h * 0.50), (305, y + row_h * 0.48), (324, y + row_h * 0.48)],
-            stroke=accent,
-            weight=3,
-        )
-        label, sep, body = words.partition("：")
-        if sep and len(label) <= 22:
-            page.text(
-                label, (344, y + 16, 842, y + row_h * 0.35), 34, accent, role="serif"
-            )
-            page.text(body, (344, y + row_h * 0.35, 842, y + row_h - 20), 29)
-        else:
-            page.text(words, (344, y + 17, 842, y + row_h - 18), 33)
-        if i != len(points) - 1:
-            page.rect(344, y + row_h, 494, 1, accent)
+def _story_single(page, content, colors, top, bottom):
+    paper, accent, sage, clay = colors
+    frame_h = bottom - top
+    page.layer("story-scene")
+    page.rect(50, top, 800, frame_h - 160, sage, INK, 3)
+    page.art("reader", (92, top + 46, 320, frame_h - 240))
+    page.art("guide", (446, top + 46, 320, frame_h - 240))
+    page.art(_subject(" ".join(content["points"]), content["title"], "cup"), (320, top + 200, 260, 260))
+    # Minimal story subtitle bar at the bottom of the frame
+    bar_y = bottom - 146
+    page.rect(50, bar_y, 800, 140, paper, accent, 2)
+    caption = _short_caption(content["points"][0] if content["points"] else content["question"], 26)
+    page.text(caption, (74, bar_y + 18, 826, bar_y + 124), 34, accent, role="serif")
 
 
-def _draw_blueprint_grid(page, style):
-    if not style["grid"] or not style["gridStep"]:
-        return
-    page.layer("grid")
-    step = style["gridStep"]
-    for x in range(step, 900, step):
-        page.path([(x, 36), (x, 1164)], stroke=style["grid"], weight=1)
-    for y in range(step, 1200, step):
-        page.path([(36, y), (864, y)], stroke=style["grid"], weight=1)
-    # Architectural double frame + registration marks
-    page.rect(32, 32, 836, 1136, "none", style["border"], 2)
-    page.rect(40, 40, 820, 1120, "none", style["grid"], 1)
-    for cx, cy in ((32, 32), (868, 32), (32, 1168), (868, 1168)):
-        page.path([(cx - 10, cy), (cx + 10, cy)], stroke=style["accent"], weight=2)
-        page.path([(cx, cy - 10), (cx, cy + 10)], stroke=style["accent"], weight=2)
+def _story_contrast(page, content, colors, top, bottom):
+    paper, accent, sage, clay = colors
+    gap = 20
+    half_h = (bottom - top - gap) / 2
+    wrong_line = content["question"]
+    right_line = content["points"][0] if content["points"] else content["title"]
+
+    page.layer("contrast-before")
+    page.rect(50, top, 800, half_h, clay, INK, 3)
+    page.rect(70, top + 18, 176, 46, INK)
+    page.text("踩坑现场", (76, top + 23, 240, top + 59), 24, paper, align="center")
+    page.art("reader", (76, top + 76, 320, half_h - 92))
+    page.text(wrong_line, (414, top + 84, 826, top + half_h - 22), 30, INK)
+
+    y2 = top + half_h + gap
+    page.layer("contrast-after")
+    page.rect(50, y2, 800, half_h, sage, INK, 3)
+    page.rect(70, y2 + 18, 176, 46, accent)
+    page.text("懂行做法", (76, y2 + 23, 240, y2 + 59), 24, paper, align="center")
+    page.art("guide", (76, y2 + 76, 320, half_h - 92))
+    page.text(right_line, (414, y2 + 84, 826, y2 + half_h - 22), 30, INK)
 
 
-def _blueprint(page, content, style, shop):
-    _draw_blueprint_grid(page, style)
-    page.layer("heading")
-    page.text(style["tag"], (60, 56, 540, 92), 22, style["accent"], role="numeric")
-    page.text("FIG.01 · 比例核对", (560, 56, 840, 92), 22, style["muted"], role="numeric", align="right")
-    page.rect(60, 96, 780, 2, style["accent"])
-    page.text(content["title"], (60, 112, 840, 232), 54, style["ink"], role="serif")
-
-    metrics = extract_metrics(content["points"])
-    body_top = 250
-    if metrics:
-        page.layer("data-scale")
-        chart_h = 264
-        page.rect(60, body_top, 780, chart_h, style["panel"], style["border"], 2)
-        page.text(
-            f"DATA SCALE · 实值比例对照（单位：{metrics[0]['unit']}）",
-            (82, body_top + 16, 818, body_top + 48),
-            21,
-            style["highlight"],
-            role="numeric",
-        )
-        bar_left, bar_max_w = 276, 420
-        for frac in (0.0, 0.5, 1.0):
-            tx = bar_left + bar_max_w * frac
-            page.path([(tx, body_top + 56), (tx, body_top + chart_h - 18)], stroke=style["border"], weight=1)
-        row_step = (chart_h - 74) / len(metrics)
-        for i, item in enumerate(metrics):
-            ry = body_top + 60 + i * row_step
-            bh = max(20, min(32, row_step * 0.52))
-            bw = max(12, round(bar_max_w * item["ratio"]))
-            fill = style["highlight"] if item["ratio"] >= 0.999 else style["accent"]
-            page.text(item["label"], (82, ry, bar_left - 14, ry + bh + 6), 24, style["ink"])
-            page.rect(bar_left, ry + 2, bw, bh, fill)
-            page.text(
-                item["display"],
-                (bar_left + bw + 12, ry - 2, 822, ry + bh + 6),
-                25,
-                style["highlight"] if item["ratio"] >= 0.999 else style["ink"],
-                role="numeric",
-            )
-        body_top += chart_h + 24
-    else:
-        page.layer("hero-anchor")
-        page.rect(60, body_top, 780, 112, style["panel"], style["border"], 2)
-        page.rect(60, body_top, 8, 112, style["highlight"])
-        page.text("CORE QUESTION · 核心问题", (86, body_top + 14, 820, body_top + 42), 19, style["highlight"], role="numeric")
-        page.text(content["question"], (86, body_top + 44, 820, body_top + 100), 30, style["ink"])
-        body_top += 136
-
-    points = content["points"]
-    footer_top = 1044
-    slot_h = (footer_top - 16 - body_top) / len(points)
-    for i, words in enumerate(points):
-        y = body_top + i * slot_h
-        page.layer(f"logic-{i + 1}")
-        page.rect(60, y + 6, 780, slot_h - 14, style["panel"], style["border"], 1)
-        page.rect(60, y + 6, 92, slot_h - 14, style["accent"] if i == 0 else style["border"])
-        num_color = style["bg"] if i == 0 else style["ink"]
-        page.text(f"0{i + 1}", (66, y + 14, 146, y + slot_h - 16), 44, num_color, role="numeric", align="center")
-        if i < len(points) - 1:
-            page.path([(106, y + slot_h - 8), (106, y + slot_h + 8)], stroke=style["highlight"], weight=3)
-        label, sep, detail = words.partition("：")
-        if not sep:
-            label, sep, detail = words.partition(":")
-        if sep and len(label) <= 22:
-            page.text(label, (172, y + 16, 822, y + min(76, slot_h * 0.38)), 31, style["highlight"], role="serif")
-            page.text(detail.strip(), (172, y + min(72, slot_h * 0.36), 822, y + slot_h - 16), 27, style["ink"])
-        else:
-            page.text(words, (172, y + 18, 822, y + slot_h - 18), 29, style["ink"])
-
-    # Architectural titleblock footer with source attribution
-    page.layer("source")
-    page.rect(60, footer_top, 780, 96, style["panel"], style["border"], 2)
-    page.path([(624, footer_top), (624, footer_top + 96)], stroke=style["border"], weight=2)
-    source_line = content["notice"] or shop or "资料整理自商家已确认科普要点"
-    if content["fictional"] and "虚构情景示例" not in source_line:
-        source_line = "虚构情景示例 · " + source_line
-    page.text("SOURCE & SCOPE · 来源与适用说明", (78, footer_top + 10, 610, footer_top + 34), 17, style["accent"], role="numeric")
-    page.text(source_line, (78, footer_top + 36, 610, footer_top + 88), 22, style["muted"])
-    page.text("TRUPIC", (640, footer_top + 14, 826, footer_top + 46), 24, style["highlight"], role="numeric")
-    page.text("比例与来源已核对", (640, footer_top + 50, 826, footer_top + 86), 20, style["muted"])
-    return metrics
+def _story_dialogue(page, content, colors, top, bottom):
+    paper, accent, sage, clay = colors
+    frame_h = bottom - top
+    page.layer("dialogue-scene")
+    page.rect(50, top, 800, frame_h, sage, INK, 3)
+    # Customer speech bubble (top-left)
+    page.rect(76, top + 28, 520, 144, paper, INK, 2)
+    page.text(f"顾客：{_short_caption(content['question'], 26)}", (96, top + 44, 578, top + 158), 28, INK)
+    # Merchant reply bubble (mid-right)
+    reply = content.get("sayDirectly") or (content["points"][0] if content["points"] else content["title"])
+    page.rect(256, top + 206, 568, 168, clay, accent, 2)
+    page.text(f"老板：{_short_caption(reply, 34)}", (276, top + 222, 806, top + 360), 28, INK)
+    # Two characters with tangible prop
+    art_y = top + 402
+    art_h = bottom - art_y - 22
+    page.art("reader", (76, art_y, 310, art_h))
+    page.art(_subject(reply, content["title"], "cup"), (340, art_y + 40, 210, art_h - 60))
+    page.art("guide", (516, art_y, 310, art_h))
 
 
-def _split_heading_body(text):
-    for sep in ("：", ":", "——"):
-        head, found, tail = text.partition(sep)
-        if found and 2 <= len(head.strip()) <= 24 and tail.strip():
-            return head.strip(), tail.strip()
-    if "。" in text:
-        head, _, tail = text.partition("。")
-        if 4 <= len(head.strip()) <= 28 and tail.strip():
-            return head.strip(), tail.strip()
-    return text[:18], text
-
-
-def _series_cards_plan(content):
-    """Build exactly 3 single-focus cards from the confirmed knowledge points."""
+def _story_series_plan(content):
     pts = content["points"]
-    if len(pts) >= 3:
-        return [
-            {"index": 1, "label": "封面 · 重点 01", "mode": "lead", "point": pts[0]},
-            {"index": 2, "label": "重点 02", "mode": "point", "point": pts[1]},
-            {"index": 3, "label": "重点 03 · 总结", "mode": "closing", "point": pts[2]},
-        ]
-    if len(pts) == 2:
-        return [
-            {"index": 1, "label": "封面导读", "mode": "cover", "point": content["question"]},
-            {"index": 2, "label": "重点 01", "mode": "point", "point": pts[0]},
-            {"index": 3, "label": "重点 02 · 总结", "mode": "closing", "point": pts[1]},
-        ]
+    act1 = content["question"] or (pts[0] if pts else content["title"])
+    act2 = pts[0] if pts else content["title"]
+    act3 = pts[-1] if len(pts) > 1 else (content.get("sayDirectly") or content["title"])
     return [
-        {"index": 1, "label": "封面导读", "mode": "cover", "point": content["question"]},
-        {"index": 2, "label": "核心重点", "mode": "point", "point": pts[0]},
-        {"index": 3, "label": "行动与说明", "mode": "closing", "point": content["notice"] or pts[0]},
+        {"index": 1, "label": "第1幕 · 起因", "actor": "reader", "line": act1, "cue": "右滑看转折 →"},
+        {"index": 2, "label": "第2幕 · 转折", "actor": "compare", "line": act2, "cue": "右滑看结局 →"},
+        {"index": 3, "label": "第3幕 · 结局", "actor": "guide", "line": act3, "cue": "故事讲完 ✓"},
     ]
 
 
-def _render_series_card(page, content, style, shop, slot, total):
-    _draw_blueprint_grid(page, style)
+def _render_series_slide(page, content, colors, shop, slot, total):
+    paper, accent, sage, clay = colors
     idx = slot["index"]
-    mode = slot["mode"]
-    trole = style.get("titleRole", "serif")
     page.layer("header")
-    page.text(style["tag"], (64, 56, 580, 92), 22, style["accent"], role="numeric")
-    page.text(f"0{idx} / 0{total}", (640, 56, 836, 92), 26, style["highlight"], role="numeric", align="right")
-    page.rect(64, 98, 772, 2, style["border"])
+    page.text(f"{LABELS[STORY_SERIES]} · {slot['label']}", (50, 26, 660, 74), 26, accent)
+    page.text(f"0{idx} / 0{total}", (680, 26, 850, 74), 26, accent, align="right")
+    page.text(content["title"], (50, 80, 850, 194), 50, role="serif")
 
-    if mode == "cover":
-        page.layer("cover")
-        page.text("KNOWLEDGE SERIES", (64, 148, 836, 186), 24, style["muted"], role="numeric")
-        page.text(content["title"], (64, 200, 836, 470), 74, style["ink"], role=trole)
-        page.rect(64, 494, 132, 8, style["accent"])
-        page.text(slot["point"], (64, 532, 836, 700), 34, style["muted"])
-        page.rect(64, 730, 772, 286, style["panel"], style["border"], 1)
-        page.text("本组 3 张 · 每张只讲一个重点", (90, 754, 810, 796), 24, style["accent"])
-        for i, p in enumerate(content["points"]):
-            head, _ = _split_heading_body(p)
-            py = 810 + i * 64
-            page.text(f"0{i + 1}", (90, py, 146, py + 48), 28, style["highlight"], role="numeric")
-            page.text(head, (158, py, 810, py + 48), 28, style["ink"])
-    elif mode == "lead":
-        page.layer("lead-cover")
-        page.text(content["title"], (64, 134, 836, 356), 68, style["ink"], role=trole)
-        page.rect(64, 376, 772, 2, style["accent"])
-        head, detail = _split_heading_body(slot["point"])
-        page.text("01", (64, 412, 168, 526), 96, style["accent"], role="numeric")
-        page.text("本页唯一重点 · 01 / 03", (184, 444, 836, 486), 25, style["muted"])
-        page.text(head, (64, 548, 836, 670), 48, style["ink"], role=trole)
-        page.rect(64, 694, 772, 260, style["panel"], style["border"], 1)
-        page.rect(64, 694, 8, 260, style["highlight"])
-        page.text(detail, (100, 728, 808, 924), 38, style["ink"])
-        # Clean 3-step visual progress spine at bottom of content area
-        step_w = (772 - 24) / total
-        for i in range(total):
-            sx = 64 + i * (step_w + 12)
-            page.rect(sx, 992, step_w, 8, style["accent"] if i == idx - 1 else style["border"])
+    page.layer("story-panel")
+    fill = (clay, sage, "#f0dfba")[idx - 1]
+    page.rect(50, 212, 800, 620, fill, INK, 3)
+    if slot["actor"] == "compare":
+        page.art("reader", (84, 246, 290, 540))
+        page.art("guide", (520, 246, 290, 540))
+        page.art(_subject(slot["line"], content["title"], "cup"), (342, 340, 216, 260))
     else:
-        page.layer("focus-card")
-        page.text(content["title"], (64, 126, 836, 172), 28, style["muted"])
-        head, detail = _split_heading_body(slot["point"])
-        page.text(f"0{idx}", (64, 198, 224, 360), 132, style["accent"], role="numeric")
-        page.text(slot["label"], (236, 254, 836, 304), 28, style["muted"])
-        page.rect(64, 378, 124, 6, style["highlight"])
-        page.text(head, (64, 414, 836, 560), 54, style["ink"], role=trole)
-        page.rect(64, 590, 772, 340, style["panel"], style["border"], 1)
-        page.rect(64, 590, 8, 340, style["accent"])
-        page.text(detail, (104, 628, 804, 898), 40, style["ink"])
-        step_w = (772 - 24) / total
-        for i in range(total):
-            sx = 64 + i * (step_w + 12)
-            page.rect(sx, 992, step_w, 8, style["accent"] if i == idx - 1 else style["border"])
+        page.art(slot["actor"], (110, 242, 410, 550))
+        page.art(_subject(slot["line"], content["title"], "leaf"), (520, 340, 270, 340))
+
+    page.layer("subtitle")
+    page.rect(50, 854, 800, 188, paper, accent, 2)
+    page.text(slot["line"], (76, 874, 824, 1022), 31, INK)
 
     page.layer("footer")
-    page.rect(64, 1054, 772, 2, style["border"])
-    footer_left = content["notice"] or shop or "每张一个重点 · 字清易读"
-    if content["fictional"] and "虚构情景示例" not in footer_left:
-        footer_left = "虚构情景示例 · " + footer_left
-    right_cue = "右滑看下页 →" if idx < total else "收藏备用 ✓"
-    page.text(footer_left, (64, 1072, 628, 1146), 22, style["muted"])
-    page.text(right_cue, (640, 1076, 836, 1136), 24, style["accent"], align="right")
+    _footer(page, content, shop, 1074, 900, 1200)
+    page.text(slot["cue"], (620, 1084, 850, 1140), 22, accent, align="right")
 
 
 def _save_sketch(folder, page):
@@ -553,46 +434,28 @@ def _save_sketch(folder, page):
 
 
 def render_card(tenant, card, kind, profile=None, theme=None):
+    norm_kind = normalize_format(kind)
+    if norm_kind not in STORY_FORMATS:
+        norm_kind = STORY_SINGLE
+    resolved_theme = normalize_theme(norm_kind, theme)
     content = card_content(card)
     shop = (profile or {}).get("name", "")
     folder = DATA / tenant / "knowledge_cards"
     folder.mkdir(parents=True, exist_ok=True)
+    colors = PALETTES[resolved_theme]
 
-    if kind == BLUEPRINT:
-        if theme not in CRAFT_PALETTES:
-            theme = "blueprint"
-        style = CRAFT_PALETTES[theme]
-        page = Sketch((900, 1200), style["bg"])
-        proportions = _blueprint(page, content, style, shop)
-        cid, url, svg_url, draw_url = _save_sketch(folder, page)
-        return {
-            "id": cid,
-            "imageUrl": url,
-            "svgUrl": svg_url,
-            "drawingUrl": draw_url,
-            "format": kind,
-            "formatLabel": LABELS[kind],
-            "theme": theme,
-            "headline": content["title"],
-            "proportions": proportions,
-        }
-
-    if kind == SERIES:
-        if theme not in CRAFT_PALETTES:
-            theme = "minimal"
-        style = CRAFT_PALETTES[theme]
-        plan = _series_cards_plan(content)
+    if norm_kind == STORY_SERIES:
+        plan = _story_series_plan(content)
         pages = []
         for slot in plan:
-            page = Sketch((900, 1200), style["bg"])
-            _render_series_card(page, content, style, shop, slot, len(plan))
+            page = Sketch((900, 1200), colors[0])
+            _render_series_slide(page, content, colors, shop, slot, len(plan))
             cid, url, svg_url, draw_url = _save_sketch(folder, page)
-            head, _ = _split_heading_body(slot["point"])
             pages.append({
                 "id": cid,
                 "index": slot["index"],
                 "label": slot["label"],
-                "headline": head,
+                "headline": _short_caption(slot["line"], 22),
                 "imageUrl": url,
                 "svgUrl": svg_url,
                 "drawingUrl": draw_url,
@@ -603,25 +466,27 @@ def render_card(tenant, card, kind, profile=None, theme=None):
             "imageUrl": first["imageUrl"],
             "svgUrl": first["svgUrl"],
             "drawingUrl": first["drawingUrl"],
-            "format": kind,
-            "formatLabel": f"{LABELS[kind]}（{len(pages)}张）",
-            "theme": theme,
+            "format": STORY_SERIES,
+            "formatLabel": LABELS[STORY_SERIES],
+            "theme": resolved_theme,
+            "styleLabel": STYLE_LABELS[resolved_theme],
             "headline": content["title"],
             "pages": pages,
         }
 
-    if theme not in PALETTES:
-        theme = "paper"
-    colors = PALETTES[theme]
     page = Sketch((900, 1200), colors[0])
     page.layer("heading")
-    page.text(LABELS[kind], (50, 25, 840, 80), 27, colors[1])
-    page.text(content["title"], (48, 79, 850, 211), 58, role="serif")
+    page.text(f"{LABELS[norm_kind]} · {STYLE_LABELS[resolved_theme]}", (50, 25, 840, 80), 26, colors[1])
+    page.text(content["title"], (48, 79, 850, 211), 54, role="serif")
     bottom = 1072 if shop or content["notice"] or content["fictional"] else 1146
-    if kind == COMIC:
+    if norm_kind == STORY_COMIC:
         _comic(page, content, colors, 229, bottom)
+    elif norm_kind == STORY_CONTRAST:
+        _story_contrast(page, content, colors, 229, bottom)
+    elif norm_kind == STORY_DIALOGUE:
+        _story_dialogue(page, content, colors, 229, bottom)
     else:
-        _diagram(page, content, colors, 229, bottom)
+        _story_single(page, content, colors, 229, bottom)
     _footer(page, content, shop, 1096, 900, 1200)
     cid, url, svg_url, draw_url = _save_sketch(folder, page)
     return {
@@ -629,9 +494,10 @@ def render_card(tenant, card, kind, profile=None, theme=None):
         "imageUrl": url,
         "svgUrl": svg_url,
         "drawingUrl": draw_url,
-        "format": kind,
-        "formatLabel": LABELS[kind],
-        "theme": theme,
+        "format": norm_kind,
+        "formatLabel": LABELS[norm_kind],
+        "theme": resolved_theme,
+        "styleLabel": STYLE_LABELS[resolved_theme],
         "headline": content["title"],
     }
 
@@ -647,10 +513,10 @@ def storyboard(content, copy, duration):
         {
             "start": round(i * duration / len(words)),
             "end": round((i + 1) * duration / len(words)),
-            "camera": "手绘分镜逐笔展开",
+            "camera": "故事分镜逐幕展开",
             "line": line,
             "caption": "",
-            "purpose": "提出问题" if i == 0 else "解释要点",
+            "purpose": "抛出情景" if i == 0 else "展开剧情",
         }
         for i, line in enumerate(words)
     ]
