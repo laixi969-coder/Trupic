@@ -1115,9 +1115,13 @@
    ========================================================================== */
 
 .mp-wx-nav {
-  grid-template-columns: 44px 1fr auto;
+  grid-template-columns: minmax(64px, auto) 1fr auto;
   gap: 6px;
   padding: 0 10px;
+}
+
+.mp-back-btn {
+  white-space: nowrap;
 }
 
 .mp-wx-right-group {
@@ -1690,4 +1694,183 @@
 .mp-drawer-util-btn.active {
   background: rgba(240, 90, 34, 0.12);
   color: #c94110;
+}
+
+/* In-Phone Works Grid & Detail View */
+.mp-works-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.mp-works-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mp-work-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  background: #ffffff;
+  border: 1px solid rgba(20, 22, 28, 0.08);
+  border-radius: 12px;
+  overflow: hidden;
+  padding: 0;
+}
+
+.mp-work-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  background: #eff1f6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.mp-work-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mp-work-thumb-empty {
+  font-size: 13px;
+  font-weight: 600;
+  color: #6b717e;
+}
+
+.mp-work-kind {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(20, 21, 24, 0.72);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.mp-work-meta {
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mp-work-meta b {
+  font-size: 12.5px;
+  font-weight: 620;
+  color: #141518;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-work-meta small {
+  font-size: 11px;
+  color: #6b717e;
+}
+
+.mp-works-empty {
+  padding: 36px 16px;
+  text-align: center;
+  background: #ffffff;
+  border: 1px solid rgba(20, 22, 28, 0.08);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.mp-works-empty p {
+  margin: 0;
+  font-size: 13px;
+  color: #6b717e;
+}
+
+.mp-work-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mp-work-detail-media {
+  width: 100%;
+  max-height: 440px;
+  object-fit: contain;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid rgba(20, 22, 28, 0.08);
+}
+
+.mp-work-detail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mp-work-detail-head b {
+  font-size: 15px;
+  color: #141518;
+}
+
+.mp-work-detail-head small {
+  font-size: 11.5px;
+  color: #6b717e;
+  flex-shrink: 0;
+}
+
+.mp-work-detail-copy {
+  background: #ffffff;
+  border: 1px solid rgba(20, 22, 28, 0.08);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mp-work-detail-copy p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #141518;
+  white-space: pre-wrap;
+}
+
+.mp-work-detail-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.mp-work-dl-btn,
+.mp-work-edit-btn {
+  flex: 1;
+  height: 40px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.mp-work-dl-btn {
+  background: #141518;
+  color: #ffffff;
+}
+
+.mp-work-edit-btn {
+  background: #ffffff;
+  border: 1px solid rgba(20, 22, 28, 0.14);
+  color: #141518;
 }

@@ -672,7 +672,7 @@ module.exports = {
     },
     homeGoWorks() {
       this.setData({ homeDrawerOpen: false });
-      wx.navigateTo && wx.navigateTo({ url: "/pages/shop/shop" });
+      wx.switchTab && wx.switchTab({ url: "/pages/mine/mine" });
     },
     homeToggleLargeText() {
       const next = !this.data.homeLargeText;

@@ -120,6 +120,24 @@ export default function MiniProgramPreview({
   const [historyMatches, setHistoryMatches] = useState(null);
   const [showMemory, setShowMemory] = useState(false);
   const [showProfileEdit, setShowProfileEdit] = useState(false);
+  const [workFilter, setWorkFilter] = useState("all");
+  const [selectedWork, setSelectedWork] = useState(null);
+  const [loadingWork, setLoadingWork] = useState(false);
+
+  async function openWorkDetail(workId) {
+    if (!workId) return;
+    setLoadingWork(true);
+    setSelectedWork({ id: workId, loading: true });
+    try {
+      const full = await api("/works/" + encodeURIComponent(workId));
+      setSelectedWork(full);
+    } catch (e) {
+      setError(e.message || "暂时打不开这份作品");
+      setSelectedWork(null);
+    } finally {
+      setLoadingWork(false);
+    }
+  }
   useEffect(() => {
     const q = historyQuery.trim();
     if (!q) {
@@ -151,7 +169,8 @@ export default function MiniProgramPreview({
       return;
     }
     if (act.type === "open_works" || act.type === "open_work") {
-      setTab("mine");
+      setTab("works");
+      if (act.workId) openWorkDetail(act.workId);
       return;
     }
     if (act.type === "revise_work" && act.workRef) {
@@ -723,7 +742,19 @@ export default function MiniProgramPreview({
         {/* Authentic WeChat Mini Program Nav Bar */}
         <header className="mp-wx-nav">
           <div className="mp-wx-left">
-            {tab === "home" && (
+            {tab === "works" ? (
+              <button
+                type="button"
+                className="mp-back-btn"
+                onClick={() => {
+                  if (selectedWork) setSelectedWork(null);
+                  else setTab("home");
+                }}
+              >
+                <ChevronLeft size={19} />
+                返回
+              </button>
+            ) : tab === "home" && (
               <button
                 type="button"
                 className="mp-icon-nav-btn"
@@ -738,7 +769,9 @@ export default function MiniProgramPreview({
             )}
           </div>
           <div className="mp-wx-title">
-            {tab === "peer" ? (
+            {tab === "works" ? (
+              selectedWork ? selectedWork.title || "作品详情" : "我的作品"
+            ) : tab === "peer" ? (
               "灵感库"
             ) : tab === "mine" ? (
               "我的"
@@ -854,10 +887,11 @@ export default function MiniProgramPreview({
             </button>
             <button
               type="button"
-              className="mp-drawer-nav"
+              className={"mp-drawer-nav" + (tab === "works" ? " active" : "")}
               onClick={() => {
                 setShowHistory(false);
-                onGo("works");
+                setSelectedWork(null);
+                setTab("works");
               }}
             >
               <span className="mp-drawer-ico">
@@ -1705,6 +1739,153 @@ export default function MiniProgramPreview({
             </div>
           )}
 
+          {tab === "works" && (
+            <div className="mp-list-page mp-works-page">
+              {selectedWork ? (
+                <div className="mp-work-detail">
+                  {loadingWork || selectedWork.loading ? (
+                    <p className="mp-muted">正在加载作品详情…</p>
+                  ) : (() => {
+                    const ver =
+                      (selectedWork.versions || []).find((v) => v.n === selectedWork.current) ||
+                      (selectedWork.versions || []).slice(-1)[0] ||
+                      {};
+                    const copyContent = [ver.title, ver.body, ver.cta].filter(Boolean).join("\n\n");
+                    const imgSrc = ver.image || ver.preview || selectedWork.cover;
+                    return (
+                      <>
+                        {ver.video ? (
+                          <video className="mp-work-detail-media" src={ver.video} controls playsInline />
+                        ) : imgSrc ? (
+                          <img className="mp-work-detail-media" src={imgSrc} alt={selectedWork.title || "作品预览"} />
+                        ) : null}
+                        <div className="mp-work-detail-head">
+                          <b>{selectedWork.title || "未命名作品"}</b>
+                          <small>
+                            {({ poster: "海报", copy: "文案", video: "短片" })[selectedWork.kind] || "作品"} · V{selectedWork.current || 1}
+                          </small>
+                        </div>
+                        {copyContent && (
+                          <div className="mp-work-detail-copy">
+                            <p>{copyContent}</p>
+                            <button
+                              type="button"
+                              className="da-primary-btn da-compact-btn"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(copyContent).then(
+                                  () => tip?.("文案已复制"),
+                                  () => tip?.("请长按上方文字复制"),
+                                );
+                              }}
+                            >
+                              复制文案
+                            </button>
+                          </div>
+                        )}
+                        <div className="mp-work-detail-actions">
+                          {imgSrc && (
+                            <a
+                              className="mp-work-dl-btn"
+                              href={imgSrc}
+                              download={(selectedWork.title || "trupic-work") + ".png"}
+                            >
+                              保存图片
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            className="mp-work-edit-btn"
+                            onClick={() => {
+                              const title = selectedWork.title || "这份作品";
+                              setSelectedWork(null);
+                              setTab("home");
+                              send(`照着「${title}」再改一版`);
+                            }}
+                          >
+                            继续修改
+                          </button>
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
+              ) : (
+                <>
+                  <div className="mp-peer-head">
+                    <b>我的作品</b>
+                    <small>共 {data.works.length} 份成品，点开可保存或继续修改。</small>
+                  </div>
+                  <div className="mp-works-filters">
+                    {[
+                      ["all", "全部"],
+                      ["poster", "海报"],
+                      ["copy", "文案"],
+                      ["video", "短片"],
+                    ].map(([k, label]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        className={"mp-hist-chip" + (workFilter === k ? " active" : "")}
+                        onClick={() => setWorkFilter(k)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {(() => {
+                    const filtered = (data.works || []).filter(
+                      (w) => workFilter === "all" || w.kind === workFilter,
+                    );
+                    if (!filtered.length) {
+                      return (
+                        <div className="mp-works-empty">
+                          <p>{data.works.length ? "该分类下暂无作品" : "还没有做好的作品，去「今天」发一句话就能开始"}</p>
+                          <button
+                            type="button"
+                            className="da-primary-btn da-compact-btn"
+                            onClick={() => {
+                              setTab("home");
+                              setScreen("home");
+                            }}
+                          >
+                            去今天发一条
+                          </button>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="mp-works-grid">
+                        {filtered.map((w) => (
+                          <button
+                            key={w.id}
+                            type="button"
+                            className="mp-work-card"
+                            onClick={() => openWorkDetail(w.id)}
+                          >
+                            <div className="mp-work-thumb">
+                              {w.cover ? (
+                                <img src={w.cover} alt={w.title} loading="lazy" />
+                              ) : (
+                                <span className="mp-work-thumb-empty">文案</span>
+                              )}
+                              <span className="mp-work-kind">
+                                {({ poster: "海报", copy: "文案", video: "短片" })[w.kind] || "作品"}
+                              </span>
+                            </div>
+                            <div className="mp-work-meta">
+                              <b>{w.title}</b>
+                              <small>V{w.current || 1}</small>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </>
+              )}
+            </div>
+          )}
+
           {tab === "mine" && (
             <div className="mp-list-page">
               <div className="mp-mine-card">
@@ -1762,7 +1943,10 @@ export default function MiniProgramPreview({
                 <button
                   type="button"
                   className="mp-menu-row"
-                  onClick={() => onGo("works")}
+                  onClick={() => {
+                    setSelectedWork(null);
+                    setTab("works");
+                  }}
                 >
                   <span>我的作品（{data.works.length}）</span>
                   <ChevronRight size={15} />
@@ -1778,7 +1962,11 @@ export default function MiniProgramPreview({
                 <button
                   type="button"
                   className="mp-menu-row"
-                  onClick={() => onGo("profile")}
+                  onClick={() => {
+                    setTab("home");
+                    setScreen("home");
+                    setShowProfileEdit(true);
+                  }}
                 >
                   <span>店铺资料与行业标签</span>
                   <ChevronRight size={15} />
