@@ -3,14 +3,12 @@
 }
 .new {
   min-height: 44px;
-  color: #145b38;
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(18px) saturate(1.45);
-  -webkit-backdrop-filter: blur(18px) saturate(1.45);
-  border: 1px solid rgba(255, 255, 255, 0.88);
-  box-shadow: 0 4rpx 16rpx rgba(14, 38, 26, 0.06);
-  border-radius: 999rpx;
-  padding: 16rpx 26rpx;
+  color: #ffffff;
+  background: #191a1a;
+  border: 1px solid #191a1a;
+  box-shadow: none;
+  border-radius: 12rpx;
+  padding: 14rpx 24rpx;
 }
 .filter {
   white-space: nowrap;
@@ -18,7 +16,7 @@
 }
 .filter button {
   display: inline-block;
-  border-radius: 999rpx;
+  border-radius: 12rpx;
 }
 .grid {
   display: grid;
@@ -35,9 +33,10 @@
 .card image {
   display: block;
   width: 100%;
-  border-radius: 24rpx;
+  border-radius: 16rpx;
   height: calc(64vw - 46rpx);
-  box-shadow: 0 8rpx 24rpx rgba(14, 34, 24, 0.08);
+  border: 1px solid #e8e8e4;
+  box-shadow: none;
 }
 .name {
   font-weight: 650;

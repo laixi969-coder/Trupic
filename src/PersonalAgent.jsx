@@ -1477,7 +1477,7 @@ export default function PersonalAgent({
           <div className="pa-topbar-right">
             {home.consultQuota && (
               <span className="da-quota-badge">
-                还可免费问 <b>{home.consultQuota.remaining}</b> 次
+                免费 <b>{home.consultQuota.remaining}</b> 次
               </span>
             )}
             <button
@@ -1506,29 +1506,27 @@ export default function PersonalAgent({
         {showWelcome ? (
           <div className="pa-welcome-wrap">
             <div className="pa-welcome-inner">
-              <div className="pa-emblem">
-                <img src="/favicon.svg" alt="" />
-              </div>
-              <h1>
-                {greetingText(
-                  data.profile.name,
-                  home.businessRole,
-                  home.industry,
-                )}
-              </h1>
-
-              <div className="da-identity-strip">
-                <button
-                  type="button"
-                  className="da-identity-pill"
-                  disabled={!!busy || !ready}
-                  onClick={() => setEditingQuickProfile((v) => !v)}
-                >
-                  <span>
-                    {home.industry ? `${home.industry} · ${roleLabels[home.businessRole] || "门店老板"}` : "选择行业"}
-                  </span>
-                  {home.industry && <em>切换</em>}
-                </button>
+              <div className="min-hero-head">
+                <h1>
+                  {greetingText(
+                    data.profile.name,
+                    home.businessRole,
+                    home.industry,
+                  )}
+                </h1>
+                <div className="da-identity-strip">
+                  <button
+                    type="button"
+                    className="da-identity-pill"
+                    disabled={!!busy || !ready}
+                    onClick={() => setEditingQuickProfile((v) => !v)}
+                  >
+                    <span>
+                      {home.industry ? home.industry : "选择行业"}
+                    </span>
+                    {home.industry && <em>切换</em>}
+                  </button>
+                </div>
               </div>
 
               {((home.needsOnboarding && !onboardingDismissed) ||
@@ -1549,41 +1547,29 @@ export default function PersonalAgent({
                 />
               )}
 
-              {(() => {
-                const upcoming = (home.weekStrip || [])
-                  .slice(0, 5)
-                  .find((d) => d.badge && d.badge !== "周末");
-                if (!upcoming) return null;
-                return (
-                  <button
-                    type="button"
-                    className="da-node-banner"
-                    disabled={!!busy || !ready}
-                    title={upcoming.hint}
-                    onClick={() =>
-                      runConsult({
-                        mode: upcoming.mode || "knowledge",
-                        query: upcoming.query,
-                      })
-                    }
-                  >
-                    <span>
-                      📅 {upcoming.isToday ? "今天" : `${upcoming.shortDate} `}
-                      <b>{upcoming.badge}</b> · 准备节日内容
-                    </span>
-                    <ChevronRight size={14} />
-                  </button>
-                );
-              })()}
+              {composerEl}
 
-              <DailyRecommendations
-                recommendations={home.recommendations}
-                busy={!!busy || !ready}
-                onRefresh={refreshRecommendations}
-                onOpen={runConsult}
-                tip={tip}
-                onSignal={sendSignal}
-              />
+              {busy && (
+                <p className="agent-feedback" role="status">
+                  {busy === "send"
+                    ? "助理正在整理…"
+                    : busy === "refresh"
+                      ? "正在换一批推荐…"
+                      : busy === "upload"
+                        ? "正在上传照片…"
+                        : busy === "voice"
+                          ? "正在把语音转成文字…"
+                          : "正在处理…"}
+                </p>
+              )}
+              {error && (
+                <p className="error" role="alert">
+                  {error}{" "}
+                  {!ready && (
+                    <button onClick={() => location.reload()}>重新连接</button>
+                  )}
+                </p>
+              )}
 
               {(() => {
                 const scenarioList = home.scenarios?.length
@@ -1620,7 +1606,7 @@ export default function PersonalAgent({
                               }
                             }}
                           >
-                            <Icon size={15} />
+                            <Icon size={14} />
                             <span>{sc.label}</span>
                           </button>
                         );
@@ -1713,29 +1699,42 @@ export default function PersonalAgent({
                 );
               })()}
 
-              {composerEl}
+              {(() => {
+                const upcoming = (home.weekStrip || [])
+                  .slice(0, 5)
+                  .find((d) => d.badge && d.badge !== "周末");
+                if (!upcoming) return null;
+                return (
+                  <button
+                    type="button"
+                    className="da-node-banner"
+                    disabled={!!busy || !ready}
+                    title={upcoming.hint}
+                    onClick={() =>
+                      runConsult({
+                        mode: upcoming.mode || "knowledge",
+                        query: upcoming.query,
+                      })
+                    }
+                  >
+                    <span>
+                      <i className="da-node-dot" aria-hidden="true" />
+                      {upcoming.isToday ? "今天 " : `${upcoming.shortDate} `}
+                      <b>{upcoming.badge}</b> · 准备节日内容
+                    </span>
+                    <ChevronRight size={14} />
+                  </button>
+                );
+              })()}
 
-              {busy && (
-                <p className="agent-feedback" role="status">
-                  {busy === "send"
-                    ? "助理正在整理…"
-                    : busy === "refresh"
-                      ? "正在换一批推荐…"
-                      : busy === "upload"
-                        ? "正在上传照片…"
-                        : busy === "voice"
-                          ? "正在把语音转成文字…"
-                          : "正在处理…"}
-                </p>
-              )}
-              {error && (
-                <p className="error" role="alert">
-                  {error}{" "}
-                  {!ready && (
-                    <button onClick={() => location.reload()}>重新连接</button>
-                  )}
-                </p>
-              )}
+              <DailyRecommendations
+                recommendations={home.recommendations}
+                busy={!!busy || !ready}
+                onRefresh={refreshRecommendations}
+                onOpen={runConsult}
+                tip={tip}
+                onSignal={sendSignal}
+              />
 
               {home.pending && (
                 <button

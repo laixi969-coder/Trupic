@@ -727,14 +727,14 @@ export default function MiniProgramPreview({
                 >
                   <img src="/favicon.svg" alt="" />
                   <span>
-                    {home.industry ? `${home.industry} · ${roleLabels[home.businessRole] || "门店老板"}` : "选择行业"}
+                    {home.industry ? home.industry : "选择行业"}
                   </span>
                   {home.industry && <em>换</em>}
                 </button>
                 <div className="mp-home-actions">
                   {home.consultQuota && (
                     <span className="mp-quota-pill">
-                      还可免费问 {home.consultQuota.remaining}次
+                      免费 {home.consultQuota.remaining} 次
                     </span>
                   )}
                   <button
@@ -795,40 +795,73 @@ export default function MiniProgramPreview({
                 </div>
               )}
 
-              {(() => {
-                const upcoming = (home.weekStrip || [])
-                  .slice(0, 5)
-                  .find((d) => d.badge && d.badge !== "周末");
-                if (!upcoming) return null;
-                return (
+              {asset && (
+                <div className="mp-photo-box">
+                  <img src={asset.original} alt={asset.name} />
+                  <div>
+                    <span>{asset.name}</span>
+                    <button type="button" onClick={() => setAsset(null)}>
+                      移除
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="mp-compose-card">
+                {recipeDraft && <small>同款 · {recipeDraft.name}</small>}
+                <textarea
+                  ref={composerRef}
+                  rows={2}
+                  maxLength={1200}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder={
+                    asset
+                      ? "想用这张图做什么？"
+                      : "说说你的需求…"
+                  }
+                />
+                <ReferenceStylePicker assets={data.assets} references={references} onChange={setReferences} busy={busy} perform={run} refresh={refresh} />
+                <div className="mp-compose-foot">
                   <button
                     type="button"
-                    className="da-node-banner"
+                    className="mp-photo-btn"
                     disabled={!!busy}
-                    onClick={() =>
-                      runConsult({
-                        mode: upcoming.mode || "knowledge",
-                        query: upcoming.query,
-                      })
-                    }
+                    onClick={() => fileRef.current?.click()}
                   >
-                    <span>
-                      📅 {upcoming.isToday ? "今天" : `${upcoming.shortDate} `}
-                      <b>{upcoming.badge}</b> · 准备节日内容
-                    </span>
-                    <ChevronRight size={14} />
+                    <Camera size={16} />
+                    {asset ? "换图" : "发图"}
                   </button>
-                );
-              })()}
+                  <div className="mp-compose-right">
+                    <button
+                      type="button"
+                      className={"mp-voice-btn" + (recording ? " listening" : "")}
+                      disabled={!!busy}
+                      onClick={() => toggleVoice(false)}
+                    >
+                      {recording ? <Square size={14} /> : <Mic size={15} />}
+                      {recording ? "结束" : "说需求"}
+                    </button>
+                    <button
+                      type="button"
+                      className="mp-send-btn"
+                      disabled={!!busy || !(text.trim() || asset)}
+                      onClick={() => send()}
+                    >
+                      {busy === "send" ? (
+                        <LoaderCircle size={15} className="spin" />
+                      ) : (
+                        <>
+                          {asset && !text.trim() ? "做海报" : "发送"}
+                          <ArrowUp size={15} />
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
 
-              <DailyRecommendations
-                recommendations={home.recommendations}
-                busy={!!busy}
-                onRefresh={refreshRecs}
-                onOpen={runConsult}
-                tip={tip}
-                compact
-              />
+              {error && <p className="mp-error">{error}</p>}
 
               {home.scenarios?.length > 0 && (() => {
                 const selected = home.scenarios.find((s) => s.id === activeScenario);
@@ -850,7 +883,7 @@ export default function MiniProgramPreview({
                               setActiveScenario((cur) => (cur === sc.id ? "" : sc.id))
                             }
                           >
-                            <Icon size={14} />
+                            <Icon size={13} />
                             <span>{sc.label}</span>
                           </button>
                         );
@@ -949,6 +982,42 @@ export default function MiniProgramPreview({
                 );
               })()}
 
+              {(() => {
+                const upcoming = (home.weekStrip || [])
+                  .slice(0, 5)
+                  .find((d) => d.badge && d.badge !== "周末");
+                if (!upcoming) return null;
+                return (
+                  <button
+                    type="button"
+                    className="da-node-banner"
+                    disabled={!!busy}
+                    onClick={() =>
+                      runConsult({
+                        mode: upcoming.mode || "knowledge",
+                        query: upcoming.query,
+                      })
+                    }
+                  >
+                    <span>
+                      <i className="da-node-dot" aria-hidden="true" />
+                      {upcoming.isToday ? "今天 " : `${upcoming.shortDate} `}
+                      <b>{upcoming.badge}</b> · 准备节日内容
+                    </span>
+                    <ChevronRight size={14} />
+                  </button>
+                );
+              })()}
+
+              <DailyRecommendations
+                recommendations={home.recommendations}
+                busy={!!busy}
+                onRefresh={refreshRecs}
+                onOpen={runConsult}
+                tip={tip}
+                compact
+              />
+
               {home.pending && (
                 <div className="mp-resume-section">
                   <h2>接着做</h2>
@@ -975,74 +1044,6 @@ export default function MiniProgramPreview({
                   </button>
                 </div>
               )}
-
-              {asset && (
-                <div className="mp-photo-box">
-                  <img src={asset.original} alt={asset.name} />
-                  <div>
-                    <span>{asset.name}</span>
-                    <button type="button" onClick={() => setAsset(null)}>
-                      移除
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div className="mp-compose-card">
-                {recipeDraft && <small>同款 · {recipeDraft.name}</small>}
-                <textarea
-                  ref={composerRef}
-                  rows={2}
-                  maxLength={1200}
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder={
-                    asset
-                      ? "想用这张图做什么？"
-                      : "说说你的需求…"
-                  }
-                />
-                <ReferenceStylePicker assets={data.assets} references={references} onChange={setReferences} busy={busy} perform={run} refresh={refresh} />
-                <div className="mp-compose-foot">
-                  <button
-                    type="button"
-                    className="mp-photo-btn"
-                    disabled={!!busy}
-                    onClick={() => fileRef.current?.click()}
-                  >
-                    <Camera size={16} />
-                    {asset ? "换图" : "发图"}
-                  </button>
-                  <div className="mp-compose-right">
-                    <button
-                      type="button"
-                      className={"mp-voice-btn" + (recording ? " listening" : "")}
-                      disabled={!!busy}
-                      onClick={() => toggleVoice(false)}
-                    >
-                      {recording ? <Square size={14} /> : <Mic size={15} />}
-                      {recording ? "结束" : "说需求"}
-                    </button>
-                    <button
-                      type="button"
-                      className="mp-send-btn"
-                      disabled={!!busy || !(text.trim() || asset)}
-                      onClick={() => send()}
-                    >
-                      {busy === "send" ? (
-                        <LoaderCircle size={15} className="spin" />
-                      ) : (
-                        <>
-                          {asset && !text.trim() ? "做海报" : "发送"}
-                          <ArrowUp size={15} />
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {error && <p className="mp-error">{error}</p>}
 
               <div className="mp-extra-row">
                 <button type="button" onClick={() => toggleVoice(true)}>

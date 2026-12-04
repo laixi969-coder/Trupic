@@ -15,16 +15,16 @@
     "pages/blind/blind"
   ],
   "window": {
-    "navigationBarTitleText": "响指出片 · 懂生意的随身助理",
-    "navigationBarBackgroundColor": "#e8ecf2",
+    "navigationBarTitleText": "响指出片",
+    "navigationBarBackgroundColor": "#fafaf7",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#e8ecf2"
+    "backgroundColor": "#fafaf7"
   },
   "tabBar": {
-    "color": "#5c6675",
-    "selectedColor": "#11151d",
-    "backgroundColor": "#f5f7fa",
-    "borderStyle": "white",
+    "color": "#6e6d6a",
+    "selectedColor": "#c73e14",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "black",
     "list": [
       {
         "pagePath": "pages/home/home",

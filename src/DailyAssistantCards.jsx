@@ -6,6 +6,7 @@ import {
   Camera,
   Check,
   ChevronDown,
+  ChevronRight,
   Copy,
   Download,
   Eye,
@@ -111,7 +112,7 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
   return (
     <section className={compact ? "mp-rec-sec" : "da-rec-section"} aria-label="今日推荐">
       <div className="da-rec-head">
-        <strong>今日推荐 <span className="da-rec-free">免费查看</span></strong>
+        <strong>今日推荐</strong>
         <button type="button" className="da-refresh-btn" disabled={busy} onClick={onRefresh}>
           <RefreshCw size={13} /> 换一批
         </button>
@@ -125,7 +126,7 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
           </button>
           {lead.copyText && <button type="button" className="da-ghost-btn da-rec-copy" disabled={busy} onClick={copyLead}>
             {copiedId === lead.id ? <Check size={14} /> : <Copy size={14} />}
-            {copiedId === lead.id ? "已复制" : "复制文案"}
+            {copiedId === lead.id ? "已复制" : "复制"}
           </button>}
         </div>
       </div>
@@ -134,6 +135,7 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
           <button type="button" className="da-rec-card" key={rec.id} disabled={busy} onClick={() => onOpen(rec)}>
             <span className="da-rec-tag">{rec.tag}</span>
             <b>{rec.title}</b>
+            <ChevronRight size={14} className="da-rec-arrow" aria-hidden="true" />
           </button>
         ))}
       </div>}

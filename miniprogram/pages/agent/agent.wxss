@@ -1,17 +1,15 @@
 .turn {
   padding: 24rpx 26rpx;
   margin: 16rpx 0;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.54) 0%, rgba(255, 255, 255, 0.26) 48%, rgba(255, 255, 255, 0.44) 100%);
-  backdrop-filter: blur(24px) saturate(2.1);
-  -webkit-backdrop-filter: blur(24px) saturate(2.1);
-  border: 1.5px solid rgba(255, 255, 255, 0.8);
-  border-radius: 36rpx;
-  box-shadow: 0 12rpx 32rpx rgba(10, 44, 34, 0.1), inset 0 2px 2px rgba(255, 255, 255, 0.96);
+  background: #ffffff;
+  border: 1px solid #e8e8e4;
+  border-radius: 20rpx;
+  box-shadow: none;
   white-space: pre-line;
 }
 .turn.user {
-  background: #e1f0e6;
-  border-color: rgba(20, 91, 56, 0.12);
+  background: #f4f3ee;
+  border-color: #e8e8e4;
   margin-left: 42rpx;
 }
 .turn button {
@@ -34,28 +32,26 @@
 .focused-card { border-color: #54805d; }
 .reply-tools { display: flex; justify-content: flex-end; }
 .composer {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.32) 50%, rgba(255, 255, 255, 0.48) 100%);
-  backdrop-filter: blur(22px) saturate(2.1) brightness(1.05);
-  -webkit-backdrop-filter: blur(22px) saturate(2.1) brightness(1.05);
-  border: 1px solid rgba(255, 255, 255, 0.86);
-  box-shadow: 0 16rpx 40rpx rgba(10, 42, 30, 0.11), inset 0 1.5px 1px #ffffff, inset 1px 0 1.5px rgba(255, 255, 255, 0.6);
-  border-radius: 46rpx;
-  padding: 22rpx 24rpx 14rpx;
+  background: #ffffff;
+  border: 1px solid #d6d6d0;
+  box-shadow: 0 4rpx 16rpx rgba(18, 18, 18, 0.04);
+  border-radius: 20rpx;
+  padding: 20rpx 22rpx 14rpx;
   margin: 16rpx 0 10rpx;
 }
-.chat-input { box-sizing: border-box; min-height: 98rpx; height: 120rpx; width: 100%; font-size: 30rpx; line-height: 1.55; color: #10241a; }
+.chat-input { box-sizing: border-box; min-height: 98rpx; height: 120rpx; width: 100%; font-size: 30rpx; line-height: 1.55; color: #121212; }
 .compose-tools,.attachment { display: flex; align-items: center; gap: 18rpx; }
 .attachment { padding-bottom: 16rpx; font-size: 26rpx; }
-.attachment image { width: 84rpx; height: 84rpx; border-radius: 14rpx; }
+.attachment image { width: 84rpx; height: 84rpx; border-radius: 12rpx; }
 .attachment text { flex: 1; }
-.small-action,.send-action,.call-switch,.end-call { display: flex; align-items: center; justify-content: center; min-height: 44px; font-size: 27rpx; font-weight: 620; }
-.small-action { padding: 0 8rpx; color: #145b38; }
-.send-action { margin-left: auto; background: linear-gradient(168deg, rgba(46, 52, 66, 0.92) 0%, rgba(20, 24, 34, 0.96) 52%, rgba(10, 13, 20, 0.98) 100%); box-shadow: 0 10rpx 26rpx rgba(10, 14, 24, 0.28), inset 0 1.5px 1.5px rgba(255, 255, 255, 0.44); color: #fff; border-radius: 999rpx; padding: 0 32rpx; }
-.send-action[disabled] { background: rgba(15, 23, 42, 0.12); color: rgba(15, 23, 42, 0.4); box-shadow: none; }
+.small-action,.send-action,.call-switch,.end-call { display: flex; align-items: center; justify-content: center; min-height: 44px; font-size: 27rpx; font-weight: 600; }
+.small-action { padding: 0 8rpx; color: #3f3f3c; }
+.send-action { margin-left: auto; background: #191a1a; box-shadow: none; color: #fff; border-radius: 12rpx; padding: 0 28rpx; }
+.send-action[disabled] { background: #e8e8e4; color: #9b9a95; box-shadow: none; }
 .call-entry { margin: 20rpx 0; text-align: center; }
-.call-switch { width: 100%; background: linear-gradient(168deg, rgba(255, 255, 255, 0.86) 0%, rgba(255, 255, 255, 0.38) 50%, rgba(246, 248, 252, 0.66) 100%); backdrop-filter: blur(18px) saturate(1.8); -webkit-backdrop-filter: blur(18px) saturate(1.8); border: 1px solid rgba(255, 255, 255, 0.9); color: #0c1017; border-radius: 999rpx; box-shadow: 0 6rpx 18rpx rgba(15, 23, 42, 0.075); }
+.call-switch { width: 100%; background: #ffffff; border: 1px solid #d6d6d0; color: #121212; border-radius: 12rpx; box-shadow: none; }
 .call-hint,.status-note { margin-top: 12rpx; font-size: 25rpx; }
-.live-call { position: fixed; left: 24rpx; right: 24rpx; bottom: calc(20rpx + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 20rpx; padding: 18rpx 26rpx; background: linear-gradient(150deg, rgba(28, 34, 46, 0.84) 0%, rgba(14, 18, 26, 0.9) 100%); backdrop-filter: blur(26px) saturate(1.8); -webkit-backdrop-filter: blur(26px) saturate(1.8); border: 1px solid rgba(255, 255, 255, 0.24); box-shadow: 0 16rpx 40rpx rgba(10, 14, 24, 0.28), inset 0 1.5px 1.5px rgba(255, 255, 255, 0.34); border-radius: 999rpx; color: #fff; z-index: 5; }
+.live-call { position: fixed; left: 24rpx; right: 24rpx; bottom: calc(20rpx + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 20rpx; padding: 18rpx 24rpx; background: #191a1a; border: 1px solid #191a1a; box-shadow: 0 8rpx 24rpx rgba(18, 18, 18, 0.18); border-radius: 20rpx; color: #fafaf7; z-index: 5; }
 .live-caption { flex: 1; font-size: 26rpx; }
 .live-caption .card-state { color: #d7f694; }
 .end-call { background: rgba(255, 255, 255, 0.92); color: #10241a; border-radius: 999rpx; padding: 0 22rpx; }
