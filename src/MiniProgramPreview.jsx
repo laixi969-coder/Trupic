@@ -509,6 +509,7 @@ export default function MiniProgramPreview({
         ...h,
         consultQuota: res.consultQuota || h.consultQuota,
       }));
+      if (typeof res.credits === "number") await refresh();
       await syncHome();
     });
   }
@@ -1290,6 +1291,7 @@ export default function MiniProgramPreview({
                         key={m.seq}
                         knowledgeCard={m.knowledgeCard}
                         busy={!!busy}
+                        modelVisualCost={home.creditGuide?.knowledgeVisual || 0}
                         onSignal={sendSignal}
                         onRestyle={(sourceCard, theme, format) =>
                           convertConsult(sourceCard, format, { theme })

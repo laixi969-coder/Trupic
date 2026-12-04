@@ -128,6 +128,7 @@ Page({
     recommendations: [],
     scenarios: [],
     consultQuota: null,
+    knowledgeVisualCost: 0,
     consultMode: "",
     consultPicks: [],
     refreshOffset: 0,
@@ -182,6 +183,7 @@ Page({
         recommendations: home.recommendations || [],
         scenarios: home.scenarios || [],
         consultQuota: home.consultQuota || null,
+        knowledgeVisualCost: (home.creditGuide && home.creditGuide.knowledgeVisual) || 0,
       });
       const saved = wx.getStorageSync("trupic.agent." + this.workspace);
       const preferred = route.conversation || this.data.chat?.id || saved;

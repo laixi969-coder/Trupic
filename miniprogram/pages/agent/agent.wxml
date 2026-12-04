@@ -179,18 +179,19 @@
       </view>
     </block>
     <block wx:elif="{{item.kind==='knowledge_card' && item.knowledgeCard}}">
-      <view class="between"><view class="card-state">{{item.knowledgeCard.formatLabel || "干货知识卡"}} · 3:4 朋友圈图</view><text class="sub">免费</text></view>
+      <view class="between"><view class="card-state">{{item.knowledgeCard.formatLabel || "手绘干货卡"}} · 3:4 朋友圈图</view><text class="sub">{{item.knowledgeCard.cost > 0 ? item.knowledgeCard.cost + ' 积分' : '免费'}}</text></view>
       <view class="request-line">{{item.knowledgeCard.headline}}</view>
+      <view wx:if="{{item.knowledgeCard.model}}" class="sub">大模型直出 · {{item.knowledgeCard.model}}</view>
       <view wx:if="{{item.knowledgeCard.proportions && item.knowledgeCard.proportions.length}}" class="sub">已核对 {{item.knowledgeCard.proportions.length}} 组实值比例</view>
       <view wx:if="{{item.knowledgeCard.pages && item.knowledgeCard.pages.length > 1}}" class="quick-row">
         <button wx:for="{{item.knowledgeCard.pages}}" wx:for-item="pg" wx:for-index="pidx" wx:key="id" class="scenario-pill {{item.activePageIndex===pidx?'active':''}}" data-card-id="{{item.knowledgeCard.id}}" data-index="{{pidx}}" bindtap="pickSeriesPage">0{{pg.index}} {{pg.label}}</button>
       </view>
       <image class="mat-preview-img" src="{{previewFiles[item.activePage.id]}}" mode="widthFix" data-url="{{item.activePage.imageUrl}}" bindtap="previewServerImage"/>
       <view class="quick-row">
-        <button class="scenario-pill {{(!item.knowledgeCard.format || item.knowledgeCard.format==='knowledge_card')?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="knowledge_card" data-theme="" bindtap="restyleKnowledgeCard" disabled="{{busy}}">手绘干货卡</button>
-        <button class="scenario-pill {{item.knowledgeCard.format==='knowledge_comic'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="knowledge_comic" data-theme="" bindtap="restyleKnowledgeCard" disabled="{{busy}}">四格漫画</button>
-        <button class="scenario-pill {{item.knowledgeCard.format==='knowledge_diagram'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="knowledge_diagram" data-theme="" bindtap="restyleKnowledgeCard" disabled="{{busy}}">手绘图解</button>
-        <button class="scenario-pill {{item.knowledgeCard.format==='knowledge_blueprint'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="knowledge_blueprint" data-theme="" bindtap="restyleKnowledgeCard" disabled="{{busy}}">蓝图信息图</button>
+        <button class="scenario-pill {{(!item.knowledgeCard.format || item.knowledgeCard.format==='knowledge_card')?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="knowledge_card" data-theme="" bindtap="restyleKnowledgeCard" disabled="{{busy}}">手绘干货卡{{knowledgeVisualCost ? '·' + knowledgeVisualCost + '分' : '·免费'}}</button>
+        <button class="scenario-pill {{item.knowledgeCard.format==='knowledge_comic'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="knowledge_comic" data-theme="" bindtap="restyleKnowledgeCard" disabled="{{busy}}">四格漫画{{knowledgeVisualCost ? '·' + knowledgeVisualCost + '分' : '·免费'}}</button>
+        <button class="scenario-pill {{item.knowledgeCard.format==='knowledge_diagram'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="knowledge_diagram" data-theme="" bindtap="restyleKnowledgeCard" disabled="{{busy}}">手绘图解{{knowledgeVisualCost ? '·' + knowledgeVisualCost + '分' : '·免费'}}</button>
+        <button class="scenario-pill {{item.knowledgeCard.format==='knowledge_blueprint'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="knowledge_blueprint" data-theme="" bindtap="restyleKnowledgeCard" disabled="{{busy}}">蓝图信息图·免费</button>
       </view>
       <view wx:if="{{item.isCraftTheme}}" class="quick-row">
         <button class="scenario-pill {{item.knowledgeCard.theme==='blueprint'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.knowledgeCard.format}}" data-theme="blueprint" bindtap="restyleKnowledgeCard" disabled="{{busy}}">工程蓝图</button>

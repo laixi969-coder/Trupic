@@ -201,3 +201,72 @@ class IllustratedMaterialTests(TestCase):
                 shots = json.loads(project.read("src/timeline.json"))["shots"]
                 self.assertEqual(len(shots), 4)
                 self.assertTrue(all(s["paths"] for s in shots))
+
+    def test_super_admin_image_model_renders_comic_and_charges_credits_atomically(self):
+        from server import daily_assistant, knowledge_model_art, model_poster
+
+        fake_route = (
+            "image",
+            {"provider": "atlas", "model": "bytedance/seedream-v5.5/text-to-image", "url": "https://api.atlascloud.ai/v1/images/generations", "key": "k"},
+        )
+        prompts = []
+
+        def fake_render_draft(folder, selection, prompt, original, output):
+            prompts.append((selection, prompt))
+            folder.mkdir(parents=True, exist_ok=True)
+            Image.new("RGB", (output["width"], output["height"]), (245, 238, 224)).save(
+                folder / "model-poster.png", format="PNG"
+            )
+
+        card = {
+            "mode": "knowledge",
+            "title": "喝错酒，再好的烤肉也白搭",
+            "keyPoints": [
+                "重口味选烈啤：黑啤或高浓度IPA能压住焦糊味，解腻效果好。",
+                "清淡串选拉格：普通淡色拉格气泡足，清爽解渴，不抢戏。",
+                "温度是关键：冰镇到4-6度最佳，太温苦味重，太冰冻牙又麻木。",
+            ],
+        }
+        with patch.object(knowledge_model_art, "active_image_route", return_value=fake_route):
+            actions = daily_assistant.convert_actions_for("knowledge", "store_owner", {"copy": 0, "poster": 4, "video": 12})
+            by_kind = {a["kind"]: a for a in actions}
+            self.assertEqual(by_kind["knowledge_card"]["cost"], 4)
+            self.assertEqual(by_kind["knowledge_comic"]["cost"], 4)
+            self.assertEqual(by_kind["knowledge_diagram"]["cost"], 4)
+            self.assertEqual(by_kind["knowledge_blueprint"]["cost"], 0)
+            self.assertIn("4 积分", by_kind["knowledge_comic"]["label"])
+            self.assertIn("免费", by_kind["knowledge_blueprint"]["label"])
+
+            before = self.client.get("/api/state").json["credits"]
+            with patch.object(model_poster, "render_draft", fake_render_draft):
+                res = self.call(
+                    "agent/consult/convert",
+                    card=card,
+                    targetKind="knowledge_comic",
+                    conversation=self.cid,
+                    theme="warm",
+                )
+            kc = res["knowledgeCard"]
+            self.assertEqual(kc["renderMode"], "model")
+            self.assertEqual(kc["model"], "bytedance/seedream-v5.5/text-to-image")
+            self.assertEqual(kc["cost"], 4)
+            self.assertEqual(res["credits"], before - 4)
+            self.assertEqual(self.client.get("/api/state").json["credits"], before - 4)
+            self.assertEqual(len(prompts), 1)
+            self.assertIn("四格剧情漫画", prompts[0][1])
+            self.assertIn("喝错酒，再好的烤肉也白搭", prompts[0][1])
+            with Image.open(io.BytesIO(self.file(kc["imageUrl"]))) as im:
+                self.assertEqual(im.size, (1080, 1440))
+
+            # Failure must release credit reservation with zero balance loss.
+            after_ok = self.client.get("/api/state").json["credits"]
+            with patch.object(model_poster, "render_draft", side_effect=ValueError("模拟生图超时")):
+                fail_res = post(
+                    self.client,
+                    "agent/consult/convert",
+                    card=card,
+                    targetKind="knowledge_diagram",
+                    conversation=self.cid,
+                )
+            self.assertEqual(fail_res.status_code, 400)
+            self.assertEqual(self.client.get("/api/state").json["credits"], after_ok)

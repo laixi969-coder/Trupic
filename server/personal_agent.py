@@ -19,7 +19,9 @@ from . import (
     copy_choices,
     daily_assistant,
     intent_router,
+    knowledge_model_art,
     knowledge_visuals,
+    pricing,
     print_material,
     skill_library,
     visual_review,
@@ -434,13 +436,14 @@ def register(app, services):
             }
             if values.get("routedBy"):
                 payload["routedBy"] = values["routedBy"]
+            pending_visual = None
             with db(True) as c:
                 if fmt := values.get("visualFormat"):
                     if fmt == knowledge_visuals.ANIMATION:
                         card["visualTaskId"] = start_knowledge_film(c, t, cid, card)
                     else:
                         theme = knowledge_visuals.default_theme(fmt, values.get("query", ""))
-                        save_knowledge_image(c, t, cid, card, fmt, values["profile"], theme)
+                        pending_visual = (fmt, theme)
                 c.execute(
                     "UPDATE agent_message SET kind='consult',content=? WHERE seq=? AND conversation=?",
                     (dump(payload), row["assistant_seq"], cid),
@@ -455,6 +458,8 @@ def register(app, services):
                     (title[:28], cid),
                 )
                 context_memory.compact_conversation(c, t, cid)
+            if pending_visual:
+                produce_knowledge_image(t, cid, card, pending_visual[0], values["profile"], pending_visual[1])
             return card
 
     @app.get("/api/agent")
@@ -793,14 +798,69 @@ def register(app, services):
         if kind == "knowledge_card":
             image = print_material.render_knowledge_card(t, card, profile=profile, theme=resolved_theme)
             payload = {key: image[key] for key in ("id", "imageUrl", "theme", "headline", "format", "formatLabel") if key in image}
+            payload.setdefault("cost", 0)
+            payload.setdefault("renderMode", "local")
         else:
             methods = skill_library.knowledge_methods(False, skill_library.effective_versions(c, t), format_kind=kind)
             payload = knowledge_visuals.render_card(t, card, kind, profile, resolved_theme)
             payload["skills"] = method_names(methods["skills"])
+            payload.setdefault("cost", 0)
+            payload.setdefault("renderMode", "local")
         payload.update(socialPost=card.get("socialPost") or "", photoPairing=card.get("photoPairing") or [], sourceCard=card)
         daily_assistant.record_signal(c, t, "knowledge_card", kind="knowledge", meta={"theme": payload["theme"], "format": kind})
         message(c, cid, "assistant", "knowledge_card", {"knowledgeCard": payload})
         return payload
+
+    def produce_knowledge_image(t, cid, card, kind, profile, theme=None):
+        """Render via super-admin configured image model (with atomic credit charge) when active,
+        falling back to local vector layout for blueprint/series or unconfigured environments."""
+        resolved_theme = theme or knowledge_visuals.default_theme(kind)
+        use_model = (
+            kind in knowledge_model_art.MODEL_KNOWLEDGE_KINDS
+            and knowledge_model_art.active_image_route() is not None
+        )
+        if not use_model:
+            with db(True) as c:
+                return save_knowledge_image(c, t, cid, card, kind, profile, resolved_theme)
+
+        job_ref = "kcard:" + ident()
+        with db(True) as c:
+            rates = pricing.current(c)
+            cost = knowledge_model_art.credit_cost(rates, kind)
+            if cost > 0:
+                wallet.reserve(c, t, job_ref, cost)
+        try:
+            payload = knowledge_model_art.render_with_model(
+                t, card, kind, profile=profile, theme=resolved_theme, cost=cost
+            )
+            if payload is None:
+                raise ValueError("当前生图模型连接不可用，请检查后台模型配置。")
+            payload.update(
+                socialPost=card.get("socialPost") or "",
+                photoPairing=card.get("photoPairing") or [],
+                sourceCard=card,
+            )
+        except Exception:
+            if cost > 0:
+                with db(True) as c:
+                    wallet.finish(c, t, job_ref, False)
+            raise
+
+        label = knowledge_model_art.FORMAT_LABELS.get(kind, "手绘干货卡")
+        with db(True) as c:
+            if cost > 0:
+                wallet.finish(c, t, job_ref, True)
+                c.execute("UPDATE merchant SET credits=credits-? WHERE id=?", (cost, t))
+                c.execute(
+                    "INSERT INTO ledger(tenant,job,delta,note,created) VALUES(?,?,?,?,?)",
+                    (t, job_ref, -cost, f"生成{label}（{payload.get('model') or '生图模型'}）", now()),
+                )
+            daily_assistant.record_signal(
+                c, t, "knowledge_card", kind="knowledge",
+                meta={"theme": payload["theme"], "format": kind, "model": payload.get("model")},
+            )
+            message(c, cid, "assistant", "knowledge_card", {"knowledgeCard": payload})
+            return payload
 
     def start_knowledge_film(c, t, cid, card):
         content = knowledge_visuals.card_content(card)
@@ -831,16 +891,21 @@ def register(app, services):
                     c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
                 )
                 headline = card.get("headline") or card.get("title") or "行家挑选指南"
-                label = knowledge_visuals.LABELS.get(target_kind, "干货知识卡")
+                label = knowledge_model_art.FORMAT_LABELS.get(target_kind) or knowledge_visuals.LABELS.get(target_kind, "手绘干货卡")
                 message(c, cid, "user", "text", {"text": f"生成{label}：{headline}"})
                 c.execute(
                     "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
                     (headline[:28], cid),
                 )
-                if target_kind != knowledge_visuals.ANIMATION:
-                    payload = save_knowledge_image(c, t, cid, card, target_kind, profile, theme)
-                    return jsonify(conversation=detail(c, cid, t), knowledgeCard=payload)
-                tid = start_knowledge_film(c, t, cid, card)
+                if target_kind == knowledge_visuals.ANIMATION:
+                    tid = start_knowledge_film(c, t, cid, card)
+                else:
+                    tid = None
+            if target_kind != knowledge_visuals.ANIMATION:
+                payload = produce_knowledge_image(t, cid, card, target_kind, profile, theme)
+                with db() as c:
+                    credits_left = c.execute("SELECT credits FROM merchant WHERE id=?", (t,)).fetchone()[0]
+                    return jsonify(conversation=detail(c, cid, t), knowledgeCard=payload, credits=credits_left)
             build_plan(services, tid, t)
             with db() as c:
                 return jsonify(conversation=detail(c, cid, t), taskId=tid)
@@ -2033,8 +2098,7 @@ def register(app, services):
                             return cid, tid
                         record()
                         theme = knowledge_visuals.default_theme(fmt, text)
-                        save_knowledge_image(c, t, cid, source, fmt, profile, theme)
-                        return cid, None
+                        return cid, {"knowledgeImage": {"card": source, "kind": fmt, "profile": profile, "theme": theme}}
                 daily_assistant.consume_consult(c, t)
                 _, recalled = context_memory.select_memories(
                     c, t, conv["project"], text, limit=5
@@ -2409,6 +2473,9 @@ def register(app, services):
             target, tid = answer(c, t, cid, v)
         if isinstance(tid, dict) and "consult" in tid:
             finish_consult(t, target, tid["consult"])
+        elif isinstance(tid, dict) and "knowledgeImage" in tid:
+            spec = tid["knowledgeImage"]
+            produce_knowledge_image(t, target, spec["card"], spec["kind"], spec["profile"], spec["theme"])
         elif isinstance(tid, dict) and "qa" in tid:
             agent_qa.respond(services, t, target, tid["qa"])
         elif isinstance(tid, int):

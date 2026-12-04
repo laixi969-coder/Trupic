@@ -1753,11 +1753,16 @@ def campaign_materials(card, specs):
 
 
 def credit_guide(c):
+    from . import knowledge_model_art
+
     rates = pricing.current(c)
+    route = knowledge_model_art.active_image_route()
     return {
         "copy": int(rates.get("copy", 0)),
         "poster": int(rates.get("poster", 4)),
         "video": int(rates.get("video", 12)),
+        "knowledgeVisual": knowledge_model_art.credit_cost(rates, "knowledge_comic"),
+        "knowledgeVisualModel": route[1]["model"] if route else "",
     }
 
 
@@ -1766,10 +1771,15 @@ def _cost_tag(cost):
 
 
 def convert_actions_for(mode, role, rates=None):
+    from . import knowledge_model_art
+
     r = rates or {"copy": 0, "poster": 4, "video": 12}
     copy_cost = int(r.get("copy", 0))
     poster_cost = int(r.get("poster", 4))
     video_cost = int(r.get("video", 12))
+    kcard_cost = knowledge_model_art.credit_cost(r, "knowledge_card")
+    kcomic_cost = knowledge_model_art.credit_cost(r, "knowledge_comic")
+    kdiag_cost = knowledge_model_art.credit_cost(r, "knowledge_diagram")
     if mode == "sales_coach":
         return [
             {"kind": "copy", "cost": copy_cost, "label": f"转成朋友圈配文 · {_cost_tag(copy_cost)}"},
@@ -1782,9 +1792,9 @@ def convert_actions_for(mode, role, rates=None):
             {"kind": "video", "cost": video_cost, "label": f"拍预热短片 · {_cost_tag(video_cost)}"},
         ]
     actions = [
-        {"kind": "knowledge_card", "cost": 0, "label": "生成手绘干货卡 · 免费"},
-        {"kind": "knowledge_comic", "cost": 0, "label": "画成四格漫画 · 免费"},
-        {"kind": "knowledge_diagram", "cost": 0, "label": "画成手绘图解 · 免费"},
+        {"kind": "knowledge_card", "cost": kcard_cost, "label": f"生成手绘干货卡 · {_cost_tag(kcard_cost)}"},
+        {"kind": "knowledge_comic", "cost": kcomic_cost, "label": f"画成四格漫画 · {_cost_tag(kcomic_cost)}"},
+        {"kind": "knowledge_diagram", "cost": kdiag_cost, "label": f"画成手绘图解 · {_cost_tag(kdiag_cost)}"},
         {"kind": "knowledge_blueprint", "cost": 0, "label": "做蓝图信息图 · 免费"},
         {"kind": "knowledge_series", "cost": 0, "label": "拆3张极简知识卡 · 免费"},
         {"kind": "knowledge_animation", "cost": video_cost + copy_cost, "label": f"做科普小动画 · {_cost_tag(video_cost + copy_cost)}"},

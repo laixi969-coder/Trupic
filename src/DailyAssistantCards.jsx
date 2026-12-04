@@ -796,13 +796,13 @@ const KC_CRAFT_THEMES = [
   { id: "minimal", label: "极简留白" },
 ];
 const KC_FORMATS = [
-  { id: "knowledge_card", label: "手绘干货卡" },
-  { id: "knowledge_comic", label: "四格漫画" },
-  { id: "knowledge_diagram", label: "手绘图解" },
-  { id: "knowledge_blueprint", label: "蓝图信息图" },
+  { id: "knowledge_card", label: "手绘干货卡", model: true },
+  { id: "knowledge_comic", label: "四格漫画", model: true },
+  { id: "knowledge_diagram", label: "手绘图解", model: true },
+  { id: "knowledge_blueprint", label: "蓝图信息图", model: false },
 ];
 
-export function KnowledgeCardResult({ knowledgeCard, busy, onRestyle, onSignal, tip }) {
+export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, onRestyle, onSignal, tip }) {
   const [pageIdx, setPageIdx] = useState(0);
   if (!knowledgeCard) return null;
   const pages = Array.isArray(knowledgeCard.pages) && knowledgeCard.pages.length > 0 ? knowledgeCard.pages : null;
@@ -810,15 +810,19 @@ export function KnowledgeCardResult({ knowledgeCard, busy, onRestyle, onSignal, 
   const currentFormat = knowledgeCard.format || "knowledge_card";
   const isCraft = ["knowledge_blueprint", "knowledge_series"].includes(currentFormat);
   const themes = isCraft ? KC_CRAFT_THEMES : KC_THEMES;
+  const cardCost = Number(knowledgeCard.cost || 0);
   return (
     <article className="da-card da-material-card">
       <header className="da-card-head">
         <span className="da-badge">
           <Sparkles size={11} /> {knowledgeCard.formatLabel || "手绘干货卡"} · 3:4 朋友圈图
         </span>
-        <span className="da-free-tag">免费</span>
+        <span className="da-free-tag">{cardCost > 0 ? `${cardCost} 积分` : "免费"}</span>
       </header>
       <h3 className="da-card-title">{knowledgeCard.headline}</h3>
+      {knowledgeCard.model && (
+        <p className="da-fineprint">大模型直出 · {knowledgeCard.model}</p>
+      )}
       {Array.isArray(knowledgeCard.proportions) && knowledgeCard.proportions.length > 0 && (
         <p className="da-fineprint">
           已核对 {knowledgeCard.proportions.length} 组实值比例（{knowledgeCard.proportions.map((p) => `${p.label} ${p.display}`).join(" · ")}）
@@ -850,20 +854,23 @@ export function KnowledgeCardResult({ knowledgeCard, busy, onRestyle, onSignal, 
           {onRestyle && knowledgeCard.sourceCard && (
             <>
               <div className="da-pill-row" aria-label="切换图解形式">
-                {KC_FORMATS.map((fmt) => (
-                  <button
-                    key={fmt.id}
-                    type="button"
-                    disabled={busy}
-                    className={"da-choice-pill" + (currentFormat === fmt.id ? " active" : "")}
-                    onClick={() => {
-                      setPageIdx(0);
-                      onRestyle(knowledgeCard.sourceCard, "", fmt.id);
-                    }}
-                  >
-                    {fmt.label}
-                  </button>
-                ))}
+                {KC_FORMATS.map((fmt) => {
+                  const fmtCost = fmt.model ? Number(modelVisualCost || 0) : 0;
+                  return (
+                    <button
+                      key={fmt.id}
+                      type="button"
+                      disabled={busy}
+                      className={"da-choice-pill" + (currentFormat === fmt.id ? " active" : "")}
+                      onClick={() => {
+                        setPageIdx(0);
+                        onRestyle(knowledgeCard.sourceCard, "", fmt.id);
+                      }}
+                    >
+                      {fmt.label}{fmtCost > 0 ? ` · ${fmtCost}分` : " · 免费"}
+                    </button>
+                  );
+                })}
               </div>
               <div className="da-pill-row" aria-label="切换配色">
                 {themes.map((th) => (

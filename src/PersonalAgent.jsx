@@ -665,6 +665,7 @@ export default function PersonalAgent({
       if (res.consultQuota) {
         setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
       }
+      if (typeof res.credits === "number") await refresh();
       await syncHome();
       scroll();
       const latest = res.conversation.tasks?.find((t) => t.id === res.taskId);
@@ -2165,6 +2166,7 @@ export default function PersonalAgent({
                           <KnowledgeCardResult
                             knowledgeCard={m.knowledgeCard}
                             busy={!!busy}
+                            modelVisualCost={home.creditGuide?.knowledgeVisual || 0}
                             onSignal={sendSignal}
                             onRestyle={(sourceCard, theme, format) =>
                               convertConsult(sourceCard, format, { theme })
