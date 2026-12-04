@@ -209,6 +209,7 @@ export default function PersonalAgent({
     [target, setTarget] = useState(null);
   const [panel, setPanel] = useState(""),
     [busy, setBusy] = useState(""),
+    [convertingLabel, setConvertingLabel] = useState(""),
     [ready, setReady] = useState(false),
     [error, setError] = useState("");
   const [railOpen, setRailOpen] = useState(false),
@@ -652,30 +653,51 @@ export default function PersonalAgent({
     });
   }
   async function convertConsult(card, targetKind, extra = {}) {
+    const storyLabels = {
+      story_single: "剧情科普单图",
+      story_comic: "四格小故事",
+      story_series: "3张连环故事图",
+      story_contrast: "反差对比剧情图",
+      story_dialogue: "门店对话小剧场",
+    };
+    const label = storyLabels[targetKind] || "";
     await perform("send", async () => {
-      const res = await api("/agent/consult/convert", "POST", {
-        card,
-        targetKind,
-        ...extra,
-        conversation: chat?.id || null,
-        project: chat?.project || project || null,
-      });
-      if (!live.current) return;
-      display(res.conversation);
-      if (res.consultQuota) {
-        setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
+      if (label) {
+        setConvertingLabel(
+          targetKind === "story_series"
+            ? `正在连绘「${label}」（3 张连贯画面，约需 40–90 秒）…`
+            : `正在绘制「${label}」（约需 20–50 秒）…`,
+        );
+        scroll();
       }
-      if (typeof res.credits === "number") await refresh();
-      await syncHome();
-      scroll();
-      const latest = res.conversation.tasks?.find((t) => t.id === res.taskId);
-      if (
-        latest &&
-        (latest.status === "waiting_copy" ||
-          latest.status === "waiting_script") &&
-        !latest.options.length
-      ) {
-        generateOptions(res.conversation.id, latest);
+      try {
+        const res = await api("/agent/consult/convert", "POST", {
+          card,
+          targetKind,
+          ...extra,
+          conversation: chat?.id || null,
+          project: chat?.project || project || null,
+        });
+        if (!live.current) return;
+        display(res.conversation);
+        if (res.consultQuota) {
+          setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
+        }
+        if (typeof res.credits === "number") await refresh();
+        await syncHome();
+        scroll();
+        setTimeout(() => scroll(), 260);
+        const latest = res.conversation.tasks?.find((t) => t.id === res.taskId);
+        if (
+          latest &&
+          (latest.status === "waiting_copy" ||
+            latest.status === "waiting_script") &&
+          !latest.options.length
+        ) {
+          generateOptions(res.conversation.id, latest);
+        }
+      } finally {
+        if (live.current) setConvertingLabel("");
       }
     });
   }
@@ -2341,6 +2363,19 @@ export default function PersonalAgent({
                     </div>
                   );
                 })}
+                {convertingLabel && (
+                  <div className="pa-turn assistant" role="status" aria-live="polite">
+                    <div className="pa-turn-mark">
+                      <img src="/favicon.svg" alt="" />
+                    </div>
+                    <div className="pa-turn-body">
+                      <div className="pa-prose">
+                        <LoaderCircle size={14} className="spin" style={{ verticalAlign: "-2px", marginRight: 6 }} />
+                        {convertingLabel}
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <div ref={end} />
               </div>
             </div>

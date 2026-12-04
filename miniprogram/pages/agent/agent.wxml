@@ -267,6 +267,7 @@
     </block>
     <block wx:else><text selectable>{{item.text}}</text><view wx:if="{{item.recalledText}}" class="recalled-tag">已参考记忆：{{item.recalledText}}</view></block>
   </view>
+  <view wx:if="{{generatingTip}}" class="turn assistant"><view class="sub">{{generatingTip}}</view></view>
   <view wx:if="{{candidate}}" class="candidate-bar">
     <view class="candidate-text">需要长期记住吗？{{candidate.name}}：{{candidate.value}}</view>
     <view class="candidate-actions"><button class="cand-ok" data-accept="1" bindtap="decideMemory" disabled="{{busy}}">记住</button><button class="cand-no" data-accept="0" bindtap="decideMemory" disabled="{{busy}}">不用</button></view>

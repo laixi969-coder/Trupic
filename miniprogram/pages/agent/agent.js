@@ -147,6 +147,7 @@ Page({
     scenarios: [],
     consultQuota: null,
     knowledgeVisualCost: 0,
+    generatingTip: "",
     consultMode: "",
     consultPicks: [],
     refreshOffset: 0,
@@ -473,31 +474,71 @@ Page({
         }),
     });
   },
+  _storyTipFor(kind) {
+    const names = {
+      story_single: "剧情科普单图",
+      story_comic: "四格小故事",
+      story_series: "3张连环故事图",
+      story_contrast: "反差对比剧情图",
+      story_dialogue: "门店对话小剧场",
+    };
+    const name = names[kind];
+    if (!name) return "";
+    return kind === "story_series"
+      ? `正在连绘「${name}」（3 张连贯画面，约需 40–90 秒）…`
+      : `正在绘制「${name}」（约需 20–50 秒）…`;
+  },
+  _scrollToBottom() {
+    if (wx.pageScrollTo) {
+      wx.pageScrollTo({ scrollTop: 999999, duration: 240 });
+    }
+  },
   convertConsult(e) {
     const { card, kind } = e.currentTarget.dataset;
+    const tip = this._storyTipFor(kind);
     return this.act(async (valid) => {
-      const res = await api.request("agent/consult/convert", "POST", {
-        card,
-        targetKind: kind,
-        conversation: this.data.chat?.id || null,
-      });
-      if (!valid()) return;
-      this.display(res.conversation);
-      if (res.consultQuota) this.setData({ consultQuota: res.consultQuota });
+      if (tip) {
+        this.setData({ generatingTip: tip });
+        this._scrollToBottom();
+      }
+      try {
+        const res = await api.request("agent/consult/convert", "POST", {
+          card,
+          targetKind: kind,
+          conversation: this.data.chat?.id || null,
+        });
+        if (!valid()) return;
+        this.display(res.conversation);
+        if (res.consultQuota) this.setData({ consultQuota: res.consultQuota });
+        setTimeout(() => this._scrollToBottom(), 180);
+      } finally {
+        if (valid()) this.setData({ generatingTip: "" });
+      }
     });
   },
   restyleKnowledgeCard(e) {
     const { card, theme, format } = e.currentTarget.dataset;
     if (!card) return;
+    const target = format || "story_single";
+    const tip = this._storyTipFor(target);
     return this.act(async (valid) => {
-      const res = await api.request("agent/consult/convert", "POST", {
-        card,
-        targetKind: format || "story_single",
-        theme,
-        conversation: this.data.chat?.id || null,
-      });
-      if (!valid()) return;
-      this.display(res.conversation);
+      if (tip) {
+        this.setData({ generatingTip: tip });
+        this._scrollToBottom();
+      }
+      try {
+        const res = await api.request("agent/consult/convert", "POST", {
+          card,
+          targetKind: target,
+          theme,
+          conversation: this.data.chat?.id || null,
+        });
+        if (!valid()) return;
+        this.display(res.conversation);
+        setTimeout(() => this._scrollToBottom(), 180);
+      } finally {
+        if (valid()) this.setData({ generatingTip: "" });
+      }
     });
   },
   shareDrawing(e) {

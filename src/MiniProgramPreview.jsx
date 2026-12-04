@@ -110,6 +110,7 @@ export default function MiniProgramPreview({
   const [recipeDraft, setRecipeDraft] = useState(null);
   const composerRef = useRef(null);
   const [busy, setBusy] = useState("");
+  const [convertingLabel, setConvertingLabel] = useState("");
   const [error, setError] = useState("");
   const [showHistory, setShowHistory] = useState(false);
   const [cameraMenuOpen, setCameraMenuOpen] = useState(false);
@@ -497,20 +498,42 @@ export default function MiniProgramPreview({
   }
 
   async function convertConsult(card, targetKind, extra = {}) {
+    const storyLabels = {
+      story_single: "剧情科普单图",
+      story_comic: "四格小故事",
+      story_series: "3张连环故事图",
+      story_contrast: "反差对比剧情图",
+      story_dialogue: "门店对话小剧场",
+    };
+    const label = storyLabels[targetKind] || "";
     await run("send", async () => {
-      const res = await api("/agent/consult/convert", "POST", {
-        card,
-        targetKind,
-        ...extra,
-        conversation: chat?.id || null,
-      });
-      setChat(res.conversation);
-      setHome((h) => ({
-        ...h,
-        consultQuota: res.consultQuota || h.consultQuota,
-      }));
-      if (typeof res.credits === "number") await refresh();
-      await syncHome();
+      if (label) {
+        setConvertingLabel(
+          targetKind === "story_series"
+            ? `正在连绘「${label}」（3 张连贯画面，约需 40–90 秒）…`
+            : `正在绘制「${label}」（约需 20–50 秒）…`,
+        );
+        setTimeout(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), 40);
+      }
+      try {
+        const res = await api("/agent/consult/convert", "POST", {
+          card,
+          targetKind,
+          ...extra,
+          conversation: chat?.id || null,
+        });
+        setChat(res.conversation);
+        setHome((h) => ({
+          ...h,
+          consultQuota: res.consultQuota || h.consultQuota,
+        }));
+        if (typeof res.credits === "number") await refresh();
+        await syncHome();
+        setTimeout(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), 60);
+        setTimeout(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), 320);
+      } finally {
+        setConvertingLabel("");
+      }
     });
   }
 
@@ -1398,6 +1421,12 @@ export default function MiniProgramPreview({
                     </div>
                   );
                 })}
+                {convertingLabel && (
+                  <div className="mp-bubble assistant" role="status" aria-live="polite">
+                    <LoaderCircle size={14} className="spin" style={{ verticalAlign: "-2px", marginRight: 6 }} />
+                    {convertingLabel}
+                  </div>
+                )}
                 <div ref={endRef} />
               </div>
 
