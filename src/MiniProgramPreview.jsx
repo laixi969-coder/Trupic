@@ -1410,74 +1410,82 @@ export default function MiniProgramPreview({
                     ` ≈${Math.floor((data.credits || 0) / home.creditGuide.poster)}张图`}
                 </button>
               </div>
-              <button
-                type="button"
-                className="mp-menu-row"
-                onClick={toggleDailyReminder}
-              >
-                <span>每天提醒我看今日 3 条</span>
-                <em className={"mp-switch-tag" + (home.reminders?.dailyReminder ? " on" : "")}>
-                  {home.reminders?.dailyReminder ? "已开" : "关闭"}
-                </em>
-              </button>
-              <button
-                type="button"
-                className="mp-menu-row"
-                onClick={toggleLargeText}
-              >
-                <span>大字模式（看得更清）</span>
-                <em className={"mp-switch-tag" + (largeText ? " on" : "")}>
-                  {largeText ? "已开" : "关闭"}
-                </em>
-              </button>
-              <button
-                type="button"
-                className="mp-menu-row"
-                onClick={() => setShowMemory(true)}
-              >
-                <span>记住的事</span>
-                <ChevronRight size={16} />
-              </button>
-              <button
-                type="button"
-                className="mp-menu-row"
-                onClick={() => onGo("works")}
-              >
-                <span>我的作品（{data.works.length}）</span>
-                <ChevronRight size={16} />
-              </button>
-              <button
-                type="button"
-                className="mp-menu-row"
-                onClick={onOpenCredits}
-              >
-                <span>套餐与积分余额</span>
-                <ChevronRight size={16} />
-              </button>
-              <button
-                type="button"
-                className="mp-menu-row"
-                onClick={() => onGo("profile")}
-              >
-                <span>店铺资料与行业标签</span>
-                <ChevronRight size={16} />
-              </button>
-              <button
-                type="button"
-                className="mp-menu-row"
-                onClick={onOpenAccount}
-              >
-                <span>账号登录与同步</span>
-                <ChevronRight size={16} />
-              </button>
-              <button
-                type="button"
-                className="mp-menu-row"
-                onClick={() => onGo("home")}
-              >
-                <span>切换到桌面网页版</span>
-                <ChevronRight size={16} />
-              </button>
+              <div className="mp-menu-group">
+                <span className="mp-group-kicker">日常偏好</span>
+                <button
+                  type="button"
+                  className="mp-menu-row"
+                  onClick={toggleDailyReminder}
+                >
+                  <span>每天提醒我看今日 3 条</span>
+                  <em className={"mp-switch-tag" + (home.reminders?.dailyReminder ? " on" : "")}>
+                    {home.reminders?.dailyReminder ? "已开" : "关闭"}
+                  </em>
+                </button>
+                <button
+                  type="button"
+                  className="mp-menu-row"
+                  onClick={toggleLargeText}
+                >
+                  <span>大字模式（看得更清）</span>
+                  <em className={"mp-switch-tag" + (largeText ? " on" : "")}>
+                    {largeText ? "已开" : "关闭"}
+                  </em>
+                </button>
+              </div>
+              <div className="mp-menu-group">
+                <span className="mp-group-kicker">资产与店铺</span>
+                <button
+                  type="button"
+                  className="mp-menu-row"
+                  onClick={() => setShowMemory(true)}
+                >
+                  <span>记住的事</span>
+                  <ChevronRight size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="mp-menu-row"
+                  onClick={() => onGo("works")}
+                >
+                  <span>我的作品（{data.works.length}）</span>
+                  <ChevronRight size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="mp-menu-row"
+                  onClick={onOpenCredits}
+                >
+                  <span>套餐与积分余额</span>
+                  <ChevronRight size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="mp-menu-row"
+                  onClick={() => onGo("profile")}
+                >
+                  <span>店铺资料与行业标签</span>
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+              <div className="mp-menu-group">
+                <button
+                  type="button"
+                  className="mp-menu-row"
+                  onClick={onOpenAccount}
+                >
+                  <span>账号登录与同步</span>
+                  <ChevronRight size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="mp-menu-row"
+                  onClick={() => onGo("home")}
+                >
+                  <span>切换到桌面网页版</span>
+                  <ChevronRight size={15} />
+                </button>
+              </div>
             </div>
           )}
         </div>

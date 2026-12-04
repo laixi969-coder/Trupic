@@ -1,6 +1,56 @@
-.cover{width:100%;height:38vw}.field,button{margin:20rpx 0}.field textarea{background:white;padding:14rpx;width:100%;box-sizing:border-box}
-.cover.portrait-cover{height:75vw}
-.theme-row{display:flex;flex-wrap:wrap;gap:12rpx;margin:16rpx 0}
-.theme-chip{padding:10rpx 22rpx;border-radius:999rpx;border:2rpx solid #ccd9ce;background:#fff;font-size:24rpx;color:#173a29}
-.theme-chip.active{border-color:#173a29;background:#edf5ef;font-weight:600}
-.brief-input{background:white;padding:16rpx;border-radius:8rpx;margin-top:8rpx}
+.cover {
+  width: 100%;
+  height: 38vw;
+  border-radius: var(--r-input);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+}
+
+.field,
+button {
+  margin: 20rpx 0;
+}
+
+.field textarea {
+  background: var(--surface);
+  padding: 16rpx;
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: var(--r-btn);
+}
+
+.cover.portrait-cover {
+  height: 75vw;
+}
+
+.theme-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin: 16rpx 0;
+}
+
+.theme-chip {
+  padding: 10rpx 20rpx;
+  border-radius: var(--r-btn);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font-size: 24rpx;
+  font-weight: 520;
+  color: var(--ink-2);
+}
+
+.theme-chip.active {
+  border-color: var(--cta);
+  background: var(--cta);
+  color: var(--cta-ink);
+  font-weight: 600;
+}
+
+.brief-input {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  padding: 16rpx;
+  border-radius: var(--r-input);
+  margin-top: 8rpx;
+}

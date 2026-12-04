@@ -1,7 +1,43 @@
-video, image { display: block; width: 100%; margin: 16rpx 0; }
-video { height: 560rpx; background: #18221e; }
-.actions { display: flex; flex-wrap: wrap; gap: 10rpx; margin: 14rpx 0; }
-.actions button { margin: 0; font-size: 26rpx; }
-.picked { color: #184b32; background: #dceee1; }
-textarea, input { box-sizing: border-box; width: 100%; background: #f5f7f2; margin: 14rpx 0; padding: 10rpx; }
-.result { padding: 16rpx 0; border-bottom: 1px solid #d5ded7; }
+.card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  padding: 24rpx;
+  margin-top: 20rpx;
+  background: var(--surface);
+}
+
+.picked {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+}
+
+.sample {
+  width: 100%;
+  height: 52vh;
+  background: var(--cta);
+  border-radius: var(--r-input);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 16rpx;
+}
+
+.row button {
+  margin: 0;
+  min-width: 150rpx;
+}
+
+.tags button {
+  min-width: 0;
+}
+
+.reason {
+  width: 100%;
+  min-height: 120rpx;
+  box-sizing: border-box;
+  margin-top: 16rpx;
+}

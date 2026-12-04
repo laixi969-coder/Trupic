@@ -1,0 +1,20 @@
+[
+  {
+    "date": "2026-12-03",
+    "target": "Trupic Web + Mini Program Web Preview + Native WeChat Mini Program",
+    "register": "h5+product",
+    "morph": "A.1-daily-desk",
+    "axes": {
+      "A": "snow-white+sunrise-periwinkle-wash+obsidian+vermilion",
+      "B": "SF-Pro+PingFang-700/400",
+      "C": "small-radius-editorial+frosted-glass-chrome+hairline-list",
+      "D": "tabular-ledger",
+      "E": "editorial-glass-sunrise"
+    },
+    "dials": {
+      "SOUL": 8,
+      "SPECTACLE": 3,
+      "DENSITY": 5
+    }
+  }
+]

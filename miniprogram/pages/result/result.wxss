@@ -2,11 +2,20 @@
 .movie {
   width: 100%;
   margin-top: 24rpx;
-  border-radius: 16rpx;
-}
-.movie {
-  height: 62vh;
-  background: #18251c;
+  border-radius: var(--r-input);
+  border: 1px solid var(--line);
 }
 
-.moment-image { display: block; width: 100%; height: 44vh; margin-top: 20rpx; }
+.movie {
+  height: 62vh;
+  background: var(--cta);
+}
+
+.moment-image {
+  display: block;
+  width: 100%;
+  height: 44vh;
+  margin-top: 20rpx;
+  border-radius: var(--r-input);
+  background: var(--surface-subtle);
+}

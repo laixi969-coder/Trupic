@@ -1,97 +1,191 @@
-.title {
-  font-size: 62rpx;
+/* ==========================================================================
+   Trupic Mini Program · Inspiration Gallery (同行在发 · 杂志图录排布)
+   ========================================================================== */
+
+.insp-head {
+  align-items: flex-start;
+  padding-bottom: 20rpx;
+  border-bottom: 1px solid var(--line);
 }
+
+.insp-head .sub {
+  margin-top: 6rpx;
+}
+
 .new {
-  min-height: 44px;
-  color: #fdfcf9;
-  background: #171614;
-  border: 1px solid #171614;
-  box-shadow: none;
-  border-radius: 12rpx;
-  padding: 14rpx 24rpx;
+  min-height: 40px;
+  color: var(--cta-ink);
+  background: var(--cta);
+  border: 1px solid var(--cta);
+  border-radius: var(--r-btn);
+  padding: 0 24rpx;
+  font-size: 25rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
+
+.insp-section {
+  margin-top: 30rpx;
+}
+
+.insp-section .section-kicker {
+  margin-bottom: 14rpx;
+}
+
+/* Frosted Editorial Horizontal Guide Card */
+.activity-entry {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 16rpx 20rpx 16rpx 16rpx;
+  border-radius: var(--r-card);
+}
+
+.activity-entry image {
+  width: 204rpx;
+  height: 116rpx;
+  border-radius: var(--r-btn);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.activity-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.activity-title {
+  font-size: 29rpx;
+  font-weight: 660;
+  color: var(--ink);
+  margin-bottom: 4rpx;
+}
+
+.entry-arrow {
+  color: var(--muted);
+  font-size: 32rpx;
+  flex-shrink: 0;
+}
+
+/* Portrait Category Tabs */
+.portrait-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin: 0 0 18rpx;
+}
+
+.portrait-tab {
+  padding: 10rpx 20rpx;
+  border-radius: var(--r-btn);
+  border: 1px solid var(--line);
+  font-size: 24rpx;
+  font-weight: 530;
+  color: var(--ink-2);
+  background: var(--surface);
+}
+
+.portrait-tab.active {
+  border-color: var(--cta);
+  background: var(--cta);
+  color: var(--cta-ink);
+  font-weight: 600;
+}
+
+/* Museum Matte Frames for Consistent Visual Rhythm */
+.matte-frame {
+  width: 100%;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--r-input);
+  overflow: hidden;
+  padding: 12rpx;
+  box-sizing: border-box;
+}
+
+.portrait-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20rpx;
+}
+
+.portrait-card {
+  display: block;
+  min-width: 0;
+}
+
+.portrait-frame image {
+  display: block;
+  width: 100%;
+  height: 46vw;
+  border-radius: var(--r-tag);
+}
+
+/* Horizontal Category Filter Rail */
 .filter {
   white-space: nowrap;
-  margin: 26rpx 0;
+  margin: 0 0 22rpx;
 }
+
+.filter-row {
+  display: inline-flex;
+  gap: 10rpx;
+  padding-right: 16rpx;
+}
+
 .filter button {
-  display: inline-block;
-  border-radius: 12rpx;
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 20rpx;
+  border-radius: var(--r-btn);
 }
+
+/* 2-Column Editorial Sample Catalogue */
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24rpx;
+  gap: 24rpx 20rpx;
   align-items: start;
   padding-bottom: 48rpx;
 }
+
 .card {
   width: 100%;
   min-width: 0;
   text-align: left;
 }
-.card image {
+
+.sample-frame image {
   display: block;
   width: 100%;
-  border-radius: 16rpx;
-  height: calc(64vw - 46rpx);
-  border: 1px solid rgba(23, 22, 20, 0.085);
-  box-shadow: 0 2rpx 10rpx rgba(23, 22, 20, 0.05);
+  height: calc(56vw - 44rpx);
+  border-radius: var(--r-tag);
 }
+
 .name {
-  font-weight: 650;
-  font-size: 31rpx;
-  color: #171614;
-  margin-top: 10rpx;
+  display: block;
+  font-weight: 640;
+  font-size: 28rpx;
+  line-height: 1.35;
+  color: var(--ink);
+  margin-top: 12rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+
+.preview-frame {
+  margin-top: 18rpx;
+  padding: 16rpx;
+}
+
 .example {
   width: 100%;
-  height: 39vh;
-  margin-top: 10rpx;
-}
-.activity-entry {
-  display: flex;
-  align-items: center;
-  gap: 24rpx;
-  margin: 22rpx 0;
-  font-weight: 650;
-}
-.portrait-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12rpx;
-  margin: 12rpx 0 18rpx;
-}
-.portrait-tab {
-  padding: 8rpx 20rpx;
-  border-radius: 12rpx;
-  border: 1px solid rgba(23, 22, 20, 0.14);
-  font-size: 24rpx;
-  color: #43403a;
-  background: #fdfcf9;
-}
-.portrait-tab.active {
-  border-color: #171614;
-  background: #171614;
-  color: #fdfcf9;
-  font-weight: 600;
-}
-.activity-entry image {
-  width: 220rpx;
-  height: 124rpx;
-  border-radius: 12rpx;
-}
-.portrait-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20rpx;
-}
-.portrait-grid image {
+  height: 38vh;
   display: block;
-  width: 100%;
-  height: 56vw;
-  border-radius: 16rpx;
-}
-.portrait-grid text {
-  font-weight: 650;
 }

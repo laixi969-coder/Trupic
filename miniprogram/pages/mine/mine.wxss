@@ -1,18 +1,172 @@
+/* ==========================================================================
+   Trupic Mini Program · Mine (我的 · 杂志数字看板 + 分组卡片)
+   ========================================================================== */
+
+.mine-head {
+  padding-bottom: 18rpx;
+  border-bottom: 1px solid var(--line);
+}
+
+.mine-head .sub {
+  margin-top: 6rpx;
+}
+
+.mine-hero-card {
+  padding: 26rpx 28rpx 20rpx;
+}
+
+.mine-credits-band {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin-top: 20rpx;
+  padding-top: 20rpx;
+  border-top: 1px solid var(--line);
+}
+
+.mine-credits-num {
+  font-size: 58rpx;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -2rpx;
+  color: var(--ink);
+  margin: 6rpx 0 4rpx;
+}
+
+.mine-shop-btn {
+  min-height: 38px;
+  padding: 0 20rpx;
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  font-size: 25rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.mine-ledger-bar {
+  margin-top: 12rpx;
+  padding-top: 8rpx;
+  border-top: 1px solid var(--line);
+}
+
+.mine-ledger-toggle {
+  font-size: 25rpx;
+}
+
+.mine-ledger-list {
+  margin-top: 4rpx;
+}
+
+.ledger-note {
+  font-size: 26rpx;
+  color: var(--ink);
+}
+
+.ledger-delta {
+  font-size: 28rpx;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.mine-prefs-card {
+  padding-bottom: 8rpx;
+}
+
+.pref-kicker,
+.list-kicker {
+  margin-bottom: 10rpx;
+}
+
+.pref-row {
+  font-size: 28rpx;
+  color: var(--ink);
+}
+
+.pref-last {
+  border-bottom: 0;
+}
+
+.account-name {
+  margin-top: 6rpx;
+}
+
+.account-modes {
+  margin-bottom: 6rpx;
+}
+
+.account-field {
+  margin-bottom: 14rpx;
+}
+
+.list-panel {
+  padding: 6rpx 26rpx;
+}
+
+.works-head {
+  margin-bottom: 6rpx;
+}
+
+.works-actions {
+  gap: 18rpx;
+}
+
 .work {
   width: 100%;
   text-align: left;
-  border-bottom: 1px solid #d0dbce;
+  border-bottom: 1px solid var(--line);
   padding: 22rpx 0;
 }
-.name {
-  font-size: 32rpx;
-  font-weight: 600;
+
+.work:last-child {
+  border-bottom: 0;
 }
+
+.work-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.work-arrow {
+  color: var(--muted);
+  font-size: 32rpx;
+}
+
+.work-live {
+  color: var(--accent-ink);
+  font-weight: 580;
+}
+
+.check-box {
+  font-size: 34rpx;
+  color: var(--ink);
+}
+
+.name {
+  font-size: 30rpx;
+  font-weight: 620;
+  color: var(--ink);
+  margin-top: 4rpx;
+}
+
+.empty-works {
+  text-align: center;
+  padding: 36rpx 28rpx;
+}
+
 .sheet textarea {
   height: 140rpx;
 }
 
-.sheet input.field { height: 48px; }
+.sheet input.field {
+  height: 48px;
+}
+
 .ratio-row {
   display: flex;
   flex-wrap: wrap;

@@ -9,7 +9,7 @@ function confirmBriefChange(current, next, apply) {
     content: "已填写的需求将替换为所选内容，商品素材会保留。",
     cancelText: "保留原文",
     confirmText: "替换需求",
-    confirmColor: "#184b32",
+    confirmColor: "#141518",
     success: ({ confirm }) => { if (confirm) apply(); },
   });
 }

@@ -49,12 +49,12 @@
   display: block;
   font-size: 15px;
   line-height: 1.1;
-  color: #173826;
+  color: var(--ink);
 }
 .pa-brand small {
   display: block;
   font-size: 11px;
-  color: #5b715c;
+  color: var(--muted);
   margin-top: 2px;
 }
 .pa-icon-btn {
@@ -2604,16 +2604,16 @@ html[data-large-text="1"] .da-role-card b {
   display: inline-flex;
   align-items: center;
   padding: 2px 9px;
-  border-radius: 999px;
-  background: #edf5ef;
-  color: #1c5736;
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  color: var(--muted);
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
 }
 .da-badge.habit {
-  background: #f5f0e4;
-  color: #7c5210;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 .da-reply-stack {
   display: flex;
@@ -2692,10 +2692,10 @@ html[data-large-text="1"] .da-role-card b {
   gap: 8px;
   padding: 8px 12px;
   margin-bottom: 10px;
-  border-radius: 12px;
-  border: 1px solid #d5e4d6;
-  background: #edf5ef;
-  color: #194d31;
+  border-radius: 6px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--ink);
   font-size: 13px;
   text-align: left;
 }

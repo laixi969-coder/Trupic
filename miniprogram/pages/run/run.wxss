@@ -2,9 +2,11 @@
 .movie {
   width: 100%;
   margin-top: 24rpx;
-  border-radius: 16rpx;
+  border-radius: var(--r-input);
+  border: 1px solid var(--line);
 }
+
 .movie {
   height: 62vh;
-  background: #18251c;
+  background: var(--cta);
 }

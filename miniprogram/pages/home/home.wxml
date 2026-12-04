@@ -200,6 +200,7 @@
 <block wx:if="{{homeVerified && sheet}}">
   <view class="sheetmask" bindtap="close"></view>
   <view class="sheet">
+    <view class="sheet-handle"></view>
     <view class="between"><view class="heading">{{sheet==='asset'?'核对商品图':'输出规格'}}</view><button class="close" bindtap="close">关闭</button></view>
     <block wx:if="{{sheet==='format'}}">
       <view class="line"><text>画幅</text><view class="ratio-row"><button wx:for="{{ratios}}" wx:key="*this" class="chip ratio-chip {{format.ratio===item?'active':''}}" aria-pressed="{{format.ratio===item}}" data-index="{{index}}" bindtap="pickRatio"><view class="ratio-shape" style="{{shapeStyles[index]}}" aria-hidden="true"/><text>{{item}}</text></button></view></view>
@@ -211,7 +212,7 @@
       <image wx:if="{{assetImage}}" class="photo" src="{{assetImage}}" mode="aspectFit"/>
       <view wx:elif="{{photoError}}" class="photo-status"><text>{{photoError}}</text><button class="link" bindtap="showPhoto">重新加载商品图</button></view>
       <view wx:else class="photo-status">正在加载商品图…</view>
-      <view class="line between">使用上传原图<switch checked="{{assetMode==='original'}}" bindchange="togglePhoto" color="#184b32"/></view>
+      <view class="line between">使用上传原图<switch checked="{{assetMode==='original'}}" bindchange="togglePhoto" color="#d94e24"/></view>
       <button wx:if="{{!asset.risk}}" class="link" bindtap="startMark">{{identityRegion?'重新标注原图区域':'标注需保真的标识或包装文字'}}</button>
       <button wx:if="{{kind!=='copy' && !asset.risk}}" class="link" bindtap="startMark" data-target="detail">{{visualDetail?'重新框选商品细节':(kind==='video'?'指定短片中镜的细节（选填）':'框选要放大的商品细节')}}</button>
       <block wx:if="{{marking}}">

@@ -19,6 +19,7 @@
 <block wx:if="{{copyMenu}}">
   <view class="sheetmask" bindtap="closeCopies"></view>
   <view class="sheet">
+    <view class="sheet-handle"></view>
     <view class="between"><view class="heading">选一版配文</view><button class="close" bindtap="closeCopies">关闭</button></view>
     <view wx:for="{{copyMenu.options}}" wx:key="title" class="line">
       <view>{{item.title}}</view><view class="note">{{item.body}}{{item.cta?' '+item.cta:''}}</view>
