@@ -1,5 +1,7 @@
 """Local dictation and reply audio for the agent. These routes never submit a task."""
 
+import base64
+import json
 import os
 import re
 import shutil
@@ -7,6 +9,10 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
+import urllib.error
+import urllib.request
+import uuid
 import wave
 from contextlib import contextmanager
 from pathlib import Path
@@ -203,7 +209,247 @@ def transcribe(audio, folder):
     return text
 
 
-def speak(text, folder):
+_BAILIAN_VOICES = {
+    "Cherry", "Serena", "Ethan", "Chelsie", "Dylan", "Jada", "Sunny", "Ryan", "Vivian",
+}
+_EMOTION_HAPPY = re.compile(r"太好了|恭喜|没问题|好主意|爆款|欢迎|开业|周年|福利|送|赠|惊喜|点赞|收藏|加油")
+_EMOTION_CALM = re.compile(r"别急|别担心|理解|正常|避坑|核对|注意|稳妥|放心|其实|嫌贵|比价|压价|客诉|退款")
+
+
+def infer_emotion(text):
+    """Pick a subtle conversational emotion tag from reply content."""
+    s = str(text or "")
+    if _EMOTION_CALM.search(s):
+        return "calm"
+    if _EMOTION_HAPPY.search(s):
+        return "happy"
+    return "auto"
+
+
+def _saved_provider_key(provider_name):
+    """Reuse an already-configured provider key from Trupic model settings without duplicating secrets."""
+    try:
+        from . import providers
+        for kind in ("text", "image", "video", "vision"):
+            try:
+                cfg = providers.connection(kind)
+            except Exception:
+                continue
+            if cfg and cfg.get("provider") == provider_name and cfg.get("key"):
+                return cfg["key"]
+    except Exception:
+        return ""
+    return ""
+
+
+def _bailian_key():
+    return (os.getenv("TRUPIC_BAILIAN_TTS_KEY") or os.getenv("DASHSCOPE_API_KEY") or _saved_provider_key("bailian") or "").strip()
+
+
+def _atlas_key():
+    return (os.getenv("TRUPIC_ATLAS_TTS_KEY") or os.getenv("ATLASCLOUD_API_KEY") or _saved_provider_key("atlas") or "").strip()
+
+
+def _to_mp3(source_path, folder):
+    mp3 = folder / "reply.mp3"
+    run([
+        tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-i", source_path, "-map", "0:a:0",
+        "-map_metadata", "-1", "-ac", "1", "-ar", "24000", "-c:a", "libmp3lame",
+        "-b:a", "64k", mp3,
+    ], "语音回复转换失败，请查看文字回复。", timeout=25)
+    return mp3.read_bytes()
+
+
+def _download_audio(url, folder, suffix=".wav"):
+    req = urllib.request.Request(url, headers={"User-Agent": "Trupic/1.0"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = resp.read(MAX_AUDIO_BYTES + 1)
+    if not data or len(data) > MAX_AUDIO_BYTES:
+        raise ValueError("云端语音返回异常。")
+    if suffix == ".mp3" and (data[:3] == b"ID3" or (len(data) >= 2 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0)):
+        return data
+    raw = folder / ("cloud" + suffix)
+    raw.write_bytes(data)
+    return _to_mp3(raw, folder)
+
+
+def _speak_bailian(text, folder):
+    key = _bailian_key()
+    if not key:
+        return None
+    env_voice = (os.getenv("TRUPIC_BAILIAN_TTS_VOICE") or os.getenv("TRUPIC_TTS_VOICE") or "").strip()
+    voice_name = env_voice if env_voice in _BAILIAN_VOICES else "Cherry"
+    model_name = (os.getenv("TRUPIC_BAILIAN_TTS_MODEL") or "qwen3-tts-flash").strip()
+    payload = {
+        "model": model_name,
+        "input": {
+            "text": text,
+            "voice": voice_name,
+            "language_type": "Chinese",
+        },
+    }
+    req = urllib.request.Request(
+        "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {key}",
+            "User-Agent": "Trupic/1.0",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=18) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
+    audio_info = (body.get("output") or {}).get("audio") or {}
+    audio_url = audio_info.get("url")
+    if audio_url:
+        suffix = ".mp3" if ".mp3" in audio_url.lower() else ".wav"
+        return _download_audio(audio_url, folder, suffix=suffix)
+    audio_b64 = audio_info.get("data")
+    if audio_b64:
+        raw = folder / "bailian.wav"
+        raw.write_bytes(base64.b64decode(audio_b64))
+        return _to_mp3(raw, folder)
+    return None
+
+
+def _speak_atlas(text, folder, emotion="auto"):
+    key = _atlas_key()
+    if not key:
+        return None
+    model_name = (os.getenv("TRUPIC_ATLAS_TTS_MODEL") or "minimax/speech-2.8-turbo").strip()
+    voice_name = (os.getenv("TRUPIC_ATLAS_TTS_VOICE") or "Chinese (Mandarin)_Warm_Bestie").strip()
+    payload = {
+        "model": model_name,
+        "text": text,
+        "voice": voice_name,
+        "speed": 1.0,
+        "vol": 1.0,
+        "pitch": 0,
+        "emotion": emotion or "auto",
+        "language_boost": "Chinese",
+        "output_format": "mp3",
+    }
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {key}",
+        "User-Agent": "Trupic/1.0",
+    }
+    req = urllib.request.Request(
+        "https://api.atlascloud.ai/api/v1/model/generateAudio",
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+    )
+    with urllib.request.urlopen(req, timeout=18) as resp:
+        sub = json.loads(resp.read().decode("utf-8"))
+    data = sub.get("data") or {}
+    outs = data.get("outputs") or []
+    if outs:
+        return _download_audio(outs[0], folder, suffix=".mp3")
+    pid = data.get("id")
+    if not pid:
+        return None
+    poll_url = f"https://api.atlascloud.ai/api/v1/model/prediction/{pid}"
+    for _ in range(36):
+        time.sleep(0.6)
+        pr = urllib.request.Request(poll_url, headers={"Authorization": f"Bearer {key}", "User-Agent": "Trupic/1.0"})
+        with urllib.request.urlopen(pr, timeout=10) as r2:
+            pb = json.loads(r2.read().decode("utf-8"))
+        pdata = pb.get("data") or {}
+        st = (pdata.get("status") or "").lower()
+        outs = pdata.get("outputs") or []
+        if st in ("succeeded", "completed") and outs:
+            return _download_audio(outs[0], folder, suffix=".mp3")
+        if st in ("failed", "error"):
+            return None
+    return None
+
+
+def _speak_minimax(text, folder, emotion="auto"):
+    key = (os.getenv("MINIMAX_API_KEY") or "").strip()
+    group_id = (os.getenv("MINIMAX_GROUP_ID") or "").strip()
+    if not key:
+        return None
+    url = "https://api.minimax.chat/v1/t2a_v2" + (f"?GroupId={group_id}" if group_id else "")
+    voice_id = (os.getenv("TRUPIC_MINIMAX_TTS_VOICE") or "Chinese (Mandarin)_Warm_Bestie").strip()
+    voice_setting = {"voice_id": voice_id, "speed": 1.0, "vol": 1.0, "pitch": 0}
+    if emotion and emotion != "auto":
+        voice_setting["emotion"] = emotion
+    payload = {
+        "model": os.getenv("TRUPIC_MINIMAX_TTS_MODEL") or "speech-02-turbo",
+        "text": text,
+        "stream": False,
+        "voice_setting": voice_setting,
+        "audio_setting": {"sample_rate": 24000, "bitrate": 64000, "format": "mp3", "channel": 1},
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}", "User-Agent": "Trupic/1.0"},
+    )
+    with urllib.request.urlopen(req, timeout=18) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
+    hex_audio = (body.get("data") or {}).get("audio")
+    if hex_audio:
+        return bytes.fromhex(hex_audio)
+    return None
+
+
+def _speak_volc(text, folder, emotion="auto"):
+    appid = (os.getenv("VOLC_TTS_APPID") or "").strip()
+    token = (os.getenv("VOLC_TTS_TOKEN") or "").strip()
+    if not (appid and token):
+        return None
+    cluster = (os.getenv("VOLC_TTS_CLUSTER") or "volcano_tts").strip()
+    voice_type = (os.getenv("VOLC_TTS_VOICE") or "zh_female_wanwanxiaohe_moon_bigtts").strip()
+    payload = {
+        "app": {"appid": appid, "token": token, "cluster": cluster},
+        "user": {"uid": "trupic-merchant"},
+        "audio": {
+            "voice_type": voice_type,
+            "encoding": "mp3",
+            "rate": 24000,
+            "speed_ratio": 1.02,
+            **({"emotion": emotion} if emotion and emotion != "auto" else {}),
+        },
+        "request": {
+            "reqid": uuid.uuid4().hex,
+            "text": text,
+            "operation": "query",
+        },
+    }
+    req = urllib.request.Request(
+        "https://openspeech.bytedance.com/api/v1/tts",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer;{token}", "User-Agent": "Trupic/1.0"},
+    )
+    with urllib.request.urlopen(req, timeout=18) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
+    b64 = body.get("data")
+    if b64:
+        return base64.b64decode(b64)
+    return None
+
+
+def active_tts_info():
+    """Return non-secret summary of the active TTS backend."""
+    pref = (os.getenv("TRUPIC_TTS_PROVIDER") or "auto").strip().lower()
+    if pref == "local":
+        return {"provider": "local", "expressive": False, "voice": os.getenv("TRUPIC_TTS_VOICE") or "Tingting"}
+    order = [pref] if pref in ("volc", "minimax", "bailian", "atlas") else ["volc", "minimax", "bailian", "atlas"]
+    for p in order:
+        if p == "volc" and os.getenv("VOLC_TTS_APPID") and os.getenv("VOLC_TTS_TOKEN"):
+            return {"provider": "volc", "expressive": True, "voice": os.getenv("VOLC_TTS_VOICE") or "zh_female_wanwanxiaohe_moon_bigtts"}
+        if p == "minimax" and os.getenv("MINIMAX_API_KEY"):
+            return {"provider": "minimax", "expressive": True, "voice": os.getenv("TRUPIC_MINIMAX_TTS_VOICE") or "Chinese (Mandarin)_Warm_Bestie"}
+        if p == "bailian" and _bailian_key():
+            ev = (os.getenv("TRUPIC_BAILIAN_TTS_VOICE") or os.getenv("TRUPIC_TTS_VOICE") or "").strip()
+            return {"provider": "bailian", "expressive": True, "voice": ev if ev in _BAILIAN_VOICES else "Cherry"}
+        if p == "atlas" and _atlas_key():
+            return {"provider": "atlas", "expressive": True, "voice": os.getenv("TRUPIC_ATLAS_TTS_VOICE") or "Chinese (Mandarin)_Warm_Bestie"}
+    return {"provider": "local", "expressive": False, "voice": os.getenv("TRUPIC_TTS_VOICE") or "Tingting"}
+
+
+def _speak_local(text, folder):
     if sys.platform == "darwin":
         source = folder / "reply.aiff"
         voice = os.getenv("TRUPIC_TTS_VOICE") or "Tingting"
@@ -215,13 +461,31 @@ def speak(text, folder):
         voice = os.getenv("TRUPIC_TTS_VOICE") or "cmn"
         command = [tool("espeak-ng"), "-v", voice, "-w", source, "--stdin"]
     run(command, "中文朗读暂时不可用，请查看文字回复。", timeout=25, stdin=text.encode("utf-8"))
-    mp3 = folder / "reply.mp3"
-    run([
-        tool("ffmpeg"), "-nostdin", "-v", "error", "-i", source, "-map", "0:a:0",
-        "-map_metadata", "-1", "-ac", "1", "-ar", "24000", "-c:a", "libmp3lame",
-        "-b:a", "64k", mp3,
-    ], "语音回复转换失败，请查看文字回复。", timeout=25)
-    return mp3.read_bytes()
+    return _to_mp3(source, folder)
+
+
+def speak(text, folder, *, emotion=None):
+    pref = (os.getenv("TRUPIC_TTS_PROVIDER") or "auto").strip().lower()
+    resolved_emotion = (emotion or "").strip() or infer_emotion(text)
+    if pref != "local":
+        order = [pref] if pref in ("volc", "minimax", "bailian", "atlas") else ["volc", "minimax", "bailian", "atlas"]
+        for engine in order:
+            try:
+                if engine == "volc":
+                    audio = _speak_volc(text, folder, resolved_emotion)
+                elif engine == "minimax":
+                    audio = _speak_minimax(text, folder, resolved_emotion)
+                elif engine == "bailian":
+                    audio = _speak_bailian(text, folder)
+                elif engine == "atlas":
+                    audio = _speak_atlas(text, folder, resolved_emotion)
+                else:
+                    audio = None
+                if audio:
+                    return audio
+            except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError, KeyError, OSError):
+                continue
+    return _speak_local(text, folder)
 
 
 def register(app, reqtenant):
@@ -261,6 +525,11 @@ def register(app, reqtenant):
         utterances = split_utterances(text)
         return jsonify(spoken=spoken_text(text), utterances=utterances)
 
+    @routes.get("/status")
+    def voice_status():
+        reqtenant()
+        return jsonify(active_tts_info())
+
     @routes.post("/speak")
     def speech():
         request.max_content_length = min(request.max_content_length, 16 * 1024)
@@ -275,7 +544,9 @@ def register(app, reqtenant):
                 abort(400, description="没有可朗读的文字内容。")
         if len(text) > MAX_TEXT:
             abort(400, description=f"每次最多朗读 {MAX_TEXT} 个字，请分段播放。")
+        req_emotion = value.get("emotion") if isinstance(value, dict) and isinstance(value.get("emotion"), str) else None
         with voice_slot(reqtenant()), tempfile.TemporaryDirectory(prefix="trupic-speak-") as tmp:
-            return Response(speak(text, Path(tmp)), mimetype="audio/mpeg")
+            audio = speak(text, Path(tmp), emotion=req_emotion) if req_emotion else speak(text, Path(tmp))
+            return Response(audio, mimetype="audio/mpeg")
 
     app.register_blueprint(routes)

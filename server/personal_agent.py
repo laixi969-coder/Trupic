@@ -792,7 +792,7 @@ def register(app, services):
         resolved_theme = theme or knowledge_visuals.default_theme(kind)
         if kind == "knowledge_card":
             image = print_material.render_knowledge_card(t, card, profile=profile, theme=resolved_theme)
-            payload = {key: image[key] for key in ("id", "imageUrl", "theme", "headline")}
+            payload = {key: image[key] for key in ("id", "imageUrl", "theme", "headline", "format", "formatLabel") if key in image}
         else:
             methods = skill_library.knowledge_methods(False, skill_library.effective_versions(c, t), format_kind=kind)
             payload = knowledge_visuals.render_card(t, card, kind, profile, resolved_theme)

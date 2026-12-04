@@ -1699,85 +1699,151 @@ def _wrap_px(text, font, max_w_px, max_lines=4):
     return lines
 
 
+def _draw_sketch_art(draw, subject, box, stroke_color=(41, 61, 54)):
+    """Render an authored SVG hand-drawn line-art illustration cleanly inside box."""
+    from .sketch import illustrations
+
+    shapes = illustrations().get(subject) or illustrations().get("notes") or []
+    left, top, w, h = box
+    scale = min(w / 200.0, h / 150.0)
+    ox = left + (w - scale * 200.0) / 2.0
+    oy = top + (h - scale * 150.0) / 2.0
+    line_w = max(2, round(2.2 * scale))
+    for points, fill in shapes:
+        pts = [(ox + a * scale, oy + b * scale) for a, b in points]
+        if fill and fill != "none" and len(pts) >= 3:
+            draw.polygon(pts, fill=fill)
+        if len(pts) >= 2:
+            draw.line(pts, fill=stroke_color, width=line_w, joint="curve")
+
+
 def render_knowledge_card(tenant, card, profile=None, theme="paper"):
-    """Render a crisp 900×1200 (3:4) shareable Moments/Xiaohongshu '干货知识卡' PNG — clean
-    editorial paper feel, zero cheesy ad-banner clutter, designed for customers to save & share."""
+    """Render a crisp 900×1200 (3:4) illustrated '手绘干货知识卡' PNG — clean editorial
+    paper feel with hand-drawn line-art illustrations on the header and each key point."""
+    from .knowledge_visuals import _subject
+
     pal = KNOWLEDGE_CARD_THEMES.get(theme) or KNOWLEDGE_CARD_THEMES["paper"]
     W, H = 900, 1200
     im = Image.new("RGB", (W, H), pal["bg"])
     draw = ImageDraw.Draw(im)
 
-    # Top thin editorial bar
+    # Top thin editorial bar & subtle sketchbook border frame
     draw.rectangle([0, 0, W, 14], fill=pal["accent"])
+    draw.rounded_rectangle([24, 30, W - 24, H - 24], radius=24, outline=pal["border"], width=2)
 
-    pad = 64
-    y = 66
+    pad = 60
+    y = 62
     is_fictional = bool(card.get("isFictionalCase"))
-    badge_text = "虚构情景示例 · 懂行笔记" if is_fictional else "行家干货 · 一图看懂"
-    f_badge = _pil_font(SANS_FONT_PATH, 26)
-    bw = draw.textbbox((0, 0), badge_text, font=f_badge)[2] + 44
-    draw.rounded_rectangle([pad, y, pad + bw, y + 50], radius=25, fill=pal["accentSoft"])
-    draw.text((pad + 22, y + 11), badge_text, fill=pal["accent"], font=f_badge)
+    badge_text = "虚构情景示例 · 懂行手绘卡" if is_fictional else "行家干货 · 手绘图解"
+    f_badge = _pil_font(SANS_FONT_PATH, 25)
+    bw = draw.textbbox((0, 0), badge_text, font=f_badge)[2] + 42
+    draw.rounded_rectangle([pad, y, pad + bw, y + 48], radius=24, fill=pal["accentSoft"])
+    draw.text((pad + 21, y + 10), badge_text, fill=pal["accent"], font=f_badge)
 
     industry_label = ((profile or {}).get("industry") or "").strip()
     if industry_label:
         f_ind = _pil_font(SANS_FONT_PATH, 24)
         iw_txt = draw.textbbox((0, 0), industry_label, font=f_ind)[2]
-        draw.text((W - pad - iw_txt, y + 13), industry_label, fill=pal["muted"], font=f_ind)
+        draw.text((W - pad - iw_txt, y + 12), industry_label, fill=pal["muted"], font=f_ind)
 
-    # Headline
-    y += 80
+    # Headline (left) + Hand-drawn Hero Illustration Frame (right)
+    y += 72
+    hero_w, hero_h = 196, 152
+    hero_x = W - pad - hero_w
+    hero_y = y - 4
     headline = (card.get("headline") or card.get("title") or "行家挑选指南").strip()
-    f_title = _pil_font(SERIF_FONT_PATH, 54)
-    for ln in _wrap_px(headline, f_title, W - 2 * pad, max_lines=3):
-        draw.text((pad, y), ln, fill=pal["ink"], font=f_title)
-        y += 72
-
-    # Pain point lead
     pain = (card.get("painPoint") or card.get("audienceAngle") or "").strip()
+
+    draw.rounded_rectangle(
+        [hero_x, hero_y, hero_x + hero_w, hero_y + hero_h],
+        radius=20,
+        fill=pal["accentSoft"],
+        outline=pal["border"],
+        width=2,
+    )
+    hero_subject = _subject(headline, pain, "guide")
+    _draw_sketch_art(draw, hero_subject, (hero_x + 12, hero_y + 10, hero_w - 24, hero_h - 20), pal["ink"])
+
+    title_max_w = hero_x - pad - 24
+    f_title = _pil_font(SERIF_FONT_PATH, 46)
+    ty = y
+    for ln in _wrap_px(headline, f_title, title_max_w, max_lines=3):
+        draw.text((pad, ty), ln, fill=pal["ink"], font=f_title)
+        ty += 60
+
     if pain:
-        y += 10
-        f_sub = _pil_font(SANS_FONT_PATH, 28)
-        for ln in _wrap_px(pain, f_sub, W - 2 * pad, max_lines=2):
-            draw.text((pad, y), ln, fill=pal["muted"], font=f_sub)
-            y += 40
+        ty += 6
+        f_sub = _pil_font(SANS_FONT_PATH, 25)
+        for ln in _wrap_px(pain, f_sub, title_max_w, max_lines=2):
+            draw.text((pad, ty), ln, fill=pal["muted"], font=f_sub)
+            ty += 34
 
+    y = max(ty + 18, hero_y + hero_h + 24)
+    # Hand-drawn accent wave divider
+    wave_pts = [
+        (pad + i * 24, y + (4 if i % 2 == 0 else -4))
+        for i in range(int((W - 2 * pad) // 24) + 1)
+    ]
+    if len(wave_pts) >= 2:
+        draw.line(wave_pts, fill=pal["accent"], width=3, joint="curve")
     y += 28
-    draw.line([pad, y, W - pad, y], fill=pal["border"], width=2)
-    y += 30
 
-    # Key points numbered cards
+    # Key points numbered cards — each with its own hand-drawn line-art illustration!
     points = card.get("keyPoints") or []
     if not points and card.get("socialPost"):
         points = [s.strip() for s in re.split(r"(?<=[。！？])", card["socialPost"]) if s.strip()][:3]
     points = [str(p).strip() for p in points if str(p).strip()][:3]
 
-    f_num = _pil_font(NUM_FONT_PATH, 38)
-    f_pt = _pil_font(SANS_FONT_PATH, 30)
+    f_num = _pil_font(NUM_FONT_PATH, 34)
+    f_pt = _pil_font(SANS_FONT_PATH, 28)
     card_w = W - 2 * pad
+    art_w = 152
+    fallback_pool = ("lens", "notes", "compare", "tag", "cup", "leaf")
+    used_subjects = {hero_subject}
     for idx, pt in enumerate(points):
-        lines = _wrap_px(pt, f_pt, card_w - 118, max_lines=3)
-        box_h = max(126, 44 + len(lines) * 44)
-        if y + box_h > H - 170:
+        default_sub = next((s for s in fallback_pool if s not in used_subjects), fallback_pool[idx % len(fallback_pool)])
+        pt_subject = _subject(pt, headline, default_sub)
+        if pt_subject in used_subjects:
+            pt_subject = default_sub
+        used_subjects.add(pt_subject)
+
+        text_max_w = card_w - 94 - art_w - 30
+        lines = _wrap_px(pt, f_pt, text_max_w, max_lines=4)
+        box_h = max(158, 42 + len(lines) * 40)
+        if y + box_h > H - 156:
             break
         draw.rounded_rectangle([pad, y, W - pad, y + box_h], radius=22, fill=pal["card"], outline=pal["border"], width=2)
-        draw.rounded_rectangle([pad + 22, y + 26, pad + 78, y + 82], radius=16, fill=pal["accent"])
-        draw.text((pad + 50, y + 54), f"0{idx + 1}", fill=(255, 255, 255), font=f_num, anchor="mm")
-        ty = y + 26
+        draw.rounded_rectangle([pad + 20, y + 24, pad + 72, y + 76], radius=14, fill=pal["accent"])
+        draw.text((pad + 46, y + 50), f"0{idx + 1}", fill=(255, 255, 255), font=f_num, anchor="mm")
+
+        pty = y + 24
         for ln in lines:
-            draw.text((pad + 98, ty), ln, fill=pal["ink"], font=f_pt)
-            ty += 44
-        y += box_h + 22
+            draw.text((pad + 90, pty), ln, fill=pal["ink"], font=f_pt)
+            pty += 40
+
+        # Right-side hand-drawn sketch box
+        ax = W - pad - art_w - 16
+        ay = y + 16
+        ah = box_h - 32
+        draw.rounded_rectangle(
+            [ax, ay, ax + art_w, ay + ah],
+            radius=16,
+            fill=pal["accentSoft"],
+            outline=pal["border"],
+            width=1,
+        )
+        _draw_sketch_art(draw, pt_subject, (ax + 10, ay + 8, art_w - 20, ah - 16), pal["ink"])
+        y += box_h + 20
 
     # Bottom takeaway / compliance footer
-    footer_y = H - 148
+    footer_y = H - 138
     draw.line([pad, footer_y, W - pad, footer_y], fill=pal["border"], width=2)
     notice = (card.get("complianceNotice") or "").strip() if card.get("riskLevel") in ("L2", "L3") else ""
     if not notice:
         shop = ((profile or {}).get("name") or "").strip()
         notice = f"整理分享：{shop} · 有疑问随时私信聊" if shop else "觉得有用欢迎收藏转发，有疑问随时私信聊"
     f_foot = _pil_font(SANS_FONT_PATH, 23)
-    fy = footer_y + 22
+    fy = footer_y + 20
     for ln in _wrap_px(notice, f_foot, W - 2 * pad, max_lines=2):
         draw.text((pad, fy), ln, fill=pal["muted"], font=f_foot)
         fy += 34
@@ -1792,6 +1858,8 @@ def render_knowledge_card(tenant, card, profile=None, theme="paper"):
         "path": str(out_path),
         "imageUrl": f"/api/agent/knowledge-cards/{cid}",
         "theme": theme,
+        "format": "knowledge_card",
+        "formatLabel": "手绘干货卡",
         "width": W,
         "height": H,
         "headline": headline,

@@ -795,19 +795,26 @@ const KC_CRAFT_THEMES = [
   { id: "swiss", label: "瑞士网格" },
   { id: "minimal", label: "极简留白" },
 ];
+const KC_FORMATS = [
+  { id: "knowledge_card", label: "手绘干货卡" },
+  { id: "knowledge_comic", label: "四格漫画" },
+  { id: "knowledge_diagram", label: "手绘图解" },
+  { id: "knowledge_blueprint", label: "蓝图信息图" },
+];
 
 export function KnowledgeCardResult({ knowledgeCard, busy, onRestyle, onSignal, tip }) {
   const [pageIdx, setPageIdx] = useState(0);
   if (!knowledgeCard) return null;
   const pages = Array.isArray(knowledgeCard.pages) && knowledgeCard.pages.length > 0 ? knowledgeCard.pages : null;
   const current = pages ? pages[Math.min(pageIdx, pages.length - 1)] : knowledgeCard;
-  const isCraft = ["knowledge_blueprint", "knowledge_series"].includes(knowledgeCard.format);
+  const currentFormat = knowledgeCard.format || "knowledge_card";
+  const isCraft = ["knowledge_blueprint", "knowledge_series"].includes(currentFormat);
   const themes = isCraft ? KC_CRAFT_THEMES : KC_THEMES;
   return (
     <article className="da-card da-material-card">
       <header className="da-card-head">
         <span className="da-badge">
-          <Sparkles size={11} /> {knowledgeCard.formatLabel || "干货知识卡"} · 3:4 朋友圈图
+          <Sparkles size={11} /> {knowledgeCard.formatLabel || "手绘干货卡"} · 3:4 朋友圈图
         </span>
         <span className="da-free-tag">免费</span>
       </header>
@@ -841,24 +848,42 @@ export function KnowledgeCardResult({ knowledgeCard, busy, onRestyle, onSignal, 
         />
         <div className="da-mat-meta">
           {onRestyle && knowledgeCard.sourceCard && (
-            <div className="da-pill-row">
-              {themes.map((th) => (
-                <button
-                  key={th.id}
-                  type="button"
-                  disabled={busy}
-                  className={
-                    "da-choice-pill" + (knowledgeCard.theme === th.id ? " active" : "")
-                  }
-                  onClick={() => {
-                    setPageIdx(0);
-                    onRestyle(knowledgeCard.sourceCard, th.id, knowledgeCard.format || "knowledge_card");
-                  }}
-                >
-                  {th.label}
-                </button>
-              ))}
-            </div>
+            <>
+              <div className="da-pill-row" aria-label="切换图解形式">
+                {KC_FORMATS.map((fmt) => (
+                  <button
+                    key={fmt.id}
+                    type="button"
+                    disabled={busy}
+                    className={"da-choice-pill" + (currentFormat === fmt.id ? " active" : "")}
+                    onClick={() => {
+                      setPageIdx(0);
+                      onRestyle(knowledgeCard.sourceCard, "", fmt.id);
+                    }}
+                  >
+                    {fmt.label}
+                  </button>
+                ))}
+              </div>
+              <div className="da-pill-row" aria-label="切换配色">
+                {themes.map((th) => (
+                  <button
+                    key={th.id}
+                    type="button"
+                    disabled={busy}
+                    className={
+                      "da-choice-pill" + (knowledgeCard.theme === th.id ? " active" : "")
+                    }
+                    onClick={() => {
+                      setPageIdx(0);
+                      onRestyle(knowledgeCard.sourceCard, th.id, currentFormat);
+                    }}
+                  >
+                    {th.label}
+                  </button>
+                ))}
+              </div>
+            </>
           )}
           <div className="da-inline-tools">
             <a

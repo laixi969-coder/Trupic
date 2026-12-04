@@ -32,6 +32,7 @@ import {
   Sparkles,
   Square,
   Store,
+  Volume2,
   X,
   Zap,
 } from "lucide-react";
@@ -137,6 +138,61 @@ export default function PersonalAgent({
   const [cameraMenuOpen, setCameraMenuOpen] = useState(false);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [moreToolsOpen, setMoreToolsOpen] = useState(false);
+  const [speakingSeq, setSpeakingSeq] = useState(null);
+  const voiceAudioRef = useRef(null);
+  const voiceAudioUrlRef = useRef("");
+
+  function stopVoiceReply() {
+    if (voiceAudioRef.current) {
+      try {
+        voiceAudioRef.current.pause();
+      } catch {}
+      voiceAudioRef.current = null;
+    }
+    if (voiceAudioUrlRef.current) {
+      URL.revokeObjectURL(voiceAudioUrlRef.current);
+      voiceAudioUrlRef.current = "";
+    }
+    setSpeakingSeq(null);
+  }
+
+  async function playVoiceReply(rawText, seq) {
+    const clean = String(rawText || "").trim();
+    if (!clean) return;
+    if (speakingSeq !== null && speakingSeq === seq) {
+      stopVoiceReply();
+      return;
+    }
+    stopVoiceReply();
+    setSpeakingSeq(seq);
+    try {
+      const resp = await fetch("/api/agent/voice/speak", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: clean.slice(0, 560), spoken: true }),
+      });
+      if (!resp.ok) throw new Error("语音朗读暂时不可用");
+      const blob = await resp.blob();
+      if (!live.current) return;
+      const url = URL.createObjectURL(blob);
+      voiceAudioUrlRef.current = url;
+      const player = new Audio(url);
+      voiceAudioRef.current = player;
+      player.onended = () => {
+        if (voiceAudioRef.current === player) stopVoiceReply();
+      };
+      player.onerror = () => {
+        if (voiceAudioRef.current === player) stopVoiceReply();
+      };
+      await player.play();
+    } catch (e) {
+      if (live.current) {
+        setSpeakingSeq(null);
+        tip?.(e?.message || "语音朗读暂时不可用");
+      }
+    }
+  }
   const [largeText, setLargeText] = useState(() => {
     try {
       return localStorage.getItem("trupic.largeText") === "1";
@@ -2259,6 +2315,16 @@ export default function PersonalAgent({
                       </div>
                       <div className="pa-turn-body">
                         <div className="pa-prose">{m.text}</div>
+                        {m.text && (
+                          <button
+                            type="button"
+                            className={"pa-speak-btn" + (speakingSeq === m.seq ? " active" : "")}
+                            onClick={() => playVoiceReply(m.text, m.seq)}
+                          >
+                            {speakingSeq === m.seq ? <Square size={11} /> : <Volume2 size={12} />}
+                            <span>{speakingSeq === m.seq ? "停止朗读" : "听语音"}</span>
+                          </button>
+                        )}
                         {m.recalled?.length > 0 && (
                           <button
                             type="button"

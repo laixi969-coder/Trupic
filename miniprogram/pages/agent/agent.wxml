@@ -186,6 +186,12 @@
         <button wx:for="{{item.knowledgeCard.pages}}" wx:for-item="pg" wx:for-index="pidx" wx:key="id" class="scenario-pill {{item.activePageIndex===pidx?'active':''}}" data-card-id="{{item.knowledgeCard.id}}" data-index="{{pidx}}" bindtap="pickSeriesPage">0{{pg.index}} {{pg.label}}</button>
       </view>
       <image class="mat-preview-img" src="{{previewFiles[item.activePage.id]}}" mode="widthFix" data-url="{{item.activePage.imageUrl}}" bindtap="previewServerImage"/>
+      <view class="quick-row">
+        <button class="scenario-pill {{(!item.knowledgeCard.format || item.knowledgeCard.format==='knowledge_card')?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="knowledge_card" data-theme="" bindtap="restyleKnowledgeCard" disabled="{{busy}}">手绘干货卡</button>
+        <button class="scenario-pill {{item.knowledgeCard.format==='knowledge_comic'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="knowledge_comic" data-theme="" bindtap="restyleKnowledgeCard" disabled="{{busy}}">四格漫画</button>
+        <button class="scenario-pill {{item.knowledgeCard.format==='knowledge_diagram'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="knowledge_diagram" data-theme="" bindtap="restyleKnowledgeCard" disabled="{{busy}}">手绘图解</button>
+        <button class="scenario-pill {{item.knowledgeCard.format==='knowledge_blueprint'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="knowledge_blueprint" data-theme="" bindtap="restyleKnowledgeCard" disabled="{{busy}}">蓝图信息图</button>
+      </view>
       <view wx:if="{{item.isCraftTheme}}" class="quick-row">
         <button class="scenario-pill {{item.knowledgeCard.theme==='blueprint'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.knowledgeCard.format}}" data-theme="blueprint" bindtap="restyleKnowledgeCard" disabled="{{busy}}">工程蓝图</button>
         <button class="scenario-pill {{item.knowledgeCard.theme==='swiss'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.knowledgeCard.format}}" data-theme="swiss" bindtap="restyleKnowledgeCard" disabled="{{busy}}">瑞士网格</button>

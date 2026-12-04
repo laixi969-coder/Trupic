@@ -1782,11 +1782,11 @@ def convert_actions_for(mode, role, rates=None):
             {"kind": "video", "cost": video_cost, "label": f"拍预热短片 · {_cost_tag(video_cost)}"},
         ]
     actions = [
-        {"kind": "knowledge_card", "cost": 0, "label": "生成干货知识卡 · 免费"},
+        {"kind": "knowledge_card", "cost": 0, "label": "生成手绘干货卡 · 免费"},
+        {"kind": "knowledge_comic", "cost": 0, "label": "画成四格漫画 · 免费"},
+        {"kind": "knowledge_diagram", "cost": 0, "label": "画成手绘图解 · 免费"},
         {"kind": "knowledge_blueprint", "cost": 0, "label": "做蓝图信息图 · 免费"},
         {"kind": "knowledge_series", "cost": 0, "label": "拆3张极简知识卡 · 免费"},
-        {"kind": "knowledge_comic", "cost": 0, "label": "画成问答漫画 · 免费"},
-        {"kind": "knowledge_diagram", "cost": 0, "label": "画成手绘图解 · 免费"},
         {"kind": "knowledge_animation", "cost": video_cost + copy_cost, "label": f"做科普小动画 · {_cost_tag(video_cost + copy_cost)}"},
         {"kind": "poster", "cost": poster_cost, "label": f"配张科普图 · {_cost_tag(poster_cost)}"},
         {"kind": "video", "cost": video_cost, "label": f"拍 15 秒口播 · {_cost_tag(video_cost)}"},

@@ -202,9 +202,73 @@ export default function MiniProgramPreview({
   const fileRef = useRef(null);
   const screenshotRef = useRef(null);
   const speechRef = useRef(null);
+  const audioRef = useRef(null);
+  const audioUrlRef = useRef("");
   const endRef = useRef(null);
+  const [speakingSeq, setSpeakingSeq] = useState(null);
   const live = useRef(true);
   const speechApi = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  function stopVoicePlayback() {
+    if (audioRef.current) {
+      try {
+        audioRef.current.pause();
+      } catch {}
+      audioRef.current = null;
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = "";
+    }
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {}
+    setSpeakingSeq(null);
+  }
+
+  async function playVoiceText(rawText, seq = -1) {
+    const clean = String(rawText || "").trim();
+    if (!clean) return;
+    if (speakingSeq !== null && speakingSeq === seq) {
+      stopVoicePlayback();
+      return;
+    }
+    stopVoicePlayback();
+    setSpeakingSeq(seq);
+    try {
+      const resp = await fetch("/api/agent/voice/speak", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: clean.slice(0, 560), spoken: true }),
+      });
+      if (!resp.ok) throw new Error("voice_failed");
+      const blob = await resp.blob();
+      if (!live.current) return;
+      const url = URL.createObjectURL(blob);
+      audioUrlRef.current = url;
+      const player = new Audio(url);
+      audioRef.current = player;
+      player.onended = () => {
+        if (audioRef.current === player) stopVoicePlayback();
+      };
+      player.onerror = () => {
+        if (audioRef.current === player) stopVoicePlayback();
+      };
+      await player.play();
+    } catch {
+      if (!live.current) return;
+      setSpeakingSeq(null);
+      if (window.speechSynthesis) {
+        try {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(clean.slice(0, 180));
+          u.lang = "zh-CN";
+          window.speechSynthesis.speak(u);
+        } catch {}
+      }
+    }
+  }
 
   const syncHome = async (offset = 0) => {
     const h = await api("/agent" + (offset ? `?refresh=${offset}` : ""));
@@ -218,6 +282,7 @@ export default function MiniProgramPreview({
     return () => {
       live.current = false;
       speechRef.current?.abort();
+      stopVoicePlayback();
     };
   }, [data.workspace]);
 
@@ -624,14 +689,19 @@ export default function MiniProgramPreview({
   function speakLatest(c) {
     const last = [...(c?.messages || [])]
       .reverse()
-      .find((m) => m.role === "assistant" && m.text);
-    if (!last?.text || !window.speechSynthesis) return;
-    try {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(last.text.slice(0, 180));
-      u.lang = "zh-CN";
-      window.speechSynthesis.speak(u);
-    } catch {}
+      .find(
+        (m) =>
+          m.role === "assistant" &&
+          (m.text || m.card?.sayDirectly || m.card?.socialPost || m.card?.headline),
+      );
+    const spoken =
+      last?.text ||
+      last?.card?.sayDirectly ||
+      last?.card?.socialPost ||
+      last?.card?.headline ||
+      "";
+    if (!spoken) return;
+    playVoiceText(spoken, last?.seq ?? -1);
   }
 
   async function action(t, verb, job, option = 0) {
@@ -1308,6 +1378,16 @@ export default function MiniProgramPreview({
                         />
                       )}
                       <div>{m.text}</div>
+                      {m.role === "assistant" && m.text && (
+                        <button
+                          type="button"
+                          className={"mp-speak-btn" + (speakingSeq === m.seq ? " active" : "")}
+                          onClick={() => playVoiceText(m.text, m.seq)}
+                        >
+                          {speakingSeq === m.seq ? <Square size={11} /> : <Volume2 size={12} />}
+                          <span>{speakingSeq === m.seq ? "停止" : "听语音"}</span>
+                        </button>
+                      )}
                       {m.recalled?.length > 0 && (
                         <small className="mp-recalled">
                           已参考记忆：{m.recalled.map((r) => r.name).join("、")}
