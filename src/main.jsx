@@ -86,7 +86,7 @@ const navs = [
   ["home", "创作工作台", LayoutDashboard],
   ["works", "我的作品", Images],
   ["assets", "素材库", FolderOpen],
-  ["inspiration", "同行在发", Compass],
+  ["inspiration", "灵感库", Compass],
   ["promotion","邀请与推广", Store],
   ["profile", "商家档案", Store],
 ];
@@ -728,8 +728,8 @@ function App() {
           {page === "inspiration" && (
             <>
               <PageHead
-                title="同行在发"
-                desc="看看同行都在发什么，喜欢哪张直接照着做一份。"
+                title="灵感库"
+                desc="挑喜欢的版式和选题，直接换成你家商品。"
               />
               <ActivityGuide />
               <div className="sectionhead">
@@ -757,7 +757,7 @@ function App() {
                     <h3>{r.title}</h3>
                     <p>{r.brief}</p>
                     <b>
-                      我也做一个 <ArrowUpRight size={14} />
+                      用这个来做 <ArrowUpRight size={14} />
                     </b>
                   </button>
                 ))}

@@ -3,33 +3,67 @@
   <button wx:if="{{error}}" class="secondary" bindtap="onShow">重试</button>
 </view>
 <view wx:else class="page chat-page {{callActive ? 'on-call' : ''}} {{largeText ? 'large-text' : ''}}">
-  <view class="between"><view class="heading conversation-title">{{chat.title || '经营助理'}}</view><button class="link" disabled="{{busy}}" bindtap="history">做过的事</button><button class="link" disabled="{{busy}}" bindtap="fresh">＋ 新开一条</button></view>
-  <view wx:if="{{showHistory}}" class="panel history-panel">
-    <view class="between history-filters">
-      <view class="quick-row">
-        <button class="scenario-pill {{!historyOnlyWork ? 'active' : ''}}" data-only="0" bindtap="toggleHistoryWorkFilter">全部</button>
-        <button class="scenario-pill {{historyOnlyWork ? 'active' : ''}}" data-only="1" bindtap="toggleHistoryWorkFilter">含成品{{historyWorkCount ? ' ' + historyWorkCount : ''}}</button>
+  <view class="agent-doubao-bar">
+    <button class="agent-ico-btn" disabled="{{busy}}" bindtap="history" aria-label="打开历史抽屉">
+      <view class="agent-menu-lines" aria-hidden="true"><view></view><view></view></view>
+    </button>
+    <view class="agent-bar-center">
+      <view class="conversation-title">{{chat.title || '经营助理'}}</view>
+      <view class="agent-bar-sub">参考建议，发出前请核对价格与规则</view>
+    </view>
+    <view class="agent-bar-right">
+      <button class="agent-ico-btn {{callActive ? 'active' : ''}}" bindtap="toggleCall" disabled="{{busy || speaking || (!callActive && voiceState !== 'idle')}}" aria-label="连续语音对话">☎</button>
+      <button class="agent-ico-btn" disabled="{{busy}}" bindtap="fresh" aria-label="新开一条">＋</button>
+    </view>
+  </view>
+
+  <view wx:if="{{showHistory}}" class="agent-drawer-mask" bindtap="closeHistory"></view>
+  <view class="agent-drawer {{showHistory ? 'open' : ''}}">
+    <view class="agent-drawer-top">
+      <view class="agent-drawer-search">
+        <input class="agent-search-input" value="{{historyQuery}}" placeholder="搜索" confirm-type="search" bindinput="historySearchInput"/>
+        <button wx:if="{{historyQuery}}" class="agent-search-clear" bindtap="historySearchClear">×</button>
       </view>
+      <button class="agent-drawer-add" disabled="{{busy}}" bindtap="fresh" aria-label="新开一条">＋</button>
     </view>
-    <view wx:if="{{history.length}}" class="history-search-row">
-      <input class="mp-field history-search" value="{{historyQuery}}" placeholder="搜历史对话或问过的问题…" confirm-type="search" bindinput="historySearchInput"/>
-      <button wx:if="{{historyQuery}}" class="link" bindtap="historySearchClear">清空</button>
-    </view>
-    <view wx:if="{{!history.length}}" class="sub">暂无对话</view>
-    <view wx:elif="{{!historyGroups.length}}" class="sub">{{historyQuery ? '没找到匹配的历史对话' : '暂无含成品的对话'}}</view>
-    <block wx:for="{{historyGroups}}" wx:key="key" wx:for-item="grp">
-      <view class="history-date">{{grp.label}}</view>
-      <button wx:for="{{grp.items}}" wx:key="id" class="line history-row" data-id="{{item.id}}" bindtap="open">
-        <view class="history-row-main">
-          <view class="history-row-head">
-            <text class="history-title">{{item.title}}</text>
-            <text wx:if="{{item.workBadge}}" class="work-badge">{{item.workBadge}}</text>
-            <text wx:if="{{item.statusText}}" class="sub">{{item.statusText}}</text>
-          </view>
-          <view wx:if="{{item.preview}}" class="sub history-preview">{{item.preview}}</view>
-        </view>
+    <view class="agent-drawer-primary">
+      <button class="agent-drawer-nav" bindtap="goHomeToday">
+        <image class="agent-drawer-brand" src="/images/assistant-mark.png" aria-hidden="true"/>
+        <text>今日推荐</text>
       </button>
-    </block>
+      <button class="agent-drawer-nav" bindtap="goInspiration">
+        <text class="agent-drawer-ico" aria-hidden="true">✦</text>
+        <text>灵感库</text>
+      </button>
+    </view>
+    <scroll-view scroll-y class="agent-drawer-scroll">
+      <view class="between history-filters">
+        <text class="agent-drawer-kicker">最近</text>
+        <view class="quick-row">
+          <button class="scenario-pill {{!historyOnlyWork ? 'active' : ''}}" data-only="0" bindtap="toggleHistoryWorkFilter">全部</button>
+          <button class="scenario-pill {{historyOnlyWork ? 'active' : ''}}" data-only="1" bindtap="toggleHistoryWorkFilter">含成品{{historyWorkCount ? ' ' + historyWorkCount : ''}}</button>
+        </view>
+      </view>
+      <view wx:if="{{!history.length}}" class="sub">暂无对话</view>
+      <view wx:elif="{{!historyGroups.length}}" class="sub">{{historyQuery ? '没找到匹配的历史对话' : '暂无含成品的对话'}}</view>
+      <block wx:for="{{historyGroups}}" wx:key="key" wx:for-item="grp">
+        <view class="history-date">{{grp.label}}</view>
+        <button wx:for="{{grp.items}}" wx:key="id" class="line history-row" data-id="{{item.id}}" bindtap="open">
+          <view class="agent-hist-badge {{item.hasWork ? 'coral' : 'blue'}}">{{item.hasWork ? '图' : '聊'}}</view>
+          <view class="history-row-main">
+            <view class="history-row-head">
+              <text class="history-title">{{item.title}}</text>
+              <text wx:if="{{item.workBadge}}" class="work-badge">{{item.workBadge}}</text>
+              <text wx:if="{{item.statusText}}" class="sub">{{item.statusText}}</text>
+            </view>
+            <view wx:if="{{item.preview}}" class="sub history-preview">{{item.preview}}</view>
+          </view>
+        </button>
+      </block>
+    </scroll-view>
+    <view class="agent-drawer-return">
+      <button class="agent-return-pill" bindtap="goHomeToday">回到今日推荐</button>
+    </view>
   </view>
   <view wx:if="{{!turns.length && recommendations.length}}" class="daily-box">
     <view class="between"><view class="card-state">今日推荐</view><button class="link" disabled="{{busy}}" bindtap="refreshRecs">换一批</button></view>
@@ -257,7 +291,27 @@
     <view wx:if="{{materialQrHint}}" class="sub">{{materialQrHint}}</view>
     <button class="primary" bindtap="submitMaterialQuote" disabled="{{busy || !materialForm.title}}">免费预览</button>
   </view>
-  <view class="composer" id="message-composer">
+  <view class="composer agent-pill-dock" id="message-composer">
+    <view wx:if="{{cameraMenuOpen}}" class="agent-dock-popover left">
+      <button class="agent-pop-item" bindtap="pickPhotoFromMenu" disabled="{{busy || callActive}}">
+        <view class="agent-pop-title">{{asset ? '更换商品图' : '拍 / 选商品图'}}</view>
+        <view class="agent-pop-sub">做海报或宣传图</view>
+      </button>
+      <button class="agent-pop-item" bindtap="pickScreenshotFromMenu" disabled="{{busy || callActive}}">
+        <view class="agent-pop-title">传顾客聊天截图</view>
+        <view class="agent-pop-sub">直接给 3 句微信回复</view>
+      </button>
+    </view>
+    <view wx:if="{{plusMenuOpen}}" class="agent-dock-popover right">
+      <button class="agent-pop-item" bindtap="toggleRefPicker" disabled="{{busy || callActive}}">
+        <view class="agent-pop-title">参考图风格</view>
+        <view class="agent-pop-sub">选一张参考排版</view>
+      </button>
+      <button class="agent-pop-item" bindtap="openMaterialFromMenu" disabled="{{busy || callActive}}">
+        <view class="agent-pop-title">门店印刷物料</view>
+        <view class="agent-pop-sub">易拉宝 / 桌牌 / 贴纸</view>
+      </button>
+    </view>
     <view wx:if="{{consultMode}}" class="between">
       <view class="recalled-tag">{{consultMode==='sales_coach' ? '客户怎么说' : '行业科普'}}</view>
       <button class="link" bindtap="exitConsultMode">退出</button>
@@ -266,18 +320,18 @@
       <image wx:if="{{assetPhoto}}" src="{{assetPhoto}}" mode="aspectFill"/>
       <text>{{asset.name || '商品照片'}}</text><button class="small-action" bindtap="removePhoto" disabled="{{busy || callActive}}">移除</button>
     </view>
-    <style-reference wx:if="{{!consultMode}}" selected="{{styleReference}}" workspace="{{styleWorkspace}}" disabled="{{busy || styleBusy || callActive}}" bind:upload="uploadStyle" bind:change="changeStyle" />
-    <textarea class="chat-input" maxlength="1200" value="{{text}}" disabled="{{busy || callActive}}" placeholder="输入需求或顾客的问题…" bindinput="input"/>
-    <view class="compose-tools">
-      <button class="small-action" bindtap="addPhoto" disabled="{{busy || callActive}}">{{asset ? '换照片' : '加照片'}}</button>
-      <button class="small-action" bindtap="uploadScreenshotReply" disabled="{{busy || callActive}}">截屏求救</button>
-      <button class="small-action" bindtap="dictate" disabled="{{busy || callActive || speaking || voiceState === 'authorizing' || voiceState === 'transcribing'}}">{{voiceState === 'listening' && !callActive ? '结束听写' : '语音听写'}}</button>
-      <button class="send-action" bindtap="send" disabled="{{busy || styleBusy || !text || callActive || voiceState !== 'idle'}}">发送</button>
+    <style-reference wx:if="{{!consultMode && (showRefPicker || styleReference)}}" selected="{{styleReference}}" workspace="{{styleWorkspace}}" disabled="{{busy || styleBusy || callActive}}" bind:upload="uploadStyle" bind:change="changeStyle" />
+    <view class="agent-pill-row">
+      <button class="agent-pill-ico {{cameraMenuOpen ? 'active' : ''}}" bindtap="toggleCameraMenu" disabled="{{busy || callActive}}" aria-label="发图或传顾客截图">
+        <image src="/images/assistant-camera.png" aria-hidden="true"/>
+      </button>
+      <input class="agent-pill-input" maxlength="1200" value="{{text}}" disabled="{{busy || callActive}}" placeholder="发消息或按住说话…" confirm-type="send" bindinput="input" bindconfirm="send"/>
+      <button class="agent-pill-ico {{voiceState === 'listening' && !callActive ? 'listening' : ''}}" bindtap="dictate" disabled="{{busy || callActive || speaking || voiceState === 'authorizing' || voiceState === 'transcribing'}}" aria-label="语音听写">
+        <image src="/images/assistant-mic.png" aria-hidden="true"/>
+      </button>
+      <button class="agent-pill-ico {{plusMenuOpen ? 'active' : ''}}" bindtap="togglePlusMenu" disabled="{{busy || callActive}}" aria-label="更多选项">＋</button>
+      <button wx:if="{{text || asset}}" class="agent-pill-send" bindtap="send" disabled="{{busy || styleBusy || (!text && !asset) || callActive || voiceState !== 'idle'}}" aria-label="发送">↑</button>
     </view>
-  </view>
-  <view wx:if="{{!callActive}}" class="call-entry">
-    <button class="call-switch" bindtap="toggleCall" disabled="{{busy || speaking || voiceState !== 'idle'}}">开始连续语音对话</button>
-    <view class="sub call-hint">停顿后发送，助理会读出回复。</view>
   </view>
   <view wx:if="{{callActive}}" class="live-call">
     <view class="live-caption"><view class="card-state">连续语音对话</view><view aria-live="polite">{{voiceNote || '准备下一轮…'}}</view></view>

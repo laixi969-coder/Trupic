@@ -49,6 +49,41 @@ function industryList(presets, category = "", search = "") {
   };
 }
 
+function groupHomeHistory(list = [], query = "", onlyWork = false) {
+  const q = (query || "").trim().toLowerCase();
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dayMs = 86400000;
+  const buckets = {
+    today: { key: "today", label: "今天", items: [] },
+    yesterday: { key: "yesterday", label: "昨天", items: [] },
+    week: { key: "week", label: "近 7 天", items: [] },
+    older: { key: "older", label: "更早", items: [] },
+  };
+  (list || []).forEach((c) => {
+    if (onlyWork && !c.hasWork) return;
+    if (q) {
+      const hay = ((c.title || "") + " " + (c.preview || "")).toLowerCase();
+      if (!hay.includes(q)) return;
+    }
+    const stamp = c.updated || c.created || "";
+    const parsed = stamp ? new Date(stamp) : null;
+    const ok = parsed && !Number.isNaN(parsed.getTime());
+    const diffDays = ok
+      ? Math.floor((todayStart - new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()).getTime()) / dayMs)
+      : 999;
+    const enriched = {
+      ...c,
+      workBadge: c.hasWork ? (c.workCount > 1 ? c.workCount + "份成品" : "含成品") : "",
+    };
+    if (diffDays <= 0) buckets.today.items.push(enriched);
+    else if (diffDays === 1) buckets.yesterday.items.push(enriched);
+    else if (diffDays <= 7) buckets.week.items.push(enriched);
+    else buckets.older.items.push(enriched);
+  });
+  return [buckets.today, buckets.yesterday, buckets.week, buckets.older].filter((g) => g.items.length > 0);
+}
+
 module.exports = {
   data: {
     ...emptyDraft,
@@ -87,6 +122,15 @@ module.exports = {
     homeRefreshOffset: 0,
     homeSavingProfile: false,
     homeMaterialPlaces: [],
+    homeDrawerOpen: false,
+    homeConversations: [],
+    homeHistoryGroups: [],
+    homeHistoryQuery: "",
+    homeHistoryOnlyWork: false,
+    homeHistoryWorkCount: 0,
+    homeCameraMenu: false,
+    homePlusMenu: false,
+    homeShowRefPicker: false,
   },
   methods: {
     ...style.methods,
@@ -190,6 +234,7 @@ module.exports = {
           showCost: pending.status === "quoted" && typeof pending.cost === "number",
         } : null;
         const recs = result.recommendations || [];
+        const convs = result.conversations || [];
         const role = result.businessRole || "store_owner";
         const industry = result.industry || "";
         const presets = result.industryPresets || [];
@@ -209,11 +254,14 @@ module.exports = {
           homeBusinessRoles: result.businessRoles || [],
           homeRecommendations: recs,
           homeWeekStrip: result.weekStrip || [],
-          homeUpcomingNode: (result.weekStrip || []).slice(0, 5).find((d) => d.badge && d.badge !== "周末") || null,
+          homeUpcomingNode: null,
           homeLeadRec: recs[0] || null,
           homeRestRecs: recs.slice(1),
           homeScenarios: result.scenarios || [],
           homeConsultQuota: result.consultQuota || null,
+          homeConversations: convs,
+          homeHistoryWorkCount: convs.filter((c) => c.hasWork).length,
+          homeHistoryGroups: groupHomeHistory(convs, this.data.homeHistoryQuery, this.data.homeHistoryOnlyWork),
         });
       } catch (_) {
         if (current()) this.setData({ homePending: null, homePendingState: "error" });
@@ -461,6 +509,8 @@ module.exports = {
       if (!sc) return;
       const next = this.data.homeActiveScenario === sc.id ? "" : sc.id;
       this.setData({
+        homeCameraMenu: false,
+        homePlusMenu: false,
         homeActiveScenario: next,
         homeActivePicks: next ? sc.picks || [] : [],
         homeMaterialPlaces: next ? sc.placements || [] : [],
@@ -560,7 +610,115 @@ module.exports = {
     showLegacy() {
       if (this.data.homeVoiceState !== "idle") return;
       this.endHomeVoice();
-      this.setData({ legacyMoment: true });
+      this.setData({ legacyMoment: true, homePlusMenu: false, homeCameraMenu: false, homeDrawerOpen: false });
+    },
+    homeOpenDrawer() {
+      if (!this.homeIsReady()) return;
+      this.setData({ homeDrawerOpen: true, homeCameraMenu: false, homePlusMenu: false });
+      this.loadHomePending();
+    },
+    homeCloseDrawer() {
+      this.setData({ homeDrawerOpen: false });
+    },
+    homeNewChat() {
+      this.setData({ homeDrawerOpen: false, homeActiveScenario: "", homeActivePicks: [] });
+      this.openHomeAgent("mode=new");
+    },
+    homeHistorySearchInput(e) {
+      const q = (e.detail && e.detail.value) || "";
+      this.setData({
+        homeHistoryQuery: q,
+        homeHistoryGroups: groupHomeHistory(this.data.homeConversations, q, this.data.homeHistoryOnlyWork),
+      });
+      if (this._homeSearchTimer) clearTimeout(this._homeSearchTimer);
+      if (!q.trim()) return;
+      this._homeSearchTimer = setTimeout(async () => {
+        try {
+          const res = await api.request("agent?q=" + encodeURIComponent(q.trim()));
+          if (this.data.homeHistoryQuery === q) {
+            this.setData({
+              homeHistoryGroups: groupHomeHistory(res.conversations || [], "", this.data.homeHistoryOnlyWork),
+            });
+          }
+        } catch (_) {}
+      }, 240);
+    },
+    homeHistorySearchClear() {
+      this.setData({
+        homeHistoryQuery: "",
+        homeHistoryGroups: groupHomeHistory(this.data.homeConversations, "", this.data.homeHistoryOnlyWork),
+      });
+    },
+    homeToggleHistoryWork(e) {
+      const only = e.currentTarget.dataset.only === "1";
+      this.setData({
+        homeHistoryOnlyWork: only,
+        homeHistoryGroups: groupHomeHistory(this.data.homeConversations, this.data.homeHistoryQuery, only),
+      });
+    },
+    homeOpenConversation(e) {
+      const id = e.currentTarget.dataset.id;
+      if (!id) return;
+      this.setData({ homeDrawerOpen: false });
+      this.openHomeAgent("conversation=" + encodeURIComponent(id));
+    },
+    homeGoInspiration() {
+      this.setData({ homeDrawerOpen: false });
+      wx.switchTab && wx.switchTab({ url: "/pages/inspiration/inspiration" });
+    },
+    homeGoMine() {
+      this.setData({ homeDrawerOpen: false });
+      wx.switchTab && wx.switchTab({ url: "/pages/mine/mine" });
+    },
+    homeGoWorks() {
+      this.setData({ homeDrawerOpen: false });
+      wx.navigateTo && wx.navigateTo({ url: "/pages/shop/shop" });
+    },
+    homeToggleLargeText() {
+      const next = !this.data.homeLargeText;
+      try { wx.setStorageSync && wx.setStorageSync("trupic.largeText", next); } catch (_) {}
+      this.setData({ homeLargeText: next });
+    },
+    homeToggleCameraMenu() {
+      if (!this.homeIsReady()) return;
+      this.setData({
+        homeCameraMenu: !this.data.homeCameraMenu,
+        homePlusMenu: false,
+        homeActiveScenario: "",
+        homeActivePicks: [],
+      });
+    },
+    homeTogglePlusMenu() {
+      if (!this.homeIsReady()) return;
+      this.setData({
+        homePlusMenu: !this.data.homePlusMenu,
+        homeCameraMenu: false,
+        homeActiveScenario: "",
+        homeActivePicks: [],
+      });
+    },
+    homeCloseDockMenus() {
+      this.setData({
+        homeCameraMenu: false,
+        homePlusMenu: false,
+        homeActiveScenario: "",
+        homeActivePicks: [],
+      });
+    },
+    homePickProductFromMenu() {
+      this.setData({ homeCameraMenu: false });
+      this.pickHomePhoto();
+    },
+    homePickScreenshotFromMenu() {
+      this.setData({ homeCameraMenu: false });
+      this.homeScreenshotReply();
+    },
+    homeToggleRefPicker() {
+      this.setData({ homePlusMenu: false, homeShowRefPicker: !this.data.homeShowRefPicker });
+    },
+    homeOpenMaterialFromMenu() {
+      this.setData({ homePlusMenu: false });
+      this.openHomeAgent("mode=new", { workspace: this.workspace, materialSpecKind: "standee" });
     },
   },
 };

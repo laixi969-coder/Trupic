@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import ReferenceStylePicker from "./ReferenceStylePicker.jsx";
 import {
   ArrowUp,
+  AudioLines,
+  Bell,
   BookOpen,
   Camera,
   Check,
@@ -22,6 +24,7 @@ import {
   Mic,
   PanelLeftClose,
   PanelLeftOpen,
+  Phone,
   Plus,
   Search,
   Settings2,
@@ -131,6 +134,8 @@ export default function PersonalAgent({
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [editingQuickProfile, setEditingQuickProfile] = useState(false);
   const [activeScenario, setActiveScenario] = useState("");
+  const [cameraMenuOpen, setCameraMenuOpen] = useState(false);
+  const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [moreToolsOpen, setMoreToolsOpen] = useState(false);
   const [largeText, setLargeText] = useState(() => {
     try {
@@ -915,7 +920,22 @@ export default function PersonalAgent({
     chat?.candidates?.length || 0,
   );
 
+  const scenarioList = home.scenarios?.length
+    ? home.scenarios
+    : [
+        { id: "today", label: "今天发啥", action: "content_plan" },
+        { id: "sales", label: "顾客这么问", action: "consult", mode: "sales_coach" },
+        { id: "knowledge", label: "教顾客懂行", action: "consult", mode: "knowledge" },
+        { id: "playbook", label: "搞个活动", action: "consult", mode: "playbook" },
+        { id: "material", label: "做宣传物料", action: "material" },
+      ];
+  const selectedScenario = scenarioList.find((s) => s.id === activeScenario);
+  const canSubmit = !!(input.trim() || options.ownCopy || options.asset);
+
   const submitComposer = () => {
+    setCameraMenuOpen(false);
+    setPlusMenuOpen(false);
+    setActiveScenario("");
     const trimmed = input.trim();
     if (consultMode && trimmed) {
       runConsult({ mode: consultMode, query: trimmed });
@@ -933,214 +953,462 @@ export default function PersonalAgent({
     );
   };
 
-  const composerEl = (
-    <form
-      className={"pa-composer " + (showWelcome ? "is-home" : "")}
-      onSubmit={(e) => {
-        e.preventDefault();
-        submitComposer();
-      }}
-    >
-      {(consultMode ||
-        workRef ||
-        task ||
-        options.asset ||
-        options.kind ||
-        options.ownCopy) && (
-        <div className="agent-attachments">
-          {consultMode && (
-            <span className="da-mode-pill">
-              {consultLabels[consultMode]}
-              <button
-                type="button"
-                aria-label="退出快答模式"
-                onClick={() => setConsultMode("")}
-              >
-                <X size={12} />
-              </button>
-            </span>
-          )}
-          {workRef && (
-            <span>
-              沿用 · {workRef.label}
-              <button
-                type="button"
-                aria-label="清除作品引用"
-                onClick={() => setWorkRef(null)}
-              >
-                <X size={12} />
-              </button>
-            </span>
-          )}
-          {task && (
-            <span>
-              修改 · {kinds[task.kind]}
-              <button
-                type="button"
-                aria-label="退出修改"
-                onClick={() => setTarget(null)}
-              >
-                <X size={12} />
-              </button>
-            </span>
-          )}
-          {asset && (
-            <span>
-              <img
-                src={asset.original}
-                alt=""
-                onClick={() => setPanel("asset")}
-                style={{ cursor: "pointer" }}
-              />
-              <button
-                type="button"
-                onClick={() => setPanel("asset")}
-                title="核对包装标识"
-              >
-                {asset.name}
-              </button>
-              <button
-                type="button"
-                aria-label="移除素材"
-                onClick={() =>
-                  change({
-                    asset: "",
-                    references: styleRefs,
-                    identityRegion: null,
-                    assetConfirmed: false,
-                  })
-                }
-              >
-                <X size={12} />
-              </button>
-            </span>
-          )}
-          {options.kind && <span>{kinds[options.kind]}</span>}
-          {recipe && <span>同款 · {recipe.name}</span>}
-          {options.ownCopy && <span>已附文案</span>}
-        </div>
-      )}
+  const bottomDockEl = (
+    <div className="pa-bottom-dock">
+      <div className="pa-bottom-dock-inner">
+        {cameraMenuOpen && (
+          <div className="pa-dock-popover left" role="menu" aria-label="发图与截屏">
+            <button
+              type="button"
+              role="menuitem"
+              disabled={!!busy}
+              onClick={() => {
+                setCameraMenuOpen(false);
+                confirmRights(true);
+                file.current?.click();
+              }}
+            >
+              <ImagePlus size={16} />
+              <span>
+                <b>{asset ? "更换商品图" : "拍 / 选商品图"}</b>
+                <small>做海报、宣传图或短片</small>
+              </span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={!!busy}
+              onClick={() => {
+                setCameraMenuOpen(false);
+                screenshotFile.current?.click();
+              }}
+            >
+              <Camera size={16} />
+              <span>
+                <b>传顾客聊天截图</b>
+                <small>直接给 3 句微信回复</small>
+              </span>
+            </button>
+          </div>
+        )}
 
-      <textarea
-        ref={textarea}
-        aria-label="给营销助理发消息"
-        maxLength={1200}
-        rows={2}
-        placeholder={
-          consultMode === "sales_coach"
-            ? "顾客刚才问了什么？"
-            : consultMode === "knowledge"
-              ? "顾客想了解什么？"
-              : consultMode === "playbook"
-                ? "这次活动想达到什么目的？"
-                : task
-                  ? "想改哪里？比如「把19元改为29元」或「换横版」"
-                  : showWelcome
-                    ? "说说你的需求…"
-                    : "继续告诉助理，或说「记住：…」"
-        }
-        value={input}
-        disabled={!!busy || !ready}
-        onChange={(e) => {
-          setInput(e.target.value);
-          if (options.topicId) change({ topicId: "", source: "对话创作" });
-        }}
-        onKeyDown={(e) => {
-          if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        {plusMenuOpen && (
+          <div className="pa-dock-popover right" role="menu" aria-label="更多制作选项">
+            <button
+              type="button"
+              role="menuitem"
+              disabled={!!busy}
+              onClick={() => {
+                setPlusMenuOpen(false);
+                setPanel("spec");
+              }}
+            >
+              <SlidersHorizontal size={15} />
+              <span>
+                <b>画幅与规格</b>
+                <small>{specBadge}</small>
+              </span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={!!busy}
+              onClick={() => {
+                setPlusMenuOpen(false);
+                setPanel("asset");
+              }}
+            >
+              <Images size={15} />
+              <span>
+                <b>商品实拍与素材库</b>
+                <small>选已有照片或标注包装</small>
+              </span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={!!busy}
+              onClick={() => {
+                setPlusMenuOpen(false);
+                setPanel("own");
+              }}
+            >
+              <BookOpen size={15} />
+              <span>
+                <b>使用我的文案</b>
+                <small>自带文案直接排图</small>
+              </span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={!!busy}
+              onClick={() => {
+                setPlusMenuOpen(false);
+                onGo("studio");
+              }}
+            >
+              <Sparkles size={15} />
+              <span>
+                <b>实拍朋友圈</b>
+                <small>原图配文快速发圈</small>
+              </span>
+            </button>
+          </div>
+        )}
+
+        {!cameraMenuOpen && !plusMenuOpen && selectedScenario?.action === "content_plan" && (
+          <div className="da-quick-panel pa-dock-tray">
+            <div className="da-quick-head">
+              <span>选题天数 · 免费</span>
+              <button
+                type="button"
+                className="pa-tray-close"
+                aria-label="收起快选"
+                onClick={() => setActiveScenario("")}
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div className="da-quick-chips">
+              {[
+                { d: 3, label: "3 天" },
+                { d: 7, label: "7 天" },
+                { d: 30, label: "30 天" },
+              ].map((item) => (
+                <button
+                  key={item.d}
+                  type="button"
+                  className="da-pick-chip"
+                  disabled={!!busy || !ready}
+                  onClick={() => {
+                    setActiveScenario("");
+                    generatePlan(item.d);
+                  }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {!cameraMenuOpen && !plusMenuOpen && selectedScenario?.picks?.length > 0 && (
+          <div className="da-quick-panel pa-dock-tray">
+            <div className="da-quick-head">
+              <span>
+                {selectedScenario.id === "sales"
+                  ? "顾客怎么问？"
+                  : selectedScenario.id === "playbook"
+                    ? "活动目标"
+                    : "顾客常问"}
+              </span>
+              <div className="da-quick-head-tools">
+                {selectedScenario.id === "sales" && (
+                  <button
+                    type="button"
+                    className="da-quick-voice"
+                    disabled={!!busy || !ready}
+                    onClick={() => {
+                      setActiveScenario("");
+                      screenshotFile.current?.click();
+                    }}
+                  >
+                    <Camera size={14} /> 传顾客截图
+                  </button>
+                )}
+                {canRecord && (
+                  <button
+                    type="button"
+                    className="da-quick-voice"
+                    disabled={!!busy || !ready}
+                    onClick={() => {
+                      setConsultMode(selectedScenario.mode || "sales_coach");
+                      setActiveScenario("");
+                      voice();
+                    }}
+                  >
+                    <Mic size={14} /> 直接说
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="pa-tray-close"
+                  aria-label="收起快选"
+                  onClick={() => setActiveScenario("")}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            </div>
+            <div className="da-quick-chips">
+              {selectedScenario.picks.map((pick) => (
+                <button
+                  key={pick.label}
+                  type="button"
+                  className="da-pick-chip"
+                  disabled={!!busy || !ready}
+                  onClick={() => {
+                    setActiveScenario("");
+                    runConsult({
+                      mode: selectedScenario.mode,
+                      query: pick.query,
+                      assetId: pick.assetId,
+                    });
+                  }}
+                >
+                  {pick.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="pa-scenario-strip" aria-label="快捷经营场景">
+          {scenarioList.map((sc) => {
+            const Icon = scenarioIcons[sc.id] || Sparkles;
+            const isActive = activeScenario === sc.id;
+            return (
+              <button
+                key={sc.id}
+                type="button"
+                className={"pa-scenario-pill" + (isActive ? " active" : "")}
+                disabled={!!busy || !ready}
+                onClick={() => {
+                  setCameraMenuOpen(false);
+                  setPlusMenuOpen(false);
+                  if (sc.action === "material") {
+                    setActiveScenario("");
+                    setConsultMode("");
+                    openMaterialBuilder();
+                  } else {
+                    const next = isActive ? "" : sc.id;
+                    setActiveScenario(next);
+                    setConsultMode(next && sc.mode ? sc.mode : "");
+                  }
+                }}
+              >
+                <Icon size={14} />
+                <span>{sc.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <form
+          className={"pa-composer pa-pill-composer " + (showWelcome ? "is-home" : "")}
+          onSubmit={(e) => {
             e.preventDefault();
             submitComposer();
-          }
-        }}
-      />
+          }}
+        >
+          {(consultMode ||
+            workRef ||
+            task ||
+            options.asset ||
+            options.kind ||
+            options.ownCopy) && (
+            <div className="agent-attachments">
+              {consultMode && (
+                <span className="da-mode-pill">
+                  {consultLabels[consultMode]}
+                  <button
+                    type="button"
+                    aria-label="退出快答模式"
+                    onClick={() => setConsultMode("")}
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              )}
+              {workRef && (
+                <span>
+                  沿用 · {workRef.label}
+                  <button
+                    type="button"
+                    aria-label="清除作品引用"
+                    onClick={() => setWorkRef(null)}
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              )}
+              {task && (
+                <span>
+                  修改 · {kinds[task.kind]}
+                  <button
+                    type="button"
+                    aria-label="退出修改"
+                    onClick={() => setTarget(null)}
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              )}
+              {asset && (
+                <span>
+                  <img
+                    src={asset.original}
+                    alt=""
+                    onClick={() => setPanel("asset")}
+                    style={{ cursor: "pointer" }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setPanel("asset")}
+                    title="核对包装标识"
+                  >
+                    {asset.name}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="移除素材"
+                    onClick={() =>
+                      change({
+                        asset: "",
+                        references: styleRefs,
+                        identityRegion: null,
+                        assetConfirmed: false,
+                      })
+                    }
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              )}
+              {options.kind && <span>{kinds[options.kind]}</span>}
+              {recipe && <span>同款 · {recipe.name}</span>}
+              {options.ownCopy && <span>已附文案</span>}
+            </div>
+          )}
 
-      {!consultMode && activeKind === "poster" && <ReferenceStylePicker assets={data.assets} references={options.references}
-        onChange={references => change({references})} busy={busy || !ready} perform={perform} refresh={refresh} />}
-      <input
-        type="file"
-        multiple={!styleRefs.length}
-        accept="image/jpeg,image/png,image/webp"
-        aria-label="选择商品照片"
-        ref={file}
-        hidden
-        onChange={upload}
-      />
-      <input
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        aria-label="上传顾客微信聊天或比价截图"
-        ref={screenshotFile}
-        hidden
-        onChange={handleScreenshotReply}
-      />
+          {!consultMode && activeKind === "poster" && (options.asset || styleRefs.length > 0) && (
+            <ReferenceStylePicker
+              assets={data.assets}
+              references={options.references}
+              onChange={(references) => change({ references })}
+              busy={busy || !ready}
+              perform={perform}
+              refresh={refresh}
+            />
+          )}
 
-      <div className="pa-composer-bar">
-        <div className="pa-composer-left">
-          <button
-            type="button"
-            className="pa-tool-btn"
-            disabled={!!busy}
-            onClick={() => {
-              confirmRights(true);
-              file.current?.click();
-            }}
-          >
-            <ImagePlus size={17} />
-            <span>{asset ? "换图" : "发图"}</span>
-          </button>
-          <button
-            type="button"
-            className="pa-tool-btn"
-            disabled={!!busy}
-            title="把顾客微信聊天或比价截图传上来，直接给 3 句回复"
-            onClick={() => screenshotFile.current?.click()}
-          >
-            <Camera size={16} />
-            <span>截屏求救</span>
-          </button>
-          {(!showWelcome || !!asset) && (
+          <input
+            type="file"
+            multiple={!styleRefs.length}
+            accept="image/jpeg,image/png,image/webp"
+            aria-label="选择商品照片"
+            ref={file}
+            hidden
+            onChange={upload}
+          />
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-label="上传顾客微信聊天或比价截图"
+            ref={screenshotFile}
+            hidden
+            onChange={handleScreenshotReply}
+          />
+
+          <div className="pa-pill-row">
             <button
               type="button"
-              className="pa-tool-btn spec"
+              className={"pa-pill-icon" + (cameraMenuOpen ? " active" : "")}
+              aria-label="发图或传顾客截图"
+              title="拍商品图 / 传顾客截图"
               disabled={!!busy}
-              onClick={() => setPanel("spec")}
+              onClick={() => {
+                setPlusMenuOpen(false);
+                setActiveScenario("");
+                setCameraMenuOpen((v) => !v);
+              }}
             >
-              <SlidersHorizontal size={14} />
-              <span>{specBadge}</span>
+              <Camera size={20} />
             </button>
-          )}
-        </div>
-        <div className="pa-composer-right">
-          {canRecord && (
-            <button
-              type="button"
-              className={"pa-mic-btn " + (recording ? "recording" : "")}
-              disabled={!!busy}
-              aria-label={recording ? "结束录音" : "说话输入"}
-              aria-pressed={recording}
-              onClick={voice}
-            >
-              {recording ? <Square size={15} /> : <Mic size={16} />}
-              <span>{recording ? "说完了" : "说需求"}</span>
-            </button>
-          )}
-          <button
-            className="pa-send-btn"
-            aria-label="发送消息"
-            disabled={
-              !!busy ||
-              !ready ||
-              !(input.trim() || options.ownCopy || options.asset)
-            }
-          >
-            {busy === "send" ? (
-              <LoaderCircle size={18} className="spin" />
-            ) : (
-              <ArrowUp size={19} />
-            )}
-          </button>
-        </div>
+
+            <textarea
+              ref={textarea}
+              aria-label="给营销助理发消息"
+              maxLength={1200}
+              rows={1}
+              placeholder={
+                consultMode === "sales_coach"
+                  ? "顾客刚才问了什么？"
+                  : consultMode === "knowledge"
+                    ? "顾客想了解什么？"
+                    : consultMode === "playbook"
+                      ? "这次活动想达到什么目的？"
+                      : task
+                        ? "想改哪里？比如「把19元改为29元」"
+                        : showWelcome
+                          ? "发消息或说说你的需求…"
+                          : "继续告诉助理，或说「记住：…」"
+              }
+              value={input}
+              disabled={!!busy || !ready}
+              onFocus={() => {
+                setCameraMenuOpen(false);
+                setPlusMenuOpen(false);
+              }}
+              onChange={(e) => {
+                setInput(e.target.value);
+                if (options.topicId) change({ topicId: "", source: "对话创作" });
+              }}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  submitComposer();
+                }
+              }}
+            />
+
+            <div className="pa-pill-actions">
+              {canRecord && (
+                <button
+                  type="button"
+                  className={"pa-pill-icon pa-pill-voice" + (recording ? " recording" : "")}
+                  disabled={!!busy}
+                  aria-label={recording ? "结束录音" : "说话输入"}
+                  title={recording ? "点击结束说话" : "说话输入"}
+                  aria-pressed={recording}
+                  onClick={voice}
+                >
+                  {recording ? <Square size={15} /> : <AudioLines size={19} />}
+                </button>
+              )}
+              <button
+                type="button"
+                className={"pa-pill-icon" + (plusMenuOpen ? " active" : "")}
+                aria-label="更多制作选项"
+                title="画幅规格 / 已有素材 / 实拍朋友圈"
+                disabled={!!busy}
+                onClick={() => {
+                  setCameraMenuOpen(false);
+                  setActiveScenario("");
+                  setPlusMenuOpen((v) => !v);
+                }}
+              >
+                <Plus size={20} />
+              </button>
+              {canSubmit && (
+                <button
+                  className="pa-send-btn pa-pill-send"
+                  aria-label="发送消息"
+                  disabled={!!busy || !ready || !canSubmit}
+                >
+                  {busy === "send" ? (
+                    <LoaderCircle size={17} className="spin" />
+                  ) : (
+                    <ArrowUp size={18} />
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        </form>
       </div>
-    </form>
+    </div>
   );
 
   const topicCards = (m) => (
@@ -1176,17 +1444,39 @@ export default function PersonalAgent({
         className={"pa-rail " + (railOpen ? "open" : "")}
         aria-label="对话与助理空间"
       >
-        <div className="pa-rail-top">
+        <div className="pa-rail-top pa-drawer-head">
+          <div className="pa-hist-search pa-drawer-search">
+            <Search size={14} />
+            <input
+              type="search"
+              value={historyQuery}
+              onChange={(e) => setHistoryQuery(e.target.value)}
+              placeholder="搜索"
+              aria-label="搜索历史对话"
+            />
+            {historyQuery && (
+              <button
+                type="button"
+                className="pa-hist-clear"
+                aria-label="清空搜索"
+                onClick={() => setHistoryQuery("")}
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
           <button
             type="button"
-            className="pa-brand"
-            onClick={() => startFresh("")}
+            className="pa-drawer-add-btn"
+            aria-label="新开一条"
+            title="新开一条"
+            disabled={!!busy || !ready}
+            onClick={() => {
+              startFresh("");
+              setRailOpen(false);
+            }}
           >
-            <img src="/favicon.svg" alt="" />
-            <span>
-              <b>响指出片</b>
-              <small>懂生意的随身助理</small>
-            </span>
+            <Plus size={18} />
           </button>
           <button
             type="button"
@@ -1206,45 +1496,82 @@ export default function PersonalAgent({
           </button>
         </div>
 
-        <button
-          type="button"
-          className="pa-new-btn"
-          disabled={!!busy || !ready}
-          onClick={() => startFresh("")}
-        >
-          <Plus size={17} />
-          <span>新开一条</span>
-        </button>
+        <nav className="pa-drawer-primary" aria-label="核心空间">
+          <button
+            type="button"
+            className={"pa-drawer-nav-item" + (showWelcome ? " active" : "")}
+            onClick={() => {
+              startFresh("");
+              setRailOpen(false);
+            }}
+          >
+            <span className="pa-drawer-brand-icon">
+              <img src="/favicon.svg" alt="" />
+            </span>
+            <span>今日推荐</span>
+          </button>
+          <button
+            type="button"
+            className="pa-drawer-nav-item"
+            onClick={() => {
+              setRailOpen(false);
+              onGo("inspiration");
+            }}
+          >
+            <span className="pa-drawer-ico">
+              <Compass size={18} />
+            </span>
+            <span>灵感库</span>
+          </button>
+          <button
+            type="button"
+            className="pa-drawer-nav-item"
+            onClick={() => {
+              setRailOpen(false);
+              onGo("works");
+            }}
+          >
+            <span className="pa-drawer-ico">
+              <Images size={18} />
+            </span>
+            <span>我的作品</span>
+            {data.works.length > 0 && <small>{data.works.length}</small>}
+          </button>
+          <button
+            type="button"
+            className="pa-drawer-nav-item"
+            onClick={() => {
+              setRailOpen(false);
+              setPanel("memory");
+            }}
+          >
+            <span className="pa-drawer-ico">
+              <BookOpen size={18} />
+            </span>
+            <span>记住的事</span>
+            {candidateTotal > 0 && (
+              <em className="pa-count-pill">{candidateTotal}</em>
+            )}
+          </button>
+        </nav>
 
         <div className="pa-rail-scroll">
-          <div className="pa-rail-section">
-            <div className="pa-section-head">
-              <span>我的活动</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setProject("+");
-                  setPanel("project");
-                }}
-                title="新建活动"
-              >
-                <Plus size={14} />
-              </button>
-            </div>
-            {home.projects.length === 0 ? (
-              <button
-                type="button"
-                className="pa-rail-muted"
-                onClick={() => {
-                  setProject("+");
-                  setPanel("project");
-                }}
-              >
-                <FolderKanban size={15} />
-                新建活动
-              </button>
-            ) : (
-              home.projects.map((p) => (
+          {home.projects.length > 0 && (
+            <div className="pa-rail-section">
+              <div className="pa-section-head">
+                <span>我的活动</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProject("+");
+                    setPanel("project");
+                  }}
+                  title="新建活动"
+                >
+                  <Plus size={14} />
+                </button>
+              </div>
+              {home.projects.map((p) => (
                 <button
                   key={p.id}
                   type="button"
@@ -1257,13 +1584,13 @@ export default function PersonalAgent({
                   <FolderKanban size={15} />
                   <span>{p.title}</span>
                 </button>
-              ))
-            )}
-          </div>
+              ))}
+            </div>
+          )}
 
           <div className="pa-rail-section">
             <div className="pa-section-head">
-              <span>做过的事</span>
+              <span>最近</span>
               {home.conversations.length > 0 && (
                 <div className="pa-hist-filters">
                   <button
@@ -1286,28 +1613,6 @@ export default function PersonalAgent({
                 </div>
               )}
             </div>
-            {home.conversations.length > 0 && (
-              <div className="pa-hist-search">
-                <Search size={13} />
-                <input
-                  type="search"
-                  value={historyQuery}
-                  onChange={(e) => setHistoryQuery(e.target.value)}
-                  placeholder="搜历史对话或问过的问题…"
-                  aria-label="搜索历史对话"
-                />
-                {historyQuery && (
-                  <button
-                    type="button"
-                    className="pa-hist-clear"
-                    aria-label="清空搜索"
-                    onClick={() => setHistoryQuery("")}
-                  >
-                    <X size={12} />
-                  </button>
-                )}
-              </div>
-            )}
             {(() => {
               const sourceList = historyQuery.trim() && historyMatches !== null
                 ? historyMatches
@@ -1332,6 +1637,11 @@ export default function PersonalAgent({
                   <div className="pa-hist-date">{group.label}</div>
                   {group.items.map((c) => {
                     const pTitle = home.projects.find((p) => p.id === c.project)?.title;
+                    const badgeTone = c.hasWork
+                      ? "coral"
+                      : pTitle
+                        ? "purple"
+                        : "blue";
                     return (
                       <div
                         key={c.id}
@@ -1342,7 +1652,9 @@ export default function PersonalAgent({
                           aria-current={c.id === chat?.id}
                           onClick={() => perform("open", () => openChat(c.id))}
                         >
-                          <MessageSquare size={15} />
+                          <span className={"pa-chat-badge " + badgeTone} aria-hidden="true">
+                            {c.hasWork ? <Images size={13} /> : <MessageSquare size={13} />}
+                          </span>
                           <span className="pa-chat-meta">
                             <span className="pa-chat-title-row">
                               <b>{c.title}</b>
@@ -1393,111 +1705,36 @@ export default function PersonalAgent({
           </div>
         </div>
 
-        <div className="pa-rail-footer">
-          <button
-            type="button"
-            className="pa-rail-item"
-            onClick={() => {
-              setRailOpen(false);
-              onGo("inspiration");
-            }}
-          >
-            <Compass size={16} />
-            <span>同行在发</span>
-          </button>
-          <button
-            type="button"
-            className="pa-rail-item"
-            onClick={() => {
-              setRailOpen(false);
-              onGo("works");
-            }}
-          >
-            <Images size={16} />
-            <span>我的作品</span>
-            {data.works.length > 0 && <small>{data.works.length}</small>}
-          </button>
-          <button
-            type="button"
-            className="pa-rail-item"
-            onClick={() => {
-              setRailOpen(false);
-              setPanel("memory");
-            }}
-          >
-            <BookOpen size={16} />
-            <span>记住的事</span>
-            {candidateTotal > 0 && (
-              <em className="pa-count-pill">{candidateTotal}</em>
-            )}
-          </button>
-          <button
-            type="button"
-            className="pa-rail-item"
-            onClick={() => {
-              setRailOpen(false);
-              onGo("profile");
-            }}
-          >
-            <Store size={16} />
-            <span>店铺档案</span>
-          </button>
-
-          <button
-            type="button"
-            className="pa-rail-item"
-            aria-pressed={!!home.reminders?.dailyReminder}
-            onClick={async () => {
-              const next = !home.reminders?.dailyReminder;
-              setHome((h) => ({
-                ...h,
-                reminders: { ...(h.reminders || {}), dailyReminder: next },
-              }));
-              try {
-                await api("/agent/preferences", "POST", { dailyReminder: next });
-                tip?.(next ? "已开启每日提醒，可随时关闭" : "已关闭每日提醒");
-              } catch (e) {
-                setHome((h) => ({
-                  ...h,
-                  reminders: { ...(h.reminders || {}), dailyReminder: !next },
-                }));
-                setError(e.message);
-              }
-            }}
-          >
-            <Sparkles size={16} />
-            <span>每日提醒</span>
-            <small>{home.reminders?.dailyReminder ? "已开" : "关闭"}</small>
-          </button>
-
-          <button
-            type="button"
-            className="pa-rail-item"
-            aria-pressed={largeText}
-            onClick={() => setLargeText((v) => !v)}
-          >
-            <span className="da-aa-icon" aria-hidden="true">Aa</span>
-            <span>大字模式</span>
-            <small>{largeText ? "已开" : "关闭"}</small>
-          </button>
-
-          <button
-            type="button"
-            className="pa-more-toggle"
-            aria-expanded={moreToolsOpen}
-            onClick={() => setMoreToolsOpen((v) => !v)}
-          >
-            <span>更多工具</span>
-            <ChevronDown
-              size={14}
-              style={{
-                transform: moreToolsOpen ? "rotate(180deg)" : "none",
-                transition: "transform .15s ease",
+        {!showWelcome && (
+          <div className="pa-return-main-wrap">
+            <button
+              type="button"
+              className="pa-return-main-pill"
+              disabled={!!busy || !ready}
+              onClick={() => {
+                startFresh("");
+                setRailOpen(false);
               }}
-            />
-          </button>
+            >
+              <img src="/favicon.svg" alt="" />
+              <span>回到今日推荐</span>
+            </button>
+          </div>
+        )}
+
+        <div className="pa-rail-footer pa-drawer-footer">
           {moreToolsOpen && (
             <div className="pa-rail-sublinks">
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreToolsOpen(false);
+                  setProject("+");
+                  setPanel("project");
+                }}
+              >
+                新建活动
+              </button>
               <button type="button" onClick={() => { setRailOpen(false); onGo("mp"); }}>
                 小程序版
               </button>
@@ -1513,7 +1750,7 @@ export default function PersonalAgent({
             </div>
           )}
 
-          <div className="pa-account-strip">
+          <div className="pa-account-strip pa-drawer-account">
             <button
               type="button"
               className="pa-account-btn"
@@ -1527,38 +1764,80 @@ export default function PersonalAgent({
               </span>
               <span>
                 <b>{data.profile.name || "我的小店"}</b>
-                <small>{data.login || "点击登录 / 同步"}</small>
+                <small>
+                  {data.credits} 积分
+                  {home.creditGuide?.poster > 0
+                    ? ` ≈${Math.floor((data.credits || 0) / home.creditGuide.poster)}张图`
+                    : ""}
+                </small>
               </span>
             </button>
-            <button
-              type="button"
-              className="pa-credit-pill"
-              title={
-                home.creditGuide?.poster
-                  ? `${data.credits} 积分 ≈ ${Math.floor((data.credits || 0) / home.creditGuide.poster)} 张海报`
-                  : undefined
-              }
-              onClick={() => {
-                setRailOpen(false);
-                onOpenCredits();
-              }}
-            >
-              <Zap size={13} fill="currentColor" />
-              <span>
-                {data.credits}
-                {home.creditGuide?.poster > 0 && (
-                  <small className="da-credit-approx">
-                    ≈{Math.floor((data.credits || 0) / home.creditGuide.poster)}张图
-                  </small>
-                )}
-              </span>
-            </button>
+            <div className="pa-drawer-util-icons">
+              <button
+                type="button"
+                className={"pa-util-icon" + (home.reminders?.dailyReminder ? " active" : "")}
+                aria-label="每日提醒"
+                aria-pressed={!!home.reminders?.dailyReminder}
+                title={home.reminders?.dailyReminder ? "每日提醒已开启" : "开启每日提醒"}
+                onClick={async () => {
+                  const next = !home.reminders?.dailyReminder;
+                  setHome((h) => ({
+                    ...h,
+                    reminders: { ...(h.reminders || {}), dailyReminder: next },
+                  }));
+                  try {
+                    await api("/agent/preferences", "POST", { dailyReminder: next });
+                    tip?.(next ? "已开启每日提醒，可随时关闭" : "已关闭每日提醒");
+                  } catch (e) {
+                    setHome((h) => ({
+                      ...h,
+                      reminders: { ...(h.reminders || {}), dailyReminder: !next },
+                    }));
+                    setError(e.message);
+                  }
+                }}
+              >
+                <Bell size={16} />
+              </button>
+              <button
+                type="button"
+                className={"pa-util-icon" + (largeText ? " active" : "")}
+                aria-label="大字模式"
+                aria-pressed={largeText}
+                title={largeText ? "关闭大字模式" : "开启大字模式"}
+                onClick={() => setLargeText((v) => !v)}
+              >
+                <span className="da-aa-icon" aria-hidden="true">Aa</span>
+              </button>
+              <button
+                type="button"
+                className="pa-util-icon"
+                aria-label="店铺档案"
+                title="店铺档案"
+                onClick={() => {
+                  setRailOpen(false);
+                  onGo("profile");
+                }}
+              >
+                <Store size={16} />
+              </button>
+              <button
+                type="button"
+                className={"pa-util-icon" + (moreToolsOpen ? " active" : "")}
+                aria-label="更多工具与设置"
+                aria-expanded={moreToolsOpen}
+                title="更多工具"
+                onClick={() => setMoreToolsOpen((v) => !v)}
+              >
+                <Settings2 size={16} />
+              </button>
+            </div>
           </div>
         </div>
       </aside>
 
       <section className="pa-stage">
-        <header className="pa-topbar">
+        <header className="pa-topbar pa-doubao-topbar">
           <div className="pa-topbar-left">
             <button
               type="button"
@@ -1581,39 +1860,65 @@ export default function PersonalAgent({
                 <PanelLeftOpen size={18} />
               </button>
             )}
-            <div className={"pa-topbar-title" + (showWelcome && !railCollapsed ? " is-welcome-open" : "")}>
-              <strong>{showWelcome ? "响指出片" : chat?.title || "响指出片"}</strong>
-              {projectName && projectName !== chat?.title && !chat?.title?.startsWith(projectName.slice(0, 12)) && (
-                <button
-                  type="button"
-                  className="pa-project-tag"
-                  onClick={() => setPanel("project")}
-                >
-                  {projectName}
-                </button>
-              )}
-            </div>
+          </div>
+
+          <div className="pa-topbar-center">
+            {showWelcome ? (
+              <button
+                type="button"
+                className="pa-topbar-title-btn"
+                disabled={!!busy || !ready}
+                onClick={() => setEditingQuickProfile((v) => !v)}
+              >
+                <strong>
+                  {home.industry ? `${home.industry} · 经营助理` : "选择行业 · 经营助理"}
+                </strong>
+                <ChevronRight size={14} />
+              </button>
+            ) : (
+              <div className="pa-topbar-title-row">
+                <strong>{chat?.title || "经营助理"}</strong>
+                {projectName &&
+                  projectName !== chat?.title &&
+                  !chat?.title?.startsWith(projectName.slice(0, 12)) && (
+                    <button
+                      type="button"
+                      className="pa-project-tag"
+                      onClick={() => setPanel("project")}
+                    >
+                      {projectName}
+                    </button>
+                  )}
+              </div>
+            )}
+            <span className="pa-topbar-disclaimer">
+              参考建议，发出前请核对价格与规则
+            </span>
           </div>
 
           <div className="pa-topbar-right">
             {home.consultQuota && (
-              <span className="da-quota-badge">
+              <span className="da-quota-badge desktop-only">
                 免费 <b>{home.consultQuota.remaining}</b> 次
               </span>
             )}
-            <button
-              type="button"
-              className="pa-credit-pill mobile-only"
-              onClick={onOpenCredits}
-            >
-              <Zap size={13} fill="currentColor" />
-              {data.credits}
-            </button>
+            {canRecord && (
+              <button
+                type="button"
+                className={"pa-icon-btn pa-call-icon-btn" + (recording ? " recording" : "")}
+                aria-label={recording ? "结束语音" : "语音对话"}
+                title={recording ? "点击结束语音" : "语音说需求"}
+                disabled={!!busy}
+                onClick={voice}
+              >
+                <Phone size={18} />
+              </button>
+            )}
             {!showWelcome && (
               <button
                 type="button"
                 className="pa-icon-btn"
-                aria-label="新开一条"
+                aria-label="回到今日推荐"
                 title="新开一条"
                 disabled={!!busy || !ready}
                 onClick={() => startFresh("")}
@@ -1625,7 +1930,7 @@ export default function PersonalAgent({
         </header>
 
         {showWelcome ? (
-          <div className="pa-welcome-wrap">
+          <div className="pa-welcome-wrap pa-doubao-canvas">
             <div className="pa-welcome-inner">
               <div className="min-hero-head">
                 <h1>
@@ -1635,19 +1940,6 @@ export default function PersonalAgent({
                     home.industry,
                   )}
                 </h1>
-                <div className="da-identity-strip">
-                  <button
-                    type="button"
-                    className="da-identity-pill"
-                    disabled={!!busy || !ready}
-                    onClick={() => setEditingQuickProfile((v) => !v)}
-                  >
-                    <span>
-                      {home.industry ? home.industry : "选择行业"}
-                    </span>
-                    {home.industry && <em>切换</em>}
-                  </button>
-                </div>
               </div>
 
               {((home.needsOnboarding && !onboardingDismissed) ||
@@ -1667,8 +1959,6 @@ export default function PersonalAgent({
                   }}
                 />
               )}
-
-              {composerEl}
 
               {busy && (
                 <p className="agent-feedback" role="status">
@@ -1691,162 +1981,6 @@ export default function PersonalAgent({
                   )}
                 </p>
               )}
-
-              {(() => {
-                const scenarioList = home.scenarios?.length
-                  ? home.scenarios
-                  : [
-                      { id: "today", label: "今天发啥", action: "content_plan" },
-                      { id: "knowledge", label: "教顾客懂行", action: "consult", mode: "knowledge" },
-                      { id: "sales", label: "顾客这么问", action: "consult", mode: "sales_coach" },
-                      { id: "playbook", label: "搞个活动", action: "consult", mode: "playbook" },
-                      { id: "material", label: "做宣传物料", action: "material" },
-                    ];
-                const selectedScenario = scenarioList.find((s) => s.id === activeScenario);
-                return (
-                  <>
-                    <div className="da-scenario-row" aria-label="五大日常场景">
-                      {scenarioList.map((sc) => {
-                        const Icon = scenarioIcons[sc.id] || Sparkles;
-                        const isActive = activeScenario === sc.id;
-                        return (
-                          <button
-                            key={sc.id}
-                            type="button"
-                            className={"da-scenario-btn" + (isActive ? " active" : "")}
-                            disabled={!!busy || !ready}
-                            onClick={() => {
-                              if (sc.action === "material") {
-                                setActiveScenario("");
-                                setConsultMode("");
-                                openMaterialBuilder();
-                              } else {
-                                const next = isActive ? "" : sc.id;
-                                setActiveScenario(next);
-                                setConsultMode(next && sc.mode ? sc.mode : "");
-                              }
-                            }}
-                          >
-                            <Icon size={14} />
-                            <span>{sc.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {selectedScenario?.action === "content_plan" && (
-                      <div className="da-quick-panel">
-                        <div className="da-quick-head">
-                          <span>选题天数 · 免费</span>
-                        </div>
-                        <div className="da-quick-chips">
-                          {[
-                            { d: 3, label: "3 天" },
-                            { d: 7, label: "7 天" },
-                            { d: 30, label: "30 天" },
-                          ].map((item) => (
-                            <button
-                              key={item.d}
-                              type="button"
-                              className="da-pick-chip"
-                              disabled={!!busy || !ready}
-                              onClick={() => generatePlan(item.d)}
-                            >
-                              {item.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {selectedScenario?.picks?.length > 0 && (
-                      <div className="da-quick-panel">
-                        <div className="da-quick-head">
-                          <span>
-                            {selectedScenario.id === "sales"
-                              ? "顾客怎么问？"
-                              : selectedScenario.id === "playbook"
-                                ? "活动目标"
-                                : "顾客常问"}
-                          </span>
-                          <div className="da-quick-head-tools">
-                            {selectedScenario.id === "sales" && (
-                              <button
-                                type="button"
-                                className="da-quick-voice"
-                                disabled={!!busy || !ready}
-                                onClick={() => screenshotFile.current?.click()}
-                              >
-                                <Camera size={14} /> 传顾客聊天截图
-                              </button>
-                            )}
-                            {canRecord && (
-                              <button
-                                type="button"
-                                className="da-quick-voice"
-                                disabled={!!busy || !ready}
-                                onClick={() => {
-                                  setConsultMode(selectedScenario.mode || "sales_coach");
-                                  voice();
-                                }}
-                              >
-                                <Mic size={14} /> 直接说原话
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                        <div className="da-quick-chips">
-                          {selectedScenario.picks.map((pick) => (
-                            <button
-                              key={pick.label}
-                              type="button"
-                              className="da-pick-chip"
-                              disabled={!!busy || !ready}
-                              onClick={() =>
-                                runConsult({
-                                  mode: selectedScenario.mode,
-                                  query: pick.query,
-                                  assetId: pick.assetId,
-                                })
-                              }
-                            >
-                              {pick.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </>
-                );
-              })()}
-
-              {(() => {
-                const upcoming = (home.weekStrip || [])
-                  .slice(0, 5)
-                  .find((d) => d.badge && d.badge !== "周末");
-                if (!upcoming) return null;
-                return (
-                  <button
-                    type="button"
-                    className="da-node-banner"
-                    disabled={!!busy || !ready}
-                    title={upcoming.hint}
-                    onClick={() =>
-                      runConsult({
-                        mode: upcoming.mode || "knowledge",
-                        query: upcoming.query,
-                      })
-                    }
-                  >
-                    <span>
-                      <i className="da-node-dot" aria-hidden="true" />
-                      {upcoming.isToday ? "今天 " : `${upcoming.shortDate} `}
-                      <b>{upcoming.badge}</b> · 准备节日内容
-                    </span>
-                    <ChevronRight size={14} />
-                  </button>
-                );
-              })()}
 
               <DailyRecommendations
                 recommendations={home.recommendations}
@@ -1886,9 +2020,8 @@ export default function PersonalAgent({
             </div>
           </div>
         ) : (
-          <>
-            <div className="pa-thread-scroll">
-              <div className="pa-thread">
+          <div className="pa-thread-scroll">
+            <div className="pa-thread">
                 {messages.map((m) => {
                   if (m.kind === "task") {
                     if (latestCard.get(m.task) !== m.seq) return null;
@@ -2135,56 +2268,55 @@ export default function PersonalAgent({
                 <div ref={end} />
               </div>
             </div>
-
-            <div className="pa-dock">
-              <div className="pa-dock-inner">
-                {pendingCandidate && (
-                  <div className="agent-candidate-bar" role="status">
-                    <span>
-                      <Sparkles size={14} />
-                      需要长期记住吗？<b>{pendingCandidate.name}</b>：
-                      {pendingCandidate.value}
-                    </span>
-                    <div>
-                      <button
-                        type="button"
-                        className="agent-chip-primary"
-                        disabled={!!busy}
-                        onClick={() => decideCandidate(pendingCandidate, true)}
-                      >
-                        记住
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!!busy}
-                        onClick={() => decideCandidate(pendingCandidate, false)}
-                      >
-                        不用
-                      </button>
-                    </div>
-                  </div>
-                )}
-                {busy && (
-                  <p className="agent-feedback" role="status">
-                    {busy === "send"
-                      ? "助理正在整理…"
-                      : busy === "upload"
-                        ? "正在上传照片…"
-                        : busy === "voice"
-                          ? "正在把语音转成文字…"
-                          : "正在处理…"}
-                  </p>
-                )}
-                {error && (
-                  <p className="error" role="alert">
-                    {error}
-                  </p>
-                )}
-                {composerEl}
-              </div>
-            </div>
-          </>
         )}
+
+        <div className="pa-dock pa-doubao-dock">
+          <div className="pa-dock-inner">
+            {!showWelcome && pendingCandidate && (
+              <div className="agent-candidate-bar" role="status">
+                <span>
+                  <Sparkles size={14} />
+                  需要长期记住吗？<b>{pendingCandidate.name}</b>：
+                  {pendingCandidate.value}
+                </span>
+                <div>
+                  <button
+                    type="button"
+                    className="agent-chip-primary"
+                    disabled={!!busy}
+                    onClick={() => decideCandidate(pendingCandidate, true)}
+                  >
+                    记住
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!!busy}
+                    onClick={() => decideCandidate(pendingCandidate, false)}
+                  >
+                    不用
+                  </button>
+                </div>
+              </div>
+            )}
+            {!showWelcome && busy && (
+              <p className="agent-feedback" role="status">
+                {busy === "send"
+                  ? "助理正在整理…"
+                  : busy === "upload"
+                    ? "正在上传照片…"
+                    : busy === "voice"
+                      ? "正在把语音转成文字…"
+                      : "正在处理…"}
+              </p>
+            )}
+            {!showWelcome && error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            {bottomDockEl}
+          </div>
+        </div>
       </section>
 
       {panel === "project" && (

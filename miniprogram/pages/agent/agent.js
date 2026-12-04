@@ -114,6 +114,9 @@ Page({
     historyOnlyWork: false,
     historyWorkCount: 0,
     showHistory: false,
+    cameraMenuOpen: false,
+    plusMenuOpen: false,
+    showRefPicker: false,
     busy: false,
     error: "",
     asset: null,
@@ -813,6 +816,40 @@ Page({
       historyQuery: "",
       historyGroups: groupHistory(this.data.history, "", this.data.historyOnlyWork),
     });
+  },
+  closeHistory() {
+    this.setData({ showHistory: false });
+  },
+  goHomeToday() {
+    this.switchAudioOff();
+    this.setData({ showHistory: false });
+    wx.switchTab && wx.switchTab({ url: "/pages/home/home" });
+  },
+  goInspiration() {
+    this.switchAudioOff();
+    this.setData({ showHistory: false });
+    wx.switchTab && wx.switchTab({ url: "/pages/inspiration/inspiration" });
+  },
+  toggleCameraMenu() {
+    this.setData({ cameraMenuOpen: !this.data.cameraMenuOpen, plusMenuOpen: false });
+  },
+  togglePlusMenu() {
+    this.setData({ plusMenuOpen: !this.data.plusMenuOpen, cameraMenuOpen: false });
+  },
+  pickPhotoFromMenu() {
+    this.setData({ cameraMenuOpen: false });
+    return this.addPhoto();
+  },
+  pickScreenshotFromMenu() {
+    this.setData({ cameraMenuOpen: false });
+    return this.uploadScreenshotReply();
+  },
+  toggleRefPicker() {
+    this.setData({ plusMenuOpen: false, showRefPicker: !this.data.showRefPicker });
+  },
+  openMaterialFromMenu() {
+    this.setData({ plusMenuOpen: false });
+    return this.openMaterialBuilder && this.openMaterialBuilder("standee");
   },
   toggleHistoryWorkFilter(e) {
     const onlyWork = e.currentTarget.dataset.only === "1";

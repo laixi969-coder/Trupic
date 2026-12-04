@@ -4,6 +4,9 @@ import ReferenceStylePicker from "./ReferenceStylePicker.jsx";
 import { PosterRecipeDialog } from "./PosterDesign.jsx";
 import {
   ArrowUp,
+  AudioLines,
+  Bell,
+  BookOpen,
   Camera,
   ChevronLeft,
   ChevronRight,
@@ -11,15 +14,21 @@ import {
   Compass,
   Gift,
   Home,
+  ImagePlus,
+  Images,
   LayoutTemplate,
   Lightbulb,
   LoaderCircle,
   Megaphone,
+  Menu,
   MessageCircleQuestion,
+  MessageSquare,
   Mic,
   MoreHorizontal,
+  Phone,
   Plus,
   Search,
+  Settings2,
   Sparkles,
   Square,
   User,
@@ -103,6 +112,9 @@ export default function MiniProgramPreview({
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [showHistory, setShowHistory] = useState(false);
+  const [cameraMenuOpen, setCameraMenuOpen] = useState(false);
+  const [plusMenuOpen, setPlusMenuOpen] = useState(false);
+  const [showRefPicker, setShowRefPicker] = useState(false);
   const [historyQuery, setHistoryQuery] = useState("");
   const [historyOnlyWork, setHistoryOnlyWork] = useState(false);
   const [historyMatches, setHistoryMatches] = useState(null);
@@ -711,42 +723,314 @@ export default function MiniProgramPreview({
         {/* Authentic WeChat Mini Program Nav Bar */}
         <header className="mp-wx-nav">
           <div className="mp-wx-left">
-            {screen === "chat" && tab === "home" && (
+            {tab === "home" && (
               <button
                 type="button"
-                className="mp-back-btn"
-                onClick={() => {
-                  setCallMode(false);
-                  speechRef.current?.abort();
-                  setScreen("home");
-                  syncHome().catch(() => {});
+                className="mp-icon-nav-btn"
+                aria-label="打开侧边抽屉"
+                onClick={async () => {
+                  await syncHome().catch(() => {});
+                  setShowHistory(true);
                 }}
               >
-                <ChevronLeft size={19} />
-                返回
+                <Menu size={20} />
               </button>
             )}
           </div>
-          <strong className="mp-wx-title">
-            {tab === "works" ? (
-              "我的作品"
+          <div className="mp-wx-title">
+            {tab === "peer" ? (
+              "灵感库"
             ) : tab === "mine" ? (
               "我的"
             ) : screen === "chat" ? (
-              "懂生意的随身助理"
-            ) : (
               <span className="mp-wx-brand-stack">
-                <b>响指出片</b>
-                <small>懂生意的随身助理</small>
+                <b>{chat?.title || "经营助理"}</b>
+                <small>参考建议，发出前请核对价格与规则</small>
               </span>
+            ) : (
+              <button
+                type="button"
+                className="mp-wx-brand-btn"
+                onClick={() => setShowProfileEdit((v) => !v)}
+              >
+                <span className="mp-wx-brand-stack">
+                  <b>
+                    {home.industry ? `${home.industry} · 经营助理` : "选择行业 · 经营助理"}
+                    <ChevronRight size={13} />
+                  </b>
+                  <small>参考建议，发出前请核对价格与规则</small>
+                </span>
+              </button>
             )}
-          </strong>
-          <div className="mp-wx-capsule" aria-hidden="true">
-            <MoreHorizontal size={15} />
-            <i />
-            <span className="mp-wx-dot" />
+          </div>
+          <div className="mp-wx-right-group">
+            {tab === "home" && (
+              <button
+                type="button"
+                className={"mp-icon-nav-btn" + (callMode || recording ? " active" : "")}
+                aria-label="连续语音对话"
+                title="连续语音对话"
+                onClick={() => toggleVoice(true)}
+              >
+                <Phone size={17} />
+              </button>
+            )}
+            <div className="mp-wx-capsule" aria-hidden="true">
+              <MoreHorizontal size={15} />
+              <i />
+              <span className="mp-wx-dot" />
+            </div>
           </div>
         </header>
+
+        {/* Doubao-style Slide-out Left Drawer inside Mini Program */}
+        {showHistory && (
+          <div
+            className="mp-drawer-mask"
+            onClick={() => setShowHistory(false)}
+            aria-hidden="true"
+          />
+        )}
+        <aside
+          className={"mp-drawer" + (showHistory ? " open" : "")}
+          aria-label="历史与快捷空间"
+        >
+          <div className="mp-drawer-top">
+            <div className="mp-hist-search mp-drawer-search">
+              <Search size={13} />
+              <input
+                type="search"
+                value={historyQuery}
+                onChange={(e) => setHistoryQuery(e.target.value)}
+                placeholder="搜索"
+                aria-label="搜索历史对话"
+              />
+              {historyQuery && (
+                <button type="button" onClick={() => setHistoryQuery("")}>
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              className="mp-drawer-add"
+              aria-label="新开一条"
+              onClick={() => {
+                setShowHistory(false);
+                setCallMode(false);
+                speechRef.current?.abort();
+                setChat(null);
+                setScreen("home");
+                setTab("home");
+              }}
+            >
+              <Plus size={16} />
+            </button>
+          </div>
+
+          <div className="mp-drawer-primary">
+            <button
+              type="button"
+              className={"mp-drawer-nav" + (tab === "home" && screen === "home" ? " active" : "")}
+              onClick={() => {
+                setShowHistory(false);
+                setCallMode(false);
+                setChat(null);
+                setScreen("home");
+                setTab("home");
+              }}
+            >
+              <span className="mp-drawer-brand-ico">
+                <img src="/favicon.svg" alt="" />
+              </span>
+              <span>今日推荐</span>
+            </button>
+            <button
+              type="button"
+              className={"mp-drawer-nav" + (tab === "peer" ? " active" : "")}
+              onClick={() => {
+                setShowHistory(false);
+                setTab("peer");
+              }}
+            >
+              <span className="mp-drawer-ico">
+                <Compass size={17} />
+              </span>
+              <span>灵感库</span>
+            </button>
+            <button
+              type="button"
+              className="mp-drawer-nav"
+              onClick={() => {
+                setShowHistory(false);
+                onGo("works");
+              }}
+            >
+              <span className="mp-drawer-ico">
+                <Images size={17} />
+              </span>
+              <span>我的作品</span>
+              {data.works.length > 0 && <small>{data.works.length}</small>}
+            </button>
+            <button
+              type="button"
+              className="mp-drawer-nav"
+              onClick={() => {
+                setShowHistory(false);
+                setShowMemory(true);
+              }}
+            >
+              <span className="mp-drawer-ico">
+                <BookOpen size={17} />
+              </span>
+              <span>记住的事</span>
+            </button>
+          </div>
+
+          <div className="mp-drawer-scroll">
+            <div className="mp-drawer-sec-head">
+              <span>最近</span>
+              {home.conversations.length > 0 && (
+                <div className="mp-hist-filters">
+                  <button
+                    type="button"
+                    className={"mp-hist-chip" + (!historyOnlyWork ? " active" : "")}
+                    onClick={() => setHistoryOnlyWork(false)}
+                  >
+                    全部
+                  </button>
+                  <button
+                    type="button"
+                    className={"mp-hist-chip" + (historyOnlyWork ? " active" : "")}
+                    onClick={() => setHistoryOnlyWork(true)}
+                  >
+                    含成品
+                  </button>
+                </div>
+              )}
+            </div>
+            {(() => {
+              const sourceList = historyQuery.trim() && historyMatches !== null
+                ? historyMatches
+                : home.conversations;
+              const groups = groupConversations(
+                sourceList,
+                historyQuery.trim() && historyMatches !== null ? "" : historyQuery,
+                historyOnlyWork,
+              );
+              if (home.conversations.length === 0) {
+                return <p className="mp-muted">暂无对话</p>;
+              }
+              if (groups.length === 0) {
+                return (
+                  <p className="mp-muted">
+                    {historyQuery.trim() ? "没找到匹配的历史对话" : "暂无含成品的对话"}
+                  </p>
+                );
+              }
+              return groups.map((group) => (
+                <div key={group.key} className="mp-hist-group">
+                  <div className="mp-hist-date">{group.label}</div>
+                  {group.items.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className={"mp-hist-row" + (c.id === chat?.id ? " active" : "")}
+                      onClick={() => {
+                        setShowHistory(false);
+                        setTab("home");
+                        openChat(c.id);
+                      }}
+                    >
+                      <span className={"mp-hist-badge " + (c.hasWork ? "coral" : "blue")} aria-hidden="true">
+                        {c.hasWork ? <Images size={12} /> : <MessageSquare size={12} />}
+                      </span>
+                      <div className="mp-hist-row-main">
+                        <div className="mp-hist-row-head">
+                          <span>{c.title}</span>
+                          {c.hasWork && (
+                            <i className="mp-work-badge">
+                              {c.workCount > 1 ? `${c.workCount}份成品` : "含成品"}
+                            </i>
+                          )}
+                        </div>
+                        {c.preview && <small>{c.preview}</small>}
+                      </div>
+                      {c.activeStatus && <em>{states[c.activeStatus]}</em>}
+                    </button>
+                  ))}
+                </div>
+              ));
+            })()}
+          </div>
+
+          {screen === "chat" && (
+            <div className="mp-drawer-return">
+              <button
+                type="button"
+                className="mp-return-pill"
+                onClick={() => {
+                  setShowHistory(false);
+                  setCallMode(false);
+                  setChat(null);
+                  setScreen("home");
+                  setTab("home");
+                }}
+              >
+                <img src="/favicon.svg" alt="" />
+                <span>回到今日推荐</span>
+              </button>
+            </div>
+          )}
+
+          <div className="mp-drawer-footer">
+            <button
+              type="button"
+              className="mp-drawer-profile"
+              onClick={() => {
+                setShowHistory(false);
+                setTab("mine");
+              }}
+            >
+              <span className="mp-drawer-avatar">
+                {(data.profile.name || "店").slice(0, 1)}
+              </span>
+              <span className="mp-drawer-profile-meta">
+                <b>{data.profile.name || "我的小店"}</b>
+                <small>{data.credits} 积分</small>
+              </span>
+            </button>
+            <div className="mp-drawer-utils">
+              <button
+                type="button"
+                className={"mp-drawer-util-btn" + (home.reminders?.dailyReminder ? " active" : "")}
+                aria-label="每日提醒"
+                onClick={toggleDailyReminder}
+              >
+                <Bell size={15} />
+              </button>
+              <button
+                type="button"
+                className={"mp-drawer-util-btn" + (largeText ? " active" : "")}
+                aria-label="大字模式"
+                onClick={toggleLargeText}
+              >
+                <span>Aa</span>
+              </button>
+              <button
+                type="button"
+                className="mp-drawer-util-btn"
+                aria-label="设置与我的"
+                onClick={() => {
+                  setShowHistory(false);
+                  setTab("mine");
+                }}
+              >
+                <Settings2 size={15} />
+              </button>
+            </div>
+          </div>
+        </aside>
 
         <input
           type="file"
@@ -764,450 +1048,74 @@ export default function MiniProgramPreview({
         />
 
         {/* Body */}
-        <div className="mp-body">
-          {tab === "home" && screen === "home" && (
-            <div className="mp-home">
-              <div className="mp-home-bar">
-                <button
-                  type="button"
-                  className="mp-id-pill"
-                  onClick={() => setShowProfileEdit((v) => !v)}
-                >
-                  <img src="/favicon.svg" alt="" />
-                  <span>
-                    {home.industry ? home.industry : "选择行业"}
-                  </span>
-                  {home.industry && <em>换</em>}
-                </button>
-                <div className="mp-home-actions">
-                  {home.consultQuota && (
-                    <span className="mp-quota-pill">
-                      免费 {home.consultQuota.remaining} 次
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await syncHome();
-                      setShowHistory((v) => !v);
-                    }}
-                  >
-                    <Clock3 size={14} />
-                    做过的事
-                  </button>
-                </div>
-              </div>
+        <div className={"mp-body" + (tab === "home" ? " mp-body-agent" : "")}>
+          {tab === "home" && (
+            <div className="mp-unified-stage">
+              <div className="mp-stage-scroll">
+                {screen === "home" ? (
+                  <div className="mp-home">
+                    {((home.needsOnboarding && !onboardingDismissed) ||
+                      showProfileEdit) && (
+                      <div className="mp-onboard-wrap">
+                        <QuickOnboardingCard
+                          industryPresets={home.industryPresets}
+                          businessRoles={home.businessRoles}
+                          initialIndustry={home.industry}
+                          initialRole={home.businessRole}
+                          busy={!!busy}
+                          onSubmit={saveQuickProfile}
+                          onRecognizePhoto={recognizeOnboardingPhoto}
+                          onSkip={() => {
+                            setOnboardingDismissed(true);
+                            setShowProfileEdit(false);
+                          }}
+                        />
+                      </div>
+                    )}
 
-              {showHistory && (
-                <div className="mp-history-sheet">
-                  <div className="mp-sheet-head">
-                    <b>做过的事</b>
-                    <div className="mp-hist-filters">
-                      <button
-                        type="button"
-                        className={"mp-hist-chip" + (!historyOnlyWork ? " active" : "")}
-                        onClick={() => setHistoryOnlyWork(false)}
-                      >
-                        全部
-                      </button>
-                      <button
-                        type="button"
-                        className={"mp-hist-chip" + (historyOnlyWork ? " active" : "")}
-                        onClick={() => setHistoryOnlyWork(true)}
-                      >
-                        含成品
-                      </button>
-                      <button type="button" onClick={() => setShowHistory(false)}>
-                        <X size={16} />
-                      </button>
-                    </div>
-                  </div>
-                  {home.conversations.length > 0 && (
-                    <div className="mp-hist-search">
-                      <Search size={13} />
-                      <input
-                        type="search"
-                        value={historyQuery}
-                        onChange={(e) => setHistoryQuery(e.target.value)}
-                        placeholder="搜历史对话或问过的问题…"
-                        aria-label="搜索历史对话"
-                      />
-                      {historyQuery && (
-                        <button type="button" onClick={() => setHistoryQuery("")}>
-                          <X size={12} />
+                    <DailyRecommendations
+                      recommendations={home.recommendations}
+                      busy={!!busy}
+                      onRefresh={refreshRecs}
+                      onOpen={runConsult}
+                      tip={tip}
+                      compact
+                    />
+
+                    {home.pending && (
+                      <div className="mp-resume-section">
+                        <h2>接着做</h2>
+                        <button
+                          type="button"
+                          className="mp-pending-dark"
+                          onClick={() => openChat(home.pending.conversation)}
+                        >
+                          <div className="mp-pending-top">
+                            <span>
+                              <i />
+                              {states[home.pending.status] || "进行中"}
+                            </span>
+                            {home.pending.cost != null && (
+                              <b>{home.pending.cost} 积分</b>
+                            )}
+                          </div>
+                          <div className="mp-pending-btm">
+                            <span>{home.pending.title || "未完成的创作任务"}</span>
+                            <em>
+                              {home.pending.status === "quoted" ? "核对报价" : "继续"} ›
+                            </em>
+                          </div>
                         </button>
-                      )}
-                    </div>
-                  )}
-                  {(() => {
-                    const sourceList = historyQuery.trim() && historyMatches !== null
-                      ? historyMatches
-                      : home.conversations;
-                    const groups = groupConversations(
-                      sourceList,
-                      historyQuery.trim() && historyMatches !== null ? "" : historyQuery,
-                      historyOnlyWork,
-                    );
-                    if (home.conversations.length === 0) {
-                      return <p className="mp-muted">暂无对话</p>;
-                    }
-                    if (groups.length === 0) {
-                      return (
-                        <p className="mp-muted">
-                          {historyQuery.trim() ? "没找到匹配的历史对话" : "暂无含成品的对话"}
-                        </p>
-                      );
-                    }
-                    return groups.map((group) => (
-                      <div key={group.key} className="mp-hist-group">
-                        <div className="mp-hist-date">{group.label}</div>
-                        {group.items.map((c) => (
-                          <button
-                            key={c.id}
-                            type="button"
-                            className="mp-hist-row"
-                            onClick={() => openChat(c.id)}
-                          >
-                            <div className="mp-hist-row-main">
-                              <div className="mp-hist-row-head">
-                                <span>{c.title}</span>
-                                {c.hasWork && (
-                                  <i className="mp-work-badge">
-                                    {c.workCount > 1 ? `${c.workCount}份成品` : "含成品"}
-                                  </i>
-                                )}
-                              </div>
-                              {c.preview && <small>{c.preview}</small>}
-                            </div>
-                            {c.activeStatus && <em>{states[c.activeStatus]}</em>}
-                          </button>
-                        ))}
-                      </div>
-                    ));
-                  })()}
-                </div>
-              )}
-
-              {((home.needsOnboarding && !onboardingDismissed) ||
-                showProfileEdit) && (
-                <div className="mp-onboard-wrap">
-                  <QuickOnboardingCard
-                    industryPresets={home.industryPresets}
-                    businessRoles={home.businessRoles}
-                    initialIndustry={home.industry}
-                    initialRole={home.businessRole}
-                    busy={!!busy}
-                    onSubmit={saveQuickProfile}
-                    onRecognizePhoto={recognizeOnboardingPhoto}
-                    onSkip={() => {
-                      setOnboardingDismissed(true);
-                      setShowProfileEdit(false);
-                    }}
-                  />
-                </div>
-              )}
-
-              {asset && (
-                <div className="mp-photo-box">
-                  <img src={asset.original} alt={asset.name} />
-                  <div>
-                    <span>{asset.name}</span>
-                    <button type="button" onClick={() => setAsset(null)}>
-                      移除
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div className="mp-compose-card">
-                {recipeDraft && <small>同款 · {recipeDraft.name}</small>}
-                <textarea
-                  ref={composerRef}
-                  rows={2}
-                  maxLength={1200}
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder={
-                    asset
-                      ? "想用这张图做什么？"
-                      : "说说你的需求…"
-                  }
-                />
-                <ReferenceStylePicker assets={data.assets} references={references} onChange={setReferences} busy={busy} perform={run} refresh={refresh} />
-                <div className="mp-compose-foot">
-                  <button
-                    type="button"
-                    className="mp-photo-btn"
-                    disabled={!!busy}
-                    onClick={() => fileRef.current?.click()}
-                  >
-                    <Camera size={16} />
-                    {asset ? "换图" : "发图"}
-                  </button>
-                  <div className="mp-compose-right">
-                    <button
-                      type="button"
-                      className={"mp-voice-btn" + (recording ? " listening" : "")}
-                      disabled={!!busy}
-                      onClick={() => toggleVoice(false)}
-                    >
-                      {recording ? <Square size={14} /> : <Mic size={15} />}
-                      {recording ? "结束" : "说需求"}
-                    </button>
-                    <button
-                      type="button"
-                      className="mp-send-btn"
-                      disabled={!!busy || !(text.trim() || asset)}
-                      onClick={() => send()}
-                    >
-                      {busy === "send" ? (
-                        <LoaderCircle size={15} className="spin" />
-                      ) : (
-                        <>
-                          {asset && !text.trim() ? "做海报" : "发送"}
-                          <ArrowUp size={15} />
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {error && <p className="mp-error">{error}</p>}
-
-              {home.scenarios?.length > 0 && (() => {
-                const selected = home.scenarios.find((s) => s.id === activeScenario);
-                return (
-                  <div className="mp-sc-sec">
-                    <div className="mp-sc-grid">
-                      {home.scenarios.map((sc) => {
-                        const Icon = scenarioIcons[sc.id] || Sparkles;
-                        return (
-                          <button
-                            key={sc.id}
-                            type="button"
-                            className={
-                              "da-scenario-btn" +
-                              (activeScenario === sc.id ? " active" : "")
-                            }
-                            disabled={!!busy}
-                            onClick={() =>
-                              setActiveScenario((cur) => (cur === sc.id ? "" : sc.id))
-                            }
-                          >
-                            <Icon size={13} />
-                            <span>{sc.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {selected?.action === "content_plan" && (
-                      <div className="da-quick-panel">
-                        <div className="da-quick-head">
-                          <span>选题天数 · 免费</span>
-                        </div>
-                        <div className="da-quick-chips">
-                          {[3, 7, 30].map((d) => (
-                            <button
-                              key={d}
-                              type="button"
-                              className="da-pick-chip"
-                              disabled={!!busy}
-                              onClick={() => generatePlan(d)}
-                            >
-                              {d === 3 ? "3 天" : d === 7 ? "7 天" : "30 天"}
-                            </button>
-                          ))}
-                        </div>
                       </div>
                     )}
-                    {selected?.action === "material" && (
-                      <div className="da-quick-panel">
-                        <div className="da-quick-head">
-                          <span>物料用在哪里？</span>
-                        </div>
-                        <div className="da-quick-chips">
-                          {(selected.placements || []).map((pl) => (
-                            <button
-                              key={pl.id}
-                              type="button"
-                              className="da-pick-chip"
-                              disabled={!!busy}
-                              onClick={() => {
-                                setActiveScenario("");
-                                if (pl.specKind && pl.specKind !== "phone") {
-                                  openMaterialBuilder(pl.specKind);
-                                } else {
-                                  send(pl.text);
-                                }
-                              }}
-                            >
-                              {pl.label} · {pl.desc}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                    {selected?.picks?.length > 0 && (
-                      <div className="da-quick-panel">
-                        <div className="da-quick-head">
-                          <span>
-                            {selected.id === "sales"
-                              ? "顾客怎么问？"
-                              : selected.id === "playbook"
-                                ? "活动目标"
-                                : "顾客常问"}
-                          </span>
-                        </div>
-                        <div className="da-quick-chips">
-                          {selected.id === "sales" && (
-                            <button
-                              type="button"
-                              className="da-pick-chip active"
-                              disabled={!!busy}
-                              onClick={() => screenshotRef.current?.click()}
-                            >
-                              上传顾客截图
-                            </button>
-                          )}
-                          {selected.picks.map((pick) => (
-                            <button
-                              key={pick.label}
-                              type="button"
-                              className="da-pick-chip"
-                              disabled={!!busy}
-                              onClick={() =>
-                                runConsult({
-                                  mode: selected.mode,
-                                  query: pick.query,
-                                  assetId: pick.assetId,
-                                })
-                              }
-                            >
-                              {pick.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
+
+                    {error && <p className="mp-error">{error}</p>}
                   </div>
-                );
-              })()}
-
-              {(() => {
-                const upcoming = (home.weekStrip || [])
-                  .slice(0, 5)
-                  .find((d) => d.badge && d.badge !== "周末");
-                if (!upcoming) return null;
-                return (
-                  <button
-                    type="button"
-                    className="da-node-banner"
-                    disabled={!!busy}
-                    onClick={() =>
-                      runConsult({
-                        mode: upcoming.mode || "knowledge",
-                        query: upcoming.query,
-                      })
-                    }
-                  >
-                    <span>
-                      <i className="da-node-dot" aria-hidden="true" />
-                      {upcoming.isToday ? "今天 " : `${upcoming.shortDate} `}
-                      <b>{upcoming.badge}</b> · 准备节日内容
-                    </span>
-                    <ChevronRight size={14} />
-                  </button>
-                );
-              })()}
-
-              <DailyRecommendations
-                recommendations={home.recommendations}
-                busy={!!busy}
-                onRefresh={refreshRecs}
-                onOpen={runConsult}
-                tip={tip}
-                compact
-              />
-
-              {home.pending && (
-                <div className="mp-resume-section">
-                  <h2>接着做</h2>
-                  <button
-                    type="button"
-                    className="mp-pending-dark"
-                    onClick={() => openChat(home.pending.conversation)}
-                  >
-                    <div className="mp-pending-top">
-                      <span>
-                        <i />
-                        {states[home.pending.status] || "进行中"}
-                      </span>
-                      {home.pending.cost != null && (
-                        <b>{home.pending.cost} 积分</b>
-                      )}
-                    </div>
-                    <div className="mp-pending-btm">
-                      <span>{home.pending.title || "未完成的创作任务"}</span>
-                      <em>
-                        {home.pending.status === "quoted" ? "核对报价" : "继续"} ›
-                      </em>
-                    </div>
-                  </button>
-                </div>
-              )}
-
-              <div className="mp-extra-row">
-                <button type="button" onClick={() => toggleVoice(true)}>
-                  连续语音对话 ›
-                </button>
-                <button type="button" onClick={() => onGo("studio")}>
-                  实拍朋友圈 ›
-                </button>
-              </div>
-            </div>
-          )}
-
-          {tab === "home" && screen === "chat" && (
-            <div className="mp-chat">
-              <div className="mp-chat-head">
-                <h2>{chat?.title || "经营助理"}</h2>
-                <div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await syncHome();
-                      setShowHistory((v) => !v);
-                    }}
-                  >
-                    做过的事
-                  </button>
-                  <button type="button" onClick={startNewChat}>
-                    <Plus size={14} />
-                    新开一条
-                  </button>
-                </div>
-              </div>
-
-              {showHistory && (
-                <div className="mp-history-sheet">
-                  {home.conversations.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      className="mp-hist-row"
-                      onClick={() => openChat(c.id)}
-                    >
-                      <span>{c.title}</span>
-                      {c.activeStatus && <em>{states[c.activeStatus]}</em>}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <div className="mp-turns">
-                {messages.map((m) => {
-                  if (m.kind === "task") {
+                ) : (
+                  <div className="mp-chat">
+                    <div className="mp-turns">
+                      {messages.map((m) => {
+                        if (m.kind === "task") {
                     if (latestCard.get(m.task) !== m.seq) return null;
                     const t = cards.get(m.task);
                     return (
@@ -1400,77 +1308,352 @@ export default function MiniProgramPreview({
                 </div>
               )}
 
-              <div className="mp-compose-card compact">
-                {asset && (
-                  <div className="mp-photo-box">
-                    <img src={asset.original} alt="" />
-                    <span>{asset.name}</span>
-                    <button type="button" onClick={() => setAsset(null)}>
-                      移除
+                    {callMode && (
+                      <div className="mp-live-call">
+                        <div>
+                          <b>连续语音对话</b>
+                          <small>{recording ? "正在听…" : "点按钮继续说话"}</small>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCallMode(false);
+                            setRecording(false);
+                            speechRef.current?.abort();
+                          }}
+                        >
+                          结束通话
+                        </button>
+                      </div>
+                    )}
+                    {error && <p className="mp-error">{error}</p>}
+                  </div>
+                )}
+              </div>
+
+              {/* Sticky Doubao-style Thumb Dock inside `今天` tab (always above TabBar) */}
+              <div className="mp-bottom-dock">
+                {cameraMenuOpen && (
+                  <div className="mp-dock-popover left" role="menu">
+                    <button
+                      type="button"
+                      disabled={!!busy}
+                      onClick={() => {
+                        setCameraMenuOpen(false);
+                        fileRef.current?.click();
+                      }}
+                    >
+                      <ImagePlus size={15} />
+                      <span>
+                        <b>{asset ? "更换商品图" : "拍 / 选商品图"}</b>
+                        <small>做海报或宣传图</small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!!busy}
+                      onClick={() => {
+                        setCameraMenuOpen(false);
+                        screenshotRef.current?.click();
+                      }}
+                    >
+                      <Camera size={15} />
+                      <span>
+                        <b>传顾客聊天截图</b>
+                        <small>直接给 3 句微信回复</small>
+                      </span>
                     </button>
                   </div>
                 )}
-                <textarea
-                  rows={2}
-                  maxLength={1200}
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder="商品、活动，或想调整的地方…"
-                />
-                <ReferenceStylePicker assets={data.assets} references={references} onChange={setReferences} busy={busy} perform={run} refresh={refresh} />
-                <div className="mp-compose-foot">
-                  <div className="mp-compose-left">
-                    <button
-                      type="button"
-                      onClick={() => fileRef.current?.click()}
-                    >
-                      加照片
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleVoice(false)}
-                    >
-                      {recording ? "结束听写" : "语音听写"}
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    className="mp-send-btn"
-                    disabled={!!busy || !(text.trim() || asset)}
-                    onClick={() => send()}
-                  >
-                    发送
-                  </button>
-                </div>
-              </div>
 
-              {callMode && (
-                <div className="mp-live-call">
-                  <div>
-                    <b>连续语音对话</b>
-                    <small>{recording ? "正在听…" : "点按钮继续说话"}</small>
+                {plusMenuOpen && (
+                  <div className="mp-dock-popover right" role="menu">
+                    <button
+                      type="button"
+                      disabled={!!busy}
+                      onClick={() => {
+                        setPlusMenuOpen(false);
+                        setShowRefPicker((v) => !v);
+                      }}
+                    >
+                      <Images size={15} />
+                      <span>
+                        <b>参考图风格</b>
+                        <small>{references.length ? `已选 ${references.length} 张` : "选一张参考排版"}</small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!!busy}
+                      onClick={() => {
+                        setPlusMenuOpen(false);
+                        openMaterialBuilder("standee");
+                      }}
+                    >
+                      <LayoutTemplate size={15} />
+                      <span>
+                        <b>门店印刷物料</b>
+                        <small>易拉宝 / 桌牌 / 贴纸</small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!!busy}
+                      onClick={() => {
+                        setPlusMenuOpen(false);
+                        onGo("studio");
+                      }}
+                    >
+                      <Sparkles size={15} />
+                      <span>
+                        <b>实拍朋友圈</b>
+                        <small>原图配文快速发圈</small>
+                      </span>
+                    </button>
                   </div>
+                )}
+
+                {!cameraMenuOpen && !plusMenuOpen && home.scenarios?.length > 0 && (() => {
+                  const selected = home.scenarios.find((s) => s.id === activeScenario);
+                  if (!selected) return null;
+                  return (
+                    <div className="da-quick-panel mp-dock-tray">
+                      <div className="da-quick-head">
+                        <span>
+                          {selected.action === "content_plan"
+                            ? "选题天数 · 免费"
+                            : selected.action === "material"
+                              ? "物料用在哪里？"
+                              : selected.id === "sales"
+                                ? "顾客怎么问？"
+                                : selected.id === "playbook"
+                                  ? "活动目标"
+                                  : "顾客常问"}
+                        </span>
+                        <button
+                          type="button"
+                          className="mp-tray-close"
+                          aria-label="收起快选"
+                          onClick={() => setActiveScenario("")}
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                      <div className="da-quick-chips">
+                        {selected.action === "content_plan" &&
+                          [3, 7, 30].map((d) => (
+                            <button
+                              key={d}
+                              type="button"
+                              className="da-pick-chip"
+                              disabled={!!busy}
+                              onClick={() => {
+                                setActiveScenario("");
+                                generatePlan(d);
+                              }}
+                            >
+                              {d === 3 ? "3 天" : d === 7 ? "7 天" : "30 天"}
+                            </button>
+                          ))}
+                        {selected.action === "material" &&
+                          (selected.placements || []).map((pl) => (
+                            <button
+                              key={pl.id}
+                              type="button"
+                              className="da-pick-chip"
+                              disabled={!!busy}
+                              onClick={() => {
+                                setActiveScenario("");
+                                if (pl.specKind && pl.specKind !== "phone") {
+                                  openMaterialBuilder(pl.specKind);
+                                } else {
+                                  send(pl.text);
+                                }
+                              }}
+                            >
+                              {pl.label} · {pl.desc}
+                            </button>
+                          ))}
+                        {selected.id === "sales" && (
+                          <button
+                            type="button"
+                            className="da-pick-chip active"
+                            disabled={!!busy}
+                            onClick={() => {
+                              setActiveScenario("");
+                              screenshotRef.current?.click();
+                            }}
+                          >
+                            上传顾客截图
+                          </button>
+                        )}
+                        {(selected.picks || []).map((pick) => (
+                          <button
+                            key={pick.label}
+                            type="button"
+                            className="da-pick-chip"
+                            disabled={!!busy}
+                            onClick={() => {
+                              setActiveScenario("");
+                              runConsult({
+                                mode: selected.mode,
+                                query: pick.query,
+                                assetId: pick.assetId,
+                              });
+                            }}
+                          >
+                            {pick.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {home.scenarios?.length > 0 && (
+                  <div className="mp-scenario-strip" aria-label="快捷经营场景">
+                    {home.scenarios.map((sc) => {
+                      const Icon = scenarioIcons[sc.id] || Sparkles;
+                      return (
+                        <button
+                          key={sc.id}
+                          type="button"
+                          className={
+                            "mp-scenario-pill" +
+                            (activeScenario === sc.id ? " active" : "")
+                          }
+                          disabled={!!busy}
+                          onClick={() => {
+                            setCameraMenuOpen(false);
+                            setPlusMenuOpen(false);
+                            setActiveScenario((cur) => (cur === sc.id ? "" : sc.id));
+                          }}
+                        >
+                          <Icon size={13} />
+                          <span>{sc.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {(asset || recipeDraft || showRefPicker || references.length > 0) && (
+                  <div className="mp-dock-attachments">
+                    {recipeDraft && (
+                      <span className="mp-att-chip">
+                        同款 · {recipeDraft.name}
+                        <button type="button" onClick={() => setRecipeDraft(null)}>
+                          <X size={11} />
+                        </button>
+                      </span>
+                    )}
+                    {asset && (
+                      <span className="mp-att-chip">
+                        <img src={asset.original} alt={asset.name} />
+                        <span>{asset.name}</span>
+                        <button type="button" onClick={() => setAsset(null)}>
+                          <X size={11} />
+                        </button>
+                      </span>
+                    )}
+                    {(showRefPicker || references.length > 0) && (
+                      <ReferenceStylePicker
+                        assets={data.assets}
+                        references={references}
+                        onChange={setReferences}
+                        busy={busy}
+                        perform={run}
+                        refresh={refresh}
+                      />
+                    )}
+                  </div>
+                )}
+
+                <div className="mp-pill-composer">
                   <button
                     type="button"
+                    className={"mp-pill-ico" + (cameraMenuOpen ? " active" : "")}
+                    aria-label="发图或传顾客截图"
+                    disabled={!!busy}
                     onClick={() => {
-                      setCallMode(false);
-                      setRecording(false);
-                      speechRef.current?.abort();
+                      setPlusMenuOpen(false);
+                      setActiveScenario("");
+                      setCameraMenuOpen((v) => !v);
                     }}
                   >
-                    结束通话
+                    <Camera size={19} />
                   </button>
+                  <input
+                    ref={composerRef}
+                    type="text"
+                    maxLength={1200}
+                    value={text}
+                    onFocus={() => {
+                      setCameraMenuOpen(false);
+                      setPlusMenuOpen(false);
+                    }}
+                    onChange={(e) => setText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && (text.trim() || asset) && !busy) {
+                        e.preventDefault();
+                        send();
+                      }
+                    }}
+                    placeholder={
+                      asset
+                        ? "想用这张图做什么？"
+                        : screen === "chat"
+                          ? "继续说，或发新需求…"
+                          : "发消息或按住说话…"
+                    }
+                  />
+                  <button
+                    type="button"
+                    className={"mp-pill-ico" + (recording ? " listening" : "")}
+                    aria-label={recording ? "结束说话" : "语音输入"}
+                    disabled={!!busy}
+                    onClick={() => toggleVoice(false)}
+                  >
+                    {recording ? <Square size={14} /> : <AudioLines size={18} />}
+                  </button>
+                  <button
+                    type="button"
+                    className={"mp-pill-ico" + (plusMenuOpen ? " active" : "")}
+                    aria-label="更多功能"
+                    disabled={!!busy}
+                    onClick={() => {
+                      setCameraMenuOpen(false);
+                      setActiveScenario("");
+                      setPlusMenuOpen((v) => !v);
+                    }}
+                  >
+                    <Plus size={19} />
+                  </button>
+                  {(text.trim() || asset) && (
+                    <button
+                      type="button"
+                      className="mp-pill-send"
+                      aria-label="发送"
+                      disabled={!!busy}
+                      onClick={() => send()}
+                    >
+                      {busy === "send" ? (
+                        <LoaderCircle size={15} className="spin" />
+                      ) : (
+                        <ArrowUp size={16} />
+                      )}
+                    </button>
+                  )}
                 </div>
-              )}
-              {error && <p className="mp-error">{error}</p>}
+              </div>
             </div>
           )}
 
           {tab === "peer" && (
             <div className="mp-list-page">
               <div className="mp-peer-head">
-                <b>同行在发</b>
-                <small>选一张样张，查看提示词和制作步骤。</small>
+                <b>灵感库</b>
+                <small>挑喜欢的版式和选题，直接换成你家商品。</small>
               </div>
               <ActivityGuide />
               {data.posterRecipes.map((ex) => (
@@ -1504,7 +1687,7 @@ export default function MiniProgramPreview({
                 >
                   <div>
                     <b>{r.title}</b>
-                    <small>{r.tag} · 点一下我也做一个</small>
+                    <small>{r.tag} · 点一下直接来做</small>
                   </div>
                   <ChevronRight size={16} />
                 </button>
@@ -1613,38 +1796,36 @@ export default function MiniProgramPreview({
           )}
         </div>
 
-        {/* Authentic WeChat Bottom Tab Bar */}
-        {!(tab === "home" && screen === "chat") && (
-          <nav className="mp-tabbar" aria-label="小程序底部导航">
-            <button
-              type="button"
-              className={tab === "home" ? "active" : ""}
-              onClick={() => {
-                setTab("home");
-                setScreen("home");
-              }}
-            >
-              <Home size={20} />
-              <span>今天</span>
-            </button>
-            <button
-              type="button"
-              className={tab === "peer" ? "active" : ""}
-              onClick={() => setTab("peer")}
-            >
-              <Compass size={20} />
-              <span>同行在发</span>
-            </button>
-            <button
-              type="button"
-              className={tab === "mine" ? "active" : ""}
-              onClick={() => setTab("mine")}
-            >
-              <User size={20} />
-              <span>我的</span>
-            </button>
-          </nav>
-        )}
+        {/* Authentic WeChat Bottom Tab Bar (preserved across all tabs) */}
+        <nav className="mp-tabbar" aria-label="小程序底部导航">
+          <button
+            type="button"
+            className={tab === "home" ? "active" : ""}
+            onClick={() => {
+              setTab("home");
+              setScreen("home");
+            }}
+          >
+            <Home size={20} />
+            <span>今天</span>
+          </button>
+          <button
+            type="button"
+            className={tab === "peer" ? "active" : ""}
+            onClick={() => setTab("peer")}
+          >
+            <Compass size={20} />
+            <span>灵感库</span>
+          </button>
+          <button
+            type="button"
+            className={tab === "mine" ? "active" : ""}
+            onClick={() => setTab("mine")}
+          >
+            <User size={20} />
+            <span>我的</span>
+          </button>
+        </nav>
       </div>
 
       {recipePreview && <PosterRecipeDialog recipe={recipePreview} onClose={() => setRecipePreview(null)}

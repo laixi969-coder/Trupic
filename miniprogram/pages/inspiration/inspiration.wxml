@@ -1,7 +1,7 @@
 <view class="page">
   <view class="between insp-head">
     <view>
-      <view class="title">同行在发</view>
+      <view class="title">灵感库</view>
       <view class="sub">看实拍样张，直接套用同款版式</view>
     </view>
     <button class="new" bindtap="create">自主创作</button>
