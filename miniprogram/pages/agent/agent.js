@@ -64,6 +64,42 @@ function turns(chat, seriesPage = {}) {
     });
 }
 
+function groupHistory(list = [], query = "", onlyWork = false) {
+  const q = (query || "").trim().toLowerCase();
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dayMs = 86400000;
+  const buckets = {
+    today: { key: "today", label: "今天", items: [] },
+    yesterday: { key: "yesterday", label: "昨天", items: [] },
+    week: { key: "week", label: "近 7 天", items: [] },
+    older: { key: "older", label: "更早", items: [] },
+  };
+  (list || []).forEach((c) => {
+    if (onlyWork && !c.hasWork) return;
+    if (q) {
+      const hay = ((c.title || "") + " " + (c.preview || "")).toLowerCase();
+      if (!hay.includes(q)) return;
+    }
+    const stamp = c.updated || c.created || "";
+    const parsed = stamp ? new Date(stamp) : null;
+    const ok = parsed && !Number.isNaN(parsed.getTime());
+    const diffDays = ok
+      ? Math.floor((todayStart - new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()).getTime()) / dayMs)
+      : 999;
+    const enriched = {
+      ...c,
+      statusText: c.activeStatus ? (labels[c.activeStatus] || c.activeStatus) : "",
+      workBadge: c.hasWork ? (c.workCount > 1 ? c.workCount + "份成品" : "含成品") : "",
+    };
+    if (diffDays <= 0) buckets.today.items.push(enriched);
+    else if (diffDays === 1) buckets.yesterday.items.push(enriched);
+    else if (diffDays <= 7) buckets.week.items.push(enriched);
+    else buckets.older.items.push(enriched);
+  });
+  return [buckets.today, buckets.yesterday, buckets.week, buckets.older].filter((g) => g.items.length > 0);
+}
+
 Page({
   ...audio.methods,
   ...style.methods,
@@ -73,6 +109,10 @@ Page({
     chat: null,
     turns: [],
     history: [],
+    historyGroups: [],
+    historyQuery: "",
+    historyOnlyWork: false,
+    historyWorkCount: 0,
     showHistory: false,
     busy: false,
     error: "",
@@ -130,8 +170,11 @@ Page({
         this.previewRequests = new Set();
         this.setData({ chat: null, turns: [], asset: null, assetPhoto: "", styleWorkspace: this.workspace, styleReference: null, styleBusy: false, blindBriefId: "", text: "", focusedTask: "", showHistory: false, previewFiles: {}, materialGuides: {} });
       }
+      const convs = home.conversations || [];
       this.setData({
-        history: home.conversations,
+        history: convs,
+        historyGroups: groupHistory(convs, this.data.historyQuery, this.data.historyOnlyWork),
+        historyWorkCount: convs.filter((c) => c.hasWork).length,
         showHistory: route.mode === "history",
         recommendations: home.recommendations || [],
         scenarios: home.scenarios || [],
@@ -186,6 +229,7 @@ Page({
     this.visible = false;
     this.stopEnding();
     clearTimeout(this.timer);
+    clearTimeout(this._histTimer);
     this.serial++;
     this.switchAudioOff();
     this.setData({ busy: false });
@@ -734,11 +778,71 @@ Page({
     return this.act(async (valid) => {
       const home = await api.request("agent");
       if (!valid()) return;
+      const convs = home.conversations || [];
       this.setData({
-        history: home.conversations,
+        history: convs,
+        historyQuery: "",
+        historyGroups: groupHistory(convs, "", this.data.historyOnlyWork),
+        historyWorkCount: convs.filter((c) => c.hasWork).length,
         showHistory: !this.data.showHistory,
       });
     });
+  },
+  historySearchInput(e) {
+    const q = (e.detail.value || "").trim();
+    this.setData({
+      historyQuery: e.detail.value || "",
+      historyGroups: groupHistory(this.data.history, q, this.data.historyOnlyWork),
+    });
+    if (this._histTimer) clearTimeout(this._histTimer);
+    if (!q) return;
+    const seq = (this._histSeq = (this._histSeq || 0) + 1);
+    this._histTimer = setTimeout(async () => {
+      try {
+        const res = await api.request("agent?q=" + encodeURIComponent(q));
+        if (!this.visible || this._histSeq !== seq) return;
+        this.setData({
+          historyGroups: groupHistory(res.conversations || [], "", this.data.historyOnlyWork),
+        });
+      } catch {}
+    }, 240);
+  },
+  historySearchClear() {
+    if (this._histTimer) clearTimeout(this._histTimer);
+    this.setData({
+      historyQuery: "",
+      historyGroups: groupHistory(this.data.history, "", this.data.historyOnlyWork),
+    });
+  },
+  toggleHistoryWorkFilter(e) {
+    const onlyWork = e.currentTarget.dataset.only === "1";
+    this.setData({
+      historyOnlyWork: onlyWork,
+      historyGroups: groupHistory(this.data.history, this.data.historyQuery, onlyWork),
+    });
+  },
+  tapQaAction(e) {
+    const act = e.currentTarget.dataset.action;
+    if (!act) return;
+    if (act.type === "open_credits") {
+      wx.navigateTo({ url: "/pages/shop/shop" });
+      return;
+    }
+    if (act.type === "open_account" || act.type === "open_works") {
+      wx.switchTab({ url: "/pages/mine/mine" });
+      return;
+    }
+    if (act.type === "open_work" && act.workId) {
+      wx.navigateTo({ url: "/pages/result/result?id=" + encodeURIComponent(act.workId) });
+      return;
+    }
+    if (act.type === "revise_work" && act.workRef) {
+      this.sendText(act.prompt || "照这个再做", { action: "new", workRef: act.workRef });
+      return;
+    }
+    if ((act.type === "create_from_prompt" || act.type === "send_prompt") && act.prompt) {
+      this.sendText(act.prompt);
+    }
   },
   open(e) {
     this.ref = null;

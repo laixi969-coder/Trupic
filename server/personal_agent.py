@@ -14,6 +14,7 @@ from flask import abort, jsonify, request, send_file
 from . import (
     agent_dialogue,
     agent_planner as planner,
+    agent_qa,
     context_memory,
     copy_choices,
     daily_assistant,
@@ -402,6 +403,15 @@ def register(app, services):
                 values = json.loads(row["input"])
                 mode = values["mode"]
                 recalled = values.get("recalled") or []
+                conv_row = c.execute(
+                    "SELECT * FROM conversation WHERE id=? AND tenant=?", (cid, t)
+                ).fetchone()
+                history = None
+                if conv_row:
+                    pkt = context_memory.build_context_packet(
+                        c, t, conv_row, question=values.get("query", ""), up_to_seq=user_seq, write_summary=False
+                    )
+                    history = pkt["layers"]["ephemeral"]
                 if mode == "screenshot_reply":
                     asset = owner(c, "asset", values["assetId"], t)
                     image_path = str(DATA / t / "assets" / asset["id"] / "original.png")
@@ -415,6 +425,7 @@ def register(app, services):
                         asset_id=values.get("assetId"), recalled=recalled,
                         previous_text=values.get("previousText", ""),
                         tweak_kind=values.get("tweakKind", ""),
+                        history=history,
                     )
             payload = {
                 "mode": mode,
@@ -443,6 +454,7 @@ def register(app, services):
                     "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
                     (title[:28], cid),
                 )
+                context_memory.compact_conversation(c, t, cid)
             return card
 
     @app.get("/api/agent")
@@ -464,6 +476,8 @@ def register(app, services):
                             a.rowid DESC LIMIT 1""",
                 (t, t),
             ).fetchone()
+            search_q = (request.args.get("q") or "").strip().lower()
+            only_with_work = (request.args.get("hasWork") or "").strip().lower() in ("1", "true", "yes")
             convs = []
             for r in c.execute(
                 """SELECT id,title,project,created FROM conversation
@@ -490,7 +504,57 @@ def register(app, services):
                     )
                     else None
                 )
+                msg_stats = c.execute(
+                    "SELECT COUNT(*) AS cnt, MAX(created) AS last_at FROM agent_message WHERE conversation=?",
+                    (r["id"],),
+                ).fetchone()
+                item["messageCount"] = msg_stats["cnt"] if msg_stats else 0
+                item["updated"] = (msg_stats["last_at"] if msg_stats and msg_stats["last_at"] else None) or r["created"]
+                preview = ""
+                for mr in c.execute(
+                    "SELECT kind, content FROM agent_message WHERE conversation=? ORDER BY seq DESC LIMIT 6",
+                    (r["id"],),
+                ):
+                    try:
+                        mc = json.loads(mr["content"])
+                    except ValueError:
+                        continue
+                    txt = context_memory.message_history_text(mr["kind"], mc, limit=56)
+                    if not txt and mr["kind"] == "knowledge_card":
+                        txt = (mc.get("knowledgeCard") or {}).get("headline") or "知识科普图"
+                    elif not txt and mr["kind"] == "material_result":
+                        txt = (mc.get("material") or {}).get("title") or "印刷物料 PDF"
+                    if txt:
+                        preview = txt.replace("\n", " ").strip()[:52]
+                        break
+                item["preview"] = preview
+                job_work_cnt = c.execute(
+                    """SELECT COUNT(DISTINCT j.work) FROM agent_task a
+                       JOIN creative_run cr ON cr.id=a.run AND cr.tenant=a.tenant
+                       JOIN json_each(cr.items) ji
+                       JOIN job j ON j.id=json_extract(ji.value,'$.job')
+                       WHERE a.conversation=? AND a.tenant=? AND j.state='complete'""",
+                    (r["id"], t),
+                ).fetchone()[0]
+                card_work_cnt = c.execute(
+                    "SELECT COUNT(*) FROM agent_message WHERE conversation=? AND kind IN ('knowledge_card','material_result')",
+                    (r["id"],),
+                ).fetchone()[0]
+                item["workCount"] = int(job_work_cnt or 0) + int(card_work_cnt or 0)
+                item["hasWork"] = item["workCount"] > 0
+                if only_with_work and not item["hasWork"]:
+                    continue
+                if search_q:
+                    hay = (item["title"] + " " + preview).lower()
+                    if search_q not in hay:
+                        matched = c.execute(
+                            "SELECT 1 FROM agent_message WHERE conversation=? AND LOWER(content) LIKE ? LIMIT 1",
+                            (r["id"], f"%{search_q}%"),
+                        ).fetchone()
+                        if not matched:
+                            continue
                 convs.append(item)
+            convs.sort(key=lambda x: (x.get("updated") or "", x.get("created") or ""), reverse=True)
             cand_count = c.execute(
                 "SELECT COUNT(*) FROM agent_memory WHERE tenant=? AND status='candidate'",
                 (t,),
@@ -1777,6 +1841,8 @@ def register(app, services):
             if pending:
                 return cid, {"consult": old["seq"]}
             saved = json.loads(old["content"])
+            if saved.get("qa"):
+                return saved.get("target", cid), {"qa": saved["qa"]}
             return saved.get("target", cid), saved.get("prepare") or saved.get(
                 "discussion"
             )
@@ -1824,6 +1890,23 @@ def register(app, services):
             message(c, cid, "user", "text", dict(text=text, **extra), key)
             return c.execute("SELECT last_insert_rowid()").fetchone()[0]
 
+        def queue_qa(category, mode=""):
+            user_seq = record()
+            context_memory.propose_candidates(c, t, conv["project"], text, source_seq=user_seq)
+            message(
+                c,
+                cid,
+                "assistant",
+                "qa_pending",
+                {"category": category, "mode": mode, "question": text, "text": "正在整理回复…"},
+            )
+            qa_seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
+            c.execute(
+                "UPDATE agent_message SET content=? WHERE conversation=? AND request_key=?",
+                (dump({"text": text, "qa": qa_seq}), cid, key),
+            )
+            return cid, {"qa": qa_seq}
+
         command = text.rstrip("，,。.!！?？ ")
         if action == "send" and (
             context_memory.EXPLICIT_REMEMBER.match(text.strip())
@@ -1861,6 +1944,8 @@ def register(app, services):
                 if reply_text:
                     message(c, cid, "assistant", "text", {"text": reply_text})
                     return cid, None
+            elif routed["intent"] in ("account_help", "work_status", "out_of_scope", "general_qa"):
+                return queue_qa(routed["intent"], routed.get("mode") or "")
             elif (
                 routed["intent"] == "production"
                 and routed.get("materialKind")
@@ -1971,6 +2056,19 @@ def register(app, services):
             message(c, cid, "assistant", "text",
                     {"text": f"本次制作需要 {task['cost']} 积分。请在任务卡上点「确认制作」。"})
             return cid, None
+        waiting_early = bool(task and not task["run"] and task["status"] != "cancelled")
+        has_explicit_opts_early = bool(
+            v.get("workRef")
+            or any(options.get(k) for k in ("asset", "references", "kind", "workRef", "topicId"))
+        )
+        if (
+            action == "send"
+            and waiting_early
+            and not has_explicit_opts_early
+            and command not in ("你好", "您好", "在吗")
+            and intent_router.is_active_task_question(text, task["status"])
+        ):
+            return queue_qa("general_qa", "active_task_question")
         if action == "send" and (
             agent_dialogue.DISCUSS.search(text) or command in ("你好", "您好", "在吗")
         ):
@@ -2133,6 +2231,35 @@ def register(app, services):
             return cid, None
         previous = json.loads(task["input"]) if task else {}
         waiting = task and not task["run"] and task["status"] != "cancelled"
+        has_explicit_opts = bool(
+            v.get("workRef")
+            or any(options.get(k) for k in ("asset", "references", "kind", "workRef", "topicId"))
+        )
+        if action == "send" and waiting and not has_explicit_opts:
+            if intent_router.is_active_task_question(text, task["status"]):
+                return queue_qa("general_qa", "active_task_question")
+        is_completed_run_edit = bool(
+            not v.get("workRef")
+            and action == "send"
+            and task
+            and task["run"]
+            and (
+                wenan.wants_additions(text)
+                or re.search(
+                    r"换一张|换张图|换图|太长|短一点|精简|缩短|换个创意|改[成为]|修改|排版|照这个再做|片尾|结尾.*(?:口吻|读法)|H3.*背景|背景.*H3",
+                    text,
+                    re.I,
+                )
+            )
+        )
+        if (
+            action == "send"
+            and not waiting
+            and not has_explicit_opts
+            and not is_completed_run_edit
+            and not intent_router.is_explicit_production(text)
+        ):
+            return queue_qa("general_qa", "ambiguous")
         kind = planner.explicit_kind(text)
         switch = previous and (
             kind
@@ -2282,6 +2409,8 @@ def register(app, services):
             target, tid = answer(c, t, cid, v)
         if isinstance(tid, dict) and "consult" in tid:
             finish_consult(t, target, tid["consult"])
+        elif isinstance(tid, dict) and "qa" in tid:
+            agent_qa.respond(services, t, target, tid["qa"])
         elif isinstance(tid, int):
             agent_dialogue.respond(services, t, target, tid)
         elif tid:

@@ -436,3 +436,84 @@
 .chat-page.large-text .scenario-pill {
   font-size: 30rpx;
 }
+
+.history-panel {
+  margin-bottom: 16rpx;
+}
+
+.history-search-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.history-search {
+  flex: 1;
+}
+
+.history-date {
+  margin: 14rpx 0 6rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.history-row {
+  text-align: left;
+  padding: 14rpx 16rpx;
+}
+
+.history-row-main {
+  width: 100%;
+}
+
+.history-row-head {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.history-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-preview {
+  margin-top: 4rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-badge {
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: rgba(201, 65, 16, 0.12);
+  color: #c94110;
+  font-size: 20rpx;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.qa-facts {
+  margin: 8rpx 0;
+}
+
+.qa-fact-pill {
+  display: inline-block;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: var(--surface-subtle);
+  color: var(--ink-2);
+  font-size: 22rpx;
+}
+
+.qa-body {
+  margin: 10rpx 0;
+  font-size: 28rpx;
+  line-height: 1.65;
+  color: var(--ink);
+  white-space: pre-line;
+}

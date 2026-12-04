@@ -4,7 +4,33 @@
 </view>
 <view wx:else class="page chat-page {{callActive ? 'on-call' : ''}} {{largeText ? 'large-text' : ''}}">
   <view class="between"><view class="heading conversation-title">{{chat.title || '经营助理'}}</view><button class="link" disabled="{{busy}}" bindtap="history">做过的事</button><button class="link" disabled="{{busy}}" bindtap="fresh">＋ 新开一条</button></view>
-  <view wx:if="{{showHistory}}" class="panel"><view wx:if="{{!history.length}}" class="sub">暂无对话</view><button wx:for="{{history}}" wx:key="id" class="line" data-id="{{item.id}}" bindtap="open">{{item.title}}</button></view>
+  <view wx:if="{{showHistory}}" class="panel history-panel">
+    <view class="between history-filters">
+      <view class="quick-row">
+        <button class="scenario-pill {{!historyOnlyWork ? 'active' : ''}}" data-only="0" bindtap="toggleHistoryWorkFilter">全部</button>
+        <button class="scenario-pill {{historyOnlyWork ? 'active' : ''}}" data-only="1" bindtap="toggleHistoryWorkFilter">含成品{{historyWorkCount ? ' ' + historyWorkCount : ''}}</button>
+      </view>
+    </view>
+    <view wx:if="{{history.length}}" class="history-search-row">
+      <input class="mp-field history-search" value="{{historyQuery}}" placeholder="搜历史对话或问过的问题…" confirm-type="search" bindinput="historySearchInput"/>
+      <button wx:if="{{historyQuery}}" class="link" bindtap="historySearchClear">清空</button>
+    </view>
+    <view wx:if="{{!history.length}}" class="sub">暂无对话</view>
+    <view wx:elif="{{!historyGroups.length}}" class="sub">{{historyQuery ? '没找到匹配的历史对话' : '暂无含成品的对话'}}</view>
+    <block wx:for="{{historyGroups}}" wx:key="key" wx:for-item="grp">
+      <view class="history-date">{{grp.label}}</view>
+      <button wx:for="{{grp.items}}" wx:key="id" class="line history-row" data-id="{{item.id}}" bindtap="open">
+        <view class="history-row-main">
+          <view class="history-row-head">
+            <text class="history-title">{{item.title}}</text>
+            <text wx:if="{{item.workBadge}}" class="work-badge">{{item.workBadge}}</text>
+            <text wx:if="{{item.statusText}}" class="sub">{{item.statusText}}</text>
+          </view>
+          <view wx:if="{{item.preview}}" class="sub history-preview">{{item.preview}}</view>
+        </view>
+      </button>
+    </block>
+  </view>
   <view wx:if="{{!turns.length && recommendations.length}}" class="daily-box">
     <view class="between"><view class="card-state">今日推荐</view><button class="link" disabled="{{busy}}" bindtap="refreshRecs">换一批</button></view>
     <button wx:for="{{recommendations}}" wx:key="id" class="rec-card" data-item="{{item}}" bindtap="tapRecommendation" disabled="{{busy}}">
@@ -19,7 +45,22 @@
     <button wx:for="{{consultPicks}}" wx:key="label" class="scenario-pill" data-item="{{item}}" bindtap="tapConsultPick" disabled="{{busy}}">{{item.label}}</button>
   </view>
   <view wx:for="{{turns}}" wx:key="seq" id="{{item.card ? 'task-' + item.card.id : 'turn-' + item.seq}}" class="turn {{item.role}} {{item.card ? 'task-card' : ''}} {{item.card && item.card.id === focusedTask ? 'focused-card' : ''}}">
-    <block wx:if="{{item.kind==='consult' && item.card}}">
+    <block wx:if="{{item.kind==='qa'}}">
+      <view class="between">
+        <view class="card-state">{{item.badge || '问答'}}</view>
+        <text class="sub">免费 · 不扣积分</text>
+      </view>
+      <view wx:if="{{item.title}}" class="request-line">{{item.title}}</view>
+      <view wx:if="{{item.facts && item.facts.length}}" class="quick-row qa-facts">
+        <text wx:for="{{item.facts}}" wx:for-item="fct" wx:key="*this" class="qa-fact-pill">{{fct}}</text>
+      </view>
+      <view class="qa-body"><text selectable>{{item.text}}</text></view>
+      <view wx:if="{{item.recalledText}}" class="recalled-tag">已参考记忆：{{item.recalledText}}</view>
+      <view wx:if="{{item.actions && item.actions.length}}" class="quick-row">
+        <button wx:for="{{item.actions}}" wx:for-item="act" wx:key="label" class="{{index===0 ? 'primary' : 'small-action'}}" data-action="{{act}}" bindtap="tapQaAction" disabled="{{busy}}">{{act.label}}</button>
+      </view>
+    </block>
+    <block wx:elif="{{item.kind==='consult' && item.card}}">
       <view class="between">
         <view class="card-state">{{item.card.mode==='screenshot_reply' ? '看截图回复' : item.card.mode==='sales_coach' ? '对客话术' : item.card.mode==='playbook' ? '门店玩法' : item.card.isFictionalCase ? '虚构情景示例' : '教顾客懂行'}}</view>
         <text class="sub">免费</text>

@@ -23,6 +23,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Search,
   Settings2,
   SlidersHorizontal,
   Sparkles,
@@ -44,7 +45,9 @@ import {
   MaterialBuilderForm,
   MaterialQuoteCard,
   MaterialResultCard,
+  QaCard,
   QuickOnboardingCard,
+  groupConversations,
 } from "./DailyAssistantCards.jsx";
 import "./agent.css";
 
@@ -149,6 +152,9 @@ export default function PersonalAgent({
     [error, setError] = useState("");
   const [railOpen, setRailOpen] = useState(false),
     [railCollapsed, setRailCollapsed] = useState(false);
+  const [historyQuery, setHistoryQuery] = useState(""),
+    [historyOnlyWork, setHistoryOnlyWork] = useState(false),
+    [historyMatches, setHistoryMatches] = useState(null);
   const [workRef, setWorkRef] = useState(null),
     [project, setProject] = useState(""),
     [projectTitle, setProjectTitle] = useState(""),
@@ -156,6 +162,48 @@ export default function PersonalAgent({
   const [assetRights, setAssetRights] = useState(
     () => sessionStorage.getItem("trupic.assetRights") === "1",
   );
+  useEffect(() => {
+    const q = historyQuery.trim();
+    if (!q) {
+      setHistoryMatches(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      api("/agent?q=" + encodeURIComponent(q))
+        .then((res) => {
+          if (!cancelled && live.current) setHistoryMatches(res.conversations || []);
+        })
+        .catch(() => {});
+    }, 240);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [historyQuery]);
+
+  function handleQaAction(act) {
+    if (!act) return;
+    if (act.type === "open_credits") {
+      onOpenCredits?.();
+      return;
+    }
+    if (act.type === "open_account") {
+      onOpenAccount?.();
+      return;
+    }
+    if (act.type === "open_works" || act.type === "open_work") {
+      onGo("works");
+      return;
+    }
+    if (act.type === "revise_work" && act.workRef) {
+      send(act.prompt || "照这个再做", { action: "new", workRef: act.workRef }, {});
+      return;
+    }
+    if ((act.type === "create_from_prompt" || act.type === "send_prompt") && act.prompt) {
+      send(act.prompt, { action: "send" }, {});
+    }
+  }
   const textarea = useRef(null),
     file = useRef(null),
     screenshotFile = useRef(null),
@@ -1216,58 +1264,132 @@ export default function PersonalAgent({
           <div className="pa-rail-section">
             <div className="pa-section-head">
               <span>做过的事</span>
-            </div>
-            {home.conversations.length === 0 && (
-              <p className="pa-rail-empty">暂无对话</p>
-            )}
-            {home.conversations.map((c) => {
-              const pTitle = home.projects.find((p) => p.id === c.project)?.title;
-              return (
-                <div
-                  key={c.id}
-                  className={"pa-chat-row " + (c.id === chat?.id ? "active" : "")}
-                >
+              {home.conversations.length > 0 && (
+                <div className="pa-hist-filters">
                   <button
                     type="button"
-                    aria-current={c.id === chat?.id}
-                    onClick={() => perform("open", () => openChat(c.id))}
+                    className={"pa-hist-chip" + (!historyOnlyWork ? " active" : "")}
+                    onClick={() => setHistoryOnlyWork(false)}
                   >
-                    <MessageSquare size={15} />
-                    <span className="pa-chat-meta">
-                      <b>{c.title}</b>
-                      {(c.activeStatus || pTitle) && (
-                        <small>
-                          {c.activeStatus && (
-                            <i className="pa-live-dot" title={states[c.activeStatus]} />
-                          )}
-                          {c.activeStatus ? states[c.activeStatus] : pTitle}
-                        </small>
-                      )}
-                    </span>
+                    全部
                   </button>
                   <button
                     type="button"
-                    className="pa-chat-del"
-                    aria-label={"移除对话 " + c.title}
-                    title="移除对话（后台制作继续）"
-                    disabled={!!busy}
-                    onClick={() =>
-                      perform("archive", async () => {
-                        await api(root + "/" + c.id, "DELETE");
-                        const h = await syncHome();
-                        if (c.id === chat?.id) {
-                          if (h.conversations[0])
-                            await openChat(h.conversations[0].id);
-                          else startFresh("");
-                        }
-                      })
-                    }
+                    className={"pa-hist-chip" + (historyOnlyWork ? " active" : "")}
+                    onClick={() => setHistoryOnlyWork(true)}
                   >
-                    <X size={14} />
+                    含成品
+                    {home.conversations.filter((c) => c.hasWork).length > 0 && (
+                      <em>{home.conversations.filter((c) => c.hasWork).length}</em>
+                    )}
                   </button>
                 </div>
+              )}
+            </div>
+            {home.conversations.length > 0 && (
+              <div className="pa-hist-search">
+                <Search size={13} />
+                <input
+                  type="search"
+                  value={historyQuery}
+                  onChange={(e) => setHistoryQuery(e.target.value)}
+                  placeholder="搜历史对话或问过的问题…"
+                  aria-label="搜索历史对话"
+                />
+                {historyQuery && (
+                  <button
+                    type="button"
+                    className="pa-hist-clear"
+                    aria-label="清空搜索"
+                    onClick={() => setHistoryQuery("")}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+            )}
+            {(() => {
+              const sourceList = historyQuery.trim() && historyMatches !== null
+                ? historyMatches
+                : home.conversations;
+              const groups = groupConversations(
+                sourceList,
+                historyQuery.trim() && historyMatches !== null ? "" : historyQuery,
+                historyOnlyWork,
               );
-            })}
+              if (home.conversations.length === 0) {
+                return <p className="pa-rail-empty">暂无对话</p>;
+              }
+              if (groups.length === 0) {
+                return (
+                  <p className="pa-rail-empty">
+                    {historyQuery.trim() ? "没找到匹配的历史对话" : "暂无含成品的对话"}
+                  </p>
+                );
+              }
+              return groups.map((group) => (
+                <div key={group.key} className="pa-hist-group">
+                  <div className="pa-hist-date">{group.label}</div>
+                  {group.items.map((c) => {
+                    const pTitle = home.projects.find((p) => p.id === c.project)?.title;
+                    return (
+                      <div
+                        key={c.id}
+                        className={"pa-chat-row " + (c.id === chat?.id ? "active" : "")}
+                      >
+                        <button
+                          type="button"
+                          aria-current={c.id === chat?.id}
+                          onClick={() => perform("open", () => openChat(c.id))}
+                        >
+                          <MessageSquare size={15} />
+                          <span className="pa-chat-meta">
+                            <span className="pa-chat-title-row">
+                              <b>{c.title}</b>
+                              {c.hasWork && (
+                                <em className="pa-work-badge">
+                                  {c.workCount > 1 ? `${c.workCount}份成品` : "含成品"}
+                                </em>
+                              )}
+                            </span>
+                            {(c.activeStatus || pTitle || c.preview) && (
+                              <small>
+                                {c.activeStatus && (
+                                  <i className="pa-live-dot" title={states[c.activeStatus]} />
+                                )}
+                                {c.activeStatus
+                                  ? states[c.activeStatus]
+                                  : c.preview || pTitle}
+                              </small>
+                            )}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="pa-chat-del"
+                          aria-label={"移除对话 " + c.title}
+                          title="移除对话（后台制作继续）"
+                          disabled={!!busy}
+                          onClick={() =>
+                            perform("archive", async () => {
+                              await api(root + "/" + c.id, "DELETE");
+                              const h = await syncHome();
+                              if (c.id === chat?.id) {
+                                if (h.conversations[0])
+                                  await openChat(h.conversations[0].id);
+                                else startFresh("");
+                              }
+                            })
+                          }
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ));
+            })()}
           </div>
         </div>
 
@@ -1793,6 +1915,23 @@ export default function PersonalAgent({
                       )
                     );
                   }
+                  if (m.kind === "qa")
+                    return (
+                      <div className="pa-turn assistant" key={m.seq}>
+                        <div className="pa-turn-mark">
+                          <img src="/favicon.svg" alt="" />
+                        </div>
+                        <div className="pa-turn-body">
+                          <QaCard
+                            message={m}
+                            busy={!!busy}
+                            onAction={handleQaAction}
+                            onOpenMemory={() => setPanel("memory")}
+                            tip={tip}
+                          />
+                        </div>
+                      </div>
+                    );
                   if (m.kind === "consult")
                     return (
                       <div className="pa-turn assistant" key={m.seq}>

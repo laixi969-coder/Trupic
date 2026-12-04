@@ -881,6 +881,36 @@ test(
     owner.onLoad();
     await owner.onShow();
     assert.equal(owner.data.brief, "");
+
+    // Verify native miniprogram read-only QA turns, actions, and grouped searchable history
+    const qaPage = page("agent");
+    qaPage.onLoad({ mode: "new" });
+    await qaPage.onShow();
+    qaPage.input(input("积分怎么充值"));
+    await qaPage.send();
+    assert.equal(qaPage.data.chat.tasks.length, 0);
+    const qaTurn = qaPage.data.turns[qaPage.data.turns.length - 1];
+    assert.equal(qaTurn.kind, "qa");
+    assert.equal(qaTurn.category, "account_help");
+    assert.ok(qaTurn.actions.some((a) => a.type === "open_credits"));
+    qaPage.tapQaAction(click({ action: { type: "open_credits" } }));
+    assert.equal(route, "/pages/shop/shop");
+    qaPage.input(input("我刚才问的那个问题再说详细点"));
+    await qaPage.send();
+    assert.equal(qaPage.data.chat.tasks.length, 0);
+    assert.equal(qaPage.data.turns[qaPage.data.turns.length - 1].kind, "qa");
+    await qaPage.history();
+    assert.equal(qaPage.data.showHistory, true);
+    assert.ok(qaPage.data.historyGroups.length >= 1);
+    assert.ok(qaPage.data.historyWorkCount >= 1);
+    qaPage.toggleHistoryWorkFilter(click({ only: "1" }));
+    assert.ok(qaPage.data.historyGroups.every((g) => g.items.every((i) => i.hasWork)));
+    qaPage.toggleHistoryWorkFilter(click({ only: "0" }));
+    qaPage.historySearchInput(input("积分"));
+    assert.ok(qaPage.data.historyGroups.some((g) => g.items.some((i) => i.id === qaPage.data.chat.id)));
+    qaPage.historySearchClear();
+    qaPage.onUnload();
+
     assert.deepEqual(errors, []);
   },
 );

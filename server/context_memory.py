@@ -25,8 +25,56 @@ from .store import dump, ident, now
 # Compaction thresholds (character/turn budget)
 COMPACT_MIN_MESSAGES = 12
 COMPACT_MIN_CHARS = 1600
-RECENT_WINDOW = 6
+RECENT_WINDOW = 8
 MAX_SELECTIVE_MEMORIES = 8
+HISTORY_KINDS = ("text", "consult", "qa", "content_plan")
+
+
+def message_history_text(kind, payload, limit=240):
+    """Extract compact readable text from any conversational message kind."""
+    if not isinstance(payload, dict):
+        return ""
+    if kind == "text":
+        return str(payload.get("text") or "").strip()[:limit]
+    if kind == "qa":
+        title = str(payload.get("title") or "").strip()
+        text = str(payload.get("text") or "").strip()
+        joined = f"{title}：{text}" if title and title not in text[: len(title) + 4] else (text or title)
+        return joined[:limit]
+    if kind == "consult":
+        card = payload.get("card") or {}
+        if not isinstance(card, dict):
+            return ""
+        parts = []
+        head = str(card.get("headline") or card.get("title") or "").strip()
+        if head:
+            parts.append(head)
+        if card.get("sayDirectly"):
+            parts.append(str(card["sayDirectly"]).strip())
+        elif card.get("socialPost"):
+            parts.append(str(card["socialPost"]).strip())
+        elif card.get("highlight"):
+            parts.append(str(card["highlight"]).strip())
+        elif card.get("replies"):
+            rep = card["replies"][0]
+            if isinstance(rep, dict) and rep.get("text"):
+                parts.append(str(rep["text"]).strip())
+        if card.get("keyPoints"):
+            pts = [str(p).strip() for p in card["keyPoints"][:3] if str(p).strip()]
+            if pts:
+                parts.append("要点：" + "；".join(pts))
+        elif card.get("steps"):
+            sts = [str(s).strip() for s in card["steps"][:3] if str(s).strip()]
+            if sts:
+                parts.append("步骤：" + "；".join(sts))
+        return " ".join(parts).strip()[:limit]
+    if kind == "content_plan":
+        plan = payload.get("plan") or {}
+        title = str(plan.get("title") or "内容计划").strip()
+        items = [str(i.get("title") or "").strip() for i in (plan.get("items") or [])[:4] if isinstance(i, dict)]
+        items = [i for i in items if i]
+        return (f"{title}：" + "、".join(items) if items else title)[:limit]
+    return ""
 
 # Explicit memory commands
 EXPLICIT_REMEMBER = re.compile(
@@ -656,8 +704,11 @@ def compact_conversation(c, tenant, cid, up_to_seq=None):
         f"SELECT seq,role,kind,content FROM agent_message WHERE conversation=?{clause} ORDER BY seq",
         params,
     ).fetchall()
-    text_rows = [r for r in rows if r["kind"] == "text"]
-    total_chars = sum(len(json.loads(r["content"]).get("text", "")) for r in text_rows)
+    text_rows = [r for r in rows if r["kind"] in HISTORY_KINDS]
+    total_chars = sum(
+        len(message_history_text(r["kind"], json.loads(r["content"]), limit=400))
+        for r in text_rows
+    )
     if len(text_rows) <= COMPACT_MIN_MESSAGES and total_chars <= COMPACT_MIN_CHARS:
         return None
 
@@ -806,15 +857,17 @@ def build_context_packet(c, tenant, conv, question="", up_to_seq=None, write_sum
     if up_to_seq is not None:
         clause = " AND seq < ?"
         params.append(up_to_seq)
+    placeholders = ",".join("?" for _ in HISTORY_KINDS)
     recent_rows = c.execute(
-        f"""SELECT role,content FROM agent_message WHERE conversation=?{clause}
-            AND kind='text' ORDER BY seq DESC LIMIT ?""",
-        params + [RECENT_WINDOW],
+        f"""SELECT role,kind,content FROM agent_message WHERE conversation=?{clause}
+            AND kind IN ({placeholders}) ORDER BY seq DESC LIMIT ?""",
+        params + list(HISTORY_KINDS) + [RECENT_WINDOW],
     ).fetchall()
-    recent = [
-        dict(role=r["role"], text=json.loads(r["content"]).get("text", "")[:240])
-        for r in reversed(recent_rows)
-    ]
+    recent = []
+    for r in reversed(recent_rows):
+        txt = message_history_text(r["kind"], json.loads(r["content"]), limit=260)
+        if txt:
+            recent.append(dict(role=r["role"], kind=r["kind"], text=txt))
 
     return dict(
         layers=dict(

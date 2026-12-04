@@ -19,6 +19,7 @@ import {
   Mic,
   MoreHorizontal,
   Plus,
+  Search,
   Sparkles,
   Square,
   User,
@@ -37,7 +38,9 @@ import {
   MaterialBuilderForm,
   MaterialQuoteCard,
   MaterialResultCard,
+  QaCard,
   QuickOnboardingCard,
+  groupConversations,
 } from "./DailyAssistantCards.jsx";
 import "./mp.css";
 
@@ -100,8 +103,53 @@ export default function MiniProgramPreview({
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [showHistory, setShowHistory] = useState(false);
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [historyOnlyWork, setHistoryOnlyWork] = useState(false);
+  const [historyMatches, setHistoryMatches] = useState(null);
   const [showMemory, setShowMemory] = useState(false);
   const [showProfileEdit, setShowProfileEdit] = useState(false);
+  useEffect(() => {
+    const q = historyQuery.trim();
+    if (!q) {
+      setHistoryMatches(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      api("/agent?q=" + encodeURIComponent(q))
+        .then((res) => {
+          if (!cancelled) setHistoryMatches(res.conversations || []);
+        })
+        .catch(() => {});
+    }, 240);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [historyQuery]);
+
+  function handleQaAction(act) {
+    if (!act) return;
+    if (act.type === "open_credits") {
+      onOpenCredits?.();
+      return;
+    }
+    if (act.type === "open_account") {
+      setTab("mine");
+      return;
+    }
+    if (act.type === "open_works" || act.type === "open_work") {
+      setTab("mine");
+      return;
+    }
+    if (act.type === "revise_work" && act.workRef) {
+      send(act.prompt || "照这个再做", { action: "new", workRef: act.workRef }, {});
+      return;
+    }
+    if ((act.type === "create_from_prompt" || act.type === "send_prompt") && act.prompt) {
+      send(act.prompt, { action: "send" }, {});
+    }
+  }
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [activeScenario, setActiveScenario] = useState("");
   const [refreshOffset, setRefreshOffset] = useState(0);
@@ -754,25 +802,89 @@ export default function MiniProgramPreview({
                 <div className="mp-history-sheet">
                   <div className="mp-sheet-head">
                     <b>做过的事</b>
-                    <button type="button" onClick={() => setShowHistory(false)}>
-                      <X size={16} />
-                    </button>
-                  </div>
-                  {home.conversations.length === 0 ? (
-                    <p className="mp-muted">暂无对话</p>
-                  ) : (
-                    home.conversations.map((c) => (
+                    <div className="mp-hist-filters">
                       <button
-                        key={c.id}
                         type="button"
-                        className="mp-hist-row"
-                        onClick={() => openChat(c.id)}
+                        className={"mp-hist-chip" + (!historyOnlyWork ? " active" : "")}
+                        onClick={() => setHistoryOnlyWork(false)}
                       >
-                        <span>{c.title}</span>
-                        {c.activeStatus && <em>{states[c.activeStatus]}</em>}
+                        全部
                       </button>
-                    ))
+                      <button
+                        type="button"
+                        className={"mp-hist-chip" + (historyOnlyWork ? " active" : "")}
+                        onClick={() => setHistoryOnlyWork(true)}
+                      >
+                        含成品
+                      </button>
+                      <button type="button" onClick={() => setShowHistory(false)}>
+                        <X size={16} />
+                      </button>
+                    </div>
+                  </div>
+                  {home.conversations.length > 0 && (
+                    <div className="mp-hist-search">
+                      <Search size={13} />
+                      <input
+                        type="search"
+                        value={historyQuery}
+                        onChange={(e) => setHistoryQuery(e.target.value)}
+                        placeholder="搜历史对话或问过的问题…"
+                        aria-label="搜索历史对话"
+                      />
+                      {historyQuery && (
+                        <button type="button" onClick={() => setHistoryQuery("")}>
+                          <X size={12} />
+                        </button>
+                      )}
+                    </div>
                   )}
+                  {(() => {
+                    const sourceList = historyQuery.trim() && historyMatches !== null
+                      ? historyMatches
+                      : home.conversations;
+                    const groups = groupConversations(
+                      sourceList,
+                      historyQuery.trim() && historyMatches !== null ? "" : historyQuery,
+                      historyOnlyWork,
+                    );
+                    if (home.conversations.length === 0) {
+                      return <p className="mp-muted">暂无对话</p>;
+                    }
+                    if (groups.length === 0) {
+                      return (
+                        <p className="mp-muted">
+                          {historyQuery.trim() ? "没找到匹配的历史对话" : "暂无含成品的对话"}
+                        </p>
+                      );
+                    }
+                    return groups.map((group) => (
+                      <div key={group.key} className="mp-hist-group">
+                        <div className="mp-hist-date">{group.label}</div>
+                        {group.items.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            className="mp-hist-row"
+                            onClick={() => openChat(c.id)}
+                          >
+                            <div className="mp-hist-row-main">
+                              <div className="mp-hist-row-head">
+                                <span>{c.title}</span>
+                                {c.hasWork && (
+                                  <i className="mp-work-badge">
+                                    {c.workCount > 1 ? `${c.workCount}份成品` : "含成品"}
+                                  </i>
+                                )}
+                              </div>
+                              {c.preview && <small>{c.preview}</small>}
+                            </div>
+                            {c.activeStatus && <em>{states[c.activeStatus]}</em>}
+                          </button>
+                        ))}
+                      </div>
+                    ));
+                  })()}
                 </div>
               )}
 
@@ -1119,6 +1231,17 @@ export default function MiniProgramPreview({
                       )
                     );
                   }
+                  if (m.kind === "qa")
+                    return (
+                      <QaCard
+                        key={m.seq}
+                        message={m}
+                        busy={!!busy}
+                        onAction={handleQaAction}
+                        onOpenMemory={() => setShowMemory(true)}
+                        tip={tip}
+                      />
+                    );
                   if (m.kind === "consult")
                     return (
                       <ConsultCard

@@ -1495,6 +1495,7 @@ def _try_model_consult(
     previous_text="",
     tweak_kind="",
     tone_flags=None,
+    history=None,
 ):
     """Use configured external/local text model if explicitly connected; otherwise raise to fallback."""
     cfg = model.route("text")
@@ -1534,6 +1535,10 @@ def _try_model_consult(
         habit_notes = [TONE_LABELS[k] for k in tone_flags if k in TONE_LABELS]
         if habit_notes:
             rules += "\n该商家平时的表达习惯偏向：" + "、".join(habit_notes) + "，请自然贴合。"
+    recent_turns = (history or {}).get("recent") or []
+    compacted = (history or {}).get("compacted")
+    if recent_turns or compacted:
+        rules += "\n如商家在本轮追问上文（如「刚才那个」「再详细点」「换个说法」），请结合 recentConversation 和 conversationSummary 承接回答，不要答非所问。"
     rules = rules + "\n" + humanizer.PROMPT_GUIDANCE
     payload = {
         "industry": profile.get("industry", ""),
@@ -1545,6 +1550,8 @@ def _try_model_consult(
         "previousText": previous_text or None,
         "tweakKind": tweak_kind or None,
         "recalledMemories": [f"{m['name']}: {m['value']}" for m in (recalled or [])[:5]],
+        "recentConversation": recent_turns[-6:] if recent_turns else None,
+        "conversationSummary": compacted.get("summary") if isinstance(compacted, dict) else None,
         "reference": (
             seed_asset["payload"]
             if seed_asset and not (
@@ -2012,16 +2019,23 @@ def run_consult(
     recalled=None,
     previous_text="",
     tweak_kind="",
+    history=None,
 ):
     if mode not in ("sales_coach", "knowledge", "playbook"):
         raise ValueError("不支持的咨询模式。")
     role = infer_role(profile)
     industry = (profile or {}).get("industry") or ""
     product = (profile or {}).get("product") or ""
-    risk = detect_risk_level(industry, f"{query} {previous_text}")
     tone_pref = infer_tone_preferences(c, tenant)
     tone_flags = tone_pref.get("flags") or {}
     inferred_tweak = _infer_tweak_kind(tweak_kind, query)
+    recent_turns = (history or {}).get("recent") or []
+    if not previous_text and inferred_tweak and recent_turns:
+        for turn in reversed(recent_turns):
+            if turn.get("role") == "assistant" and turn.get("text"):
+                previous_text = turn["text"]
+                break
+    risk = detect_risk_level(industry, f"{query} {previous_text}")
 
     chosen_asset = None
     if not previous_text:
@@ -2058,6 +2072,7 @@ def run_consult(
         previous_text=previous_text,
         tweak_kind=inferred_tweak,
         tone_flags=tone_flags,
+        history=history,
     ))
     source = "merchant" if supplied else "model"
     if card and mode == "sales_coach":
@@ -2105,6 +2120,8 @@ def run_consult(
     card["source"] = source
     card["query"] = (query or card.get("title") or "").strip()
     card["businessRole"] = role
+    if recent_turns:
+        card["historyTurnsUsed"] = len(recent_turns)
     if tone_pref.get("hint") and mode in ("sales_coach", "knowledge"):
         card["learnedHabitHint"] = tone_pref["hint"]
     if mode in ("knowledge", "playbook") and not card.get("photoPairing"):

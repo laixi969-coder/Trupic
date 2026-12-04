@@ -1402,3 +1402,91 @@ export function MaterialBuilderForm({
     </div>
   );
 }
+
+export function groupConversations(conversations = [], query = "", onlyWithWork = false) {
+  const q = (query || "").trim().toLowerCase();
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dayMs = 86400000;
+  const buckets = {
+    today: { key: "today", label: "今天", items: [] },
+    yesterday: { key: "yesterday", label: "昨天", items: [] },
+    week: { key: "week", label: "近 7 天", items: [] },
+    older: { key: "older", label: "更早", items: [] },
+  };
+  for (const c of conversations) {
+    if (onlyWithWork && !c.hasWork) continue;
+    if (q) {
+      const hay = `${c.title || ""} ${c.preview || ""}`.toLowerCase();
+      if (!hay.includes(q)) continue;
+    }
+    const stamp = c.updated || c.created || "";
+    const parsed = stamp ? new Date(stamp) : null;
+    const ts = parsed && !Number.isNaN(parsed.getTime()) ? parsed.getTime() : 0;
+    const diffDays = ts ? Math.floor((todayStart - new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()).getTime()) / dayMs) : 999;
+    if (diffDays <= 0) buckets.today.items.push(c);
+    else if (diffDays === 1) buckets.yesterday.items.push(c);
+    else if (diffDays <= 7) buckets.week.items.push(c);
+    else buckets.older.items.push(c);
+  }
+  return [buckets.today, buckets.yesterday, buckets.week, buckets.older].filter((g) => g.items.length > 0);
+}
+
+export function QaCard({ message, busy, onAction, onOpenMemory, tip }) {
+  if (!message) return null;
+  const facts = Array.isArray(message.facts) ? message.facts : [];
+  const actions = Array.isArray(message.actions) ? message.actions : [];
+  const recalled = Array.isArray(message.recalled) ? message.recalled : [];
+  return (
+    <div className={`da-card da-qa-card da-qa-${message.category || "general_qa"}`}>
+      <div className="da-card-head">
+        <span className="da-badge">{message.badge || "问答"}</span>
+        <span className="da-free-tag">免费 · 不扣积分</span>
+      </div>
+      {message.title && <h4 className="da-qa-title">{message.title}</h4>}
+      {facts.length > 0 && (
+        <div className="da-qa-facts">
+          {facts.map((f, i) => (
+            <span key={i} className="da-qa-fact-pill">
+              {f}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="da-qa-body">{message.text}</div>
+      {recalled.length > 0 && (
+        <button
+          type="button"
+          className="agent-bubble-recalled"
+          onClick={() => onOpenMemory?.()}
+        >
+          已参考记忆：{recalled.map((r) => r.name).join("、")}
+        </button>
+      )}
+      {actions.length > 0 && (
+        <div className="da-qa-actions">
+          {actions.map((act, i) => (
+            <button
+              key={`${act.type}-${i}`}
+              type="button"
+              className={i === 0 ? "da-qa-btn primary" : "da-qa-btn"}
+              disabled={busy}
+              onClick={() => onAction?.(act)}
+            >
+              {act.label}
+            </button>
+          ))}
+          {message.text && (
+            <button
+              type="button"
+              className="da-qa-btn ghost"
+              onClick={() => safeCopy(message.text, tip)}
+            >
+              <Copy size={12} /> 复制
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
