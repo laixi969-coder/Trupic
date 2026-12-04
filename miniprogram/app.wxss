@@ -1,9 +1,10 @@
 page {
   background:
-    radial-gradient(640rpx 460rpx at 8% 0%, rgba(136, 212, 174, 0.24) 0%, rgba(136, 212, 174, 0) 64%),
-    radial-gradient(580rpx 440rpx at 94% 4%, rgba(154, 206, 232, 0.22) 0%, rgba(154, 206, 232, 0) 62%),
-    #eef3f1;
-  color: #10241a;
+    radial-gradient(640rpx 460rpx at 4% 0%, rgba(56, 200, 138, 0.42) 0%, rgba(56, 200, 138, 0) 68%),
+    radial-gradient(620rpx 460rpx at 96% 4%, rgba(68, 178, 238, 0.4) 0%, rgba(68, 178, 238, 0) 68%),
+    radial-gradient(560rpx 420rpx at 50% 94%, rgba(96, 208, 178, 0.34) 0%, rgba(96, 208, 178, 0) 68%),
+    linear-gradient(160deg, #dcece6 0%, #e7f0ee 50%, #e2ece8 100%);
+  color: #0d2218;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
   font-size: 30rpx;
   line-height: 1.5;
@@ -43,12 +44,12 @@ page {
   margin-top: 32rpx;
 }
 .panel {
-  background: #ffffff;
-  border: 1px solid rgba(16, 36, 26, 0.085);
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.92);
   padding: 26rpx;
-  border-radius: 36rpx;
+  border-radius: 38rpx;
   margin: 24rpx 0;
-  box-shadow: 0 6rpx 22rpx rgba(14, 34, 24, 0.05);
+  box-shadow: 0 10rpx 32rpx rgba(10, 42, 30, 0.075), inset 0 1px 0 #ffffff;
 }
 button {
   width: auto;
@@ -86,12 +87,12 @@ button::after {
   box-shadow: none;
 }
 .secondary {
-  background: rgba(255, 255, 255, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(18px) saturate(1.45);
-  -webkit-backdrop-filter: blur(18px) saturate(1.45);
-  color: #145b38;
-  box-shadow: 0 4rpx 16rpx rgba(14, 38, 26, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.66) 0%, rgba(255, 255, 255, 0.34) 55%, rgba(255, 255, 255, 0.52) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(20px) saturate(2.0);
+  -webkit-backdrop-filter: blur(20px) saturate(2.0);
+  color: #125d39;
+  box-shadow: 0 8rpx 22rpx rgba(10, 42, 30, 0.09), inset 0 1.5px 0.5px #ffffff, inset 0 -1px 1.5px rgba(18, 72, 54, 0.07);
 }
 .link {
   color: #145b38;

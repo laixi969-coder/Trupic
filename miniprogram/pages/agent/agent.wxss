@@ -32,12 +32,12 @@
 .focused-card { border-color: #54805d; }
 .reply-tools { display: flex; justify-content: flex-end; }
 .composer {
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(26px) saturate(1.55);
-  -webkit-backdrop-filter: blur(26px) saturate(1.55);
-  border: 1px solid rgba(255, 255, 255, 0.88);
-  box-shadow: 0 14rpx 36rpx rgba(14, 38, 26, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.96);
-  border-radius: 44rpx;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.32) 50%, rgba(255, 255, 255, 0.48) 100%);
+  backdrop-filter: blur(22px) saturate(2.1) brightness(1.05);
+  -webkit-backdrop-filter: blur(22px) saturate(2.1) brightness(1.05);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  box-shadow: 0 16rpx 40rpx rgba(10, 42, 30, 0.11), inset 0 1.5px 1px #ffffff, inset 1px 0 1.5px rgba(255, 255, 255, 0.6);
+  border-radius: 46rpx;
   padding: 22rpx 24rpx 14rpx;
   margin: 16rpx 0 10rpx;
 }
