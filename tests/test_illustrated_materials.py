@@ -336,3 +336,21 @@ class IllustratedMaterialTests(TestCase):
                 )
             self.assertEqual(fail_res.status_code, 400)
             self.assertEqual(self.client.get("/api/state").json["credits"], after_ok)
+
+    def test_commercial_poster_prompts_enforce_clean_scene_unless_distressed_requested(self):
+        from server import prompt_agent
+
+        base_plan = {
+            "original": "给老味烧烤做一张有生活感的夜宵啤酒推广海报",
+            "subject": "冰镇精酿啤酒",
+            "profile": {"name": "老味烧烤", "industry": "烧烤夜宵"},
+            "output": {"width": 1080, "height": 1440, "ratio": "portrait"},
+            "design": {"id": "editorial", "selection": "auto"},
+        }
+        base_copy = {"title": "今晚烤串配冰啤", "body": "现烤现配", "cta": "到店尝鲜"}
+        clean_prompt = prompt_agent.full_poster_prompt(base_plan, base_copy)
+        self.assertIn("严禁出现破损破洞衣物", clean_prompt)
+
+        vintage_plan = {**base_plan, "original": "做一张复古斑驳做旧工业风海报"}
+        vintage_prompt = prompt_agent.full_poster_prompt(vintage_plan, base_copy)
+        self.assertNotIn("严禁出现破损破洞衣物", vintage_prompt)

@@ -65,6 +65,13 @@ COMMERCIAL_VIDEO_AESTHETIC = (
     "运镜克制流畅（缓推/横移/定镜），字幕简洁高对比且避开平台遮挡区；严禁廉价花字、闪烁特效与重复镜头凑时长。"
 )
 
+_DISTRESSED_OPT_IN_RE = re.compile(r"做旧|斑驳|废墟|工业锈|锈迹|磨损|沧桑|破损|脏旧|战损")
+
+CLEAN_SCENE_DEFAULT = (
+    "环境与人物整洁底线：门店、桌面、器皿、商品与背景必须整洁明亮、干净卫生、有品质感；"
+    "人物衣着清爽体面、平整干净；严禁出现破损破洞衣物、脏旧斑驳墙面、油腻杂乱桌面或揉皱废纸团。"
+)
+
 
 def poster_words(plan, copy):
     brief = plan.get("original", "")
@@ -120,6 +127,8 @@ def full_poster_prompt(plan, copy):
         "采用满版出血商业摄影或真实材质场景，让商品与环境光影、投影、色温自然融合；"
         "严禁把商品照片原样贴在纯色背景矩形框里做成 PPT 或相册卡片。"
     )
+    if not _DISTRESSED_OPT_IN_RE.search(plan.get("original") or ""):
+        brief.append(CLEAN_SCENE_DEFAULT)
     if emphasis := (copy.get("emphasis") or "").strip():
         brief.append(f"排版视觉重音：主标题中重点放大或用对比色强调「{emphasis}」，形成杂志级字号与字重反差。")
     if accent := (copy.get("englishAccent") or "").strip():
@@ -522,6 +531,8 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
             prompts[channel] += " " + refinements[channel]
         if constraints:
             prompts[channel] += " 原文要求：" + "；".join(constraints) + "。"
+    if "image" in prompts and not _DISTRESSED_OPT_IN_RE.search(plan.get("original") or ""):
+        prompts["image"] += " " + CLEAN_SCENE_DEFAULT
     plan["promptBrief"] = {"reading": reading, "engine": engine, "prompts": prompts}
     if kind != "copy":
         plan["promptBrief"]["visualConstraints"] = constraints
