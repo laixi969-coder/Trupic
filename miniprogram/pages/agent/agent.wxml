@@ -194,9 +194,9 @@
         <button class="scenario-pill {{item.storyFormat==='story_dialogue'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="story_dialogue" data-theme="" bindtap="restyleKnowledgeCard" disabled="{{busy}}">门店对话小剧场{{knowledgeVisualCost ? '·' + knowledgeVisualCost + '分' : '·免费'}}</button>
       </view>
       <view class="quick-row">
-        <button class="scenario-pill {{item.storyTheme==='illustration'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.storyFormat}}" data-theme="illustration" bindtap="restyleKnowledgeCard" disabled="{{busy}}">手绘插画</button>
-        <button class="scenario-pill {{item.storyTheme==='photo'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.storyFormat}}" data-theme="photo" bindtap="restyleKnowledgeCard" disabled="{{busy}}">生活实拍感</button>
-        <button class="scenario-pill {{item.storyTheme==='film'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.storyFormat}}" data-theme="film" bindtap="restyleKnowledgeCard" disabled="{{busy}}">复古胶片感</button>
+        <button class="scenario-pill {{item.storyTheme==='illustration'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.storyFormat}}" data-theme="illustration" bindtap="restyleKnowledgeCard" disabled="{{busy}}">手绘漫画</button>
+        <button class="scenario-pill {{item.storyTheme==='photo'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.storyFormat}}" data-theme="photo" bindtap="restyleKnowledgeCard" disabled="{{busy}}">清新生活感</button>
+        <button class="scenario-pill {{item.storyTheme==='film'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.storyFormat}}" data-theme="film" bindtap="restyleKnowledgeCard" disabled="{{busy}}">干净胶片感</button>
       </view>
       <view class="quick-row">
         <button class="primary" data-url="{{item.activePage.imageUrl}}" data-post="{{item.knowledgeCard.socialPost}}" bindtap="saveKnowledgeCard" disabled="{{busy}}">{{item.knowledgeCard.pages && item.knowledgeCard.pages.length > 1 ? '存本页并复制配文' : '存图并复制配文'}}</button>

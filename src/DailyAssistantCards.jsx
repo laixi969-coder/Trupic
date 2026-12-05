@@ -786,9 +786,9 @@ export function ConsultCard({
 }
 
 const KC_THEMES = [
-  { id: "illustration", label: "手绘插画" },
-  { id: "photo", label: "生活实拍感" },
-  { id: "film", label: "复古胶片感" },
+  { id: "illustration", label: "手绘漫画" },
+  { id: "photo", label: "清新生活感" },
+  { id: "film", label: "干净胶片感" },
 ];
 const KC_FORMATS = [
   { id: "story_single", label: "剧情科普单图" },

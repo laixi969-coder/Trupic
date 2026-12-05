@@ -293,7 +293,8 @@ class IllustratedMaterialTests(TestCase):
                 self.assertIn(f"第 {idx}/3 幕", prm)
                 self.assertIn("严禁画成信息图", prm)
 
-            # Contrast & Dialogue default to realistic photo still style ("photo")
+            # Contrast & Dialogue default to clean hand-drawn comic style ("illustration"),
+            # and opt-in "photo" (清新生活感) strictly enforces clean/tidy environment rules.
             prompts.clear()
             with patch.object(model_poster, "render_draft", fake_render_draft):
                 con_res = self.call(
@@ -308,10 +309,20 @@ class IllustratedMaterialTests(TestCase):
                     targetKind="story_dialogue",
                     conversation=self.cid,
                 )
-            self.assertEqual(con_res["knowledgeCard"]["theme"], "photo")
-            self.assertEqual(dlg_res["knowledgeCard"]["theme"], "photo")
+                clean_photo_res = self.call(
+                    "agent/consult/convert",
+                    card=card,
+                    targetKind="story_dialogue",
+                    theme="photo",
+                    conversation=self.cid,
+                )
+            self.assertEqual(con_res["knowledgeCard"]["theme"], "illustration")
+            self.assertEqual(dlg_res["knowledgeCard"]["theme"], "illustration")
+            self.assertEqual(clean_photo_res["knowledgeCard"]["theme"], "photo")
             self.assertIn("反差对比剧情图", prompts[0][1])
             self.assertIn("门店对话小剧场", prompts[1][1])
+            self.assertIn("严禁出现破损破洞衣物", prompts[0][1])
+            self.assertIn("整洁卫生一尘不染", prompts[2][1])
 
             # Failure must release credit reservation with zero balance loss.
             after_ok = self.client.get("/api/state").json["credits"]

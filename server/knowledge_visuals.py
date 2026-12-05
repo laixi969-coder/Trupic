@@ -46,16 +46,16 @@ LABELS = {
 
 STYLES = ("illustration", "photo", "film")
 STYLE_LABELS = {
-    "illustration": "手绘插画",
-    "photo": "生活实拍感",
-    "film": "复古胶片感",
+    "illustration": "手绘漫画",
+    "photo": "清新生活感",
+    "film": "干净胶片感",
 }
 DEFAULT_STYLE_BY_FORMAT = {
     STORY_SINGLE: "illustration",
     STORY_COMIC: "illustration",
     STORY_SERIES: "illustration",
-    STORY_CONTRAST: "photo",
-    STORY_DIALOGUE: "photo",
+    STORY_CONTRAST: "illustration",
+    STORY_DIALOGUE: "illustration",
 }
 THEME_ALIASES = {
     "paper": "illustration",

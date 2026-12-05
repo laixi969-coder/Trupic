@@ -744,11 +744,11 @@ test(
     const contrastTurn = [...knowledgeChat.data.turns].reverse().find(t => t.kind === "knowledge_card");
     assert.equal(contrastTurn.knowledgeCard.format, "story_contrast");
     assert.equal(contrastTurn.storyFormat, "story_contrast");
-    assert.equal(contrastTurn.storyTheme, "photo");
+    assert.equal(contrastTurn.storyTheme, "illustration");
     await knowledgeChat.convertConsult(click({card: topic, kind: "story_dialogue"}));
     const dialogueTurn = [...knowledgeChat.data.turns].reverse().find(t => t.kind === "knowledge_card");
     assert.equal(dialogueTurn.knowledgeCard.format, "story_dialogue");
-    assert.equal(dialogueTurn.storyTheme, "photo");
+    assert.equal(dialogueTurn.storyTheme, "illustration");
     await knowledgeChat.convertConsult(click({card: topic, kind: "story_series"}));
     const serTurn = [...knowledgeChat.data.turns].reverse().find(t => t.kind === "knowledge_card");
     assert.equal(serTurn.knowledgeCard.format, "story_series");

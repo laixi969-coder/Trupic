@@ -112,7 +112,7 @@ class VisualCraftSkillTests(unittest.TestCase):
         self.assertEqual((r_ser["intent"], r_ser["visualFormat"]), ("fast_consult", knowledge_visuals.STORY_SERIES))
         self.assertEqual(knowledge_visuals.default_theme(knowledge_visuals.STORY_SERIES, "用实拍剧照感做3张连环故事图"), "photo")
         self.assertEqual(knowledge_visuals.default_theme(knowledge_visuals.STORY_SERIES, "用胶片感做3张连环故事图"), "film")
-        self.assertEqual(knowledge_visuals.default_theme(knowledge_visuals.STORY_CONTRAST), "photo")
+        self.assertEqual(knowledge_visuals.default_theme(knowledge_visuals.STORY_CONTRAST), "illustration")
         self.assertEqual(knowledge_visuals.default_theme(knowledge_visuals.STORY_SINGLE), "illustration")
 
         self.assertIn("knowledge_drawing", [s["id"] for s in knowledge_methods(False, {}, knowledge_visuals.STORY_CONTRAST)["skills"]])
@@ -129,12 +129,12 @@ class VisualCraftSkillTests(unittest.TestCase):
             ],
             "sourceCaption": "来源：门店日常品茶笔记",
         }
-        # Legacy targetKind="knowledge_blueprint" transparently upgrades to story_contrast (photo default)
+        # Legacy targetKind="knowledge_blueprint" transparently upgrades to story_contrast (illustration comic default)
         bp_res = post(client, "agent/consult/convert", card=card, targetKind="knowledge_blueprint", conversation=cid)
         self.assertEqual(bp_res.status_code, 200, bp_res.json)
         bp = bp_res.json["knowledgeCard"]
         self.assertEqual(bp["format"], "story_contrast")
-        self.assertEqual(bp["theme"], "photo")
+        self.assertEqual(bp["theme"], "illustration")
 
         with client.get(bp["imageUrl"], headers={"X-Trupic-Native": "1"}) as resp:
             self.assertEqual(resp.status_code, 200)
