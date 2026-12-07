@@ -581,7 +581,7 @@ def measured_separation(frame):
                for (x, y, xx, yy), _, _, _ in frame["text"])
 
 
-def compact_review(dest, spec, cfg, layout):
+def compact_review(dest, spec, cfg, layout, copy=None):
     """Inspect the exported view alone; compare original SKU pixels in inspect_export."""
     from . import model
 
@@ -607,7 +607,7 @@ def compact_review(dest, spec, cfg, layout):
         with target:
             if frame is not None or spec["kind"] != "video":
                 overview = target.convert("RGB")
-                overview.thumbnail((500, 640))
+                overview.thumbnail((280, 360) if spec["kind"] == "poster" else (500, 640))
                 whole_views.append(overview)
             entry = layout["frames"][index]
             box = entry.get("subjectBounds") or entry.get("product")
@@ -680,6 +680,9 @@ def compact_review(dest, spec, cfg, layout):
             system += "本次物料的复核重点为「" + method["qa"] + "」。"
             if study := spec["plan"]["skillPlan"].get("study"):
                 system += "对照本次取景要求，指出成品上的依据。" + study["direction"]
+        if spec["kind"] == "poster":
+            from .poster_reflow import review_brief
+            system += review_brief(spec["plan"], copy or {})
         observation = model.chat_request(
             review_cfg,
             cfg["model"],
@@ -735,7 +738,7 @@ def review_with(cfg, dest, original, spec, copy, layout):
     if not name:
         return None
     if original and layout and compact_local_vision(cfg):
-        return compact_review(dest, spec, cfg, layout)
+        return compact_review(dest, spec, cfg, layout, copy)
     content = [
         {
             "type": "text",
@@ -759,6 +762,11 @@ def review_with(cfg, dest, original, spec, copy, layout):
     if original:
         content.extend(source_images(original, spec.get("identityRegion")))
     with Image.open(dest / "poster.png") as im:
+        if spec["kind"] == "poster":
+            from .poster_reflow import review_brief
+            preview = im.copy()
+            preview.thumbnail((280, 360), Image.Resampling.LANCZOS)
+            content.extend(image_message(review_brief(spec["plan"], copy), preview))
         content.extend(image_message("交付海报或短片封面", im))
     if spec["kind"] == "video":
         if spec["plan"].get("agentTask"):

@@ -184,9 +184,15 @@ def compose(size, plan, copy, asset, background, types, artist=None, *, repair=F
     face = plan.get("design", {}).get("titleFace") or recipe["titleFace"]
     position = recipe.get("typePosition")
     direction = position or layout["mount"]
-    photo_path = asset or background or SCENES / (plan["scenePhoto"] + ".webp")
-    with Image.open(photo_path) as source:
-        photo = ImageOps.exif_transpose(source).convert("RGBA" if "A" in source.getbands() else "RGB")
+    photo_path = asset or background
+    if not photo_path and plan.get("scenePhoto"):
+        photo_path = SCENES / (plan["scenePhoto"] + ".webp")
+    photo = None
+    if photo_path:
+        with Image.open(photo_path) as source:
+            photo = ImageOps.exif_transpose(source).convert("RGBA" if "A" in source.getbands() else "RGB")
+    elif plan.get("posterStudy") != "pixel-paper":
+        raise ValueError("请提供商品照片或选择含底图的样张。")
     stock = not asset and not background and plan.get("scenePhoto") == "gallery/" + recipe["id"]
     # A gallery plate is framed for 3:4. A different product or aspect ratio gets a
     # separate photo region so that the attested original remains fully visible.
@@ -208,7 +214,10 @@ def compose(size, plan, copy, asset, background, types, artist=None, *, repair=F
         photo = portrait_light(photo)
     if (plan.get("brandKit") or {}).get("logo"):
         surface = None
-    if (plan.get("brandKit") or {}).get("logo") and not position:
+    if study == "pixel-paper":
+        from .pixel_paper import compose as pixel_collage
+        scene, layout, box = pixel_collage(size, plan, photo, position)
+    elif (plan.get("brandKit") or {}).get("logo") and not position:
         # Leave an actual logo area above the intact image and the approved typography.
         scene = Image.new("RGB", size, "#f7f1e7")
         box = place_photo(scene, photo, (4, 16, 96, 62))
@@ -236,6 +245,14 @@ def compose(size, plan, copy, asset, background, types, artist=None, *, repair=F
             frame_draw.rectangle((bx0 - 1, by0 - 1, bx1, by1), outline=soft, width=1)
         layout = {**layout, "title": mount.get("title", layout["title"]),
                   "body": mount["body"], "closing": mount["closing"]}
+    elif size[0] == size[1] and not position and not artist and not study and not ample_copy:
+        # Reframe the original photograph, never the flattened portrait poster.
+        # Keep the entire image in its own column, including merchant-marked details.
+        picture, layout = mounted_layout("left" if (plan.get("photoFeatures") or {}).get("quietX") == "right" else "right", False)
+        tint = photo.convert("RGB").resize((1, 1), Image.Resampling.BOX)
+        paper = Image.blend(Image.new("RGB", (1, 1), "#fffaf1"), tint, .12).getpixel((0, 0))
+        scene = Image.new("RGB", size, paper)
+        box = place_photo(scene, photo, picture)
     elif surface and not position and not ample_copy and not background:
         scene, layout, box = anchored_scene(photo, size, surface, layout, protect_photo=bool(asset and (repair or plan.get("identityRegion"))))
     elif not mounted and (frame := layout.get("photoFrame")):
@@ -301,7 +318,7 @@ def compose(size, plan, copy, asset, background, types, artist=None, *, repair=F
             if re.fullmatch(r"[\u3400-\u9fff，。！？、：]{1,17}", value):
                 return types.draw_upright(draw, value, (x, y, r, b), size_px, role, ink)
             align = "left"
-        if role in (face, lead) and (surface or artist or (asset and layout.get("merchantFrame"))) and len(value) <= 10 and "\n" not in value:
+        if role in (face, lead) and (surface or artist or study == "pixel-paper" or size[0] == size[1] or (asset and layout.get("merchantFrame"))) and len(value) <= 10 and "\n" not in value:
             width = types.width(value, round(size_px), role)
             if width > r-x:
                 size_px = max(.032*min(size), (r-x-2)*size_px/width)

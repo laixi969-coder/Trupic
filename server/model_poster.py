@@ -17,6 +17,7 @@ from . import haibao, atlas_image, model, model_admission, providers, qwen_image
 from .background import request_generation
 from .design import visual_requests
 from .region_edit import request_edit
+from .poster_reflow import review_brief
 from .prompt_agent import poster_words
 from .store import db, now
 
@@ -95,7 +96,7 @@ def plan_draft(spec):
         # Only the typesetter loads the merchant's actual font file.
         plan.pop("modelPoster", None)
         plan["posterOutput"] = "layered"
-        if plan.get("posterRecipe") and not spec.get("asset") and not plan.get("scenePhoto"):
+        if plan.get("posterRecipe") and not spec.get("asset") and not plan.get("scenePhoto") and plan.get("posterStudy") != "pixel-paper":
             raise ValueError("请上传商品图，方便用所选字体排版。")
         return
     if plan.get("posterRecipe"):
@@ -110,7 +111,7 @@ def plan_draft(spec):
                 plan["posterOutput"] = "model"
                 return
         plan["posterOutput"] = "layered"
-        if not spec.get("asset") and not plan.get("scenePhoto"):
+        if not spec.get("asset") and not plan.get("scenePhoto") and plan.get("posterStudy") != "pixel-paper":
             raise ValueError("请上传这款商品的照片，方便按所选样张制作海报。")
         return
     if plan.get("bundleRole"):
@@ -322,7 +323,7 @@ def review_appearance(target, original, method):
         return dict(status="unavailable", reason=model.vision_failure_message(exc))
 
 
-def deliver(folder, selection, plan, copy, original, *, region=None):
+def deliver(folder, selection, plan, copy, original, *, region=None, layout_reference=False):
     """Use one repair pass for observed lettering or visual defects in the model export."""
     prompt, output = copy["fullPosterPrompt"], plan["output"]
     words = poster_words(plan, copy)
@@ -352,6 +353,9 @@ def deliver(folder, selection, plan, copy, original, *, region=None):
         review_spec["qa"] += (" 对照这张定稿的字形特征、两段的主次、横竖方向以及与商品边缘的关系。"
                             "请从成图指出实际落点。清晰偏离要求或遮住商品才返修；同一字形风格可有光学调整。")
         review_spec["thumbnailReview"] = True
+    if not region:
+        review_spec["qa"] += " " + review_brief(plan, copy)
+        review_spec["thumbnailReview"] = True
     attempts = []
     for pass_name in ("draft", "repair"):
         stage = folder / ("model-" + pass_name)
@@ -376,9 +380,9 @@ def deliver(folder, selection, plan, copy, original, *, region=None):
                 merged.paste(patch, box)
                 path = stage / "model-region.png"
                 merged.save(path, dpi=(output["dpi"], output["dpi"]))
-        report = review_words(path, None if region else original, words)
+        report = review_words(path, None if region or layout_reference else original, words)
         corrections = [report["correction"]] if report["status"] == "review" else []
-        if method or craft or style or aesthetic or haibao.selected(plan):
+        if not region or method or craft or style or aesthetic or haibao.selected(plan):
             appearance = review_appearance(path, original, review_spec)
             if appearance:
                 report["appearance"] = appearance
@@ -406,12 +410,12 @@ def deliver(folder, selection, plan, copy, original, *, region=None):
     return result
 
 
-def deliver_primary(folder, plan, copy, reference, edit=None):
+def deliver_primary(folder, plan, copy, reference, edit=None, *, layout_reference=False):
     """Make the reviewed model raster the preview, download and archive master."""
     selection = plan.get("modelPoster")
     if not selection:
         raise ValueError("这张海报需要图像模型，请重新获取制作报价。")
-    report = deliver(folder, selection, plan, copy, reference, region=edit["box"] if edit else None)
+    report = deliver(folder, selection, plan, copy, reference, region=edit["box"] if edit else None, layout_reference=layout_reference)
     appearance = report.get("appearance") or {}
     issues = []
     if report["status"] != "matched":

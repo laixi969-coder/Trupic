@@ -971,6 +971,7 @@ def enqueue(t, v, work=None, *, moment=False, agent_reserve=None):
             s.pop("filmSourceVersion", None)
             s.pop("backgroundSourceVersion", None)
             s.pop("posterCopySource", None)
+            s.pop("ratioReference", None)
             s.pop("backgroundApproval", None)
             s["plan"].pop("videoProviderReceipt", None)
             s.pop("endingTake", None)
@@ -979,6 +980,8 @@ def enqueue(t, v, work=None, *, moment=False, agent_reserve=None):
             nxt = c.execute("SELECT MAX(n)+1 FROM version WHERE work=?", (work,)).fetchone()[0]
             s["variant"] = nxt - 1
             revisions.prepare(s, json.loads(r["copy"]), q["action"], q.get("ratio"), v.get("option", 0),q.get("instruction"),q.get("field"),q.get("region"))
+            if q.get("ratioReference"):
+                s["ratioReference"] = dict(work=work, version=q["base"])
             if isinstance(q.get("instruction"), dict) and "approvedAddition" in q["instruction"]:
                 s["posterCopySource"] = dict(work=work, version=q["base"])
             s.pop("titleArtSourceVersion", None)
@@ -1127,18 +1130,29 @@ def make_revision_quote(t, id, v):
                 raise ValueError(rewrite.get("callError") or rewrite.get("revisionNote") or rewrite["reviewFlag"])
             spec["replacement"] = rewrite
         selection = art_selection = None
+        ratio_reference = False
         if spec["plan"].get("artTitleModel") and action != "region":
             channel, cfg = model_poster.connection(False)
             art_selection = dict(channel=channel, provider=cfg["provider"], model=cfg["model"])
         if spec["plan"].get("posterOutput") == "model":
             additions = isinstance(instruction, dict) and "approvedAddition" in instruction
-            channel, cfg = model_poster.connection(bool(spec.get("asset") or model_poster.gallery_reference(spec["plan"]) or action == "region" or additions))
+            has_reference = bool(spec.get("asset") or model_poster.gallery_reference(spec["plan"]) or action == "region" or additions)
+            if action == "ratio" and not has_reference:
+                # Concept art has no source photo. Reuse the selected edition if the
+                # configured model supports editing, otherwise retain text-only routing.
+                try:
+                    channel, cfg = model_poster.connection(True)
+                    ratio_reference = True
+                except ValueError:
+                    channel, cfg = model_poster.connection(False)
+            else:
+                channel, cfg = model_poster.connection(has_reference)
             selection = dict(channel=channel, provider=cfg["provider"], model=cfg["model"])
         elif cp.get("modelPosterEngine") and action in ("layout", "image", "ratio", "redesign", "edit", "shorten", "revision"):
             channel, cfg = model_poster.connection(bool(spec.get("asset")))
             selection = dict(channel=channel, provider=cfg["provider"], model=cfg["model"])
         cost = pricing.snapshot(spec, pricing.current(c), "revision")
-        quote = quotes.dumps(dict(tenant=t, work=id, base=base, currentAtQuote=w["current"], action=action, rewrite=rewrite, ratio=v.get("ratio"),
+        quote = quotes.dumps(dict(tenant=t, work=id, base=base, currentAtQuote=w["current"], action=action, rewrite=rewrite, ratio=v.get("ratio"), ratioReference=ratio_reference,
                                   **({"approvalId": ident()} if action == "h3-background" else {}),
                                   reuseFilm=reuse_film, endingPreview=wants_ending, modelPoster=selection, artTitleModel=art_selection,
                                   pricingSnapshot=spec["pricingSnapshot"], cost=cost, instruction=instruction,field=v.get("field"),region=v.get("region"),duplicate=v.get("duplicate") is True), salt="revision")
@@ -1344,6 +1358,9 @@ def produce_job(id):
         if s["kind"] == "poster" and p.get("posterOutput") == "model":
             stage("正在用图像模型绘制整张海报和文字")
             reference = ap.with_name("original.png") if ap else model_poster.gallery_reference(p)
+            if source := s.get("ratioReference"):
+                reference = DATA / t / "works" / source["work"] / str(source["version"]) / "poster.png"
+                cp["fullPosterPrompt"] += "\n参考上一画幅的商品、主色、材质和光向，按本次目标尺寸重新取景排字。仅保留当前定稿各一次。"
             if source := s.get("posterCopySource"):
                 reference = DATA / t / "works" / source["work"] / str(source["version"]) / "poster.png"
                 cp["fullPosterPrompt"] += "\n以附上的原版海报为底稿，保留照片、标题、品牌和颜色，在原版读区补进本轮定稿。"
@@ -1352,7 +1369,7 @@ def produce_job(id):
                 reference = DATA / t / "works" / edit["work"] / str(edit["version"]) / "poster.png"
                 cp["fullPosterPrompt"] += (f"\n只修改原海报归一化坐标 {edit['box']} 范围内的背景，"
                                            + edit["instruction"] + "。保持画幅和全部文字位置。")
-            checks, visual = model_poster.deliver_primary(dest, p, cp, reference, edit)
+            checks, visual = model_poster.deliver_primary(dest, p, cp, reference, edit, layout_reference=bool(s.get("ratioReference")))
             with db(True) as c:
                 c.execute("UPDATE job SET visual_review=? WHERE id=?", (dump(visual), id))
             if visual["status"] == "blocked":

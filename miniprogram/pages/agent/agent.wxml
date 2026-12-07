@@ -326,7 +326,7 @@
       <image wx:if="{{assetPhoto}}" src="{{assetPhoto}}" mode="aspectFill"/>
       <text>{{asset.name || '商品照片'}}</text><button class="small-action" bindtap="removePhoto" disabled="{{busy || callActive}}">移除</button>
     </view>
-    <style-reference wx:if="{{!consultMode && (showRefPicker || styleReference)}}" selected="{{styleReference}}" workspace="{{styleWorkspace}}" disabled="{{busy || styleBusy || callActive}}" bind:upload="uploadStyle" bind:change="changeStyle" />
+    <style-reference wx:if="{{!consultMode && (showRefPicker || styleReference)}}" selected="{{styleReference}}" workspace="{{styleWorkspace}}" disabled="{{busy || styleBusy || callActive}}" bind:upload="uploadStyle" brief="{{text}}" bind:briefchange="input" bind:change="changeStyle" />
     <view class="agent-pill-row">
       <button class="agent-pill-ico {{cameraMenuOpen ? 'active' : ''}}" bindtap="toggleCameraMenu" disabled="{{busy || callActive}}" aria-label="发图或传顾客截图">
         <image src="/images/assistant-camera.png" aria-hidden="true"/>

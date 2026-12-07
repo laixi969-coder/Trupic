@@ -1715,6 +1715,7 @@ export default function MiniProgramPreview({
                       <ReferenceStylePicker
                         assets={data.assets}
                         references={references}
+                        brief={text} onBrief={setText}
                         onChange={setReferences}
                         busy={busy}
                         perform={run}

@@ -247,7 +247,7 @@
       <button wx:if="{{homePhotoError && !homeUploading}}" class="dock-photo-act" bindtap="uploadHomePhoto">重试</button>
       <button class="dock-photo-act" bindtap="removeHomePhoto" disabled="{{homeNavigating}}">移除</button>
     </view>
-    <style-reference wx:if="{{homeShowRefPicker || styleReference}}" selected="{{styleReference}}" workspace="{{styleWorkspace}}" disabled="{{homeNavigating || styleBusy || homeVoiceState !== 'idle'}}" bind:upload="uploadStyle" bind:change="changeStyle" />
+    <style-reference wx:if="{{homeShowRefPicker || styleReference}}" selected="{{styleReference}}" workspace="{{styleWorkspace}}" disabled="{{homeNavigating || styleBusy || homeVoiceState !== 'idle'}}" bind:upload="uploadStyle" brief="{{homeText}}" bind:briefchange="homeInput" bind:change="changeStyle" />
 
     <view class="pill-composer">
       <button class="pill-ico-btn {{homeCameraMenu?'active':''}}" bindtap="homeToggleCameraMenu" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}" aria-label="发图或传顾客截图">

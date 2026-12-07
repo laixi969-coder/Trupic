@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 from .design import visual_requests
 
 DIRECTIONS = {
+    "pixel-paper": "以白色浅点阵纸为底，保留主体的真实材质与原色。在留白处放一枚与商品或活动有关的阶梯边像素贴纸，标题和署名各有独立读区。",
     "zine": "以暖纸、单一物件、取自实物的一块强调色编排。让短标题贴在照片一条边上，保留呼吸空间，行动句在手机尺寸也清晰。",
     "duotone": "从原物提炼轮廓、材质和局部节奏。用纸色与一种墨色编排各格，另留一张原色实物作辨识依据。每格改变观察内容。",
     "portrait": "保留原照中的人、手势、衣服、店内陈设与正在做的事。根据已有窗光轻提暗部，让人物从背景分开，保留真实肤色、发丝和招牌。",
@@ -16,6 +17,7 @@ DIRECTIONS = {
 def requested(brief):
     text = visual_requests(brief)
     for key, pattern in (
+        ("pixel-paper", r"像素(?:纸艺|纸张|纸感)?拼贴|pixel[- ]paper"),
         ("zine", r"极简小志|小志(?:风|海报|排版)|\bzine\b"),
         ("duotone", r"解构双色|双色解构|双色(?:四格|版画)"),
         ("portrait", r"人像氛围|氛围人像|门店人像|人像氛围升级|生命感人像"),
@@ -29,7 +31,7 @@ def prepare(plan, asset):
     if not mode:
         return
     plan["posterStudy"] = mode
-    if asset and not plan.get("posterRecipe"):
+    if (asset or mode == "pixel-paper") and not plan.get("posterRecipe"):
         from .poster_recipes import RECIPES
 
         source = RECIPES["style-editorial"]
@@ -37,7 +39,7 @@ def prepare(plan, asset):
             k: source[k]
             for k in ("id", "titleFace", "titleInk", "typesetting", "style")
         }
-        names = {"zine": "极简小志", "duotone": "双色解构", "portrait": "门店人像"}
+        names = {"pixel-paper": "像素拼贴", "zine": "极简小志", "duotone": "双色解构", "portrait": "门店人像"}
         plan["posterRecipe"].update(
             name=names[mode], prompt=DIRECTIONS[mode], layout=DIRECTIONS[mode]
         )

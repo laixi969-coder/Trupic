@@ -4,7 +4,7 @@ import json
 import re
 
 from . import auto_creation, context_memory, providers, merchant_offer
-from .formats import RATIOS
+from .formats import RATIOS, requested_ratio
 
 KINDS = {"poster": "营销海报", "copy": "推广文案", "video": "宣传短片"}
 ORDINAL = re.compile(
@@ -139,9 +139,8 @@ def task_input(text, options, previous=None):
         values["facts"] = "；".join(filter(None, [values.get("facts"), text]))
         if len(values["facts"]) > 400:
             raise ValueError("补充内容超过 400 字，请精简本次补充。")
-    for ratio, number in RATIOS.items():
-        if f"{number[0]}:{number[1]}" in text.replace("：", ":"):
-            values["ratio"] = ratio
+    if ratio := requested_ratio(text):
+        values["ratio"] = ratio
     values.setdefault("ratio", "story" if kind == "video" else "portrait")
     if re.search(r"(?:两|二|2)张", text):
         values["imageCount"] = 2
@@ -338,9 +337,8 @@ def revision_request(text, base):
         action = "layout"
     elif re.search(r"换个创意|换个角度", text):
         action = "revision"
-    for ratio, (w, h) in RATIOS.items():
-        if f"{w}:{h}" in text.replace("：", ":"):
-            return dict(action="ratio", base=base, ratio=ratio)
+    if ratio := requested_ratio(text):
+        return dict(action="ratio", base=base, ratio=ratio)
     return dict(
         action=action, base=base, instruction=text, duplicate="照这个再做" in text
     )

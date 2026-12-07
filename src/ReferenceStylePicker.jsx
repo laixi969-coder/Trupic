@@ -2,11 +2,13 @@ import React from "react";
 import { api } from "./ui.jsx";
 import "./reference-style.css";
 
-export default function ReferenceStylePicker({ assets, references = [], onChange, busy, perform, refresh }) {
+export default function ReferenceStylePicker({ assets, references = [], onChange, brief = "", onBrief, busy, perform, refresh }) {
   const saved = assets.filter(asset => asset.styleProfile);
   const id = references.find(ref => ref.role === "style")?.id || "";
   const selected = saved.find(asset => asset.id === id);
   const select = id => onChange(id ? [{ id, role: "style", authorized: true }] : []);
+
+  const styledBrief = brief.trim().replace(/([^。！？；])$/, "$1。") + "使用像素拼贴风格。";
 
   async function upload(event) {
     const file = event.target.files?.[0];
@@ -25,6 +27,8 @@ export default function ReferenceStylePicker({ assets, references = [], onChange
 
   return <details className="reference-style">
     <summary>海报风格参考{selected && <span> · {selected.name}</span>}</summary>
+    {onBrief && <button type="button" disabled={!!busy || brief.includes("使用像素拼贴风格。") || styledBrief.length > 1200}
+      onClick={() => onBrief(styledBrief)}>加入像素拼贴风格</button>}
     <p>沿用参考图的配色和留白，商品与文案取自本次创作。</p>
     {!!references.length && !id && <p>选用后会替换当前的配色与构图参考。</p>}
     {id && !selected && <button type="button" disabled={!!busy} onClick={() => select("")}>移除已失效的风格参考</button>}

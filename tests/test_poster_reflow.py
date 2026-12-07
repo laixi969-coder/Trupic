@@ -1,0 +1,132 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from PIL import Image
+from test_workflows import post, studio, submit_with_copy
+from server import model_poster, poster_reflow
+from server.formats import RATIOS, output_spec
+from server.agent_planner import revision_request
+from server.gallery_layout import compose
+from server.poster_recipes import RECIPES
+from server.prompt_agent import full_poster_prompt
+from server.typography import Typesetter
+from server.visual_studies import prepare, requested
+
+
+class PosterReflowTests(unittest.TestCase):
+    def test_generation_and_review_share_size_and_first_read(self):
+        for ratio in RATIOS:
+            with self.subTest(ratio=ratio):
+                plan = dict(original="给咖啡店做促销海报", profile={"name": "小店"}, subject="冰拿铁",
+                            markedDetail={"label": "玻璃杯壁的分层"}, output=output_spec("poster", ratio))
+                copy = dict(title="午后来一杯", offer="18元", terms="限周五")
+                prompt = full_poster_prompt(plan, copy)
+                review = poster_reflow.review_brief(plan, copy)
+                for phrase in (poster_reflow.FRAMING[ratio], "杯壁的分层", "先读已确认的优惠"):
+                    self.assertIn(phrase, prompt)
+                    self.assertIn(phrase, review)
+                self.assertIn("「18元」", prompt)
+
+    def test_photo_and_every_approved_word_survive_both_ratios(self):
+        root = Path("docs/research/brand-poster-comparison/reference")
+        for key, brand, headline in (
+            ("hotpot", "重庆三步梯火锅", "上三步，烫一筷"),
+            ("yogurt", "李若桃酸奶", "酸奶，嚼着喝"),
+            ("workwear", "Nike 球鞋搭马丁工装", "卷起裤脚，让鞋露脸"),
+        ):
+            path = root / (key + ".webp")
+            for pixel in (False, True):
+                plan = dict(original=brand, profile={"name": brand}, posterRecipe=RECIPES["style-editorial"])
+                if pixel:
+                    plan["original"] += "，使用像素拼贴风格。"
+                    prepare(plan, path)
+                for size in ((540, 720), (540, 540)):
+                    with self.subTest(key=key, size=size, pixel=pixel):
+                        types = Typesetter()
+                        types.audit_text = []
+                        scene, overlay, box = compose(size, plan, {"title": headline}, path, None, types)
+                        with Image.open(path) as original:
+                            expected = original.convert("RGB").resize((box[2]-box[0], box[3]-box[1]), Image.Resampling.LANCZOS)
+                        self.assertEqual(expected.tobytes(), scene.crop(box).tobytes())
+                        self.assertIsNone(overlay.getchannel("A").crop(box).getbbox())
+                        for (x, y, right, bottom), _, _, _ in types.audit_text:
+                            self.assertTrue(0 <= x < right <= size[0] and 0 <= y < bottom <= size[1])
+                        actual = "".join(row[3] for row in types.audit_text).replace(" ", "")
+                        self.assertEqual(actual, (headline + brand).replace(" ", ""))
+
+    def test_pixel_opt_in_works_without_assets_through_preview_and_quick_creation(self):
+        self.assertIsNone(requested("海报不要像素拼贴"))
+        c = studio.app.test_client()
+        request = dict(brief="给周末独立书市做海报，使用像素拼贴风格。", ratio="square")
+        preview = post(c, "preview", **request, kind="poster")
+        self.assertEqual(preview.status_code, 200, preview.json)
+        plan = preview.json["plan"]
+        self.assertEqual(plan["posterStudy"], "pixel-paper")
+        self.assertIn("方版重新安排", preview.json["fullPosterPrompt"])
+        self.assertNotIn("满版出血商业摄影", preview.json["fullPosterPrompt"])
+        with tempfile.TemporaryDirectory() as tmp:
+            scene, overlay, box = compose((540, 540), plan, {"title": "来逛书市"}, None, None, Typesetter())
+            scene.paste(overlay, mask=overlay.getchannel("A"))
+            scene.save(Path(tmp) / "poster.png")
+            self.assertIsNone(box)
+            self.assertGreater(len(scene.getcolors(540*540)), 3)
+        bundle = post(c, "creations/plan", **request, deliveryMode="image", imageCount=1)
+        self.assertTrue(bundle.json.get("ready"), bundle.json)
+        poster = next(i["spec"] for i in studio.quotes.loads(bundle.json["quote"])["items"] if i["spec"]["kind"] == "poster")
+        self.assertEqual(poster["plan"]["posterStudy"], "pixel-paper")
+        self.assertEqual(poster["plan"]["output"]["ratio"], "square")
+
+    def test_resize_of_an_existing_concept_uses_its_selected_edition_and_copy(self):
+        c = studio.app.test_client()
+        config = dict(provider="fixture", model="editor")
+        request = dict(kind="poster", brief="为周末书市做一张模型直出海报，主标题用「来逛书市」。")
+        sources = []
+
+        def draw(folder, selection, prompt, original, output):
+            folder.mkdir()
+            sources.append(original)
+            Image.new("RGB", (output["width"], output["height"]), "white").save(folder / "model-poster.png")
+
+        with patch.object(studio.pool, "submit"), patch.object(model_poster, "connection", return_value=("image", config)), patch.object(
+            model_poster, "render_draft", side_effect=draw
+        ), patch.object(model_poster, "review_words", return_value={"status": "matched", "reason": "核对定稿"}) as read:
+            quote = post(c, "preview", **request).json
+            job = submit_with_copy(c, "jobs", quote=quote["quote"], confirmed=True, confirmedCost=quote["cost"], requestKey="edition-one").json
+            studio.produce(job["id"])
+            self.assertEqual(c.get("/api/jobs/" + job["id"]).json["state"], "complete")
+            edit = revision_request("把这张 3:4 改成方版", 1)
+            resize = post(c, f"works/{job['work']}/revision-quote", **edit).json
+            self.assertEqual(edit["ratio"], "square")
+            other = post(c, f"works/{job['work']}/revise", quote=resize["quote"], confirmed=True,
+                         confirmedCost=resize["cost"], requestKey="edition-two").json
+            studio.produce(other["id"])
+            self.assertEqual(c.get("/api/jobs/" + other["id"]).json["state"], "complete")
+            self.assertNotEqual(job["work"], other["work"])
+            self.assertIsNone(sources[0])
+            self.assertEqual(sources[1].parts[-3:], (job["work"], "1", "poster.png"))
+            self.assertIsNone(read.call_args.args[1])
+            self.assertEqual(read.call_args_list[0].args[2], read.call_args_list[1].args[2])
+            with Image.open(read.call_args.args[0]) as out:
+                self.assertEqual(out.size, (1080, 1080))
+
+    def test_thumbnail_repair_is_actionable_on_a_plain_model_poster(self):
+        plan = dict(original="宣传周末书市", profile={}, output=output_spec("poster", "square", 720))
+        copy = dict(title="来逛书市", fullPosterPrompt="按原图制作。")
+        issue = "右上贴纸抢走第一眼，缩小贴纸。"
+        def draw(folder, *args):
+            folder.mkdir()
+            Image.new("RGB", (720,720), "white").save(folder / "model-poster.png")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(model_poster, "render_draft", side_effect=draw) as render, patch.object(
+            model_poster, "review_words", return_value=dict(status="matched", reason="逐字核对")
+        ), patch.object(model_poster.model, "route", return_value={"model": "test"}), patch.object(
+            model_poster.model, "routed_chat", side_effect=[({"status":"repair","reason":issue}, "test"), ({"status":"pass","reason":"先读标题。"}, "test")]
+        ) as review:
+            result = model_poster.deliver(Path(tmp), {}, plan, copy, None)
+        self.assertEqual(result["appearance"]["status"], "pass")
+        self.assertEqual(result["attempts"], 2)
+        self.assertIn(issue, render.call_args.args[2])
+        content = review.call_args.args[1][-1]["content"]
+        self.assertIn("第一眼实际落在哪里", content[0]["text"])
+        self.assertEqual(sum(item["type"] == "image_url" for item in content), 2)

@@ -1361,10 +1361,11 @@ export default function PersonalAgent({
             </div>
           )}
 
-          {!consultMode && activeKind === "poster" && (options.asset || styleRefs.length > 0) && (
+          {!consultMode && activeKind === "poster" && (options.kind === "poster" || options.asset || styleRefs.length > 0) && (
             <ReferenceStylePicker
               assets={data.assets}
               references={options.references}
+              brief={input} onBrief={setInput}
               onChange={(references) => change({ references })}
               busy={busy || !ready}
               perform={perform}

@@ -1,7 +1,7 @@
 """Interpret the brief once and compile the approved direction for each production stage."""
 
 import re
-from . import haibao, model, reference_style, wenan
+from . import haibao, model, poster_reflow, reference_style, wenan
 from .campaign import LOCKED, copy_route, offer_and_terms, separate_offer
 from .creative import METHODS, promotion_terms
 from .art_direction import PRODUCT_LIGHTS, direct, first_draft_treatment, poster_reading
@@ -99,8 +99,9 @@ def full_poster_prompt(plan, copy):
         parts = split_heading(copy["title"], recipe["typesetting"]["title"])
         face = (plan.get("design") or {}).get("titleFace") or recipe["titleFace"]
         design = art_prompt(parts, face, surface.get("relation") or recipe.get("layout", ""), paired_lead(plan, face))
-        return design + "\n合成阶段按实物、留白和所选画幅定位。以真实字体排印其余定稿：\n" + "\n".join(w for w in poster_words(plan, copy) if w != copy["title"])
+        return design + "\n" + poster_reflow.framing(plan) + "\n合成阶段按实物、留白和所选画幅定位。以真实字体排印其余定稿：\n" + "\n".join(w for w in poster_words(plan, copy) if w != copy["title"])
     brief = [f"为「{subject}」设计一张完整的中文广告海报，{ratio}，目标尺寸 {output['width']} × {output['height']}。"]
+    brief.extend((poster_reflow.framing(plan), poster_reflow.recognition(plan)))
     if plan.get("visualSource") in ("cutout", "photograph"):
         brief.append("以参考原图为准，逐处保留这款商品的轮廓、原色、部件与实物标识，光影沿原有表面延展。")
     else:
@@ -122,11 +123,12 @@ def full_poster_prompt(plan, copy):
     if plan.get("posterOutput") == "model" and not haibao.selected(plan):
         brief.append("请在输出图像中直接排印定稿汉字。主标题、正文、价格和条件都由你完成排版，成图即供商家发布。")
     archetype = wenan.poster_archetype(plan)
-    brief.append(
-        f"商业海报审美标准（{archetype['label']}）：{archetype['visualGuide']}"
-        "采用满版出血商业摄影或真实材质场景，让商品与环境光影、投影、色温自然融合；"
-        "严禁把商品照片原样贴在纯色背景矩形框里做成 PPT 或相册卡片。"
-    )
+    if plan.get("posterStudy") != "pixel-paper":
+        brief.append(
+            f"商业海报审美标准（{archetype['label']}）：{archetype['visualGuide']}"
+            "采用满版出血商业摄影或真实材质场景，让商品与环境光影、投影、色温自然融合；"
+            "严禁把商品照片原样贴在纯色背景矩形框里做成 PPT 或相册卡片。"
+        )
     if not _DISTRESSED_OPT_IN_RE.search(plan.get("original") or ""):
         brief.append(CLEAN_SCENE_DEFAULT)
     if emphasis := (copy.get("emphasis") or "").strip():
@@ -186,9 +188,10 @@ def full_poster_prompt(plan, copy):
     if copy.get("offer") and copy.get("terms"):
         brief.append("价格与适用条件相邻，在手机上能一起读清。")
     if guide and (copy.get("body") or copy.get("cta")):
-        brief.append("主标题保持第一阅读层，新增卖点靠近能证明它的商品细节。价格紧挨限制条件，行动句留在读完后的自然落点。只排定稿中已有的各项。")
+        brief.append("新增卖点靠近能证明它的商品细节。价格紧挨限制条件，行动句留在读完后的自然落点。只排定稿中已有的各项。")
     if copy.get("cta") and plan.get("posterRecipe"):
-        brief.append("让视线由主标题移到支撑收尾的商品细节，再读行动句。行动句独立成组，缩到手机宽度仍能逐字读清。")
+        brief.append("支撑收尾的商品细节自然引向行动句。行动句独立成组，缩到手机宽度仍能逐字读清。")
+    brief.append("本次阅读顺序：" + poster_reflow.reading_goal(plan, copy))
     if constraints := plan.get("promptBrief", {}).get("visualConstraints"):
         brief.append("商家要求为「" + "」「".join(constraints) + "」。")
     brief.append("依照上述参考安排摄影、字形和阅读节奏。" if style or plan.get("posterRecipe") else "由你决定摄影、构图、字形和阅读节奏。")
@@ -310,6 +313,7 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
                     "已选版式": (None if poster_guide and (plan.get("design") or {}).get("selection") == "auto"
                                     else plan.get("design")),
                     "输出规格": plan.get("output"),
+                    **({"画幅安排": poster_reflow.framing(plan)} if kind == "poster" else {}),
                     "初步分析": reading,
                     "有商品图": bool(spec["asset"]),
                     **({"同款美术指导": {k: v for k, v in plan["posterRecipe"].items()
@@ -469,6 +473,8 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
         plan["identityRegion"] = spec.get("identityRegion")
         if style := reference_style.from_plan(plan):
             visual += reference_style.direction(style)
+        if kind == "poster":
+            visual += poster_reflow.framing(plan) + poster_reflow.recognition(plan)
         prompts["image"] = visual
     if kind == "video":
         located = plan.get("markedDetail") or plan.get("sourceReview", {}).get("visualDetail")

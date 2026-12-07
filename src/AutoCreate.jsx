@@ -237,6 +237,7 @@ export default function AutoCreate({ assets, draft, patch, refresh, textRef, che
           </div>
         </div>
         {draft.kind !== "video" && <ReferenceStylePicker assets={assets} references={draft.references}
+          brief={draft.brief} onBrief={brief => patch({brief, source: "一键创作", topicId: "", reference: ""})}
           onChange={references => patch({references})} busy={busy} perform={perform} refresh={refresh} />}
         {draft.kind !== "video" && !draft.references?.some(ref => ref.role === "style") && <details className="brief-facts"><summary>添加配色或构图参考图</summary>
           <label><input type="checkbox" checked={multiAuthorized} onChange={e=>setMultiAuthorized(e.target.checked)}/> 我有权使用所选图片</label>
