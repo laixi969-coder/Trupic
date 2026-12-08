@@ -28,7 +28,7 @@ def gallery_recipes():
                                   (photo.get("surface") or {}).get("relation") or photo["layout"], lead)
         first = ("上传品牌角色原图，填写这次的场景和动作。" if style == "ipscene"
                  else "换成本店的商品和需求，可上传商品实拍图。")
-        recipes[key] = dict(id=key, group=group, name=name, category=category, image=image + "?v=9",
+        recipes[key] = dict(id=key, group=group, name=name, category=category, image=image + "?v=10",
                             brief=photo["brief"], style=style, prompt=prompt, layout=photo["layout"],
                             photoPrompt=photo_prompt, samplePrompt=sample_prompt, sampleTitle=photo["title"],
                             sampleClosing=photo["closing"], copyDirection=photo["copyDirection"], craftMethod=craft["id"], transfer=photo["transfer"],

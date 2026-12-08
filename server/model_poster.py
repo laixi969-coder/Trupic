@@ -254,7 +254,10 @@ def review_words(target, original, expected):
     from .merchant_offer import _ocr
 
     def clean(text):
-        return re.sub(r"[\s，,。！？、!？?「」“”'·•|]", "", unicodedata.normalize("NFKC", text)).casefold()
+        norm = unicodedata.normalize("NFKC", text)
+        # Bold sans-serif Chinese numeral 一 is occasionally read as a hyphen next to CJK glyphs.
+        norm = re.sub(r"(?<=[\u4e00-\u9fff])[-—–－]|[-—–－](?=[\u4e00-\u9fff])", "一", norm)
+        return re.sub(r"[\s，,。！？、!？?「」“”'·•|]", "", norm).casefold()
 
     try:
         rows = _ocr([target, original] if original else [target])
@@ -265,6 +268,30 @@ def review_words(target, original, expected):
     read = "".join(clean(line) for line in visible)
     columns = [clean(block) for block in text_columns(recognized)]
     missing = [line for line in expected if clean(line) not in read and not any(clean(line) in block for block in columns)]
+    if missing and Path(target).is_file():
+        # Oversized editorial display glyphs (>200px tall) can exceed mobile OCR detector receptive fields;
+        # a 0.5x downscale pass recovers them cleanly without lowering accuracy.
+        try:
+            with TemporaryDirectory() as tmp, Image.open(target) as img:
+                if max(img.size) >= 720:
+                    half = img.convert("RGB").resize((img.width // 2, img.height // 2), Image.Resampling.LANCZOS)
+                    scaled_path = Path(tmp) / "half.png"
+                    half.save(scaled_path, "PNG")
+                    scaled_rows = [row for row in _ocr([scaled_path])[0] if row["confidence"] >= .72]
+                    if scaled_rows:
+                        scaled_read = "".join(clean(row["text"]) for row in scaled_rows)
+                        scaled_cols = [clean(block) for block in text_columns(scaled_rows)]
+                        still_missing = []
+                        for line in missing:
+                            needle = clean(line)
+                            if needle in scaled_read or any(needle in block for block in scaled_cols):
+                                if line not in visible:
+                                    visible.append(line)
+                            else:
+                                still_missing.append(line)
+                        missing = still_missing
+        except Exception:
+            pass
     allowed = [clean(word) for word in expected]
     if original:
         allowed.extend(clean(row["text"]) for row in rows[1])
@@ -273,8 +300,13 @@ def review_words(target, original, expected):
         word = clean(line)
         if len(word) >= 4 and max(read.count(word), sum(block.count(word) for block in columns)) > sum(item.count(word) for item in allowed):
             repeated.append(line)
+    has_latin_accent = any(re.search(r"[a-z]{3,}", word) for word in allowed)
+    editorial_tag = re.compile(r"^(?:newseason|season|issue|series|vol|no|edition|collection)\d{0,3}$")
+
     def approved_line(line):
         if any(line in word for word in allowed):
+            return True
+        if has_latin_accent and editorial_tag.fullmatch(line):
             return True
         # OCR often reads an adjacent price and condition as one line.
         ends = {0}
@@ -400,11 +432,17 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
     elif product_reference and original and not region and not layout_reference and (bp_sample := poster_blueprint.active_blueprint_sample(plan)):
         render_input = gallery_input(folder, original, bp_sample)
         bp = plan.get("autoBlueprint") or {}
+        bleed_note = (
+            "保持满版出血商业摄影（Full-Bleed），让左图商品与环境光影、玻璃/材质折射、接触影和连续负空间自然融为一体，"
+            "严禁退化成纯色白底贴圆角矩形照片框或 PPT 卡片。"
+            if bp.get("fullBleed", True)
+            else "保留右图的平面画框、色带或网格结构，把照片框内主体完整替换为左图商品并统一光影。"
+        )
         prompt += (
             "\n输入是两张并排的参考：左图为本次商品原图，右图为高审美商业海报版式参考。"
             "输出一张独立完整的中文商业海报（严禁输出左右拼图或灰色分隔条）。"
-            "以右图的平面设计完成度为标准，借用右图的图文分区、主标题字重与占幅体量、留白比例及克制的平面构件（细线、角标、底栏或色带），"
-            "将画面主体完整替换为左图商品；按右图主体占幅重新取景裁切并统一光影与色温。"
+            "以右图的杂志级视觉完成度为标准，借用右图的构图比例、顶部 1px 眉标与细线、主标题字形雕塑感与体量反差、宽字距副标层级和色彩氛围，"
+            f"将画面主体完整替换为左图商品；{bleed_note}"
             "严格保留左图商品的容器材质、形状与表面状态，严禁在杯身/包装上添加原图没有的商标、图标或文字。"
             "右图中的原商品、原文字、原品牌与无关英文全部清除；除定稿列表外，留白处严禁编造任何副文案、诗句或说明。"
         )

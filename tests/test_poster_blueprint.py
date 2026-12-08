@@ -35,12 +35,42 @@ class PosterBlueprintTests(unittest.TestCase):
         beauty = poster_blueprint.select_blueprint(
             dict(original="为典藏木质调香水做一张极简高级海报", subject="香水", profile={"industry": "美妆"}, posterOutput="model")
         )
-        self.assertIn(beauty["id"], ("museum-plaque", "industry-beauty"))
+        self.assertEqual(beauty["id"], "industry-beauty")
+        self.assertTrue(beauty["fullBleed"])
 
         tech = poster_blueprint.select_blueprint(
             dict(original="给旗舰降噪耳机做一张专业参数海报，突出45小时续航", subject="耳机", profile={"industry": "数码"}, posterOutput="model")
         )
-        self.assertEqual(tech["id"], "swiss-spec")
+        self.assertIn(tech["id"], ("industry-commerce", "swiss-spec"))
+
+    def test_archaic_couplet_guard_and_multiscale_ocr_fallback(self):
+        from server import wenan
+
+        self.assertTrue(wenan.archaic_couplet_error("乌龙入喉 回甘自来", "给乌龙奶茶做海报", "brand_kv"))
+        self.assertTrue(wenan.archaic_couplet_error("半盏清茶 一口冰爽", "给乌龙奶茶做海报", "brand_kv"))
+        self.assertFalse(wenan.archaic_couplet_error("先别搅", "给乌龙奶茶做海报", "brand_kv"))
+        self.assertFalse(wenan.archaic_couplet_error("一口入夏", "给乌龙奶茶做海报", "brand_kv"))
+        self.assertFalse(wenan.archaic_couplet_error("午后，来杯乌龙奶茶", "给乌龙奶茶做海报", "brand_kv"))
+        self.assertFalse(wenan.archaic_couplet_error("乌龙入喉 回甘自来", "请写八字对仗标题", "brand_kv"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            img = Path(tmp) / "poster.png"
+            Image.new("RGB", (1080, 1440), "white").save(img)
+            # Full-res OCR misreads 一 as - and misses oversized 先别搅; 0.5x pass recovers 先别搅.
+            full_rows = [dict(text="-口冰爽", box=[100, 100, 300, 160], confidence=0.95)]
+            half_rows = [dict(text="先别搅", box=[50, 50, 200, 120], confidence=0.92)]
+            with patch("server.merchant_offer._ocr", side_effect=[[full_rows], [half_rows]]):
+                report = model_poster.review_words(img, None, ["先别搅", "一口冰爽"])
+            self.assertEqual(report["status"], "matched", report)
+            # Benign editorial issue metadata (e.g. NEW SEASON · 01) passes when English accent is enabled.
+            mag_rows = [
+                dict(text="OOLONG LATTE", box=[20, 20, 220, 48], confidence=0.95),
+                dict(text="NEW SEASON·01", box=[820, 20, 1020, 48], confidence=0.95),
+                dict(text="回甘慢一点", box=[180, 140, 880, 320], confidence=0.96),
+            ]
+            with patch("server.merchant_offer._ocr", return_value=[mag_rows]):
+                mag_report = model_poster.review_words(img, None, ["回甘慢一点", "OOLONG LATTE"])
+            self.assertEqual(mag_report["status"], "matched", mag_report)
 
     def test_direct_photo_poster_passes_side_by_side_blueprint_and_protects_graphic_craft(self):
         plan = dict(

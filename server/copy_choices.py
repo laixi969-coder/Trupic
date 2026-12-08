@@ -210,17 +210,20 @@ def write_options(spec, tenant, previous=()):
     exchange_required = creative_title and bool(re.search(r"接话|怎么回|对话|一问一答", plan["original"]))
     single_price = re.fullmatch(r"\d+(?:\.\d+)?元", (base["offer"] or "").strip())
     fields = ("title", "body", "cta", "visualIdea", "emphasis", "englishAccent")
+    bp = plan.get("autoBlueprint") or {}
+    full_bleed = not plan.get("posterRecipe") and (not bp or bp.get("fullBleed", True))
     visual_idea_guide = (
-        "visualIdea 用一句话说明拍摄光影、主体取景和色温怎样配合本次版式结构承接这句文案。"
-        if plan.get("autoBlueprint") or plan.get("posterRecipe")
-        else "visualIdea 用一句话说明满版商业摄影的构图、光影与负空间怎样承接这句文案（严禁纯色纸底贴方框图）。"
+        "visualIdea 用一句话说明满版商业摄影的构图、光影与负空间怎样承接这句文案（严禁纯色纸底贴矩形方框图）。"
+        if full_bleed
+        else "visualIdea 用一句话说明拍摄光影、主体取景和色温怎样配合本次版式结构承接这句文案。"
     )
     task = (
         '返回 JSON {"options":[{"title":"","body":"","cta":"","visualIdea":"","emphasis":"","englishAccent":""}]}。'
         "按本次海报原型写三种有区别的商业候选。指定标题逐字沿用，用正文或画面区分。"
+        "brand_kv 主标题务必采用 2–6 字锐利现代口语（如「先别搅」「弯道见」「换一副眼光」「一口入夏」），严禁写成老茶馆八字四四对仗或古风骈文。"
         + visual_idea_guide +
         "emphasis 标出 title 里最值得放大或撞色的 2–4 个核心字（无须强调可留空）。"
-        "englishAccent 给一句极简英文刊头或品类词作杂志排版点缀（如 MATCHA LATTE / NEW SEASON，不得编造品牌名或卖点，不适用可留空）。"
+        "englishAccent 给一句极简英文刊头或品类词作杂志排版点缀（如 FIRST POUR / OOLONG LATTE / NEW SEASON，不得编造品牌名或卖点，不适用可留空）。"
         "逐字核对商品名、价格、适用条件和指定入口。"
     ) + wenan.POSTER_HEADINGS
     if exchange_required:
@@ -325,6 +328,9 @@ def write_options(spec, tenant, previous=()):
                 ):
                     continue
                 if error := wenan.cliche_error(f"{title} {body} {cta}", plan["original"]):
+                    draft_error = error
+                    continue
+                if not locked and (error := wenan.archaic_couplet_error(title, plan["original"], archetype["id"])):
                     draft_error = error
                     continue
                 if creative_title and (error := wenan.broadcast_error(title, plan["original"])):

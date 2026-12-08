@@ -33,10 +33,10 @@ POSTER_ARCHETYPES = {
     "brand_kv": {
         "id": "brand_kv",
         "label": "品牌氛围 KV",
-        "titleBudget": "2–8 字极简有力，不强行用逗号拆成两句",
+        "titleBudget": "2–6 字现代口语极简主张（如「先别搅」「弯道见」「换一副眼光」「一口入夏」），不强行拆成两句，严禁四字成语对仗或古风骈文",
         "requireCta": False,
-        "copyGuide": "视觉占 85%+，文字只补画面之外的欲望、情绪或态度；禁止复述照片可见形状或出观察提问题；无明确商业入口时 cta 留空。",
-        "visualGuide": "Pinterest 杂志级满版商业摄影（Full-Bleed），棚拍定向光影与材质特写铺满画幅，利用自然负空间安排大号主标题与极简英文/品牌点缀，严禁纯色纸底贴矩形方框图。",
+        "copyGuide": "视觉占 85%+，文字只补画面之外的欲望、动作或态度；用锐利克制的现代口语，严禁八字四四对仗或老茶馆古风腔（如「XX入喉 XX自来」「半盏XX」「暑气全消」）；可配 1 行克制的真实原料/风味短副标（无依据可留空）；禁止复述照片可见形状或出观察提问题；无明确商业入口时 cta 留空。",
+        "visualGuide": "Pinterest 杂志级满版商业摄影（Full-Bleed），棚拍定向光影与材质特写铺满画幅，顶部 1px 极细杂志眉标配特大雕塑感宋体/黑体主标题与宽字距短副标，严禁纯色纸底贴矩形方框图。",
     },
     "product_feature": {
         "id": "product_feature",
@@ -97,7 +97,11 @@ POSTER_FIELD_LIMIT = 360
 
 
 AI_CLICHE = re.compile(
-    r"匠心打造|震撼来袭|重磅来袭|不容错过|极致体验|重新定义|引领潮流|开启.{0,8}之旅|解锁.{0,8}新体验|绝绝子|天花板|闭眼冲|颜值爆表|治愈瞬间|精彩呈现"
+    r"匠心打造|震撼来袭|重磅来袭|不容错过|极致体验|重新定义|引领潮流|开启.{0,8}之旅|解锁.{0,8}新体验|绝绝子|天花板|闭眼冲|颜值爆表|治愈瞬间|精彩呈现|唇齿留香|沁人心脾|回味无穷|味蕾盛宴|茶香透骨|暑气全消"
+)
+
+ARCHAIC_COUPLET = re.compile(
+    r"^[\u4e00-\u9fff]{4}[\s，,·]+[\u4e00-\u9fff]{4}$"
 )
 
 BROADCAST_CLICHE = re.compile(
@@ -110,7 +114,20 @@ def cliche_error(text, brief=""):
     for match in AI_CLICHE.finditer(text or ""):
         phrase = match.group(0)
         if phrase not in (brief or ""):
-            return f"避免空泛AI套话「{phrase}」，请用具体画面、动作或真实卖点表达"
+            return f"避免空泛或陈旧套话「{phrase}」，请用锋利现代的口语动作或真实卖点表达"
+    return ""
+
+
+def archaic_couplet_error(title, brief="", archetype_id="brand_kv"):
+    """Reject stale 4+4 pseudo-classical couplet headlines on brand_kv posters unless requested."""
+    clean_title = (title or "").strip()
+    if (
+        archetype_id == "brand_kv"
+        and ARCHAIC_COUPLET.fullmatch(clean_title)
+        and clean_title not in (brief or "")
+        and not re.search(r"对仗|古风|诗词|对联|八字|四字", brief or "")
+    ):
+        return f"主标题「{clean_title}」偏陈旧八字对仗腔，请改写为 2–6 字现代口语极简主张（如「先别搅」「弯道见」「一口入夏」）"
     return ""
 
 
