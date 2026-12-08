@@ -67,6 +67,25 @@ def gallery_reference(plan):
     return None
 
 
+def gallery_input(folder, product, sample):
+    """Give single-image edit providers both references without cropping either."""
+    panels = []
+    for path in (product, sample):
+        with Image.open(path) as image:
+            panel = ImageOps.exif_transpose(image).convert("RGB")
+            panel.thumbnail((850, 1100), Image.Resampling.LANCZOS)
+            panels.append(panel)
+    left, right = panels
+    gutter = 24
+    sheet = Image.new("RGB", (left.width + gutter + right.width, max(left.height, right.height)), "#888888")
+    sheet.paste(left, (0, (sheet.height - left.height) // 2))
+    sheet.paste(right, (left.width + gutter, (sheet.height - right.height) // 2))
+    digest = hashlib.sha256(sheet.tobytes()).hexdigest()[:16]
+    path = folder / f"gallery-input-{digest}.png"
+    sheet.save(path)
+    return path
+
+
 def plan_draft(spec):
     plan = spec["plan"]
     if spec["kind"] != "poster" or plan.get("moment"):
@@ -297,6 +316,9 @@ def review_appearance(target, original, method):
     content = [{"type": "text", "text": method["visual"] + "\n复核重点为" + method["qa"]}]
     if original:
         content.extend(source_images(original, None))
+    if sample := method.get("gallerySample"):
+        with Image.open(sample) as image:
+            content.extend(image_message("商家选定的版式样张，核对大标题、图文比例和装饰位置", image))
     with Image.open(target) as image:
         if method.get("thumbnailReview"):
             preview = image.copy()
@@ -323,7 +345,7 @@ def review_appearance(target, original, method):
         return dict(status="unavailable", reason=model.vision_failure_message(exc))
 
 
-def deliver(folder, selection, plan, copy, original, *, region=None, layout_reference=False):
+def deliver(folder, selection, plan, copy, original, *, region=None, layout_reference=False, product_reference=True):
     """Use one repair pass for observed lettering or visual defects in the model export."""
     prompt, output = copy["fullPosterPrompt"], plan["output"]
     words = poster_words(plan, copy)
@@ -356,11 +378,25 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
     if not region:
         review_spec["qa"] += " " + review_brief(plan, copy)
         review_spec["thumbnailReview"] = True
+    from .poster_recipes import merchant_model_sample
+    render_input = original
+    if product_reference and original and not region and not layout_reference and (sample := merchant_model_sample(plan)):
+        render_input = gallery_input(folder, original, sample)
+        prompt += (
+            "\n输入是两张并排的参考：左图为商品原图，右图为商家选定的成品样张。"
+            "输出一张独立海报。以右图为版式底稿，把其中的商品替换为左图商品。"
+            "先看右图商品占照片框的宽度和高度，按相近比例为新商品取景；裁去多余环境，保留实物细节。"
+            "依样张的字重、字面大小和对齐线排入定稿。保留实物表面，禁止添加原商品没有的标识。"
+        )
+        review_spec.update(gallerySample=sample, visual=plan["original"],
+                           qa="对照商品原图核对实物与包装，检查有无虚构商标；再对照样张核对主体在照片框内的占比、标题的字重、主次与分区。"
+                              "忽略因文案替换、省略未提供的信息及适配画幅产生的差别。明显丢失样张的主要视觉特征时返修。")
+    draft_prompt = prompt
     attempts = []
     for pass_name in ("draft", "repair"):
         stage = folder / ("model-" + pass_name)
         try:
-            render_draft(stage, selection, prompt, original, output)
+            render_draft(stage, selection, prompt, render_input, output)
         except atlas_image.PendingImage:
             raise
         except (OSError, ValueError):
@@ -391,7 +427,7 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
         attempts.append(report)
         if not corrections:
             break
-        prompt = copy["fullPosterPrompt"] + "\n返修要求：" + "\n".join(corrections)
+        prompt = draft_prompt + "\n返修要求：" + "\n".join(corrections)
     def outstanding(index):
         attempt = attempts[index]
         visual = attempt.get("appearance", {}).get("status")
@@ -410,12 +446,12 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
     return result
 
 
-def deliver_primary(folder, plan, copy, reference, edit=None, *, layout_reference=False):
+def deliver_primary(folder, plan, copy, reference, edit=None, *, layout_reference=False, product_reference=True):
     """Make the reviewed model raster the preview, download and archive master."""
     selection = plan.get("modelPoster")
     if not selection:
         raise ValueError("这张海报需要图像模型，请重新获取制作报价。")
-    report = deliver(folder, selection, plan, copy, reference, region=edit["box"] if edit else None, layout_reference=layout_reference)
+    report = deliver(folder, selection, plan, copy, reference, region=edit["box"] if edit else None, layout_reference=layout_reference, product_reference=product_reference)
     appearance = report.get("appearance") or {}
     issues = []
     if report["status"] != "matched":

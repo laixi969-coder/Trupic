@@ -81,6 +81,9 @@ def poster_words(plan, copy):
         brand = None
     body = copy.get("posterDeck", copy.get("body")) or ""
     words = [brand, copy.get("title"), *body.splitlines(), *separate_offer(copy), copy.get("cta")]
+    from .poster_recipes import merchant_model_sample
+    if copy.get("englishAccent") and merchant_model_sample(plan) and not wenan.only_headline(plan) and not re.search(r"(?:不加|不用|不要|无需|禁止)[^。；]{0,16}英文", brief):
+        words.append(copy["englishAccent"])
     return list(dict.fromkeys(filter(None, words)))
 
 
@@ -101,6 +104,33 @@ def full_poster_prompt(plan, copy):
         design = art_prompt(parts, face, surface.get("relation") or recipe.get("layout", ""), paired_lead(plan, face))
         return design + "\n" + poster_reflow.framing(plan) + "\n合成阶段按实物、留白和所选画幅定位。以真实字体排印其余定稿：\n" + "\n".join(w for w in poster_words(plan, copy) if w != copy["title"])
     brief = [f"为「{subject}」设计一张完整的中文广告海报，{ratio}，目标尺寸 {output['width']} × {output['height']}。"]
+    from .poster_recipes import merchant_model_sample
+    if merchant_model_sample(plan):
+        brief.extend((
+            "按商家选中的成品样张做同款，保留标题字重、相对字号、照片与留白的占比、分区和强调色。"
+            "商品的外形、材质、原色、包装与可辨标识依据本次商品图。"
+            "缩放或裁切照片时保留商品的辨识特征。将样张的文案区域按本次字数重新排布。",
+            "商家要求：" + plan["original"],
+            plan.get("revisionInstruction") or "",
+            reference_style.direction(style) if (style := reference_style.from_plan(plan)) else "",
+        ))
+        if color := (plan.get("brandKit") or {}).get("color"):
+            brief.append("商家品牌色：" + color)
+        if copy.get("offer") and copy.get("terms"):
+            brief.append("价格紧邻适用条件，在手机上能一起读清。")
+        if idea := copy.get("visualIdea"):
+            brief.append("取景与用光可参考本次选稿，图文分区仍沿用样张：" + idea)
+        if emphasis := copy.get("emphasis"):
+            brief.append("在标题中强调「" + emphasis + "」。")
+        if not copy.get("cta"):
+            brief.append("未提供行动句的区域克制留白。")
+        if face := plan.get("titleTypeface"):
+            brief.append(type_guidance(face, None))
+        if brand := plan.get("brandType"):
+            brief.append("指定品牌字体：" + brand["name"])
+        brief.append("顾客可见的文字仅用以下定稿，每项只排一次。样张中的原商品、价格、品牌、英文与宣传语不要带入。\n"
+                     + "\n".join("「" + word + "」" for word in poster_words(plan, copy)))
+        return "\n".join(filter(None, brief))
     brief.extend((poster_reflow.framing(plan), poster_reflow.recognition(plan)))
     if plan.get("visualSource") in ("cutout", "photograph"):
         brief.append("以参考原图为准，逐处保留这款商品的轮廓、原色、部件与实物标识，光影沿原有表面延展。")

@@ -377,7 +377,8 @@ class GalleryTests(TestCase):
             preview = res.json
         spec = studio.quotes.loads(preview["quote"])["spec"]
         self.assertEqual(spec["plan"]["posterOutput"], "model")
-        self.assertIn("满版出血商业摄影", preview["fullPosterPrompt"])
+        self.assertIn("商家选中的成品样张", preview["fullPosterPrompt"])
+        self.assertNotIn("满版出血商业摄影", preview["fullPosterPrompt"])
         replies = [
             dict(title="先别搅", body="宇治初摘抹茶", cta="", visualIdea="满版微距侧逆光，呈现深绿抹茶坠入厚乳的云雾感。",
                  emphasis="别搅", englishAccent="FIRST POUR"),

@@ -8,6 +8,20 @@ from .formats import RATIOS, output_spec
 from .prompt_agent import optimize
 
 
+def change_picture(spec, cp, keep_sample):
+    from .poster_recipes import merchant_model_sample
+    plan = spec["plan"]
+    if spec["kind"] == "copy":
+        raise ValueError("纯文案作品无需换图。")
+    if keep_sample and merchant_model_sample(plan):
+        plan["revisionInstruction"] = "沿用选定样张的图文分区和标题层级，重新安排商品取景与局部细节。"
+        return
+    plan.pop("posterRecipe", None)
+    design = layout_alternative(plan, cp, spec["kind"])
+    plan["design"] = {k: v for k, v in design.items() if k not in ("buttonLabel", "layoutIntent")}
+    plan["layoutOverride"] = True
+
+
 def short_options(cp):
     sentences = [
         s.strip() for s in re.split(r"(?<=[。！？；])|\n", cp["body"]) if s.strip()
@@ -82,11 +96,7 @@ def edit_request(spec, cp, instruction, field):
                     plan[k] = replace(plan[k])
             cp.pop("fullPosterPrompt", None)
         elif clause in ("换一张", "换个画面", "换版式"):
-            if spec["kind"] == "copy":
-                raise ValueError("纯文案无法换图。")
-            plan.pop("posterRecipe", None)
-            plan["design"] = layout_alternative(plan, cp, spec["kind"])
-            plan["layoutOverride"] = True
+            change_picture(spec, cp, keep_sample=clause != "换版式")
         else:
             match = re.fullmatch(
                 r"(?:把|将)?(主标题|副标题|三级标题|标题|正文|行动句)(?:改为|改成|换成)[：:]?(.+)", clause
@@ -176,14 +186,7 @@ def prepare(spec, cp, action, ratio=None, option=0, instruction=None, field=None
             raise ValueError("请选择海报作品。")
         validate(region, instruction, cp.get("protectedAreas",[]))
     elif action in ("layout", "image"):
-        if spec["kind"] == "copy":
-            raise ValueError("纯文案作品无需换图。")
-        plan.pop("posterRecipe", None)
-        design = layout_alternative(plan, cp, spec["kind"])
-        plan["design"] = {
-            k: v for k, v in design.items() if k not in ("buttonLabel", "layoutIntent")
-        }
-        plan["layoutOverride"] = True
+        change_picture(spec, cp, keep_sample=action == "image")
     elif action == "ratio":
         if ratio not in RATIOS or ratio == spec["ratio"] or spec["kind"] == "copy":
             raise ValueError("请选择其他画幅。")

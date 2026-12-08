@@ -9,7 +9,7 @@ from server import model_poster, poster_reflow
 from server.formats import RATIOS, output_spec
 from server.agent_planner import revision_request
 from server.gallery_layout import compose
-from server.poster_recipes import RECIPES
+from server.poster_recipes import RECIPES, merchant_model_sample
 from server.prompt_agent import full_poster_prompt
 from server.typography import Typesetter
 from server.visual_studies import prepare, requested
@@ -110,6 +110,40 @@ class PosterReflowTests(unittest.TestCase):
             self.assertEqual(read.call_args_list[0].args[2], read.call_args_list[1].args[2])
             with Image.open(read.call_args.args[0]) as out:
                 self.assertEqual(out.size, (1080, 1080))
+
+    def test_selected_gallery_image_reaches_generation_repair_and_review(self):
+        from server.revisions import change_picture
+        recipe = RECIPES["industry-tea"]
+        plan = dict(original="按样张做一张奶茶海报", profile={}, output=output_spec("poster", "portrait", 720),
+                    posterOutput="model", visualSource="photograph", posterRecipe=recipe)
+        copy = dict(title="午后来杯茶", fullPosterPrompt="沿用样张")
+        change_picture(dict(kind="poster", plan=plan), copy, keep_sample=True)
+        sample = merchant_model_sample(plan)
+        self.assertEqual(sample.name, "industry-tea.webp")
+
+        def render(stage, selection, prompt, combined, output):
+            with Image.open(combined) as sheet:
+                self.assertEqual(sheet.getpixel((10, sheet.height // 2)), (80, 40, 20))
+                with Image.open(sample) as cover:
+                    cover.thumbnail((850, 1100), Image.Resampling.LANCZOS)
+                    self.assertEqual(sheet.getpixel((sheet.width - 10, 10)), cover.convert("RGB").getpixel((cover.width - 10, 10)))
+            stage.mkdir()
+            Image.new("RGB", (540, 720)).save(stage / "model-poster.png")
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(model_poster, "render_draft", side_effect=render) as draws, patch.object(
+            model_poster, "review_words", return_value=dict(status="matched", reason="文案一致")
+        ), patch.object(model_poster.model, "route", return_value={"model": "test"}), patch.object(
+            model_poster.model, "routed_chat", side_effect=[({"status":"repair","reason":"字重不符"}, "test"), ({"status":"pass","reason":"字重与分区一致"}, "test")]
+        ) as checked:
+            product = Path(tmp) / "original.png"
+            Image.new("RGB", (120, 180), (80, 40, 20)).save(product)
+            result = model_poster.deliver(Path(tmp), {}, plan, copy, product)
+        self.assertEqual(result["attempts"], 2)
+        self.assertIn("左图为商品原图", draws.call_args.args[2])
+        self.assertIn("字重不符", draws.call_args.args[2])
+        content = checked.call_args.args[1][-1]["content"]
+        self.assertEqual(sum(v["type"] == "image_url" for v in content), 4)
+        self.assertIsNone(merchant_model_sample({**plan, "posterRecipe": {"id": "style-editorial"}}))
 
     def test_thumbnail_repair_is_actionable_on_a_plain_model_poster(self):
         plan = dict(original="宣传周末书市", profile={}, output=output_spec("poster", "square", 720))

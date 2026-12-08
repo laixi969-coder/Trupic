@@ -1,6 +1,7 @@
 """Built-in gallery examples and the visual directions used to produce a new poster."""
 
 import re
+from pathlib import Path
 
 from .creative import CASES
 from .design import GALLERY, STYLES, industry_examples, visual_requests
@@ -77,6 +78,18 @@ def selected_recipe(key):
     if not isinstance(key, str) or key not in RECIPES:
         raise ValueError("找不到这张海报样张，请重新选择。")
     return RECIPES[key]
+
+
+def merchant_model_sample(plan):
+    """Resolve the same published artwork the merchant selected, including saved plans."""
+    if plan.get("posterOutput") != "model" or plan.get("visualSource") not in ("photograph", "cutout"):
+        return None
+    recipe = plan.get("posterRecipe") or {}
+    # Automatically chosen study scaffolds have an id but no gallery craft method.
+    if recipe.get("craftMethod") and (sample := RECIPES.get(recipe.get("id"))):
+        name = sample["image"].partition("?")[0].lstrip("/")
+        return Path(__file__).resolve().parents[1] / "public" / name
+    return None
 
 
 def matches_subject(recipe, text):

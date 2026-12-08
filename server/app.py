@@ -1369,7 +1369,8 @@ def produce_job(id):
                 reference = DATA / t / "works" / edit["work"] / str(edit["version"]) / "poster.png"
                 cp["fullPosterPrompt"] += (f"\n只修改原海报归一化坐标 {edit['box']} 范围内的背景，"
                                            + edit["instruction"] + "。保持画幅和全部文字位置。")
-            checks, visual = model_poster.deliver_primary(dest, p, cp, reference, edit, layout_reference=bool(s.get("ratioReference")))
+            checks, visual = model_poster.deliver_primary(dest, p, cp, reference, edit, layout_reference=bool(s.get("ratioReference")),
+                                                        product_reference=bool(ap and not s.get("posterCopySource")))
             with db(True) as c:
                 c.execute("UPDATE job SET visual_review=? WHERE id=?", (dump(visual), id))
             if visual["status"] == "blocked":
