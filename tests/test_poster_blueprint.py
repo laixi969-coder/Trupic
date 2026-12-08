@@ -190,6 +190,57 @@ class PosterBlueprintTests(unittest.TestCase):
             self.assertEqual(len(bps), 2)
             self.assertNotEqual(bps[0], bps[1])
 
+    def test_hiccai_wenan_copy_options_receive_auto_blueprint_direction(self):
+        from server import wenan
+
+        client = studio.app.test_client()
+        cfg = dict(provider="test", model="gpt-image-1", url="https://model.example/v1/images/generations", key="")
+        empty = dict(provider="", model="", url="", key="")
+        with patch.object(model_poster, "connection", return_value=("image", cfg)), patch.object(
+            model, "engine_name", return_value=""
+        ):
+            preview = post(
+                client, "preview", kind="poster", brief="给冰乌龙奶茶做一张下午茶上新海报，突出清爽回甘的口感。"
+            ).json
+        bp = preview["plan"]["autoBlueprint"]
+        self.assertIn(poster_blueprint.BY_ID[bp["id"]]["copyDirection"], preview["plan"]["promptBrief"]["prompts"]["copy"])
+
+        replies = [
+            dict(
+                title="先别急，让茶香慢慢落",
+                body="",
+                cta="",
+                visualIdea="暖午后窗光侧打透明杯壁，冰块与奶纹清晰分层。",
+                emphasis="茶香",
+                englishAccent="OOLONG TEA",
+            ),
+            dict(
+                title="一口清爽，把午后拉长",
+                body="",
+                cta="",
+                visualIdea="浅燕麦台面配柔光折射，留出顶部暖白大字区。",
+                emphasis="清爽",
+                englishAccent="AFTERNOON BREW",
+            ),
+        ]
+        with patch.object(
+            model, "route", side_effect=lambda kind: {"provider": "fixture", "model": "writer"} if kind == "text" else empty
+        ), patch.object(
+            model, "ask", side_effect=[({"options": replies}, "writer"), ({"approved": [0, 1]}, "reviewer")]
+        ) as asked:
+            res = post(client, "copy-options", quote=preview["quote"])
+        self.assertEqual(res.status_code, 200, res.json)
+        self.assertEqual(len(res.json["options"]), 2)
+        self.assertIn(wenan.CORE, asked.call_args_list[0].args[0])
+        payload = asked.call_args_list[0].args[1]
+        self.assertEqual(payload["自动匹配版式创意参考"]["版式名称"], bp["name"])
+        self.assertEqual(payload["自动匹配版式创意参考"]["文案切口"], poster_blueprint.BY_ID[bp["id"]]["copyDirection"])
+        for opt in res.json["options"]:
+            self.assertIn(opt["title"], opt["fullPosterPrompt"])
+            self.assertIn(opt["englishAccent"], opt["fullPosterPrompt"])
+            proof = studio.quotes.loads(opt["token"], salt="trupic-copy-choice")["draft"]
+            self.assertEqual(proof["writingSkill"]["name"], "hiccai-wenan")
+
 
 if __name__ == "__main__":
     unittest.main()

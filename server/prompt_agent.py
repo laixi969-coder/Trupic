@@ -527,6 +527,8 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
     prompts = {"copy": copy}
     if direction := plan.get("posterRecipe", {}).get("copyDirection"):
         prompts["copy"] += "同款文案切口：" + direction + "。按本店商品重写，保留商家指定的定稿。"
+    elif bp_dir := (plan.get("autoBlueprint") or {}).get("copyDirection"):
+        prompts["copy"] += "匹配版式文案切口：" + bp_dir + "保留商家指定的定稿。"
     if kind != "copy":
         out = plan.get("output") or {}
         art_direction = direct(plan, reading["style"], product, reading["focus"])

@@ -99,6 +99,12 @@ def write_options(spec, tenant, previous=()):
             "文案切口": recipe.get("copyDirection") or "从本店商品可确认的一个细节写出顾客的动作。",
             "图文关系": recipe.get("layout") or recipe["prompt"],
         }
+    elif bp := plan.get("autoBlueprint"):
+        inputs["自动匹配版式创意参考"] = {
+            "版式名称": bp.get("name", ""),
+            "文案切口": bp.get("copyDirection") or "围绕商品真实口感、体验或场景写精炼有记忆点的商业主标题。",
+            "图文结构": bp.get("structure", ""),
+        }
     if (plan.get("sourceReview") or {}).get("sampleCopyFits") is False:
         inputs["实拍换款"] = "样张里的物件或细节已经改变。依据本次原图观察重新写标题与收尾，沿用样张的阅读节奏。"
     if method := plan.get("skillPlan", {}).get("commercialVisuals"):
@@ -204,10 +210,15 @@ def write_options(spec, tenant, previous=()):
     exchange_required = creative_title and bool(re.search(r"接话|怎么回|对话|一问一答", plan["original"]))
     single_price = re.fullmatch(r"\d+(?:\.\d+)?元", (base["offer"] or "").strip())
     fields = ("title", "body", "cta", "visualIdea", "emphasis", "englishAccent")
+    visual_idea_guide = (
+        "visualIdea 用一句话说明拍摄光影、主体取景和色温怎样配合本次版式结构承接这句文案。"
+        if plan.get("autoBlueprint") or plan.get("posterRecipe")
+        else "visualIdea 用一句话说明满版商业摄影的构图、光影与负空间怎样承接这句文案（严禁纯色纸底贴方框图）。"
+    )
     task = (
         '返回 JSON {"options":[{"title":"","body":"","cta":"","visualIdea":"","emphasis":"","englishAccent":""}]}。'
         "按本次海报原型写三种有区别的商业候选。指定标题逐字沿用，用正文或画面区分。"
-        "visualIdea 用一句话说明满版商业摄影的构图、光影与负空间怎样承接这句文案（严禁纯色纸底贴方框图）。"
+        + visual_idea_guide +
         "emphasis 标出 title 里最值得放大或撞色的 2–4 个核心字（无须强调可留空）。"
         "englishAccent 给一句极简英文刊头或品类词作杂志排版点缀（如 MATCHA LATTE / NEW SEASON，不得编造品牌名或卖点，不适用可留空）。"
         "逐字核对商品名、价格、适用条件和指定入口。"
