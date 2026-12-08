@@ -156,6 +156,8 @@ def plan_draft(spec):
     plan["modelPoster"] = dict(channel=channel, provider=cfg["provider"], model=cfg["model"])
     if primary:
         plan["posterOutput"] = "model"
+        from . import poster_blueprint
+        poster_blueprint.ensure_blueprint(plan)
 
 
 def render_draft(folder, selection, prompt, original, output):
@@ -317,8 +319,9 @@ def review_appearance(target, original, method):
     if original:
         content.extend(source_images(original, None))
     if sample := method.get("gallerySample"):
+        sample_label = method.get("gallerySampleLabel") or "商家选定的版式样张，核对大标题、图文比例和装饰位置"
         with Image.open(sample) as image:
-            content.extend(image_message("商家选定的版式样张，核对大标题、图文比例和装饰位置", image))
+            content.extend(image_message(sample_label, image))
     with Image.open(target) as image:
         if method.get("thumbnailReview"):
             preview = image.copy()
@@ -327,7 +330,9 @@ def review_appearance(target, original, method):
         content.extend(image_message("本次模型海报成图", image))
     task = ("对照原图与海报，沿商品轮廓逐段核对零部件、孔位与标记的数量、形状和位置。允许背景、取景和光线变化。"
             if original else "这是依简报制作的概念海报。根据可见的主体、光影与文字位置审核构图。")
-    task += ("直接说明画面中看得见的依据，省去内部方法名称和出处。有确切偏差时返回 repair，reason 点明位置、依据和应调整的外观。"
+    task += ("分割线、取景角标、色带、留白画框、排版装饰以及简报明确指定的贴纸或视觉元素均属正当平面设计构件，"
+             "只要未遮挡商品识别特征或妨碍读字，不得以「多余装饰」为由要求移除。"
+             "直接说明画面中看得见的依据，省去内部方法名称和出处。有确切偏差时返回 repair，reason 点明位置、依据和应调整的外观。"
              '通过时返回 pass 并描述所见。顾客看到的文字已另行核对。只返回一个 JSON 对象，格式为 {"status":"pass 或 repair","reason":"中文观察"}。')
     messages = [{"role": "system", "content": task}, {"role": "user", "content": content}]
     settings = review_schema(cfg, "status") if compact_local_vision(cfg) else cfg
@@ -378,6 +383,7 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
     if not region:
         review_spec["qa"] += " " + review_brief(plan, copy)
         review_spec["thumbnailReview"] = True
+    from . import poster_blueprint
     from .poster_recipes import merchant_model_sample
     render_input = original
     if product_reference and original and not region and not layout_reference and (sample := merchant_model_sample(plan)):
@@ -391,6 +397,25 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
         review_spec.update(gallerySample=sample, visual=plan["original"],
                            qa="对照商品原图核对实物与包装，检查有无虚构商标；再对照样张核对主体在照片框内的占比、标题的字重、主次与分区。"
                               "忽略因文案替换、省略未提供的信息及适配画幅产生的差别。明显丢失样张的主要视觉特征时返修。")
+    elif product_reference and original and not region and not layout_reference and (bp_sample := poster_blueprint.active_blueprint_sample(plan)):
+        render_input = gallery_input(folder, original, bp_sample)
+        bp = plan.get("autoBlueprint") or {}
+        prompt += (
+            "\n输入是两张并排的参考：左图为本次商品原图，右图为高审美商业海报版式参考。"
+            "输出一张独立完整的中文商业海报（严禁输出左右拼图或灰色分隔条）。"
+            "以右图的平面设计完成度为标准，借用右图的图文分区、主标题字重与占幅体量、留白比例及克制的平面构件（细线、角标、底栏或色带），"
+            "将画面主体完整替换为左图商品；按右图主体占幅重新取景裁切并统一光影与色温。"
+            "严格保留左图商品的容器材质、形状与表面状态，严禁在杯身/包装上添加原图没有的商标、图标或文字。"
+            "右图中的原商品、原文字、原品牌与无关英文全部清除；除定稿列表外，留白处严禁编造任何副文案、诗句或说明。"
+        )
+        review_spec.update(
+            gallerySample=bp_sample,
+            gallerySampleLabel=f"自动匹配的商业版式参考（{bp.get('name', '精选版式')}），核对主体占比、标题字重层级与平面设计完成度",
+            visual=plan["original"],
+            qa="对照商品原图核对实物容器、轮廓与包装，检查有无虚构商标或商品被遮挡；再对照版式参考核对主标题字重与视觉层级、图文分区和商业设计完成度。"
+               "忽略因文案替换、省略未提供的促销标签/副文案/说明文字及适配画幅产生的差别。"
+               "正当的细线、角标、色带或画框构件应予以保留，不要判为多余装饰；但若退化成原图未裁切、只浮两行小字或明显丢失版式层级时应返修。",
+        )
     draft_prompt = prompt
     attempts = []
     for pass_name in ("draft", "repair"):

@@ -300,6 +300,10 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
             spec["variant"] = 1
             if not p.get("posterRecipe"):
                 p["design"] = layout_alternative(p, cp, kind)
+                prev_bps = [r["spec"]["plan"]["autoBlueprint"]["id"] for r in specs
+                            if r["spec"]["plan"].get("autoBlueprint")]
+                if prev_bps:
+                    p["usedBlueprints"] = prev_bps
             p["layoutOverride"] = True
         if route["workflow"] in SHOP_PAGES and kind == "poster":
             prepare_page(spec, route["workflow"], role, brief, lines)
@@ -333,10 +337,16 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         specs.append(dict(role=role,label=label,spec=spec))
     common["posterOutput"] = next((r["spec"]["plan"]["posterOutput"] for r in specs
                                  if r["spec"]["plan"].get("posterOutput")), None)
+    if auto_bp := next((r["spec"]["plan"]["autoBlueprint"] for r in specs
+                        if r["spec"]["plan"].get("autoBlueprint")), None):
+        common["autoBlueprint"] = {k: auto_bp[k] for k in ("id", "name", "category", "tag", "image") if k in auto_bp}
     from . import model
     notes = ["已采用商家提供的商品图与资料。" if asset else "根据经营需求与已确认资料创作，配图使用示意场景或文字构图。"]
     if style and any(i["spec"]["kind"] == "poster" for i in specs):
         notes.append("海报沿用所选参考的色板与留白，风格已存入本店素材库。")
+    if common.get("autoBlueprint") and not v.get("recipeId"):
+        bp = common["autoBlueprint"]
+        notes.append(f"已自动匹配商业版式「{bp['name']}」（{bp['tag']}），确保直接出图具备模板级排版与层级。")
     if any(row["spec"]["plan"].get("posterOutput") == "model" for row in specs):
         notes.append("海报由图像模型绘制画面与定稿文字，确认后可下载整张 PNG。")
     elif any(row["spec"]["plan"].get("posterOutput") == "art-title" for row in specs):
@@ -416,6 +426,7 @@ def register(app, services):
         poster = poster_for_copy(quote)
         return jsonify(ready=True, requiresCopyChoice=poster is not None, title=result["title"], cost=result["cost"],
                        deliveries=[dict(label=i["label"], kind=i["spec"]["kind"]) for i in result["items"]],
+                       autoBlueprint=result["shared"].get("autoBlueprint"),
                        notes=result["notes"], recipeChoice=recipe_option(quotes, token, poster), quote=token)
 
     @app.post("/api/creations")

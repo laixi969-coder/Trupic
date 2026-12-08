@@ -9,6 +9,7 @@ from .prompt_agent import optimize
 
 
 def change_picture(spec, cp, keep_sample):
+    from . import poster_blueprint
     from .poster_recipes import merchant_model_sample
     plan = spec["plan"]
     if spec["kind"] == "copy":
@@ -17,6 +18,17 @@ def change_picture(spec, cp, keep_sample):
         plan["revisionInstruction"] = "沿用选定样张的图文分区和标题层级，重新安排商品取景与局部细节。"
         return
     plan.pop("posterRecipe", None)
+    if spec["kind"] == "poster" and poster_blueprint.eligible(plan):
+        used = list(plan.get("usedBlueprints") or [])
+        if current := (plan.get("autoBlueprint") or {}).get("id"):
+            if current not in used:
+                used.append(current)
+        next_bp = poster_blueprint.select_blueprint(plan, copy=cp, exclude=used)
+        if next_bp:
+            plan["usedBlueprints"] = used
+            plan["autoBlueprint"] = next_bp
+            plan["revisionInstruction"] = f"改用「{next_bp['name']}」的平面构图与字重层级重新设计整张海报，呈现新的视觉风格。"
+            return
     design = layout_alternative(plan, cp, spec["kind"])
     plan["design"] = {k: v for k, v in design.items() if k not in ("buttonLabel", "layoutIntent")}
     plan["layoutOverride"] = True
@@ -223,9 +235,13 @@ def prepare(spec, cp, action, ratio=None, option=0, instruction=None, field=None
         if spec["kind"] != "video" or not plan.get("productNarration") or not cp.get("narration"):
             raise ValueError("请选择一条已交付的逐镜口播商品短片。")
     elif action in ("revision", "redesign"):
-        if action == "redesign" and (design := spec["plan"].get("design")):
-            plan.pop("posterRecipe", None)
-            spec["plan"]["design"] = next_style(design)
+        if action == "redesign":
+            from . import poster_blueprint
+            if spec["kind"] == "poster" and poster_blueprint.eligible(plan):
+                change_picture(spec, cp, keep_sample=False)
+            elif design := spec["plan"].get("design"):
+                plan.pop("posterRecipe", None)
+                spec["plan"]["design"] = next_style(design)
     else:
         raise ValueError("请选择有效的修改方式。")
     if not plan.get("posterRecipe") and plan.pop("artTitleModel", None):

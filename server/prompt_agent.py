@@ -1,7 +1,7 @@
 """Interpret the brief once and compile the approved direction for each production stage."""
 
 import re
-from . import haibao, model, poster_reflow, reference_style, wenan
+from . import haibao, model, poster_blueprint, poster_reflow, reference_style, visual_vocabulary, wenan
 from .campaign import LOCKED, copy_route, offer_and_terms, separate_offer
 from .creative import METHODS, promotion_terms
 from .art_direction import PRODUCT_LIGHTS, direct, first_draft_treatment, poster_reading
@@ -82,7 +82,8 @@ def poster_words(plan, copy):
     body = copy.get("posterDeck", copy.get("body")) or ""
     words = [brand, copy.get("title"), *body.splitlines(), *separate_offer(copy), copy.get("cta")]
     from .poster_recipes import merchant_model_sample
-    if copy.get("englishAccent") and merchant_model_sample(plan) and not wenan.only_headline(plan) and not re.search(r"(?:不加|不用|不要|无需|禁止)[^。；]{0,16}英文", brief):
+    allow_accent = bool(merchant_model_sample(plan) or plan.get("posterOutput") == "model")
+    if copy.get("englishAccent") and allow_accent and not wenan.only_headline(plan) and not re.search(r"(?:不加|不用|不要|无需|禁止)[^。；]{0,16}英文", brief):
         words.append(copy["englishAccent"])
     return list(dict.fromkeys(filter(None, words)))
 
@@ -131,7 +132,63 @@ def full_poster_prompt(plan, copy):
         brief.append("顾客可见的文字仅用以下定稿，每项只排一次。样张中的原商品、价格、品牌、英文与宣传语不要带入。\n"
                      + "\n".join("「" + word + "」" for word in poster_words(plan, copy)))
         return "\n".join(filter(None, brief))
+    blueprint = poster_blueprint.ensure_blueprint(plan, copy=copy)
+    sector = plan.get("sector") or (plan.get("design") or {}).get("sector") or "general"
+    archetype = wenan.poster_archetype(plan)
+    if blueprint and plan.get("visualSource") in ("photograph", "cutout"):
+        brief.extend((
+            poster_reflow.framing(plan),
+            poster_reflow.recognition(plan),
+            f"参考商业版式骨架（{blueprint['name']}）：{blueprint['structure']}",
+            "以参考原图为准，保留商品的真实外形、材质、原色、包装与原有标识；按目标版式重新取景裁切并统一光影与色温，严禁把原图硬贴成廉价相册或 PPT 卡片。",
+            visual_vocabulary.mood_evidence(plan.get("original"), sector, archetype["id"]),
+            visual_vocabulary.color_division(plan.get("original"), sector, (plan.get("brandKit") or {}).get("color") or ""),
+            "商家要求：" + plan["original"],
+            plan.get("revisionInstruction") or "",
+            reference_style.direction(style) if (style := reference_style.from_plan(plan)) else "",
+        ))
+        if not _DISTRESSED_OPT_IN_RE.search(plan.get("original") or ""):
+            brief.append("桌面、器皿与背景整洁明亮，无杂物或脏旧痕迹。")
+        if copy.get("offer") and copy.get("terms"):
+            brief.append("价格紧邻适用条件，在手机上能一起读清。")
+        idea = copy.get("visualIdea")
+        composition = art.get("modelConcept") or reading.get("visual") or reading.get("focus")
+        if idea:
+            brief.append("取景与光影细节参考：" + idea)
+        elif composition:
+            brief.append("画面导演指令：" + composition)
+        if emphasis := (copy.get("emphasis") or "").strip():
+            brief.append(f"排版视觉重音：主标题中重点放大或用对比色强调「{emphasis}」，形成鲜明的字号与字重反差。")
+        words = poster_words(plan, copy)
+        if (accent := (copy.get("englishAccent") or "").strip()) and accent in words:
+            brief.append(f"版面呼吸感点缀：在留白或边角以极小号无衬线/等宽英文排印「{accent}」作为杂志眉标。")
+        if not (copy.get("cta") or "").strip() and archetype["id"] == "brand_kv":
+            brief.append("未提供行动句或卖点的区域克制留白，不编造底部按钮或多余装饰字。")
+        craft = (plan.get("skillPlan") or {}).get("visualCraft") or {}
+        if craft.get("id") == "poster_style_explore":
+            brief.append("主标题为第一视觉，减少多余装饰；严禁把文字画成网页按钮、胶囊或假标签，不编造未提供的行动语。")
+        elif craft.get("id") == "canvas_design_art":
+            brief.append("先确立统一的视觉理念（空间、色彩、肌理与比例），以 90% 视觉表达承载 10% 精炼文字，克制留白、杜绝堆砌。")
+        elif craft.get("id") == "yingzao_photo_redesign":
+            brief.append("保护原片建筑、匾额或门店的真实轮廓与身份特征，打破主体与标题双居中，让展示字形与建筑轮廓产生遮挡或共边互动；地点文字仅限已核实信息。")
+        elif craft.get("id") == "guizang_social_card":
+            brief.append("真实截图按原比例装框且文字清晰可读；大字轻字重、左对齐细线网格与单强调色，3:4 画面饱满无空心留白带。")
+        if face := plan.get("titleTypeface"):
+            brief.append(type_guidance(face, None))
+        if brand := plan.get("brandType"):
+            brief.append("指定品牌字体：" + brand["name"])
+        brief.append("本次阅读顺序：" + poster_reflow.reading_goal(plan, copy))
+        if constraints := plan.get("promptBrief", {}).get("visualConstraints"):
+            brief.append("商家要求为「" + "」「".join(constraints) + "」。")
+        if words:
+            brief.append("仅在画面中印下列定稿，各写一次。保留标点，不印外框引号，不另造列表之外的标语、英文、图注、尺寸或角标。逐字保留：\n"
+                         + "\n".join("「" + word + "」" for word in words))
+        return "\n".join(filter(None, brief))
     brief.extend((poster_reflow.framing(plan), poster_reflow.recognition(plan)))
+    if blueprint:
+        brief.append(f"商业版式骨架（{blueprint['name']}）：{blueprint['structure']}")
+        brief.append(visual_vocabulary.mood_evidence(plan.get("original"), sector, archetype["id"]))
+        brief.append(visual_vocabulary.color_division(plan.get("original"), sector, (plan.get("brandKit") or {}).get("color") or ""))
     if plan.get("visualSource") in ("cutout", "photograph"):
         brief.append("以参考原图为准，逐处保留这款商品的轮廓、原色、部件与实物标识，光影沿原有表面延展。")
     else:
@@ -163,7 +220,8 @@ def full_poster_prompt(plan, copy):
         brief.append(CLEAN_SCENE_DEFAULT)
     if emphasis := (copy.get("emphasis") or "").strip():
         brief.append(f"排版视觉重音：主标题中重点放大或用对比色强调「{emphasis}」，形成杂志级字号与字重反差。")
-    if accent := (copy.get("englishAccent") or "").strip():
+    words = poster_words(plan, copy)
+    if (accent := (copy.get("englishAccent") or "").strip()) and accent in words:
         brief.append(f"版面呼吸感点缀：在留白或边角以极小号无衬线/等宽英文排印「{accent}」作为杂志眉标或元数据装饰。")
     if not (copy.get("cta") or "").strip() and archetype["id"] == "brand_kv":
         brief.append("克制留白：仅排印已定稿文字，不编造底部行动语、按钮或多余装饰字。")
@@ -224,14 +282,14 @@ def full_poster_prompt(plan, copy):
     brief.append("本次阅读顺序：" + poster_reflow.reading_goal(plan, copy))
     if constraints := plan.get("promptBrief", {}).get("visualConstraints"):
         brief.append("商家要求为「" + "」「".join(constraints) + "」。")
-    brief.append("依照上述参考安排摄影、字形和阅读节奏。" if style or plan.get("posterRecipe") else "由你决定摄影、构图、字形和阅读节奏。")
+    brief.append("依照上述版式骨架、光影证据与视觉参考安排摄影、字形和阅读节奏。" if style or plan.get("posterRecipe") or blueprint else "由你决定摄影、构图、字形和阅读节奏。")
     # The exact public copy is a single list. Internal reasoning and captions
     # for social posting do not belong on the image.
     words = poster_words(plan, copy)
     if words:
         if guide and len(words) == 1:
             brief.append("整张只排一句定稿，留白处保持干净，不从商品名或简报另取署名。")
-        brief.append("仅在画面中印下列定稿，各写一次。保留标点，不印外框引号，不另造标语、英文、图注、尺寸或角标。逐字保留：\n" + "\n".join("「" + w + "」" for w in words))
+        brief.append("仅在画面中印下列定稿，各写一次。保留标点，不印外框引号，不另造列表之外的标语、英文、图注、尺寸或角标。逐字保留：\n" + "\n".join("「" + w + "」" for w in words))
     return "\n".join(brief)
 
 
@@ -324,7 +382,8 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
             result, name = model.ask(
                 "你是 Trupic 的创作提示词策划。理解商家口语，区分真实卖点、目标受众和表现手法。根据素材和媒介选择执行方向。"
                 "只输出 JSON。product、audience、focus、visual 分别逐字摘取原文中的商品、受众、想突出的事实或动作、视觉约束，保留否定和限定词；不确定留空。"
-                + routing + "返回 directions 对象，只填写媒介需要的 copy/image/video 键。用商家可以直接执行的指令表达取舍，省去内部方法名称、来源和版本。构思 image 时先比较从实物动作和从材质入手的两种画面，只交与商品及标题关系更紧的一种。用两句话点名观众第一眼看见的事件、标题借哪条轮廓或光影落位。原图观察是视觉依据，不可用来添加经营声明。video 交代在哪个动作或形状上切镜、下一镜多看见什么。遵守指定版式和禁区，不写示例广告语。只在商家明确指定标题时要求逐字照抄标题，给出的品名或片名可在正文呈现。",
+                + routing + "返回 directions 对象，只填写媒介需要的 copy/image/video 键。用商家可以直接执行的指令表达取舍，省去内部方法名称、来源和版本。构思 image 时先比较从实物动作和从材质入手的两种画面，只交与商品及标题关系更紧的一种。点名观众第一眼看见的事件、机位与光向、标题借哪条轮廓或留白落位、主标题体量及色彩明暗分工。原图观察是视觉依据，不可用来添加经营声明。video 交代在哪个动作或形状上切镜、下一镜多看见什么。遵守指定版式和禁区，不写示例广告语。只在商家明确指定标题时要求逐字照抄标题，给出的品名或片名可在正文呈现。"
+                + (visual_vocabulary.PLANNER_VISUAL_CRAFT if kind == "poster" else ""),
                 {
                     "需求": plan["original"],
                     "档案": {
@@ -344,6 +403,8 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
                                     else plan.get("design")),
                     "输出规格": plan.get("output"),
                     **({"画幅安排": poster_reflow.framing(plan)} if kind == "poster" else {}),
+                    **({"自动匹配版式参考": {k: v for k, v in plan["autoBlueprint"].items() if k in ("name", "tag", "structure")}}
+                       if kind == "poster" and plan.get("autoBlueprint") else {}),
                     "初步分析": reading,
                     "有商品图": bool(spec["asset"]),
                     **({"同款美术指导": {k: v for k, v in plan["posterRecipe"].items()
@@ -357,7 +418,7 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
                     **({"上图定稿": poster_words(plan, approved_copy), "选稿画面构思": approved_copy.get("visualIdea", "")}
                        if approved_copy is not None else {}),
                 },
-                900,
+                1200,
             )
             valid = {}
             for k in ("product", "audience", "focus", "visual"):
@@ -381,7 +442,7 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
                     k: proposed[k].strip()
                     for k in channels
                     if isinstance(proposed.get(k), str)
-                    and 4 <= len(proposed[k].strip()) <= 240
+                    and 4 <= len(proposed[k].strip()) <= 680
                 }
                 if candidates:
                     review, _ = model.ask(

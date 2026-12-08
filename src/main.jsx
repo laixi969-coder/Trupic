@@ -1529,6 +1529,11 @@ function App() {
             <p>{draft.brief}</p>
             {preview.plan.posterOutput === "model" && <p>图像模型按选定文案设计整张海报，核对成图中的文字后交付。</p>}
             {preview.plan.posterOutput === "layered" && <p>本次使用商品原图或样张底图，在本地排印选定文案。</p>}
+            {preview.plan.autoBlueprint && !preview.plan.posterRecipe && (
+              <p className="muted">
+                智能匹配商业版式：{preview.plan.autoBlueprint.name}（{preview.plan.autoBlueprint.tag}）
+              </p>
+            )}
           </div>
           <div className="datarows">
             <div>

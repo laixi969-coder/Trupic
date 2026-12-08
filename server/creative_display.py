@@ -28,6 +28,8 @@ def creation_plan(plan):
         view["capability"] = {key: value for key, value in cap.items() if key != "dependencies"}
     if art := plan.get("posterArt"):
         view["posterArt"] = {key: val for key, val in art.items() if key not in ("skill", "methods", "revision", "reference")}
+    if bp := plan.get("autoBlueprint"):
+        view["autoBlueprint"] = {key: bp[key] for key in ("id", "name", "category", "tag", "image") if key in bp}
     if brief := plan.get("promptBrief"):
         prompts = brief.get("prompts") or {}
         if "copy" in prompts:
