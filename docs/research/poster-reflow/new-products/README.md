@@ -25,3 +25,34 @@
   2. 「把世界关掉」 / `48dB 深度降噪 · 60小时续航`
   3. 「静得有点吵」 / `钛金属机身 · 60小时沉浸`
 - **结果**：Qwen Vision 视觉复核通过（钛金属耳罩、按键、皮革头梁完全忠实原图，左上角 `PURE FOCUS` 1px 细线与深空暗调棚拍构图完成度高）；但图像模型将定稿「**只**剩心跳」误写为「**仅**剩心跳」，被 OCR 读字核对精准拦截。
+
+## 3. 重庆牛油老火锅（餐饮晚市 · 一次通过）
+
+[商品原图](hotpot-source.jpg) → [一键出稿成品](hotpot-poster.png)
+
+- **自然语言需求**：`给这家重庆牛油老火锅做一张晚市新品宣传海报，突出纯正牛油红锅、现切肥牛与脆爽毛肚的热辣烟火气，周五晚市约朋友开涮。`
+- **自动路由蓝图**：`product`（满版商业单品主视觉）
+- **`hiccai-wenan` 自动候选**：
+  1. 「周五开涮」 / `重庆牛油老火锅 · 现切肥牛与脆爽毛肚`（选用）
+  2. 「热辣入局」 / `纯正牛油底料 · 一口回到重庆街头`
+- **结果**：**一次通过**（1080 × 1440，88.3s）。红油锅底、现切雪花肥牛、毛肚与蘸料碗 100% 忠实原图，顶部 `FRIDAY NIGHT` 细线眉标与暖金粗黑「周五开涮」层级分明。
+
+## 4. 24小时便利店鲜食套餐（零售社区 · 一次通过）
+
+[商品原图](convenience-source.jpg) → [一键出稿成品](convenience-poster.png)
+
+- **自然语言需求**：`给这家24小时社区便利店做一张早午鲜食海报，突出热乎关东煮、现做三明治和冰美式随手带走的松弛日常感。`
+- **自动路由蓝图**：`product`（满版商业单品主视觉）
+- **`hiccai-wenan` 自动候选**：
+  1. 「醒着就好」（选用）
+  2. 「顺手带」
+  3. 「别急」
+- **结果**：**一次通过**（1080 × 1440，84.4s）。晨光斜照、关东煮热气、三明治与冰美式 100% 忠实原图、零虚构商标，顶部 1px 细线 + `MORNING WAKE` 眉标配奶油纸感大字「醒着就好」。
+
+## 已接入 TruPic 内置素材
+
+上述 4 组一键出稿成图与素图已同步接入 TruPic 网页版、小程序网页预览与微信原生小程序：
+
+- 封面图与蓝图参考：`public/designs/industry-beauty.webp`、`public/designs/industry-commerce.webp`、`public/designs/industry-retail.webp`、`public/designs/food-motion.webp`
+- 灵感库素图底座：`server/scenes/gallery/industry-beauty.webp`、`server/scenes/gallery/industry-commerce.webp`、`server/scenes/gallery/industry-retail.webp`、`server/scenes/gallery/style-food-motion.webp`
+- 微信原生小程序本地样张：`miniprogram/images/beauty.jpg`、`miniprogram/images/commerce.jpg`、`miniprogram/images/retail.jpg`
