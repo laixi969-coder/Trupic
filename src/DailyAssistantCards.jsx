@@ -62,12 +62,58 @@ function cleanSpokenWeb(raw) {
     .trim();
 }
 
-function speakText(text) {
-  if (!text || typeof window === "undefined" || !window.speechSynthesis) return;
+let activeCardAudio = null;
+let activeCardAudioUrl = "";
+
+function stopCardAudio() {
+  if (activeCardAudio) {
+    try {
+      activeCardAudio.pause();
+    } catch {}
+    activeCardAudio = null;
+  }
+  if (activeCardAudioUrl) {
+    try {
+      URL.revokeObjectURL(activeCardAudioUrl);
+    } catch {}
+    activeCardAudioUrl = "";
+  }
+  if (typeof window !== "undefined" && window.speechSynthesis) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {}
+  }
+}
+
+async function speakText(text) {
+  const cleaned = cleanSpokenWeb(text);
+  if (!cleaned || typeof window === "undefined") return;
+  stopCardAudio();
+  try {
+    const resp = await fetch("/api/agent/voice/speak", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: cleaned.slice(0, 560), spoken: true }),
+    });
+    if (!resp.ok) throw new Error("voice_failed");
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    activeCardAudioUrl = url;
+    const player = new Audio(url);
+    activeCardAudio = player;
+    player.onended = () => {
+      if (activeCardAudio === player) stopCardAudio();
+    };
+    player.onerror = () => {
+      if (activeCardAudio === player) stopCardAudio();
+    };
+    await player.play();
+    return;
+  } catch {}
+  if (!window.speechSynthesis) return;
   try {
     window.speechSynthesis.cancel();
-    const cleaned = cleanSpokenWeb(text);
-    if (!cleaned) return;
     const parts = cleaned
       .split(/(?<=[。！？!?；;])/)
       .map((s) => s.trim())
@@ -361,6 +407,8 @@ export function ConsultCard({
   onConfirmCampaign,
   onTweak,
   onSignal,
+  onSpeak,
+  speakingKey,
   tip,
 }) {
   if (!card) return null;
@@ -397,6 +445,15 @@ export function ConsultCard({
   const copyAndLog = (text, kind) => {
     safeCopy(text, tip);
     onSignal?.("copy", kind || mode);
+  };
+
+  const triggerSpeak = (text, key) => {
+    if (!text) return;
+    if (onSpeak) {
+      onSpeak(cleanSpokenWeb(text), key);
+    } else {
+      speakText(text);
+    }
   };
 
   return (
@@ -447,15 +504,13 @@ export function ConsultCard({
                   >
                     <Copy size={14} /> 复制这句发微信
                   </button>
-                  {typeof window !== "undefined" && window.speechSynthesis && (
-                    <button
-                      type="button"
-                      className="da-ghost-btn da-compact-btn"
-                      onClick={() => speakText(rep.text)}
-                    >
-                      <Volume2 size={14} /> 听一遍
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="da-ghost-btn da-compact-btn"
+                    onClick={() => triggerSpeak(rep.text, `card-rep-${idx}-${rep.style || ""}`)}
+                  >
+                    <Volume2 size={14} /> {speakingKey === `card-rep-${idx}-${rep.style || ""}` ? "停止" : "听一遍"}
+                  </button>
                 </div>
               </div>
             ))}
@@ -491,15 +546,13 @@ export function ConsultCard({
               >
                 <Copy size={14} /> 复制这句话
               </button>
-              {typeof window !== "undefined" && window.speechSynthesis && (
-                <button
-                  type="button"
-                  className="da-ghost-btn da-compact-btn"
-                  onClick={() => speakText(card.sayDirectly)}
-                >
-                  <Volume2 size={14} /> 读给我听
-                </button>
-              )}
+              <button
+                type="button"
+                className="da-ghost-btn da-compact-btn"
+                onClick={() => triggerSpeak(card.sayDirectly, `card-say-${card.title || ""}`)}
+              >
+                <Volume2 size={14} /> {speakingKey === `card-say-${card.title || ""}` ? "停止" : "读给我听"}
+              </button>
             </div>
           </div>
 

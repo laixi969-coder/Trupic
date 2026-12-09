@@ -176,7 +176,7 @@ test("小程序「教顾客懂行」配文精简与「门店玩法」大白话�
 
   // 1. Verify agent.wxml renders plain-language playbook headings and omits internal/system noise
   const wxml = readFileSync(join(root, "miniprogram/pages/agent/agent.wxml"), "utf8");
-  for (const label of ["怎么玩", "具体怎么做", "大概花多少钱", "提前注意"]) {
+  for (const label of ["怎么玩", "具体怎么做", "大概花多少钱", "提前注意", 'bindtap="readText"']) {
     assert.ok(wxml.includes(label), `agent.wxml missing '${label}'`);
   }
   for (const noise of ["大模型直出", "这是通用建议", "智能匹配版式", "图像模型会把定稿文字"]) {

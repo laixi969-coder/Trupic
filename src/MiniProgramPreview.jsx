@@ -728,13 +728,17 @@ export default function MiniProgramPreview({
       .find(
         (m) =>
           m.role === "assistant" &&
-          (m.text || m.card?.sayDirectly || m.card?.socialPost || m.card?.headline),
+          (m.text || m.card?.sayDirectly || m.card?.socialPost || m.card?.steps?.length || m.card?.headline),
       );
+    const card = last?.card;
     const spoken =
       last?.text ||
-      last?.card?.sayDirectly ||
-      last?.card?.socialPost ||
-      last?.card?.headline ||
+      card?.sayDirectly ||
+      card?.socialPost ||
+      (card?.steps?.length
+        ? [card.title, card.highlight, ...card.steps].filter(Boolean).join("。")
+        : "") ||
+      card?.headline ||
       "";
     if (!spoken) return;
     playVoiceText(spoken, last?.seq ?? -1);
@@ -1312,6 +1316,12 @@ export default function MiniProgramPreview({
                         onConvert={convertConsult}
                         onConfirmCampaign={confirmCampaign}
                         onSignal={sendSignal}
+                        onSpeak={(text, key) => playVoiceText(text, `${m.seq}:${key}`)}
+                        speakingKey={
+                          typeof speakingSeq === "string" && speakingSeq.startsWith(`${m.seq}:`)
+                            ? speakingSeq.slice(`${m.seq}:`.length)
+                            : ""
+                        }
                         onTweak={(card, instruction, tweakKind) =>
                           runConsult({
                             mode: card.mode === "screenshot_reply" ? "sales_coach" : card.mode || "knowledge",

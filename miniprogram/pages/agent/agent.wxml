@@ -112,7 +112,10 @@
         <view wx:for="{{item.card.replies}}" wx:for-item="rep" wx:key="style" class="locked-copy">
           <view class="card-state">{{rep.label}}</view>
           <text selectable>{{rep.text}}</text>
-          <view class="quick-row"><button class="primary" data-text="{{rep.text}}" data-kind="sales_coach" bindtap="copy">复制这句发微信</button></view>
+          <view class="quick-row">
+            <button class="primary" data-text="{{rep.text}}" data-kind="sales_coach" bindtap="copy">复制这句发微信</button>
+            <button class="small-action" data-text="{{rep.text}}" bindtap="readText" disabled="{{busy || callActive || voiceState !== 'idle'}}">{{speaking ? '停止' : '听一遍'}}</button>
+          </view>
         </view>
         <view wx:if="{{item.card.followUp}}" class="sub">接着问顾客：{{item.card.followUp}}</view>
       </block>
@@ -122,6 +125,7 @@
         <view wx:if="{{item.card.socialPost && (item.card.mode!=='knowledge' || !item.card.keyPoints || !item.card.keyPoints.length || openPosts[item.seq])}}" class="locked-copy"><text selectable>{{item.card.socialPost}}</text></view>
         <view wx:if="{{item.card.sayDirectly || item.card.socialPost}}" class="quick-row">
           <button class="primary" data-text="{{item.card.sayDirectly || item.card.socialPost}}" data-kind="{{item.card.mode}}" bindtap="copy">{{item.card.mode==='knowledge'?'复制配文':'复制这句话'}}</button>
+          <button wx:if="{{item.card.mode==='sales_coach' && item.card.sayDirectly}}" class="small-action" data-text="{{item.card.sayDirectly}}" bindtap="readText" disabled="{{busy || callActive || voiceState !== 'idle'}}">{{speaking ? '停止' : '读给我听'}}</button>
           <button wx:if="{{item.card.mode==='knowledge' && item.card.socialPost && item.card.keyPoints.length}}" class="small-action" data-seq="{{item.seq}}" bindtap="togglePost" aria-expanded="{{!!openPosts[item.seq]}}">{{openPosts[item.seq]?'收起配文':'查看配文'}}</button>
         </view>
         <block wx:if="{{item.card.whyExplain || item.card.followUp}}">

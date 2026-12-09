@@ -2166,6 +2166,12 @@ export default function PersonalAgent({
                             onConvert={convertConsult}
                             onConfirmCampaign={confirmCampaign}
                             onSignal={sendSignal}
+                            onSpeak={(text, key) => playVoiceReply(text, `${m.seq}:${key}`)}
+                            speakingKey={
+                              typeof speakingSeq === "string" && speakingSeq.startsWith(`${m.seq}:`)
+                                ? speakingSeq.slice(`${m.seq}:`.length)
+                                : ""
+                            }
                             onTweak={(card, instruction, tweakKind) =>
                               runConsult({
                                 mode: card.mode === "screenshot_reply" ? "sales_coach" : card.mode || "knowledge",

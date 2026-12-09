@@ -178,6 +178,22 @@ module.exports = {
         this.setData({ voiceNote: e.message || "播报中断，可以查看文字回复。" });
       }
     },
+    async readText(e) {
+      if (this.data.speaking) return this.switchAudioOff();
+      if (this.data.busy || this.data.callActive || this.data.voiceState !== "idle") return;
+      const text = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.text) || "";
+      if (!String(text).trim()) return;
+      this.setupAudio();
+      const round = this.audioRound;
+      this.setData({ speaking: true, voiceNote: "正在朗读…" });
+      try {
+        await readAll(this.speaker, String(text));
+        if (round === this.audioRound) this.setData({ speaking: false, voiceNote: "" });
+      } catch (err) {
+        if (round === this.audioRound)
+          this.setData({ speaking: false, voiceNote: err.message || "播报中断，可以重试。" });
+      }
+    },
     async readReply() {
       if (this.data.speaking) return this.switchAudioOff();
       if (this.data.busy || this.data.callActive || this.data.voiceState !== "idle") return;
