@@ -797,7 +797,7 @@ class DailyAssistantV51Tests(TestCase):
             if item["kind"] == "sales_script":
                 self.assertLessEqual(len(p["sayDirectly"]), 60, f"{item['id']} sayDirectly too long")
 
-        # 2. All 206 built-in 105-industry catalog topics have concise Moments posts
+        # 2. All 206 built-in 105-industry catalog topics have crisp Moments posts (<= 48 chars, avg < 40)
         with studio.db() as db:
             rows = db.execute("SELECT id, payload FROM knowledge_asset WHERE id LIKE 'topic-%'").fetchall()
             self.assertGreaterEqual(len(rows), 200)
@@ -805,8 +805,34 @@ class DailyAssistantV51Tests(TestCase):
             for r in rows:
                 sp = da.json.loads(r["payload"])["socialPost"]
                 lengths.append(len(sp))
-                self.assertLessEqual(len(sp), 72, f"{r['id']} socialPost too long ({len(sp)}): {sp}")
-            self.assertLess(sum(lengths) / len(lengths), 58)
+                self.assertLessEqual(len(sp), 48, f"{r['id']} socialPost too long ({len(sp)}): {sp}")
+            self.assertLess(sum(lengths) / len(lengths), 40)
+
+        # 2b. Learned "softer" habit must NOT wrap knowledge posts in long boilerplate filler
+        for i in range(2):
+            post(
+                self.c,
+                "agent/consult",
+                mode="knowledge",
+                query="说软一点",
+                previousText="挑东西记住看细节。",
+                tweakKind="softer",
+                requestKey=f"soft-{i}-" + uuid.uuid4().hex,
+            )
+        post(self.c, "agent/profile/quick", industry="早教 / 托育", businessRole="store_owner")
+        handover = post(
+            self.c,
+            "agent/consult",
+            mode="knowledge",
+            query="托育交接时，怎样说明孩子当天的情况？",
+            assetId="topic-early_ed-handover",
+            requestKey="handover-" + uuid.uuid4().hex,
+        )
+        self.assertEqual(handover.status_code, 200, handover.json)
+        h_post = handover.json["card"]["socialPost"]
+        self.assertLessEqual(len(h_post), 48, h_post)
+        self.assertNotIn("分享一点小经验", h_post)
+        self.assertNotIn("不买聊聊也行", h_post)
 
         # 3. Cold-start recommendations stay concise
         for role in ("store_owner", "solo_advisor"):
@@ -843,7 +869,7 @@ class DailyAssistantV51Tests(TestCase):
             )
             self.assertEqual(res.status_code, 200, res.json)
             card = res.json["card"]
-            self.assertLessEqual(len(card["socialPost"]), 68, card["socialPost"])
+            self.assertLessEqual(len(card["socialPost"]), 52, card["socialPost"])
             self.assertTrue(card["socialPost"].endswith(("。", "！", "？")))
             for pt in card["keyPoints"]:
                 self.assertLessEqual(len(pt), 32, pt)
@@ -893,8 +919,8 @@ class DailyAssistantV51Tests(TestCase):
                     ('{"socialPost":"旧版超长配文"}',),
                 )
                 db.execute(
-                    "UPDATE knowledge_asset SET payload=?, version=2 WHERE id='seed-hotpot-broth'",
-                    ('{"socialPost":"管理员自定义保留"}',),
+                    "UPDATE knowledge_asset SET payload=?, version=? WHERE id='seed-hotpot-broth'",
+                    ('{"socialPost":"管理员自定义保留"}', da.SEED_VERSION),
                 )
                 da.seed_assets(db)
                 upgraded = da.json.loads(

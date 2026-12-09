@@ -269,7 +269,7 @@ BANNED_EFFICACY = re.compile(
     r"(?:包治百病|百分百治愈|彻底治愈|一次根治|包治|根治|药到病除|立竿见影治好|代替就医|不用去医院|稳赚不赔|保证理赔|肯定能赔|零风险高收益)"
 )
 
-SEED_VERSION = 2
+SEED_VERSION = 3
 
 SEED_ASSETS = [
     # --- 1. 茶叶 / 普洱 (L1) ---
@@ -599,16 +599,26 @@ SEED_ASSETS = [
 
 
 def _compact_topic_social_post(title, points):
-    """Build a crisp, natural Moments post from a built-in industry topic without a wall of text."""
+    """Build a crisp 24-48 char Moments post from a built-in industry topic without repeating all 3 bullets."""
     clean_title = (title or "").strip()
     clean_points = [str(p).strip() for p in (points or []) if str(p).strip()]
     if not clean_points:
         return clean_title
-    full = f"{clean_title}\n{''.join(clean_points)}"
-    if len(full) <= 56:
-        return full
-    two = f"{clean_title}\n{''.join(clean_points[:2])}"
-    return two
+    if len(clean_points) >= 2:
+        two_with_title = f"{clean_title}\n{clean_points[0]}{clean_points[1]}"
+        if len(two_with_title) <= 48:
+            return two_with_title
+        if re.search(r"和|与|各|区别|差在|分别", clean_title):
+            pair = f"{clean_points[0]}{clean_points[1]}"
+            if len(pair) <= 48:
+                return pair
+    one_with_title = f"{clean_title}\n{clean_points[0]}"
+    if len(one_with_title) <= 46:
+        return one_with_title
+    lead = re.match(r"^([^，,？?]{3,10})[，,]", clean_title)
+    if lead and len(lead.group(1)) + 1 + len(clean_points[0]) <= 44:
+        return f"{lead.group(1)}：{clean_points[0]}"
+    return clean_points[0]
 
 
 def seed_assets(c):
@@ -1539,7 +1549,7 @@ def _try_model_consult(
             "你是懂一线生意的行业科普助理。从顾客真实疑问出发，用通俗简短的大白话回答。只输出 JSON 对象，包含字段："
             "title(16字内标题), headline(18字内主标题), painPoint(1句12-24字顾客常问的话), "
             "keyPoints(3条简短实在的要点数组，每条12-24字，一句话说清一个判断点), "
-            "socialPost(35-65字可直接发朋友圈的精炼配文，2-3句短话，不写长段、不堆术语，一眼看完；带【虚构情景示例】放宽至75字内), "
+            "socialPost(25-48字可直接发朋友圈的精炼配文，1-2句短话一眼看完，不要把上面3条要点原样复读一遍；带【虚构情景示例】放宽至65字内), "
             "audienceAngle(1句20字内使用建议), isFictionalCase(布尔值)。"
             "若涉及保险案例必须明确标注【虚构情景示例】，严禁编造真实客户理赔或医疗疗效。"
         ),
@@ -1674,10 +1684,19 @@ def _rewrite_text_locally(text, tweak_kind, mode, subject):
             shortened = raw[: max(12, len(raw) - 8)].rstrip("，,、；;：: ") + "。"
         return shortened
     if tweak_kind == "softer":
-        body = re.sub(r"^(?:您眼光挺准的，|您问到点子上了！|完全理解，)", "", raw)
-        prefix = "慢慢来不着急，" if mode == "sales_coach" else "分享个小经验给大家参考，"
-        suffix = " 您先看顺眼、觉得合适再定。" if mode == "sales_coach" else " 有疑问随时问我，聊聊也行。"
-        return (prefix + body[:64].rstrip("。！？") + "。" + suffix).strip()
+        body = re.sub(r"^(?:您眼光挺准的，|您问到点子上了！|完全理解，|说实话，|说句实在话，)", "", raw)
+        body = body.replace("千万别", "最好别").replace("必须", "建议")
+        if mode == "sales_coach":
+            trimmed = _trim_copy(body, 42).rstrip("。！？")
+            if not trimmed.startswith(("慢慢来", "不着急")):
+                trimmed = "不着急，" + trimmed
+            return trimmed + "。"
+        # For knowledge posts, keep it crisp and never prepend filler before a question+newline
+        if "\n" in body:
+            _, rest = body.split("\n", 1)
+            body = rest.strip() or body
+        trimmed = _trim_copy(body, 40).rstrip("。！？")
+        return trimmed + ("，有需要随时问我。" if len(trimmed) <= 36 and "问我" not in trimmed else "。")
     if tweak_kind == "casual":
         body = (
             raw.replace("终端消费者", "大家")
@@ -1686,9 +1705,9 @@ def _rewrite_text_locally(text, tweak_kind, mode, subject):
             .replace("保障范围", "保啥不保啥")
             .replace("您", "你")
         )
-        if not body.startswith(("说实话", "其实", "真话")):
-            body = "说句实在话，" + body
-        return body
+        if "\n" not in body and not body.startswith(("说实话", "其实", "真话")) and len(body) <= 44:
+            body = "其实" + body
+        return _trim_copy(body, 52)
     if tweak_kind == "angle":
         if mode == "sales_coach":
             return (
@@ -1708,13 +1727,12 @@ def _apply_tone_habit(card, mode, tone_flags):
     if not field or not card.get(field):
         return card
     text = card[field]
-    if tone_flags.get("shorter") and len(text) > 56:
-        text = _rewrite_text_locally(text, "shorter", mode, "")
-    elif tone_flags.get("casual"):
-        text = _rewrite_text_locally(text, "casual", mode, "")
-    elif tone_flags.get("softer"):
-        text = _rewrite_text_locally(text, "softer", mode, "")
-    card[field] = text
+    if tone_flags.get("shorter") and len(text) > 48:
+        card[field] = _rewrite_text_locally(text, "shorter", mode, "")
+    elif mode == "sales_coach" and tone_flags.get("casual"):
+        card[field] = _rewrite_text_locally(text, "casual", mode, "")
+    elif mode == "sales_coach" and tone_flags.get("softer"):
+        card[field] = _rewrite_text_locally(text, "softer", mode, "")
     return card
 
 
@@ -2297,7 +2315,7 @@ def run_consult(
     if source == "model" and not previous_text:
         card = dict(card)
         if mode == "knowledge":
-            max_post = 80 if card.get("isFictionalCase") else 68
+            max_post = 68 if card.get("isFictionalCase") else 52
             if isinstance(card.get("socialPost"), str) and len(card["socialPost"]) > max_post:
                 card["socialPost"] = _trim_copy(card["socialPost"], max_post)
             if isinstance(card.get("keyPoints"), list):
