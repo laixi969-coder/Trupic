@@ -211,24 +211,28 @@
         <button class="pick-chip" data-days="30" bindtap="homeStartPlan">30 天</button>
       </view>
     </view>
-    <view wx:elif="{{!homeCameraMenu && !homePlusMenu && homeActiveScenario==='material'}}" class="quick-panel dock-tray">
+    <view wx:elif="{{!homeCameraMenu && !homePlusMenu && homeActiveScenario==='material'}}" class="quick-panel dock-tray dock-tray-material">
       <view class="quick-head-row">
         <text class="quick-head">物料用在哪里？</text>
         <button class="tray-close-btn" bindtap="homeCloseDockMenus">×</button>
       </view>
-      <view class="chip-wrap">
-        <button wx:for="{{homeMaterialPlaces}}" wx:key="id" class="pick-chip" data-item="{{item}}" bindtap="homeTapMaterialPlace">{{item.label}} · {{item.desc}}</button>
-      </view>
+      <scroll-view scroll-y class="dock-tray-scroll">
+        <view class="chip-wrap material-chip-list">
+          <button wx:for="{{homeMaterialPlaces}}" wx:key="id" class="pick-chip material-place-chip" data-item="{{item}}" bindtap="homeTapMaterialPlace">{{item.label}} · {{item.desc}}</button>
+        </view>
+      </scroll-view>
     </view>
     <view wx:elif="{{!homeCameraMenu && !homePlusMenu && homeActivePicks.length}}" class="quick-panel dock-tray">
       <view class="quick-head-row">
         <text class="quick-head">{{homeActiveScenario==='sales'?'顾客怎么问？':homeActiveScenario==='playbook'?'活动目标':'顾客常问'}}</text>
         <button class="tray-close-btn" bindtap="homeCloseDockMenus">×</button>
       </view>
-      <view class="chip-wrap">
-        <button wx:if="{{homeActiveScenario==='sales'}}" class="pick-chip active" bindtap="homeScreenshotReply" disabled="{{homeNavigating}}">上传顾客截图</button>
-        <button wx:for="{{homeActivePicks}}" wx:key="label" class="pick-chip" data-item="{{item}}" bindtap="homeTapPick">{{item.label}}</button>
-      </view>
+      <scroll-view scroll-y class="dock-tray-scroll">
+        <view class="chip-wrap">
+          <button wx:if="{{homeActiveScenario==='sales'}}" class="pick-chip active" bindtap="homeScreenshotReply" disabled="{{homeNavigating}}">上传顾客截图</button>
+          <button wx:for="{{homeActivePicks}}" wx:key="label" class="pick-chip" data-item="{{item}}" bindtap="homeTapPick">{{item.label}}</button>
+        </view>
+      </scroll-view>
     </view>
 
     <scroll-view wx:if="{{homeScenarios.length}}" scroll-x class="scenario-strip" enable-flex>

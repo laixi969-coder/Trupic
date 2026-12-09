@@ -38,6 +38,8 @@ button {
   font-size: 24rpx;
   font-weight: 520;
   color: var(--ink-2);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .theme-chip.active {

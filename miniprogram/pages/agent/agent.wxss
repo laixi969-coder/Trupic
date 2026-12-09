@@ -268,8 +268,35 @@
 .quick-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 12rpx;
   margin-top: 10rpx;
+}
+
+.quick-row .primary {
+  width: auto;
+  flex: 0 1 auto;
+  min-height: 76rpx;
+  padding: 12rpx 28rpx;
+  font-size: 26rpx;
+  white-space: nowrap;
+}
+
+.quick-row .small-action {
+  min-height: 76rpx;
+  padding: 0 24rpx;
+  border-radius: var(--r-btn);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.quick-row .link {
+  min-height: 64rpx;
+  padding: 0 14rpx;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Memory Confirmation Bar */
@@ -349,14 +376,22 @@
 }
 
 .scenario-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60rpx;
   font-size: 24rpx;
   font-weight: 540;
-  padding: 0 20rpx;
-  line-height: 60rpx;
+  padding: 12rpx 20rpx;
+  line-height: 1.3;
   border-radius: var(--r-btn);
   background: var(--surface);
   border: 1px solid var(--line-strong);
   color: var(--ink-2);
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .scenario-pill.active {
@@ -455,16 +490,23 @@
   margin: 14rpx 0 6rpx;
   font-size: 22rpx;
   font-weight: 600;
-  color: var(--ink-3);
+  color: var(--muted);
 }
 
-.history-row {
+.history-row,
+.agent-drawer .line.history-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  width: 100%;
+  box-sizing: border-box;
   text-align: left;
-  padding: 14rpx 16rpx;
+  padding: 16rpx 12rpx;
 }
 
 .history-row-main {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
 }
 
 .history-row-head {
@@ -473,8 +515,14 @@
   gap: 10rpx;
 }
 
+.history-row-head .sub {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .history-title {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -494,6 +542,7 @@
   color: #c94110;
   font-size: 20rpx;
   font-weight: 600;
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
@@ -570,6 +619,8 @@
 }
 
 .agent-bar-center .conversation-title {
+  display: block;
+  -webkit-line-clamp: unset;
   font-size: 30rpx;
   font-weight: 660;
   color: #141518;
@@ -745,7 +796,6 @@
   font-size: 20rpx;
   font-weight: 650;
   flex-shrink: 0;
-  margin-right: 14rpx;
 }
 
 .agent-hist-badge.blue {

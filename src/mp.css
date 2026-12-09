@@ -35,6 +35,13 @@
   color: #6b717e;
 }
 
+.mp-desktop-bar > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mp-desktop-bar button {
   white-space: nowrap;
   flex-shrink: 0;
@@ -724,6 +731,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 9px;
   padding: 9px 2px;
   border-top: 1px solid rgba(20, 22, 28, 0.08);
   font-size: 13px;
@@ -737,6 +745,8 @@
   color: #c94110;
   padding: 2px 7px;
   border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .mp-muted {
@@ -857,17 +867,34 @@
   padding: 15px 16px;
 }
 
+.mp-mine-card > div {
+  min-width: 0;
+  flex: 1;
+}
+
 .mp-mine-card b {
   display: block;
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.015em;
   color: #141518;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mp-mine-card small {
+  display: block;
   color: #6b717e;
   font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-mine-card .pa-credit-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .mp-menu-group {
@@ -893,6 +920,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  text-align: left;
   background: transparent;
   border: 0;
   border-bottom: 1px solid rgba(20, 22, 28, 0.07);
@@ -902,12 +931,17 @@
   color: #141518;
 }
 
+.mp-menu-row > span {
+  min-width: 0;
+}
+
 .mp-menu-group .mp-menu-row:last-child {
   border-bottom: 0;
 }
 
 .mp-menu-row svg {
   color: #8f96a3;
+  flex-shrink: 0;
 }
 
 .mp-switch-tag {
@@ -918,6 +952,8 @@
   border-radius: 4px;
   background: #eff1f6;
   color: #6b717e;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .mp-switch-tag.on {
@@ -1033,6 +1069,8 @@
   color: #5f6573;
   font-size: 11px;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .mp-hist-chip.active {
   background: #14161c;
@@ -1115,9 +1153,21 @@
    ========================================================================== */
 
 .mp-wx-nav {
-  grid-template-columns: minmax(64px, auto) 1fr auto;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
   gap: 6px;
   padding: 0 10px;
+}
+
+.mp-wx-title {
+  min-width: 0;
+}
+
+.mp-wx-brand-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .mp-back-btn {
@@ -1129,6 +1179,7 @@
   align-items: center;
   gap: 6px;
   justify-self: end;
+  flex-shrink: 0;
 }
 
 .mp-icon-nav-btn {
@@ -1158,19 +1209,20 @@
 }
 
 .mp-wx-brand-stack b {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  max-width: 195px;
+  display: block;
+  width: 100%;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .mp-wx-brand-stack small {
+  display: block;
   font-size: 9.5px;
   color: #8c93a0;
-  max-width: 195px;
+  width: 100%;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1274,6 +1326,45 @@
   margin: 0 !important;
   border-radius: 14px !important;
   padding: 10px 12px !important;
+  max-height: 236px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  gap: 8px !important;
+}
+
+.mp-dock-tray .da-quick-chips {
+  overflow-y: auto;
+  max-height: 178px;
+  gap: 6px;
+  padding-right: 2px;
+  scrollbar-width: thin;
+}
+
+.mp-dock-tray .da-pick-chip {
+  padding: 7px 11px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: left;
+  border-radius: 9px;
+}
+
+.mp-dock-tray.is-material .da-quick-chips {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.mp-dock-tray.is-material .da-pick-chip {
+  width: 100%;
+  flex-shrink: 0;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mp-tray-close {
@@ -1284,6 +1375,7 @@
   align-items: center;
   justify-content: center;
   color: #6b717e;
+  flex-shrink: 0;
 }
 
 .mp-scenario-strip {
@@ -1293,6 +1385,9 @@
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+  padding-right: 18px;
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 22px), transparent 100%);
 }
 
 .mp-scenario-strip::-webkit-scrollbar {
@@ -1311,6 +1406,7 @@
   color: #141518;
   font-size: 12.5px;
   font-weight: 540;
+  white-space: nowrap;
 }
 
 .mp-scenario-pill.active {
@@ -1891,4 +1987,129 @@
 .mp-speak-btn.active {
   background: rgba(240, 90, 34, 0.12);
   color: #c94110;
+}
+
+/* ==========================================================================
+   Compact Mobile-Container Overrides inside .mp-phone (394px frame on desktop)
+   Prevents desktop multi-column grids from squeezing cards & causing severe
+   line-wrapping ("跳行") when browser viewport > 720px.
+   ========================================================================== */
+
+.mp-phone .da-card,
+.mp-phone .agent-task,
+.mp-phone .agent-topics {
+  padding: 14px;
+}
+
+.mp-phone .da-mat-preview-wrap {
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.mp-phone .da-mat-preview {
+  width: 100%;
+  max-height: 340px;
+  object-fit: contain;
+}
+
+.mp-phone .da-mat-meta {
+  min-width: 0;
+}
+
+.mp-phone .da-rec-grid,
+.mp-phone .da-rec-subgrid,
+.mp-phone .da-role-grid,
+.mp-phone .da-role-cards,
+.mp-phone .da-spec-grid,
+.mp-phone .da-compact-inputs,
+.mp-phone .activity-editor {
+  grid-template-columns: 1fr;
+}
+
+.mp-phone .da-industry-grid,
+.mp-phone .da-place-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.mp-phone .da-custom-row {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.mp-phone .da-pill-row,
+.mp-phone .da-inline-tools,
+.mp-phone .da-convert-btns,
+.mp-phone .da-tweak-chips,
+.mp-phone .da-plan-actions {
+  gap: 6px;
+}
+
+.mp-phone .da-choice-pill {
+  padding: 6px 10px;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+
+.mp-phone .da-primary-btn,
+.mp-phone .da-ghost-btn {
+  padding: 7px 12px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.mp-phone .pa-inline-chip {
+  padding: 6px 11px !important;
+  font-size: 12.5px !important;
+  line-height: 1.3;
+}
+
+.mp-phone .agent-steps {
+  gap: 4px;
+}
+
+.mp-phone .agent-steps li {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.mp-phone .mp-work-detail-head b {
+  min-width: 0;
+}
+
+.mp-phone .mp-work-detail-head small,
+.mp-phone .mp-work-dl-btn,
+.mp-phone .mp-work-edit-btn {
+  white-space: nowrap;
+}
+
+.mp-phone .mp-drawer-nav {
+  white-space: nowrap;
+}
+
+.mp-phone .mp-drawer-nav > span:nth-child(2) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Refined Large Text Mode inside .mp-phone (readable body, zero chrome wrap) */
+.mp-phone.mp-large-text .da-card-title {
+  font-size: 18px;
+}
+
+.mp-phone.mp-large-text .da-say-text,
+.mp-phone.mp-large-text .da-points,
+.mp-phone.mp-large-text .da-steps,
+.mp-phone.mp-large-text .da-qa-body,
+.mp-phone.mp-large-text .mp-bubble {
+  font-size: 15.5px;
+  line-height: 1.62;
+}
+
+.mp-phone.mp-large-text .mp-pill-composer input {
+  font-size: 15.5px;
+}
+
+.mp-phone.mp-large-text .mp-scenario-pill {
+  font-size: 13.5px;
 }

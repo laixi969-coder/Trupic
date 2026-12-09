@@ -90,6 +90,19 @@
   gap: 8px;
 }
 
+.guide-catalog .activity-entry > span {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.guide-catalog .portrait strong,
+.guide-catalog .portrait small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .guide-catalog .portrait img {
   width: 100%;
   aspect-ratio: 3/4;
@@ -128,6 +141,8 @@
   color: #141518;
   font-size: 12px;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .theme-pill i {

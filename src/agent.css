@@ -715,6 +715,9 @@
   background: #eef3ea !important;
   color: #244d35 !important;
   font-size: 13px !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 100%;
 }
 .pa-inline-chip:hover {
   background: #e0ead9 !important;
@@ -793,6 +796,8 @@
   padding: 4px 10px;
   border-radius: 999px;
   color: #2f5838;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .agent-badge.quoted {
   background: #def0d5;
@@ -837,6 +842,7 @@
   padding-top: 6px;
   border-top: 3px solid #e4ebe0;
   text-align: center;
+  white-space: nowrap;
 }
 .agent-steps li.done {
   border-top-color: #4f865a;
@@ -904,17 +910,21 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 .agent-choice-head small {
   color: #426646;
   font-weight: 700;
   font-size: 12px;
+  min-width: 0;
 }
 .agent-choice-head em {
   font-style: normal;
   font-size: 12px;
   color: #27603e;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .agent-choice-card b {
   font-size: 16px;
@@ -964,6 +974,8 @@
   background: #e7f1e0;
   padding: 3px 9px;
   border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .agent-social-post p {
   margin: 6px 0 0;
@@ -979,12 +991,18 @@
 .agent-quote-summary {
   display: flex;
   align-items: baseline;
+  gap: 10px;
   margin-bottom: 10px;
   font-size: 15px;
+}
+.agent-quote-summary > span {
+  min-width: 0;
 }
 .agent-quote-summary strong {
   font-size: 19px;
   color: #1a4a32;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .agent-short-picker {
   border: 1px solid #d7e3d2;
@@ -1038,6 +1056,7 @@
   display: inline-flex;
   gap: 5px;
   align-items: center;
+  white-space: nowrap;
 }
 .agent-chip-primary {
   background: #1a4a32 !important;
@@ -1045,6 +1064,7 @@
   padding: 6px 13px !important;
   border-radius: 999px !important;
   font-size: 13px !important;
+  white-space: nowrap;
 }
 .agent-chip-primary:hover {
   background: #275e42 !important;
@@ -1065,6 +1085,8 @@
   background: #eef5e8;
   padding: 3px 9px;
   border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .agent-output img,
 .agent-output video {
@@ -1092,6 +1114,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
 }
 .agent-quick-edits {
   margin-top: 10px;
@@ -1107,6 +1130,7 @@
   background: #f1f5ed;
   color: #295238;
   font-size: 13px;
+  white-space: nowrap;
 }
 .agent-quick-edits button:hover,
 .agent-quick-edits a:hover {
@@ -1511,6 +1535,10 @@
   color: #1d3c2b;
   font-size: 13px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .da-choice-pill.active {
   background: #1a4a32;
@@ -1563,6 +1591,7 @@
 .da-primary-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   padding: 9px 16px;
   border-radius: 11px;
@@ -1570,6 +1599,10 @@
   color: #fff;
   font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .da-primary-btn:disabled {
   opacity: 0.48;
@@ -1721,6 +1754,8 @@
   border-radius: 999px;
   background: #e7f4eb;
   color: #175434;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .da-badge.warn {
   background: #fff3dc;
@@ -1733,6 +1768,8 @@
 .da-free-tag {
   font-size: 11px;
   color: #5b7260;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .da-card-title {
   margin: 0;
@@ -1780,6 +1817,8 @@
   color: #18422b;
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .da-mini-btn.primary {
   background: #1a4a32;
@@ -2135,6 +2174,7 @@
 .da-ghost-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   padding: 9px 14px;
   border-radius: 11px;
@@ -2143,6 +2183,10 @@
   color: #1b4d33;
   font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .da-ghost-btn:hover {
   background: #eaf4ec;
@@ -2231,7 +2275,8 @@
 .da-industry-tile {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 6px;
   padding: 11px 12px;
   border-radius: 13px;
   border: 1.5px solid #d4e2d3;
@@ -2239,7 +2284,17 @@
   color: #153724;
   font-size: 14px;
   text-align: left;
+  min-width: 0;
   transition: border-color 0.14s ease, background 0.14s ease;
+}
+.da-industry-tile b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.da-industry-tile svg {
+  flex-shrink: 0;
 }
 .da-industry-tile:hover,
 .da-industry-tile.active {
@@ -2343,6 +2398,8 @@
   color: #18442c;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .da-tweak-chip:hover {
   border-color: #1a5837;
@@ -2850,6 +2907,8 @@ html[data-large-text="1"] .da-role-card b {
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .da-qa-btn.primary {
   background: var(--ink, #14161c);

@@ -109,6 +109,8 @@ export default function MiniProgramPreview({
   const [recipePreview, setRecipePreview] = useState(null);
   const [recipeDraft, setRecipeDraft] = useState(null);
   const composerRef = useRef(null);
+  const bodyRef = useRef(null);
+  const stageScrollRef = useRef(null);
   const [busy, setBusy] = useState("");
   const [convertingLabel, setConvertingLabel] = useState("");
   const [error, setError] = useState("");
@@ -286,6 +288,16 @@ export default function MiniProgramPreview({
       stopVoicePlayback();
     };
   }, [data.workspace]);
+
+  useEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [tab, selectedWork]);
+
+  useEffect(() => {
+    if (screen === "home" && stageScrollRef.current) {
+      stageScrollRef.current.scrollTop = 0;
+    }
+  }, [screen, tab]);
 
   const chatId = chat?.id;
   const hasRunning = (chat?.tasks || []).some((t) =>
@@ -822,7 +834,7 @@ export default function MiniProgramPreview({
   return (
     <div className="mp-stage">
       <div className="mp-desktop-bar">
-        <span>响指出片小程序实时体验 · 懂生意的随身助理（390 × 844 · 连接本机真实后端）</span>
+        <span>响指出片小程序体验 · 390×844 实时后端</span>
         <button type="button" onClick={() => onGo("home")}>
           切换到桌面网页版
         </button>
@@ -1170,10 +1182,13 @@ export default function MiniProgramPreview({
         />
 
         {/* Body */}
-        <div className={"mp-body" + (tab === "home" ? " mp-body-agent" : "")}>
+        <div
+          ref={bodyRef}
+          className={"mp-body" + (tab === "home" ? " mp-body-agent" : "")}
+        >
           {tab === "home" && (
             <div className="mp-unified-stage">
-              <div className="mp-stage-scroll">
+              <div ref={stageScrollRef} className="mp-stage-scroll">
                 {screen === "home" ? (
                   <div className="mp-home">
                     <div className="mp-home-subbar">
@@ -1572,7 +1587,12 @@ export default function MiniProgramPreview({
                   const selected = home.scenarios.find((s) => s.id === activeScenario);
                   if (!selected) return null;
                   return (
-                    <div className="da-quick-panel mp-dock-tray">
+                    <div
+                      className={
+                        "da-quick-panel mp-dock-tray" +
+                        (selected.action === "material" ? " is-material" : "")
+                      }
+                    >
                       <div className="da-quick-head">
                         <span>
                           {selected.action === "content_plan"

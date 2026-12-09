@@ -45,6 +45,7 @@
   font-weight: 600;
   display: flex;
   align-items: center;
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
@@ -71,6 +72,8 @@
   font-size: 28rpx;
   font-weight: 650;
   color: var(--ink);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .mine-prefs-card {
@@ -85,6 +88,11 @@
 .pref-row {
   font-size: 28rpx;
   color: var(--ink);
+  gap: 16rpx;
+}
+
+.pref-row switch {
+  flex-shrink: 0;
 }
 
 .pref-last {
@@ -97,6 +105,7 @@
 
 .account-modes {
   margin-bottom: 6rpx;
+  flex-wrap: wrap;
 }
 
 .account-field {
@@ -109,10 +118,19 @@
 
 .works-head {
   margin-bottom: 6rpx;
+  flex-wrap: wrap;
+  gap: 8rpx 16rpx;
 }
 
 .works-actions {
-  gap: 18rpx;
+  flex-wrap: wrap;
+  gap: 8rpx 18rpx;
+}
+
+.works-actions .link,
+.account-modes .link {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .work {
