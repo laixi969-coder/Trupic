@@ -365,8 +365,8 @@ Page({
     if (!sc) return;
     if (sc.action === "content_plan") return this.generatePlan(7);
     if (sc.action === "material") return this.openMaterialBuilder("x_stand");
-    if (sc.mode === "playbook") {
-      return this.runConsult("playbook", "最近客人偏少，推荐一个低成本好执行的门店引流小玩法", "");
+    if (sc.mode === "playbook" && !(sc.picks && sc.picks.length)) {
+      return this.runConsult("playbook", "最近店里客人少，推荐一个花钱少、好上手的门店小活动", "");
     }
     if (sc.action === "consult") {
       this.setData({ consultMode: sc.mode || "sales_coach", consultPicks: sc.picks || [], error: "" });

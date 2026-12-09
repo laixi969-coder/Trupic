@@ -784,5 +784,130 @@ class DailyAssistantV51Tests(TestCase):
         self.assertEqual(sig.status_code, 200)
         self.assertTrue(sig.json["ok"])
 
+    def test_concise_knowledge_copy_and_plain_language_playbooks(self):
+        from server import daily_assistant as da
+
+        # 1. All built-in seed knowledge posts & sales scripts stay concise
+        for item in da.SEED_ASSETS:
+            p = item["payload"]
+            if item["kind"] in ("science", "fictional_case"):
+                cap = 75 if p.get("isFictionalCase") else 60
+                self.assertLessEqual(len(p["socialPost"]), cap, f"{item['id']} socialPost too long: {p['socialPost']}")
+                self.assertTrue(p["socialPost"].strip())
+            if item["kind"] == "sales_script":
+                self.assertLessEqual(len(p["sayDirectly"]), 60, f"{item['id']} sayDirectly too long")
+
+        # 2. All 206 built-in 105-industry catalog topics have concise Moments posts
+        with studio.db() as db:
+            rows = db.execute("SELECT id, payload FROM knowledge_asset WHERE id LIKE 'topic-%'").fetchall()
+            self.assertGreaterEqual(len(rows), 200)
+            lengths = []
+            for r in rows:
+                sp = da.json.loads(r["payload"])["socialPost"]
+                lengths.append(len(sp))
+                self.assertLessEqual(len(sp), 72, f"{r['id']} socialPost too long ({len(sp)}): {sp}")
+            self.assertLess(sum(lengths) / len(lengths), 58)
+
+        # 3. Cold-start recommendations stay concise
+        for role in ("store_owner", "solo_advisor"):
+            recs = da._cold_start_recommendations("烘焙甜品", role, "现烤蛋挞")
+            for rec in recs:
+                if rec.get("copyText"):
+                    cap = 68 if "虚构情景" in rec["copyText"] else 62
+                    self.assertLessEqual(len(rec["copyText"]), cap, f"{rec['id']} copyText too long")
+
+        # 4. Verbose model output for knowledge mode gets trimmed cleanly on sentence boundaries
+        verbose_model = {
+            "title": "怎么挑车厘子",
+            "headline": "挑车厘子记住这 3 点",
+            "painPoint": "车厘子果梗发黑是不是不新鲜？",
+            "keyPoints": [
+                "先看果梗翠绿饱满，发黑干瘪的多半放久了，买回去容易发软变味不耐存。",
+                "摸果皮紧实发亮有弹性，轻按不软塌才够脆甜。",
+                "按自己吃法选果径，自吃看鲜度比盲目追大号更划算。",
+            ],
+            "socialPost": (
+                "很多顾客买车厘子只盯着果子大不大，其实新鲜度更关键。挑的时候先看果梗绿不绿，再摸果皮硬不硬挺有光泽。"
+                "另外不要盲目追求最贵的超大果，日常自己吃选鲜度高、果肉脆甜的性价比高得多，拿回家放冰箱冷藏两三天口感也很好，有不懂的随时来店里问我。"
+            ),
+            "audienceAngle": "实用避坑",
+            "isFictionalCase": False,
+        }
+        with patch.object(da, "_try_model_consult", return_value=verbose_model):
+            res = post(
+                self.c,
+                "agent/consult",
+                mode="knowledge",
+                query="怎么挑车厘子不踩坑",
+                requestKey="concise-" + uuid.uuid4().hex,
+            )
+            self.assertEqual(res.status_code, 200, res.json)
+            card = res.json["card"]
+            self.assertLessEqual(len(card["socialPost"]), 68, card["socialPost"])
+            self.assertTrue(card["socialPost"].endswith(("。", "！", "？")))
+            for pt in card["keyPoints"]:
+                self.assertLessEqual(len(pt), 32, pt)
+
+        # 5. Playbooks use plain language (no marketing jargon) and balanced length (not too long, not too short)
+        jargon = ("赋能", "闭环", "沉淀", "二次传播", "客单价", "现金耗材", "低门槛互动", "结构化清单", "核定", "脱敏保存")
+        playbook_cases = [
+            ("茶叶 / 普洱", "store_owner", "熟普", "进店盲喝猜生熟"),
+            ("按摩 / 针灸 / 养生", "store_owner", "肩颈放松", "老客带新朋友"),
+            ("火锅 / 餐饮", "store_owner", "老火锅", "门口跳远赢折扣"),
+            ("保险经纪人", "solo_advisor", "家庭保单", "帮好友理清家庭保单"),
+            ("服装店", "store_owner", "春夏外套", "最近店里新客少，推荐一个拉新小活动"),
+            ("服装店", "store_owner", "春夏外套", "想让老顾客常回来，推荐回头客活动"),
+            ("服装店", "store_owner", "春夏外套", "想让老客带朋友来店里，推荐老带新活动"),
+            ("服装店", "store_owner", "春夏外套", "有些货想尽快卖掉，推荐清库存小活动"),
+            ("服装店", "store_owner", "春夏外套", "最近要过节，推荐应景门店小活动"),
+            ("财税顾问", "solo_advisor", "财税咨询", "想让老客户帮忙介绍朋友"),
+            ("财税顾问", "solo_advisor", "财税咨询", "很久没联系的老客户怎么自然联系"),
+            ("财税顾问", "solo_advisor", "财税咨询", "想办一场小型分享会"),
+        ]
+        for ind, role, prod, q in playbook_cases:
+            post(self.c, "agent/profile/quick", industry=ind, businessRole=role, product=prod)
+            r = post(self.c, "agent/consult", mode="playbook", query=q, requestKey="pb-" + uuid.uuid4().hex)
+            self.assertEqual(r.status_code, 200, r.json)
+            pb = r.json["card"]
+            self.assertEqual(pb["mode"], "playbook")
+            hl = pb.get("highlight", "")
+            steps = pb.get("steps") or []
+            cost = pb.get("costEstimate", "")
+            safety = pb.get("safetyAndCompliance", "")
+            self.assertTrue(22 <= len(hl) <= 60, f"highlight length out of range ({len(hl)}): {hl}")
+            self.assertEqual(len(steps), 3, f"expected 3 steps for {q}")
+            for st in steps:
+                self.assertTrue(20 <= len(st) <= 55, f"step length out of range ({len(st)}): {st}")
+            self.assertTrue(18 <= len(cost) <= 55, f"costEstimate length out of range ({len(cost)}): {cost}")
+            self.assertTrue(18 <= len(safety) <= 55, f"safetyAndCompliance length out of range ({len(safety)}): {safety}")
+            full_text = " ".join([pb.get("title", ""), hl, *steps, cost, safety])
+            for word in jargon:
+                self.assertNotIn(word, full_text, f"Jargon '{word}' found in playbook: {full_text}")
+
+        # 6. seed_assets upgrades version 1 rows while respecting admin disabled & edited rows
+        with studio.db() as db:
+            db.execute("SAVEPOINT seed_upgrade_test")
+            try:
+                db.execute(
+                    "UPDATE knowledge_asset SET payload=?, version=1 WHERE id='seed-tea-price-gap'",
+                    ('{"socialPost":"旧版超长配文"}',),
+                )
+                db.execute(
+                    "UPDATE knowledge_asset SET payload=?, version=2 WHERE id='seed-hotpot-broth'",
+                    ('{"socialPost":"管理员自定义保留"}',),
+                )
+                da.seed_assets(db)
+                upgraded = da.json.loads(
+                    db.execute("SELECT payload FROM knowledge_asset WHERE id='seed-tea-price-gap'").fetchone()[0]
+                )
+                preserved = da.json.loads(
+                    db.execute("SELECT payload FROM knowledge_asset WHERE id='seed-hotpot-broth'").fetchone()[0]
+                )
+                self.assertNotEqual(upgraded["socialPost"], "旧版超长配文")
+                self.assertEqual(preserved["socialPost"], "管理员自定义保留")
+            finally:
+                db.execute("ROLLBACK TO seed_upgrade_test")
+                db.execute("RELEASE seed_upgrade_test")
+
 
 

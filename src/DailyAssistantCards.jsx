@@ -609,23 +609,36 @@ export function ConsultCard({
 
       {mode === "playbook" && (
         <div className="da-playbook-body">
+          {card.highlight && (
+            <div className="da-playbook-lead">
+              <b>怎么玩</b>
+              <p>{card.highlight}</p>
+            </div>
+          )}
           {Array.isArray(card.steps) && card.steps.length > 0 && (
-            <ol className="da-steps">
-              {card.steps.map((s, i) => (
-                <li key={i}>{s}</li>
-              ))}
-            </ol>
+            <div className="da-detail-block">
+              <b>具体怎么做</b>
+              <ol className="da-steps">
+                {card.steps.map((s, i) => (
+                  <li key={i}>{s}</li>
+                ))}
+              </ol>
+            </div>
           )}
           {card.costEstimate && (
             <div className="da-detail-block">
-              <b>预计成本</b>
+              <b>大概花多少钱</b>
               <p>{card.costEstimate}</p>
             </div>
           )}
           {card.safetyAndCompliance && (
             <div className="da-caution-box">
               <AlertTriangle size={13} />
-              <span>{card.safetyAndCompliance}</span>
+              <span>
+                {/^(?:【|提前注意)/.test(card.safetyAndCompliance)
+                  ? card.safetyAndCompliance
+                  : `提前注意：${card.safetyAndCompliance}`}
+              </span>
             </div>
           )}
 
@@ -646,7 +659,7 @@ export function ConsultCard({
                   <input
                     className="da-text-input"
                     maxLength={100}
-                    placeholder={card.ruleDefaults?.discountCap || "优惠上限（必填）"}
+                    placeholder={card.ruleDefaults?.discountCap || "最多优惠多少（必填）"}
                     value={discountCap}
                     onChange={(e) => setDiscountCap(e.target.value)}
                   />
@@ -654,14 +667,14 @@ export function ConsultCard({
                     <input
                       className="da-text-input"
                       maxLength={100}
-                      placeholder={card.ruleDefaults?.timeWindow || "适用时段（必填）"}
+                      placeholder={card.ruleDefaults?.timeWindow || "什么时候能参加（必填）"}
                       value={timeWindow}
                       onChange={(e) => setTimeWindow(e.target.value)}
                     />
                     <input
                       className="da-text-input"
                       maxLength={100}
-                      placeholder={card.ruleDefaults?.participationLimit || "参与限制"}
+                      placeholder={card.ruleDefaults?.participationLimit || "每人/每桌限几次"}
                       value={participationLimit}
                       onChange={(e) => setParticipationLimit(e.target.value)}
                     />

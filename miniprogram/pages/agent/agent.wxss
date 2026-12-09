@@ -421,6 +421,57 @@
   border-radius: var(--r-input);
 }
 
+.playbook-lead {
+  margin: 14rpx 0;
+  padding: 18rpx 20rpx;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-input);
+}
+
+.playbook-block {
+  margin: 14rpx 0;
+}
+
+.playbook-label {
+  font-size: 23rpx;
+  font-weight: 640;
+  color: var(--accent-ink);
+  margin-bottom: 6rpx;
+}
+
+.playbook-text,
+.playbook-step {
+  font-size: 27rpx;
+  line-height: 1.58;
+  color: var(--ink);
+}
+
+.playbook-step {
+  margin-top: 6rpx;
+}
+
+.caution-box {
+  margin: 14rpx 0;
+  padding: 14rpx 18rpx;
+  border-radius: var(--r-input);
+  background: #fff8eb;
+  border: 1px solid #f0d7a8;
+  color: #7c4b0b;
+  font-size: 24rpx;
+  line-height: 1.52;
+}
+
+.large-text .playbook-text,
+.large-text .playbook-step {
+  font-size: 31rpx;
+  line-height: 1.66;
+}
+
+.large-text .caution-box {
+  font-size: 27rpx;
+}
+
 .campaign-form,
 .material-builder {
   margin-top: 14rpx;

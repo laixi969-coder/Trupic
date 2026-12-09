@@ -1828,6 +1828,26 @@
 .da-mini-btn.muted {
   color: #6a7d6d;
 }
+.da-playbook-lead {
+  background: #f4f9f5;
+  border: 1px solid #cde2d3;
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.da-playbook-lead b {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1a5837;
+}
+.da-playbook-lead p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.58;
+  color: #112c1d;
+}
 .da-detail-block {
   display: flex;
   flex-direction: column;
@@ -2424,6 +2444,7 @@ html[data-large-text="1"] .da-card-title {
   font-size: 21px;
 }
 html[data-large-text="1"] .da-say-text,
+html[data-large-text="1"] .da-playbook-lead p,
 html[data-large-text="1"] .da-detail-block p,
 html[data-large-text="1"] .da-points,
 html[data-large-text="1"] .da-steps,

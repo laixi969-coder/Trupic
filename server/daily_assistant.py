@@ -194,17 +194,17 @@ KNOWLEDGE_PICKS = [
     ("新手入门", "第一次接触{s}的人需要知道什么，写一条科普"),
 ]
 PLAYBOOK_PICKS = [
-    ("拉新客", "最近店里新客少，推荐一个低成本拉新玩法"),
-    ("老客回头", "想让老顾客多回来，推荐一个低成本复购玩法"),
-    ("老带新", "想让老客带朋友来，推荐一个老带新玩法"),
-    ("清库存", "有些货想尽快卖掉，推荐一个不伤价格的清库存玩法"),
-    ("过节做活动", "最近要过节，推荐一个应景的低成本小活动"),
+    ("拉新客", "最近店里新客少，推荐一个花钱少、好上手的拉新小活动"),
+    ("老客回头", "想让老顾客常回来，推荐一个花钱少、好执行的回头客活动"),
+    ("老带新", "想让老客带朋友来店里，推荐一个自然不尴尬的老带新活动"),
+    ("清库存", "有些货想尽快卖掉，推荐一个不硬打折的清库存小活动"),
+    ("过节做活动", "最近要过节，推荐一个应景又好办的门店小活动"),
 ]
 ADVISOR_PLAYBOOK_PICKS = [
-    ("找新客户", "推荐一个低门槛的个人获客服务玩法"),
-    ("老客户转介绍", "想让老客户帮忙转介绍，推荐一个自然不尴尬的做法"),
+    ("找新客户", "推荐一个自然不尴尬的个人找新客户办法"),
+    ("老客户转介绍", "想让老客户帮忙介绍朋友，推荐一个自然不尴尬的做法"),
     ("激活沉默客户", "很久没联系的老客户，怎么自然重新联系上"),
-    ("办个小讲座", "想办一场小型线下或线上分享会，推荐一个方案"),
+    ("办个小讲座", "想办一场小型线下或线上分享会，推荐一个简单好办的方案"),
 ]
 
 
@@ -269,6 +269,8 @@ BANNED_EFFICACY = re.compile(
     r"(?:包治百病|百分百治愈|彻底治愈|一次根治|包治|根治|药到病除|立竿见影治好|代替就医|不用去医院|稳赚不赔|保证理赔|肯定能赔|零风险高收益)"
 )
 
+SEED_VERSION = 2
+
 SEED_ASSETS = [
     # --- 1. 茶叶 / 普洱 (L1) ---
     {
@@ -281,15 +283,15 @@ SEED_ASSETS = [
         "evidence_type": "public_source",
         "source_url": "seed://industry/tea-puerh",
         "payload": {
-            "painPoint": "顾客最怕花冤枉钱，分不清价格差到底差在哪里，不敢轻易下手。",
-            "headline": "几十块和上千块的普洱，差的不只是包装",
+            "painPoint": "同样一饼普洱，为什么价格差这么多？",
+            "headline": "几十块和上千块的普洱，差在哪？",
             "keyPoints": [
-                "原料产区与树龄：大树/古树春茶产量有限，茶汤厚度和耐泡度明显不同。",
-                "杀青与压饼工艺：好工艺喝起来喉韵清爽、不锁喉，存放转化空间更稳。",
-                "干仓存储成本：干净、无杂味的仓储需要多年时间与环境控制，不是随便放旧就行。",
+                "看原料：古树春茶产量少，茶汤更厚、更耐泡。",
+                "看工艺：杀青到位才顺口不锁喉，越放越稳。",
+                "看仓储：干仓存得干净无杂味，才值得留。",
             ],
-            "socialPost": "常有朋友问：同样一饼普洱，为啥有的几十块、有的要上千？其实核心就看三件事：原料从哪来、工艺干不干净、存得对不对。不用盲目追贵，先喝一口看喉咙舒不舒服、十泡以后还有没有甜韵，嘴巴最诚实。",
-            "audienceAngle": "适合发朋友圈或拍 15 秒开汤对比，帮顾客建立「先试口感再看价」的信任感。",
+            "socialPost": "几十块和上千块的普洱，主要差在原料、工艺和仓储。不用盲目买贵，先试喝一口，顺口耐泡才值。",
+            "audienceAngle": "配一张开汤对比图发圈，帮顾客先试口感再看价。",
             "evidenceNote": "基于普洱茶原料、工艺与仓储的行业通用常识整理。",
         },
     },
@@ -315,15 +317,15 @@ SEED_ASSETS = [
         "evidence_type": "public_source",
         "source_url": "seed://industry/tea-raw-ripe",
         "payload": {
-            "painPoint": "很多新手第一次买普洱，分不清生熟区别，空腹喝新茶觉得刮胃就放弃了。",
-            "headline": "第一次买普洱，记住这一句就不踩坑",
+            "painPoint": "新手买普洱，生普熟普分不清怕喝着刮胃。",
+            "headline": "生普和熟普怎么选？看这一条就够",
             "keyPoints": [
-                "喜欢清香回甘、平时喝绿茶/铁观音习惯的，可以从柔和一点的生普试起。",
-                "肠胃偏敏感、想饭后解腻或晚上小口喝的，优先选发酵干净、汤色红浓的熟普。",
-                "买之前先看叶底是否匀整、汤色是否透亮，有霉味或刺喉感的直接避开。",
+                "爱清香回甘、常喝绿茶的，先试柔和生普。",
+                "肠胃敏感、想饭后解腻的，优先选熟普。",
+                "汤色透亮、没杂味锁喉感，才是好口粮。",
             ],
-            "socialPost": "挑普洱不用背一堆专业词，先问自己一句：平时喝茶怕不怕刮胃？怕刺激、想饭后解腻，选温润顺滑的熟普；喜欢花果香和鲜爽回甘，就试生普。选对口粮，每天喝才舒服。",
-            "audienceAngle": "实用型避坑科普，评论区很容易引来老客问「那我平时爱喝XX适合哪款」。",
+            "socialPost": "挑普洱别背术语：怕刮胃、想饭后解腻选熟普；喜欢清香回甘就试生普。先试口再买，喝着才舒服。",
+            "audienceAngle": "实用避坑科普，容易引来老客留言问自己适合哪款。",
             "evidenceNote": "基于生普与熟普发酵工艺差异的通用饮茶常识。",
         },
     },
@@ -338,9 +340,9 @@ SEED_ASSETS = [
         "source_url": "seed://sales/tea-online-price",
         "payload": {
             "scenario": "顾客进店试茶后觉得不错，但掏出手机一搜说网上便宜很多。",
-            "sayDirectly": "您眼光挺准的，网上确实有不少包装长得差不多的饼。不过普洱最怕图文看着一样、喝进嘴里两码事——咱店里您先喝到嘴里满意了再决定，拿回去喝着不对味随时来找我换，图的就是喝得放心。",
-            "whyExplain": "不贬低网购，也不硬辩成本，把焦点从「标价」拉回到「已试喝的真实口感 + 本地售后兜底」。",
-            "followUp": "您平时是自己当口粮天天喝，还是打算送朋友？如果是自己喝，我给您拿一款性价比更高、口感接近的口粮饼也试一泡。",
+            "sayDirectly": "网上包装看着像的确实多，但普洱得喝进嘴才知道。咱店里先喝满意再带走，回去喝着不对味随时来找我。",
+            "whyExplain": "不贬低网购，把重点拉回现场试喝和本地售后。",
+            "followUp": "您是自己当口粮喝，还是送人？我按预算再给您泡一泡。",
             "caution": "不要用绝对化话术攻击电商全是假货，保持平和自信更容易建立信任。",
         },
     },
@@ -349,19 +351,19 @@ SEED_ASSETS = [
         "industry": "茶叶 / 普洱",
         "business_role": "store_owner",
         "kind": "playbook",
-        "title": "进店「盲喝猜生熟」，猜对送一泡品鉴装",
+        "title": "进店盲喝猜生熟，猜对送一泡茶样",
         "risk_level": "L1",
         "evidence_type": "public_source",
         "source_url": "seed://playbook/tea-blind-taste",
         "payload": {
-            "highlight": "把「进店怕被强推」变成 3 分钟趣味体验，自然留下顾客聊茶。",
+            "highlight": "客人进店免费尝两小杯茶，猜对生熟普就送一泡小茶样。好玩不尴尬，边喝就能聊熟。",
             "steps": [
-                "在茶台准备两小杯（一杯生普、一杯熟普，或不同年份两款），贴上 A/B 标签。",
-                "路过或进店顾客免费猜，猜对当场送 1 泡 7g 便携品鉴装（成本约 3–8 元，可按本店实际调整）。",
-                "趁顾客喝茶时顺口聊平时口味，引导加微信发「冲泡水温对照表」。",
+                "茶台摆两小杯茶，一杯生普、一杯熟普，贴上 A 和 B，路过或进店都能免费尝。",
+                "客人喝完猜哪杯是生、哪杯是熟，猜对当场送 1 泡 7 克小茶样，每天限送 20 份。",
+                "趁客人喝茶顺口问平时爱喝啥茶，邀请加微信发一份冲泡水温表，方便以后回购。",
             ],
-            "costEstimate": "单客品鉴装成本估算约 3–10 元（按实际茶叶进价调整，建议设每日限量 20 份）。",
-            "safetyAndCompliance": "提前确认每日赠品上限与活动时段；对咖啡因敏感或空腹顾客主动提醒小口浅尝。",
+            "costEstimate": "每份小茶样成本约 3–8 元，每天限 20 份，一天最多花百来块，按自家进价微调。",
+            "safetyAndCompliance": "门口写清每天限量和活动时间；遇到空腹或怕失眠的客人，提醒小口尝尝就行。",
             "optionalMaterials": ["员工引导话术", "朋友圈预告配文", "门口活动海报", "茶台立牌/桌牌"],
         },
     },
@@ -376,15 +378,15 @@ SEED_ASSETS = [
         "evidence_type": "public_source",
         "source_url": "seed://industry/wellness-neck",
         "payload": {
-            "painPoint": "低头族天天肩颈僵硬，要么乱买暴力筋膜枪猛打，要么一疼就硬掰脖子，越按越难受。",
-            "headline": "肩颈酸胀别乱掰，先避开这 2 个常见误区",
+            "painPoint": "肩颈酸胀自己瞎按，怎么越按越难受？",
+            "headline": "肩颈酸胀别乱掰，避开这 2 个坑",
             "keyPoints": [
-                "酸胀多和久坐低头、肌肉持续紧张有关，热敷配合温和拉伸往往比暴力猛按更舒服。",
-                "如果伴随手臂发麻、头晕恶心或外伤后剧痛，不建议自行猛按，应先到正规医院检查评估。",
-                "日常每看电脑 45 分钟起身扩胸绕肩 1 分钟，能明显减少肌肉代偿紧绷。",
+                "久坐发紧先热敷再轻拉，比猛按更舒服。",
+                "若伴随手麻、头晕或外伤剧痛，先去医院检查。",
+                "看电脑满 45 分钟，起身绕肩 1 分钟能省力。",
             ],
-            "socialPost": "很多老客进店第一句话就是「帮我使劲按，越痛越好」。其实肩颈紧绷不是按得越痛越有用，过度用力反而容易让肌肉更紧张。如果已经出现手麻、头晕，先去医院排查更稳妥；平时久坐酸困，配合热敷和温和放松会舒服很多。",
-            "audienceAngle": "专业又克制的科普最容易赢口碑，顾客会觉得这家店靠谱、不忽悠。",
+            "socialPost": "肩颈发紧不是按得越痛越管用，猛按反而更僵。平时先热敷再温和放松；要是手麻头晕，先去医院看看更稳妥。",
+            "audienceAngle": "专业克制的提醒，最容易让顾客觉得这家店靠谱。",
             "evidenceNote": "基于常见肌肉放松与安全护理常识整理，不涉及医疗诊断与疗效承诺。",
         },
     },
@@ -398,15 +400,15 @@ SEED_ASSETS = [
         "evidence_type": "public_source",
         "source_url": "seed://industry/wellness-aftercare",
         "payload": {
-            "painPoint": "顾客做完项目回家不知道能不能马上吹风、洗澡、喝冰饮，贴心提醒能大幅提升好感。",
-            "headline": "做完推拿/艾灸别急着冲凉，记住这 3 个小细节",
+            "painPoint": "做完推拿艾灸，回家多久能洗澡？",
+            "headline": "做完推拿艾灸，回家记住这 3 件事",
             "keyPoints": [
-                "放松后毛孔舒张、局部循环加快，建议休息片刻待汗落再用温水洗浴，避免冷水直冲。",
-                "刚结束尽量少吹直面冷风、少喝冰饮，喝半杯温水体感会更松快。",
-                "针灸等有微创针孔的项目，应严格遵循持证操作人员交代的沾水间隔与局部护理要求。",
+                "先歇会儿等汗落再用温水洗，别冲冷水。",
+                "刚做完少吹直风、少喝冰饮，喝口温水更松快。",
+                "针灸等有针孔的项目，按技师交代时间再沾水。",
             ],
-            "socialPost": "每次送走顾客我都会多嘱咐一句：回家先歇会儿、喝口温水，别马上迎着冷风吹，也别急着冲冷水澡。很多小细节平时没人提，但做对了整个人会轻松不少。",
-            "audienceAngle": "服务型关怀内容，发圈显专业，也适合做成顾客离店后的微信关怀文案。",
+            "socialPost": "做完推拿艾灸别急着冲凉：先歇会儿喝口温水、少吹冷风，等汗落了再洗温水澡，回家会轻松很多。",
+            "audienceAngle": "贴心离店提醒，发朋友圈和私发老客都很合适。",
             "evidenceNote": "基于常规理疗后护理注意事项整理。",
         },
     },
@@ -421,9 +423,9 @@ SEED_ASSETS = [
         "source_url": "seed://sales/wellness-expectation",
         "payload": {
             "scenario": "首次进店顾客肩颈僵硬多年，直接问按一次能不能彻底解决。",
-            "sayDirectly": "我跟您说句实在话，平时几年低头攒下来的紧绷，一次放松可以让当下轻松不少，但没法夸口一次就一劳永逸。今天先帮您把最僵的区域温和松开，结束后再教您两个在家 2 分钟就能做的放松动作，您觉得舒服咱们再慢慢调。",
-            "whyExplain": "诚实管理预期、绝不承诺疗效，反而让顾客信任你的专业度，降低防备心。",
-            "followUp": "您平时主要是看电脑多，还是晚上睡醒觉得沉？我待会儿重点按您的受力习惯调力度。",
+            "sayDirectly": "说实话，几年低头攒下的紧绷，一次能松快不少，但没法夸口一次彻底好。今天先帮您把最僵的地方松开，舒服再慢慢调。",
+            "whyExplain": "不夸口包好，实在讲清预期，反而让人放心。",
+            "followUp": "您平时看电脑多，还是早上睡醒更沉？我按您的受力来调力度。",
             "caution": "严禁使用「包治」「根治」「代替去医院」等医疗疗效承诺词。",
         },
     },
@@ -432,19 +434,19 @@ SEED_ASSETS = [
         "industry": "按摩 / 针灸 / 养生",
         "business_role": "store_owner",
         "kind": "playbook",
-        "title": "老客带新友「10 分钟肩颈舒缓体验」，双方享立减",
+        "title": "老客带新朋友，免费按 10 分钟肩颈",
         "risk_level": "L2",
         "evidence_type": "public_source",
         "source_url": "seed://playbook/wellness-bring-friend",
         "payload": {
-            "highlight": "把冷冰冰的拉新券换成「带朋友来体验 10 分钟真实手法」，信任门槛极低。",
+            "highlight": "老客带新朋友闲时进店，新朋友免费体验 10 分钟肩颈，两人都享立减。先按舒服，自然愿意再来。",
             "steps": [
-                "选定工作日下午等闲时时段，老客带 1 位从未到店的新朋友进店。",
-                "新朋友可免费体验 10 分钟肩颈温和放松（体验前先询问受力与禁忌情况）。",
-                "当场或下次正价项目双方各享约定金额立减，须先确认最低消费与不可叠加规则。",
+                "选店里人少的时段（比如工作日下午），通知老客带 1 位没来过的新朋友一起进店。",
+                "先问清受力习惯和有没有忌按情况，再给新朋友免费做 10 分钟肩颈放松，绝不硬推办卡。",
+                "体验完做正价项目，老客和新朋友各减一笔钱（满多少可用、能否叠加提前写明）。",
             ],
-            "costEstimate": "主要为闲时技师工时，现金耗材几乎为零；立减金额由门店按客单价自定。",
-            "safetyAndCompliance": "仅限闲时预约；严禁夸大治疗效果；体验前须确认顾客无颈椎急性损伤等禁忌。",
+            "costEstimate": "基本不花额外物料钱，用的是店里空闲时间的人手；减多少钱按自家项目价定就行。",
+            "safetyAndCompliance": "只约空闲时段避免忙不过来；不夸口治病，按前先确认没有颈椎急性损伤。",
             "optionalMaterials": ["老客微信私发邀请话术", "朋友圈海报", "店内前台桌牌"],
         },
     },
@@ -459,15 +461,15 @@ SEED_ASSETS = [
         "evidence_type": "public_source",
         "source_url": "seed://industry/hotpot-broth",
         "payload": {
-            "painPoint": "吃货最怕锅底全是香精味、吃完口干拉肚子，用真实细节讲锅底最能建立食欲与信任。",
-            "headline": "好火锅不是靠猛加辣，越煮越醇看这 3 个细节",
+            "painPoint": "火锅底料好不好，怎么一口吃出来？",
+            "headline": "好火锅越煮越香，看这 3 个细节",
             "keyPoints": [
-                "开锅先闻香：好的牛油和豆瓣炒香是醇厚柔和的，不呛鼻也不腻喉。",
-                "久煮不发苦：香料配比克制，涮到后半场汤底依然清亮香浓，不抢毛肚鸭肠本味。",
-                "菜品鲜度配得上锅底：锅底是骨架，现切鲜货才是灵魂。",
+                "开锅闻香：好牛油配豆瓣慢炒，醇香不呛鼻。",
+                "久煮不苦：涮到后半场汤底依然清亮不抢味。",
+                "鲜菜配好锅：锅底是底子，现切鲜货才是灵魂。",
             ],
-            "socialPost": "很多人问为什么咱们锅底越涮越香、吃完嘴里还不发干？秘诀其实没多玄乎：牛油舍得用好的、豆瓣和花椒慢火炒透、不靠香精硬凑味。晚上约顿热乎的，第一口涮毛肚就知道差别。",
-            "audienceAngle": "配一张刚沸腾的锅底实拍图或 15 秒沸锅特写视频，晚高峰前发圈最勾食欲。",
+            "socialPost": "好锅底不是靠猛加辣，而是好牛油配豆瓣慢炒透，久煮不发苦、吃完不口干。第一口涮毛肚就吃得出差别。",
+            "audienceAngle": "晚高峰前配一张沸腾锅底实拍发圈，最勾食欲。",
             "evidenceNote": "基于川渝老火锅炒料与煮制通用餐饮常识整理。",
         },
     },
@@ -482,9 +484,9 @@ SEED_ASSETS = [
         "source_url": "seed://sales/hotpot-ordering",
         "payload": {
             "scenario": "两三位顾客翻菜单拿不定主意，担心点贵了又怕吃不饱。",
-            "sayDirectly": "您几位先别点太多，咱们肉菜分量都挺实在的！我建议先点两荤两素加一份招牌毛肚，锅开了不够咱们随时加，上菜特别快，既吃得爽又不浪费。",
-            "whyExplain": "主动帮顾客省钱防浪费，瞬间打破防御心理，同时顺手推了高口碑招牌菜。",
-            "followUp": "您几位平时能吃微辣还是中辣？有没有哪位不吃牛油或香菜的，我帮您提前备注好。",
+            "sayDirectly": "您几位先别点多，咱家肉菜分量挺实。先来两荤两素加份招牌毛肚，不够随时加，上菜很快还不浪费。",
+            "whyExplain": "先替客人省钱防浪费，顺手带出招牌菜。",
+            "followUp": "平时吃微辣还是中辣？有不吃牛油或香菜的提前跟我说。",
             "caution": "推荐菜品和分量描述必须符合店内真实出品，不要夸大。",
         },
     },
@@ -493,19 +495,19 @@ SEED_ASSETS = [
         "industry": "火锅 / 餐饮",
         "business_role": "store_owner",
         "kind": "playbook",
-        "title": "门口「立定跳远赢折扣」：跳得越远菜品折扣越低",
+        "title": "门口立定跳远赢折扣，跳越远越省钱",
         "risk_level": "L1",
         "evidence_type": "public_source",
         "source_url": "seed://playbook/hotpot-jump-discount",
         "payload": {
-            "highlight": "把路人好奇心和朋友起哄变成天然短视频素材，门店门口瞬间聚人气。",
+            "highlight": "门口贴上距离线，消费满额每桌派 1 人跳一次，跳多远打几折。热闹好玩，路人爱围观拍视频。",
             "steps": [
-                "在门口平整干燥区域贴上清晰距离刻度地贴（例如 1.5m / 1.8m / 2.0m 三档），先确认不占用消防通道。",
-                "进店消费满额每桌可派 1 人挑战一次，按落脚线享受对应档位菜品折扣（如 9 折 / 8.5 折 / 7.8 折，锅底酒水是否参与需提前写清）。",
-                "鼓励同桌拍视频发朋友圈或短视频，现场氛围拉满自然带动二次传播。",
+                "在门口平地上贴防滑刻度地贴（如 1.5 米、1.8 米、2 米三档），避开消防通道。",
+                "满额每桌派 1 人跳一次，按落脚线享对应菜品折扣，锅底酒水参不参与提前写明。",
+                "鼓励同桌帮忙拍视频发朋友圈，旁边围观越热闹，进店凑热闹的客人就越多。",
             ],
-            "costEstimate": "防滑地贴制作费估算约 60–180 元；菜品让利由门店设定最高折扣上限控制毛利。",
-            "safetyAndCompliance": "【安全必看】地面必须防滑平整且留足缓冲空间；提醒穿高跟鞋、饮酒后、老人孕妇及儿童切勿参与，可改由同桌代跳或换成「猜拳/摇骰子」温和版。",
+            "costEstimate": "防滑地贴做一张约 60–180 元；菜品最高打几折自己定封顶，不会亏本。",
+            "safetyAndCompliance": "地面保持防滑留空地；穿高跟鞋、喝了酒、老人孕妇小孩别跳，可让同桌代跳或改成猜拳。",
             "optionalMaterials": ["服务员引导与安全提醒话术", "朋友圈活动预告文案", "门口活动海报", "立定跳远距离刻度地贴", "门口 X 展架"],
         },
     },
@@ -521,15 +523,15 @@ SEED_ASSETS = [
         "source_url": "seed://industry/insurance-case-30s",
         "payload": {
             "isFictionalCase": True,
-            "painPoint": "很多 30 岁左右的上班族觉得自己有单位社保、身体也硬朗，不清楚社保报销边界在哪。",
-            "headline": "【虚构情景示例】同样有社保，生一次大病自费部分差在哪？",
+            "painPoint": "30 岁有单位社保，还需要了解医疗险吗？",
+            "headline": "【虚构情景示例】有社保，住院自费差在哪？",
             "keyPoints": [
-                "【虚构情景】假设 32 岁的林先生平时身体不错、一直正常交职工医保；一次突发住院遇到社保目录外用药与自费项目，才发现社保兜住了基础大头，但目录外费用和停工收入损失仍要自己扛。",
-                "不同保障分工不同：医保是底盘，医疗险主要补充大额住院医疗费用（通常有免赔额与健康告知要求），重疾险侧重弥补康复期收入中断。",
-                "不适合的情况也要讲清：如果预算很紧，应优先把基础医保交稳；已有既往症的需如实做健康告知，不能盲目跟风买。",
+                "【虚构情景】假设 32 岁有医保的上班族住院，目录外用药和停工期仍需自担。",
+                "分工不同：医保打底，医疗险补大额住院，重疾险补停工收入。",
+                "预算紧先把医保交稳；有既往症须如实告知，别盲目跟风。",
             ],
-            "socialPost": "【虚构情景示例】前阵子画了张家庭风险草图：假设一位 32 岁有职工医保的上班族遇到住院，医保能报销目录内大部分费用，但目录外用药和休息几个月的收入缺口，往往才是压垮现金流的点。买保险不是图焦虑，而是趁健康、趁年轻先弄清哪些风险自己扛得住、哪些需要转移。具体保障因人而异，先理需求再看条款。",
-            "audienceAngle": "用平和理性的虚构情景帮朋友看懂社保边界，不恐吓、不硬推具体产品，最容易引发私信咨询。",
+            "socialPost": "【虚构情景示例】假设 32 岁有医保的上班族突发住院，医保能兜住目录内大头，但自费药和停工缺口常压垮现金流。趁健康先弄清边界，再按需看条款。",
+            "audienceAngle": "用理性虚构情景讲清社保边界，不制造焦虑。",
             "evidenceNote": "明确标注为虚构情景示例，用于科普保障分工，不代表真实理赔案例或具体产品承诺。",
         },
     },
@@ -543,15 +545,15 @@ SEED_ASSETS = [
         "evidence_type": "public_source",
         "source_url": "seed://industry/insurance-overlap",
         "payload": {
-            "painPoint": "不少家庭东一张西一张买了不少保单，保费花得心疼，真问起保什么、有没有重复却一头雾水。",
-            "headline": "花钱不少却没保在点上？先自查这 3 个常见问题",
+            "painPoint": "买了好多保单，怎么知道有没有买重？",
+            "headline": "家里保单别乱加，先自查这 3 件事",
             "keyPoints": [
-                "报销型医疗险通常遵循费用补偿原则，多份同类百万医疗险叠加往往并不能重复报销同一笔花费。",
-                "只给孩子买全套、家庭经济支柱却裸奔，是最常见的配置顺序倒挂。",
-                "先看清现有保单的保障范围、免赔额、等待期与免责条款，再判断缺什么，很多时候不需要再多花钱。",
+                "报销型医疗险通常不重复赔，买多份同类反而浪费。",
+                "先保家庭赚钱支柱，再补孩子，别把顺序弄反。",
+                "先看清现有保额、免赔额和免责条款，再决定补不补。",
             ],
-            "socialPost": "整理过很多家庭的保障清单，发现大家最常踩的坑不是买太少，而是买重了、买反了：比如同类报销型医疗险买了两三份，或者孩子保得很全、赚钱的爸妈反而没保障。其实每年花十分钟把家里保单摊开理一遍，比盲目加保有用得多。",
-            "audienceAngle": "帮客户省钱避坑的「社交货币」内容，自然承接保单整理咨询。",
+            "socialPost": "很多家庭不是买太少，而是买重、买反了：同类医疗险买几份不能重复报，孩子保很全大人却没保。先把现有保单理一遍再决定。",
+            "audienceAngle": "帮客户省钱避坑，自然承接保单整理咨询。",
             "evidenceNote": "基于通用保险保障原理整理，具体赔付以各合同条款为准。",
         },
     },
@@ -566,9 +568,9 @@ SEED_ASSETS = [
         "source_url": "seed://sales/insurance-too-young",
         "payload": {
             "scenario": "年轻客户觉得身体好、手头开支多，暂时不考虑保险。",
-            "sayDirectly": "完全理解，年轻时候手头事多，确实没必要一下子花大钱买很重的方案。我平时跟同龄朋友聊，也不是劝大家马上买，主要是趁现在体检指标干净，先花几分钟搞清楚两件事：一个是预算很低时基础保障怎么配不吃亏，另一个是哪些其实当下根本不用买。",
-            "whyExplain": "先认同对方、主动说「哪些现在不用买」，瞬间卸下推销戒心，把角色从推销员变成专业顾问。",
-            "followUp": "您目前单位医保和补充医疗都有吗？如果不介意，我可以先发您一份一页纸的「25–35岁保障自查清单」，您有空自己对照看就行。",
+            "sayDirectly": "年轻开支多，确实不用急着买重方案。趁现在体检干净，先花几分钟搞清基础怎么配、哪些当下不用买就行。",
+            "whyExplain": "先认同对方，主动说哪些不用买，减少防备感。",
+            "followUp": "您目前有单位医保吗？需要的话我发您一页自查清单，有空慢慢看。",
             "caution": "严禁制造健康恐慌或承诺特定产品收益/理赔；涉及具体方案须结合客户真实财务状况、健康告知及正式条款。",
         },
     },
@@ -577,23 +579,36 @@ SEED_ASSETS = [
         "industry": "保险经纪人",
         "business_role": "solo_advisor",
         "kind": "playbook",
-        "title": "朋友圈轻量服务：10 分钟「家庭保单整理清单」（不推销只理清）",
+        "title": "免费帮好友理清家庭保单，不推销只查漏",
         "risk_level": "L3",
         "evidence_type": "public_source",
         "source_url": "seed://playbook/insurance-policy-check",
         "payload": {
-            "highlight": "以「帮你查有没有买重、有没有漏保」切入，用服务建立长期专业信任。",
+            "highlight": "帮微信好友花 10 分钟理清现有保单，查有没有买重、有没有漏保，只整理不硬推，靠实在服务赢信任。",
             "steps": [
-                "发一条简洁的科普图文，说明可以帮微信好友免费整理家庭现有保单结构（仅梳理保障范围与缴费时间，不强制推荐新产品）。",
-                "整理时使用统一表格列出：被保人、险种、保额、免赔/等待期、续保日期与明显重复项。",
-                "如发现确实不需要加保，坦诚告知对方「现有配置已够用」，反而最容易带来转介绍。",
+                "发一条简短朋友圈，每周开放 3–5 个名额，免费帮好友理清家里现有保单，不强制买新单。",
+                "用一张表写清每份保单保谁、保多少、什么时候续费，把明显买重或漏掉的地方标出来。",
+                "要是对方原有保障已经够用，直接大方告诉他不用再花钱，反而最容易带来转介绍。",
             ],
-            "costEstimate": "纯个人专业时间投入，无物料硬成本；可按每周开放 3–5 个名额控制精力。",
-            "safetyAndCompliance": "严格保护客户个人与保单隐私，脱敏保存且绝不外泄；严禁诱导非正常退保或误导性对比。",
+            "costEstimate": "不用花钱印物料，只需每周留出 1 小时左右帮人整理，按名额控制精力就行。",
+            "safetyAndCompliance": "保单资料严格保密绝不外传；只做客观梳理，不诱导乱退保、不夸大收益或理赔。",
             "optionalMaterials": ["朋友圈服务说明文案", "15 秒专业科普口播视频", "保单自查科普卡片图"],
         },
     },
 ]
+
+
+def _compact_topic_social_post(title, points):
+    """Build a crisp, natural Moments post from a built-in industry topic without a wall of text."""
+    clean_title = (title or "").strip()
+    clean_points = [str(p).strip() for p in (points or []) if str(p).strip()]
+    if not clean_points:
+        return clean_title
+    full = f"{clean_title}\n{''.join(clean_points)}"
+    if len(full) <= 56:
+        return full
+    two = f"{clean_title}\n{''.join(clean_points[:2])}"
+    return two
 
 
 def seed_assets(c):
@@ -612,9 +627,10 @@ def seed_assets(c):
                 "risk_level": detect_risk_level(preset["label"], title),
                 "evidence_type": "public_source" if source else "editorial", "source_url": url,
                 "payload": {"headline": title, "painPoint": title, "keyPoints": points,
-                            "socialPost": title + "\n" + "".join(points), "sourceCaption": caption},
+                            "socialPost": _compact_topic_social_post(title, points), "sourceCaption": caption},
             })
     for item in [*SEED_ASSETS, *extra]:
+        payload_json = dump(item["payload"])
         c.execute(
             """INSERT OR IGNORE INTO knowledge_asset(
                 id, tenant, industry, business_role, kind, title, payload,
@@ -627,15 +643,31 @@ def seed_assets(c):
                 item["business_role"],
                 item["kind"],
                 item["title"],
-                dump(item["payload"]),
+                payload_json,
                 item["evidence_type"],
                 item["source_url"],
                 item["risk_level"],
                 "",
                 "approved",
-                1,
+                SEED_VERSION,
                 None,
                 ts,
+            ),
+        )
+        c.execute(
+            """UPDATE knowledge_asset
+               SET title=?, payload=?, evidence_type=?, source_url=?, risk_level=?, version=?, updated=?
+               WHERE id=? AND tenant='' AND review_status='approved' AND version < ?""",
+            (
+                item["title"],
+                payload_json,
+                item["evidence_type"],
+                item["source_url"],
+                item["risk_level"],
+                SEED_VERSION,
+                ts,
+                item["id"],
+                SEED_VERSION,
             ),
         )
 
@@ -979,20 +1011,20 @@ def photo_pairing_for(industry="", product="", role="store_owner", mode="knowled
     subject = named or ("专业服务" if role == "solo_advisor" else "主打商品")
     if role == "solo_advisor":
         return [
-            f"图 1：用下方生成的「剧情科普图」或「四格小故事」当首图，大家刷到一眼能看进去",
-            f"图 2：拍一张自己手写笔记或桌面整理{subject}资料的真实一角，显得靠谱不生硬",
-            "图 3：可选配一张日常工作咖啡/通勤自然照，拉近熟人距离",
+            "图 1：用下方生成的故事科普图当首图，刷到一眼能看进去",
+            f"图 2：拍一张桌面整理{subject}笔记或资料的实拍，自然靠谱",
+            "图 3：配一张平时工作或喝咖啡的自然照，拉近熟人距离",
         ]
     if mode == "playbook":
         return [
-            "图 1：拍一张门店门口/活动区域布置好的实景，有热闹氛围",
-            "图 2：放一张活动海报或立牌近景，让顾客一眼看到怎么玩",
-            f"图 3：拍一张{subject}实拍特写，勾起进店欲望",
+            "图 1：拍一张门口或活动区布置好的实景，看着热闹",
+            "图 2：拍一张活动海报或台卡近景，一眼看懂怎么玩",
+            f"图 3：拍一张{subject}近景特写，勾起进店想看的心思",
         ]
     return [
-        f"图 1：手机贴近拍一张「{subject}」刚做好或细节最清楚的实拍特写（别加滤镜太重）",
-        "图 2：配一张下方生成的「剧情科普图」或「门店对话小剧场」，用生活小故事帮顾客秒懂",
-        "图 3：拍一张店里干净整齐的环境或正在打包/准备的真实画面，最容易赢信任",
+        f"图 1：手机贴近拍一张「{subject}」细节特写，光线亮一点",
+        "图 2：配一张下方生成的故事科普图或小剧场，帮顾客一眼看懂",
+        "图 3：拍一张店里整洁环境或正在准备的真实画面，更让人放心",
     ]
 
 
@@ -1003,20 +1035,16 @@ def _cold_start_recommendations(industry, role, product):
     key = industry or ("advisor" if role == "solo_advisor" else "store")
     if role == "solo_advisor":
         sci_copy = (
-            f"平时好多朋友私信问怎么选{subject}才不吃亏。其实别被一堆术语吓住，记住三件事就行："
-            f"先理清自己当下最在意的痛点、再看清费用和适用边界、最后把不急着配的项目先做减法。有疑问随时问我，能帮大家省一笔是一笔。"
+            f"挑{subject}别被术语绕晕，记住三件事：先想清当下最急的需求，再看清费用和适用范围，不急着配的先减掉。"
         )
         sales_copy = (
-            f"完全理解，{subject}本来就不用急着马上做决定。我先把最核心的对比和您当下其实暂时不需要花钱的地方标成一页清单发您，"
-            "您有空慢慢看，觉得对路咱们再聊。"
+            f"{subject}本来就不用急着定。我把重点对比和当下暂时不用花钱的地方标成一页发您，有空慢慢看。"
         )
         case_copy = (
-            f"【虚构情景示例】假设两位同龄朋友预算一样，一个一上来只挑最贵的{subject}，另一个先盘点了自己已有配置再按缺口补，"
-            "结果后者省下近一半预算还更贴合需求。具体因人而异，选之前先做减法最实在。"
+            f"【虚构情景示例】两位预算一样的朋友，一个只挑贵的{subject}，另一个先理清已有配置再补缺口，省下不少钱还更合用。"
         )
         pitfall_copy = (
-            f"说句大实话：做{subject}这么久，最常看到大家踩的坑不是花少了，而是没看清适用范围就跟风下单。"
-            "下单前多问一句“什么情况其实用不上”，基本就能避开八成雷。"
+            f"做{subject}这么久，最常见踩坑不是买少了，而是没看清用不用得上就跟风买。先问清适用范围能省不少冤枉钱。"
         )
         return [
             {
@@ -1073,10 +1101,10 @@ def _cold_start_recommendations(industry, role, product):
                 "mode": "playbook",
                 "kind": "playbook",
                 "title": f"10 分钟免费「{named or '现状'}避坑盘点」（不推销只理清）",
-                "summary": "用低门槛专业服务代替硬推销，让老友愿意主动私信",
-                "preview": f"朋友圈每周开放 5 个免费盘点名额，帮老友理清{subject}现状和避坑点。",
+                "summary": "用实在小服务代替硬推销，让老友愿意主动私信",
+                "preview": f"每周留出 5 个免费名额，花 10 分钟帮微信好友理清{subject}现状和避坑点，不硬推。",
                 "copyText": "",
-                "query": f"围绕{subject}推荐一个不尴尬、低门槛的个人顾问获客服务玩法",
+                "query": f"围绕{subject}推荐一个不尴尬、好上手的个人找新客户办法",
                 "riskLevel": risk,
             },
             {
@@ -1086,27 +1114,24 @@ def _cold_start_recommendations(industry, role, product):
                 "kind": "sales_script",
                 "title": "客户觉得「网上自己查就行，干嘛找顾问」怎么回",
                 "summary": "平和讲清信息筛选与避坑价值，不硬杠",
-                "preview": "网上信息确实全，但最费时间的是分清哪些适合您家情况。我帮您把踩雷点先筛一遍，您省心做决定就行。",
-                "copyText": "网上信息确实全，但最费时间的是分清哪些适合您家情况。我帮您把容易踩雷和重复花钱的地方先筛一遍，您省心做决定就行。",
+                "preview": "网上信息全，但分清哪些适合您家最费劲。我先帮您把容易踩坑的地方筛一遍，您省心做决定。",
+                "copyText": "网上信息全，但分清哪些适合您家最费劲。我先帮您把容易踩坑的地方筛一遍，您省心做决定。",
                 "query": f"客户说网上自己就能了解{subject}，怎么自然回应体现顾问价值",
                 "riskLevel": risk,
             },
         ]
 
     sci_copy = (
-        f"常有老客问挑{subject}怎么看才不花冤枉钱？其实记住三眼就行：一看新鲜/做工细节干不干净，"
-        f"二看适不适合自己平时用法，三看出了问题有没有人管。不用盲目买最贵，选透明靠谱的用着最顺心。"
+        f"挑{subject}不花冤枉钱，看三点就够：做工细节干不干净、合不合平时用法、出了问题有没有人管。合适靠谱最重要。"
     )
     sales_copy = (
-        f"您这个顾虑特别实在，买{subject}谁都想把钱花在明处。咱们家贵就贵在用料和手艺都看得见，"
-        "您先仔细看、试满意了再定，回去有任何不合适随时来找我处理，图的就是踏实省心。"
+        f"买{subject}谁都想花明白钱。咱家贵在用料和手艺都看得见，您先看满意、试合适再定，回去有事随时找我。"
     )
     gap_copy = (
-        f"为什么同样叫{subject}，有的便宜一半、有的贵一截？差别往往藏在看不见的地方：原料批次、细节处理和售后兜底。"
-        "买之前别光看标价，上手摸一摸、试一试，差别一秒就出来。"
+        f"同样叫{subject}，价格差一截多半藏在用料、做工和售后里。别光看标价，上手试一试，差别一下就出来。"
     )
     online_copy = (
-        f"网上确实有不少看着差不多的{subject}，但图看着像、拿到手体验往往差很远。在咱们店里您先亲眼看、亲手试，满意再带走，后续有啥事直接来店里找我，省得来回折腾。"
+        f"网上图看着像的{subject}不少，拿到手往往不一样。咱店里先亲眼看、亲手试，满意再带走，有事直接来店找我。"
     )
     return [
         {
@@ -1115,7 +1140,7 @@ def _cold_start_recommendations(industry, role, product):
             "mode": "knowledge",
             "kind": "science",
             "title": f"行家教你挑{named}：一眼能看懂的 3 个细节" if named else "行家教你挑好货：一眼能看懂的 3 个细节",
-            "summary": "抓终端消费者真实痛点，发朋友圈有人看、愿意问",
+            "summary": "抓顾客真实痛点，发朋友圈有人看、愿意问",
             "preview": sci_copy[:108],
             "copyText": sci_copy,
             "query": f"围绕「{subject}」写一条顾客最关心的挑选避坑科普",
@@ -1139,10 +1164,10 @@ def _cold_start_recommendations(industry, role, product):
             "mode": "playbook",
             "kind": "playbook",
             "title": "最近客人少？花小钱的老带新小活动",
-            "summary": "先看玩法与成本估算，确认规则后再按需选物料",
-            "preview": "3 步就能办起来的小活动，附大概要花多少钱，不靠亏本打折。",
+            "summary": "用大白话讲清怎么玩、花多少钱，照着 3 步就能办",
+            "preview": "3 步就能办起来的小活动，大白话说清怎么玩、花多少钱，不靠亏本打折。",
             "copyText": "",
-            "query": f"最近店里客人少，围绕{subject}推荐一个低成本、好执行的门店引流小玩法",
+            "query": f"最近店里客人少，围绕{subject}推荐一个花钱少、好上手的拉新小活动",
             "riskLevel": risk,
         },
         {
@@ -1174,11 +1199,11 @@ def _cold_start_recommendations(industry, role, product):
             "tag": "门店玩法",
             "mode": "playbook",
             "kind": "playbook",
-            "title": f"熟客回头计划：围绕{named or '招牌'}做个 3 分钟趣味体验",
-            "summary": "用小体验代替生硬发券，让老客愿意顺手拍图发圈",
-            "preview": f"把「进店怕被推销」变成轻松 3 分钟体验，自然留人加微信。",
+            "title": f"熟客回头计划：围绕{named or '招牌'}做个 3 分钟体验",
+            "summary": "用轻松小体验代替生硬发券，让老客愿意再来",
+            "preview": "3 分钟免费体验让客人卸下防备，大白话讲清准备、规则和成本。",
             "copyText": "",
-            "query": f"想让老客多回头、顺便带朋友来，围绕{subject}设计一个轻松的门店互动小玩法",
+            "query": f"想让老客多回头、顺便带朋友来，围绕{subject}推荐一个自然好上手的老客回头活动",
             "riskLevel": risk,
         },
     ]
@@ -1200,13 +1225,13 @@ def incubate_industry_assets(c, tenant, industry, role="store_owner", product=""
     risk = detect_risk_level(ind, product)
     role_desc = next((r["label"] for r in BUSINESS_ROLES if r["id"] == role), "门店老板")
     prompt = (
-        "你是懂下沉市场和一线生意的行业经营顾问。为下面这个行业的普通商家生成 6 条高质日常素材，"
-        "必须用该行业真实消费者的痛点和行话，绝不要空泛套话。\n"
+        "你是懂一线生意的行业经营顾问。为下面这个行业的普通商家生成 6 条高质日常素材，"
+        "全部用接地气的大白话，说清真实痛点和具体做法，绝不要空泛套话和营销黑话。\n"
         '只输出 JSON 对象：{"items":[...]}，共 6 条：\n'
-        "- 2 条 kind='science'（消费者挑品/避坑科普），payload 含 headline, painPoint, keyPoints(3条数组), socialPost(70-120字自然朋友圈文案), audienceAngle\n"
-        "- 2 条 kind='sales_script'（顾客高频异议/嫌贵/比价话术），payload 含 scenario, sayDirectly(40-85字直接说出口的话), whyExplain, followUp, caution\n"
-        "- 1 条 kind='playbook'（接地气低成本引流或获客玩法），payload 含 highlight, steps(3条数组), costEstimate, safetyAndCompliance, optionalMaterials(数组)\n"
-        "- 1 条 kind='fictional_case'（真实感场景小故事，如属保险/医疗必须标【虚构情景示例】），payload 含 isFictionalCase(bool), headline, painPoint, keyPoints(3条), socialPost\n"
+        "- 2 条 kind='science'（消费者挑品/避坑科普），payload 含 headline(18字内), painPoint(1句20字内), keyPoints(3条数组，每条12-24字), socialPost(35-60字精炼朋友圈配文，2-3句短话), audienceAngle(20字内)\n"
+        "- 2 条 kind='sales_script'（顾客高频异议/嫌贵/比价话术），payload 含 scenario, sayDirectly(30-55字直接说出口的大白话), whyExplain(20字内), followUp(22字内), caution(25字内)\n"
+        "- 1 条 kind='playbook'（大白话门店或获客玩法，字数适中说清楚，禁用营销术语），payload 含 highlight(25-45字一句话讲清怎么玩), steps(3条数组，每条22-42字具体写清准备、参与和留人), costEstimate(20-40字大白话成本), safetyAndCompliance(20-40字大白话注意事项), optionalMaterials(数组)\n"
+        "- 1 条 kind='fictional_case'（真实感场景小故事，如属保险/医疗必须标【虚构情景示例】），payload 含 isFictionalCase(bool), headline(20字内), painPoint(20字内), keyPoints(3条，每条15-30字), socialPost(40-70字精炼配文)\n"
         "每条顶层含 kind, title(18字内), payload。\n"
         + SALES_COACH_GUIDANCE
         + humanizer.PROMPT_GUIDANCE
@@ -1504,23 +1529,30 @@ def _try_model_consult(
     role_desc = next((r["label"] for r in BUSINESS_ROLES if r["id"] == role), "门店老板")
     rules = {
         "sales_coach": (
-            "你是商家一线销售随身助理。只输出 JSON 对象，包含字段："
-            "title(12字内标题), sayDirectly(直接对当前顾客说的自然口语), "
-            "whyExplain(一句简短解释), followUp(适合当前阶段的一句后续提问), caution(需要核实的事项)。"
+            "你是商家一线销售随身助理。用顾客听得懂的大白话给出简短回复。只输出 JSON 对象，包含字段："
+            "title(12字内标题), sayDirectly(30-55字直接对当前顾客说的自然口语，1-2句话说完，别写长段), "
+            "whyExplain(1句20字内简短解释), followUp(1句22字内适合当前阶段的后续提问), caution(1句25字内需要核实的事项)。"
             "用具体且简短的话回应当前问题，不要套用与客户无关的话术。"
             + SALES_COACH_GUIDANCE
         ),
         "knowledge": (
-            "你是行业痛点科普专家。从终端消费者真实疑问出发，只输出 JSON 对象，包含字段："
-            "title(18字内标题), headline(20字内吸引点击的主标题), painPoint(1句消费者痛点), "
-            "keyPoints(3条通俗实在的要点数组), socialPost(80-140字可直接发朋友圈的自然配文), "
-            "audienceAngle(1句传播角度建议), isFictionalCase(布尔值)。"
+            "你是懂一线生意的行业科普助理。从顾客真实疑问出发，用通俗简短的大白话回答。只输出 JSON 对象，包含字段："
+            "title(16字内标题), headline(18字内主标题), painPoint(1句12-24字顾客常问的话), "
+            "keyPoints(3条简短实在的要点数组，每条12-24字，一句话说清一个判断点), "
+            "socialPost(35-65字可直接发朋友圈的精炼配文，2-3句短话，不写长段、不堆术语，一眼看完；带【虚构情景示例】放宽至75字内), "
+            "audienceAngle(1句20字内使用建议), isFictionalCase(布尔值)。"
             "若涉及保险案例必须明确标注【虚构情景示例】，严禁编造真实客户理赔或医疗疗效。"
         ),
         "playbook": (
-            "你是接地气的门店与获客玩法顾问。只输出 JSON 对象，包含字段："
-            "title(18字内玩法名), highlight(1句亮点), steps(3条可执行步骤数组), "
-            "costEstimate(成本估算与假设说明), safetyAndCompliance(安全与规则合规提醒), "
+            "你是接地气的门店与获客玩法顾问，专门用大白话给老板讲清楚活动怎么玩，让人一看就懂、照着就能干。"
+            "禁用营销黑话和书面术语（不要写赋能、沉淀、转化、裂变、闭环、低门槛互动、二次传播、客单价、现金耗材、核定、结构化等）。"
+            "字数适中：既不要长篇大论让人看累，也不要太简略让人不知道具体怎么做。"
+            "只输出 JSON 对象，包含字段："
+            "title(16字内大白话玩法名), "
+            "highlight(25-45字一句话大白话讲清「顾客来干嘛、能得啥好处、店里图啥」), "
+            "steps(3条具体步骤数组，每条22-42字：第1步说准备什么、第2步说顾客怎么参与拿福利、第3步说怎么顺手留人或促回头), "
+            "costEstimate(20-40字大白话算清大概花多少钱、怎么控制不亏本), "
+            "safetyAndCompliance(20-40字大白话提醒场地安全、提前写明限量和时间，避免现场扯皮), "
             "optionalMaterials(3-5项可选配套物料名称数组)。不擅自替商家承诺具体折扣。"
         ),
     }[mode]
@@ -1589,22 +1621,63 @@ def _infer_tweak_kind(tweak_kind, query):
     return ""
 
 
+def _trim_copy(text, max_chars):
+    """Tighten verbose model copy at natural sentence/clause boundaries without cutting mid-phrase."""
+    raw = (text or "").strip()
+    if not raw or len(raw) <= max_chars:
+        return raw
+    prefix = ""
+    body = raw
+    for tag in ("【虚构情景示例】", "【虚构情景】"):
+        if body.startswith(tag):
+            prefix = tag
+            body = body[len(tag):].strip()
+            break
+    budget = max(16, max_chars - len(prefix))
+    sentences = [s.strip() for s in re.split(r"(?<=[。！？!?])|\n+", body) if s.strip()]
+    kept = []
+    total = 0
+    for s in sentences:
+        if kept and total + len(s) > budget:
+            break
+        if not kept and len(s) > budget:
+            clauses = [c.strip() for c in re.split(r"(?<=[，,；;：:])", s) if c.strip()]
+            buf = ""
+            for cl in clauses:
+                if buf and len(buf) + len(cl) > budget:
+                    break
+                buf += cl
+            if not buf or len(buf) > budget:
+                buf = s[: max(12, budget - 1)]
+            kept.append(buf.rstrip("，,、；;：: ") + "。")
+            break
+        kept.append(s)
+        total += len(s)
+    out = prefix + "".join(kept).strip()
+    return out if len(out) >= 8 else raw
+
+
 def _rewrite_text_locally(text, tweak_kind, mode, subject):
     """Deterministic rewrite of previousText when offline so tweak buttons always transform the actual text."""
     raw = (text or "").strip()
     if not raw:
         return raw
-    sentences = [s.strip() for s in re.split(r"(?<=[。！？!?])", raw) if s.strip()]
+    sentences = [s.strip() for s in re.split(r"(?<=[。！？!?])|\n+", raw) if s.strip()]
     if tweak_kind == "shorter":
-        core = "".join(sentences[:2]) if len(sentences) >= 2 else raw
-        if len(core) > 68:
-            core = core[:64].rstrip("，,、；; ") + "。"
-        return core
+        target = min(46, max(18, int(len(raw) * 0.65)))
+        if len(sentences) >= 2 and len("".join(sentences[:2])) < len(raw) and len("".join(sentences[:2])) <= target + 12:
+            return "".join(sentences[:2])
+        if len(sentences) >= 2 and len(sentences[0]) < len(raw):
+            return _trim_copy(sentences[0], max(target, 24))
+        shortened = _trim_copy(raw, target)
+        if len(shortened) >= len(raw) and len(raw) > 16:
+            shortened = raw[: max(12, len(raw) - 8)].rstrip("，,、；;：: ") + "。"
+        return shortened
     if tweak_kind == "softer":
         body = re.sub(r"^(?:您眼光挺准的，|您问到点子上了！|完全理解，)", "", raw)
-        prefix = "慢慢来不着急，" if mode == "sales_coach" else "分享一点小经验供大家参考，"
-        suffix = " 您先看顺眼、觉得合适再决定就行。" if mode == "sales_coach" else " 有需要的朋友随时问我，不买聊聊也行。"
-        return (prefix + body[:90].rstrip("。！？") + "。" + suffix).strip()
+        prefix = "慢慢来不着急，" if mode == "sales_coach" else "分享个小经验给大家参考，"
+        suffix = " 您先看顺眼、觉得合适再定。" if mode == "sales_coach" else " 有疑问随时问我，聊聊也行。"
+        return (prefix + body[:64].rstrip("。！？") + "。" + suffix).strip()
     if tweak_kind == "casual":
         body = (
             raw.replace("终端消费者", "大家")
@@ -1619,10 +1692,10 @@ def _rewrite_text_locally(text, tweak_kind, mode, subject):
     if tweak_kind == "angle":
         if mode == "sales_coach":
             return (
-                f"换个角度想，买{subject}最怕图便宜买回去闲置。咱们今天不急着成交，我先按你最在意的点给你挑一版对比，你心里有底再说。"
+                f"买{subject}最怕图便宜买回去闲置。今天不急着定，我按你最在意的点给你比一比，心里有底再说。"
             )
         return (
-            f"换个角度聊{subject}：与其听别人吹得多好，不如先记住「什么情况千万别买」。先把坑排掉，剩下的怎么选都不容易后悔。"
+            f"选{subject}别光听别人吹多好，先搞清「什么情况别买」。把坑先排掉，怎么挑都不容易后悔。"
         )
     return raw
 
@@ -1635,7 +1708,7 @@ def _apply_tone_habit(card, mode, tone_flags):
     if not field or not card.get(field):
         return card
     text = card[field]
-    if tone_flags.get("shorter") and len(text) > 72:
+    if tone_flags.get("shorter") and len(text) > 56:
         text = _rewrite_text_locally(text, "shorter", mode, "")
     elif tone_flags.get("casual"):
         text = _rewrite_text_locally(text, "casual", mode, "")
@@ -1655,20 +1728,20 @@ def _synthesize_cold_consult(mode, query, profile, role, risk_level):
 
     if mode == "sales_coach":
         if re.search(r"准备下单|准备订|决定买|确定购买|确认下单|已确认.{0,20}合适.{0,12}下单", clean_q):
-            say = "我们先把您选的内容、价格和交付条件核对清楚。如果这些都合适，您愿意现在确认吗？"
-            why = "在已确认条件的基础上，清楚提出下一步。"
-            follow = "还有哪一项需要我帮您核实？"
+            say = "咱们先把款式、价格和交付时间核对好，都没问题的话现在就帮您定下来？"
+            why = "在条件核对清楚后，自然确认是否下单。"
+            follow = "还有哪一项需要我再核实一下？"
         elif re.search(r"贵|便宜|砍价|打折|比价|网购|网上|多少钱|价格", clean_q):
-            say = "您想把价格和条件看清楚，我理解。您方便告诉我，您更在意预算，还是想比较另一款的差别？我把能确认的信息逐项和您对一下。"
-            why = "先确认价格顾虑，再根据已核实的规格和条件比较。"
-            follow = "您方便说说目前看到的价格或具体款式吗？"
+            say = "您想把价格和条件看清楚很正常。您更在意预算，还是想比比另一款的差别？我逐项跟您对清楚。"
+            why = "先接住价格顾虑，再按核实过的规格来对比。"
+            follow = "您方便说说目前看到的价格或款式吗？"
         elif re.search(r"考虑|想想|再看看|商量|犹豫", clean_q):
-            say = "好的，您可以再考虑一下。现在还有哪一点需要我帮您核对？我可以把您关心的信息整理清楚，您方便时再看。"
-            why = "先了解客户还缺什么信息，再决定是否需要跟进。"
-            follow = "您现在更想确认价格、使用情况，还是其他问题？"
+            say = "好，您慢慢考虑。还有哪一点拿不准？我把关键信息理清楚发您，有空再看。"
+            why = "先问清还差什么信息，不催单反而好跟进。"
+            follow = "您现在最想确认价格、用法，还是其他细节？"
         else:
-            say = "您可以先说说这次最在意什么，我再根据您的情况，把适合的选择和需要确认的条件讲清楚。"
-            why = "先了解客户的实际需求，再按已确认的信息介绍。"
+            say = "您先说说这次最在意什么，我按您的情况，把合适选择和关键条件讲清楚。"
+            why = "先摸清真实需求，再按核实过的信息推荐。"
             follow = "您这次主要想解决什么问题？"
         return {
             "title": (clean_q[:18] or f"{product}对客话术"),
@@ -1681,53 +1754,150 @@ def _synthesize_cold_consult(mode, query, profile, role, risk_level):
 
     if mode == "playbook":
         if is_solo:
+            if re.search(r"转介绍|介绍朋友|老客户帮忙", clean_q):
+                return {
+                    "title": f"老客户带朋友，免费帮做{product}把关",
+                    "highlight": f"告诉老客户，他身边朋友选{product}前可以找你免费把把关、避避坑，不强推成交，靠口碑自然多认识人。",
+                    "steps": [
+                        f"挑 5 位聊得来的老客户，发条自然微信：最近空出几个名额，朋友选{product}前可免费帮看方案。",
+                        "朋友加过来后，花 10 分钟帮他理清最容易踩坑的 2–3 个地方，先讲清哪些不用花钱。",
+                        "聊完顺手回老客户一句谢谢，哪怕对方这次没买，以后有需要也会先想到你。",
+                    ],
+                    "costEstimate": "不用花钱买物料，每周留出 1 小时左右回复朋友咨询，精力可控。",
+                    "safetyAndCompliance": "客户资料严格保密不外传；只讲实在判断，不做夸大承诺或贬低同行。",
+                    "optionalMaterials": ["老客户私发微信文案", "朋友圈说明配文", "科普问答卡片图"],
+                    "evidenceNote": "基于个人顾问口碑转介绍通用做法适配。",
+                }
+            if re.search(r"沉默|很久没联系|激活", clean_q):
+                return {
+                    "title": f"发一份{product}避坑小清单，自然找老友聊两句",
+                    "highlight": f"别一上来就问买不买，给久未联系的老客户发一份实用的{product}避坑小提醒，借关心顺手把话接上。",
+                    "steps": [
+                        f"整理 3 条最近大家最常问的{product}实用提醒（比如换季注意点、省钱避坑点），写得短小好读。",
+                        "挑 10 位好久没聊的老客户，一对一发过去：刚整理了份小清单，觉得对你可能有用，有空看看。",
+                        "对方回复后顺着他的情况聊两句，不急着推单，先重新热络起来。",
+                    ],
+                    "costEstimate": "零物料花费，每天花 15 分钟发 5–10 位老客户就行，节奏轻松。",
+                    "safetyAndCompliance": "别群发广告轰炸，一次只联系几个人；内容以实用提醒为主，不制造焦虑。",
+                    "optionalMaterials": ["一对一微信问候话术", "避坑科普卡片图", "朋友圈同步配文"],
+                    "evidenceNote": "基于个人顾问日常客情维护做法适配。",
+                }
+            if re.search(r"讲座|分享会|沙龙", clean_q):
+                return {
+                    "title": f"30 分钟小型{product}答疑分享会",
+                    "highlight": f"约 6–10 位感兴趣的朋友线上或喝杯茶聊半小时，专讲{product}怎么挑不吃亏，当场答疑建立信任。",
+                    "steps": [
+                        f"定一个大家最关心的具体主题（如「选{product}最容易花冤枉钱的 3 件事」），提前 3 天在朋友圈接龙报名。",
+                        "前 15 分钟用大白话讲清 3 个真实问题，后 15 分钟留给现场提问，绝不照本宣科念硬广。",
+                        "结束后把整理好的一页要点发到群里，有私下想细聊的朋友自然会单独找你。",
+                    ],
+                    "costEstimate": "线上语音或腾讯会议几乎零花费；线下找安静茶室或咖啡角，茶水费约 100–300 元。",
+                    "safetyAndCompliance": "提前说清仅作常识交流、不现场强推成交；涉及行业规范的内容按要求做好提醒。",
+                    "optionalMaterials": ["朋友圈报名预告文案", "活动邀请海报", "15 秒预热口播短片"],
+                    "evidenceNote": "基于个人顾问小型分享会通用做法适配。",
+                }
             return {
-                "title": f"「{product}」10 分钟免费避坑诊断",
-                "highlight": "用低门槛专业体检代替硬推销，让老友愿意主动私信咨询。",
+                "title": f"10 分钟免费{product}避坑盘点",
+                "highlight": f"每周开放几个免费名额，花 10 分钟帮好友理清{product}现状、查有没有多花冤枉钱，不硬推只帮忙。",
                 "steps": [
-                    f"朋友圈发一条简短科普，开放每周 5 个「{product}10 分钟免费避坑盘点」名额。",
-                    "用一页结构化清单帮对方理清现状、易踩雷点和可省钱环节。",
-                    "如对方现有方案已够用，坦诚告知无需折腾，积累口碑等自然转介绍。",
+                    f"朋友圈发一条大白话说明，每周留出 5 个名额，免费帮微信好友看看{product}有没有买重或踩坑。",
+                    "用一张简单清单帮对方理清现状、花钱明细和可以省掉的部分，讲清楚利弊。",
+                    "要是对方现有的已经够用，大方告诉他不用折腾，攒下好口碑后面自然会介绍朋友来。",
                 ],
-                "costEstimate": "纯专业时间投入，无硬物料成本；按每周名额控制精力。",
-                "safetyAndCompliance": "严格保护客户隐私，绝不做夸大承诺或误导性对比。",
+                "costEstimate": "不用花钱印物料，只需每周留出 1 小时左右帮人看清单，按名额控节奏。",
+                "safetyAndCompliance": "严格保护客户隐私不外传；只讲客观事实，不做夸大保证或误导对比。",
                 "optionalMaterials": ["朋友圈服务说明配文", "科普问答卡片图", "15 秒专业口播短片"],
-                "evidenceNote": "基于个人顾问信任获客通用玩法适配。",
+                "evidenceNote": "基于个人顾问信任服务通用做法适配。",
+            }
+
+        if re.search(r"清库存|库存|尾货|卖掉|积压", clean_q):
+            return {
+                "title": f"买招牌加几块钱，换购{product}清货款",
+                "highlight": f"不直接全场打骨折伤老客心，改成「买店里正常招牌，再加一点小钱就能带走一件清货款」，货出得快又不掉价。",
+                "steps": [
+                    f"挑出要清的{product}，按进价算好保本价，摆在收银台旁边最显眼的位置，贴好手写小价签。",
+                    "定好简单规则：店内正常消费满一定金额，加一点小钱即可换购 1 件，每天限量、卖完即止。",
+                    "结账时顺嘴提醒一句「今天消费满额，加几块钱能多带一件很划算」，顺手就能多出一单。",
+                ],
+                "costEstimate": "只需打印几张台卡或价签（约 10–30 元）；换购价定在保本线附近，把货变成现金不亏本。",
+                "safetyAndCompliance": "提前检查清货商品保质期和外观是否完好，有轻微瑕疵或临期一定提前说明，避免售后纠纷。",
+                "optionalMaterials": ["收银台顺口推荐话术", "朋友圈预告文案", "店内特惠桌牌", "活动海报"],
+                "evidenceNote": "基于实体门店组合换购清货通用做法适配。",
+            }
+        if re.search(r"老客回头|复购|常回来|回头", clean_q):
+            return {
+                "title": f"老客集章卡：来满 3 次送{product}小福利",
+                "highlight": f"给消费过的客人发一张小集章卡，来满 3 次直接送一份实用小福利或抵扣，给老客一个再来逛的理由。",
+                "steps": [
+                    "印一批巴掌大的集章小卡片，写清每次消费盖 1 个章，集满 3 个章就能兑换一份店内福利。",
+                    "客人结账时顺手盖好第 1 个章递给他，并说「已经有 1 个章了，再来两次就能领福利」。",
+                    "顺便邀请加门店微信，提醒他忘带卡报手机号也能记，平时上新还能顺手发条消息。",
+                ],
+                "costEstimate": "印 200 张小卡片大概 30–60 元；送的福利选自家成本低但客人用得上的，控制好上限。",
+                "safetyAndCompliance": "卡片上写明有效期、最低消费门槛和不可与其他优惠同享，免得兑奖时说不清楚。",
+                "optionalMaterials": ["结账发卡引导话术", "集章卡/优惠券", "收银台桌牌", "朋友圈预告文案"],
+                "evidenceNote": "基于实体门店熟客回头通用做法适配。",
+            }
+        if re.search(r"老带新|带朋友", clean_q):
+            return {
+                "title": f"老客带新朋友进店，两人各享小福利",
+                "highlight": f"老客带一位没来过的新朋友到店体验{product}，新朋友领一份见面礼，老客下次或当场享立减，双方都开心。",
+                "steps": [
+                    "挑店里平时客人偏少的时段（如工作日下午），提前在老客微信群和朋友圈发活动通知。",
+                    f"老客带 1 位新朋友进店，新朋友免费试一下{product}或领一份小礼，不硬推办卡买单。",
+                    "只要新朋友现场消费，老客当场或下次就能用立减福利，顺手请新朋友也加微信领下次提醒。",
+                ],
+                "costEstimate": "主要花在见面小礼或立减上，设好每天限量和单次上限，算下来比到处发传单省钱。",
+                "safetyAndCompliance": "提前写清限什么时段、每人能参加几次、能不能和其他优惠一起用，避免现场误会。",
+                "optionalMaterials": ["老客私发邀请话术", "朋友圈预告文案", "门口活动海报", "店内台卡"],
+                "evidenceNote": "基于实体门店老客带新通用做法适配。",
+            }
+        if re.search(r"过节|节日|节气|应景", clean_q):
+            return {
+                "title": f"过节进店顺手领应景小礼，满额再减一点",
+                "highlight": f"趁过节人流多，进店打卡就送一份应景小礼物，买{product}满额还能立减，氛围有了也更好开口留人。",
+                "steps": [
+                    "提前 3 天准备一批应景小礼（按节日挑便宜又讨喜的小物件），门口摆好醒目活动立牌。",
+                    f"路过或进店客人拍张店内照片发朋友圈或加微信，就能领 1 份小礼，顺便介绍店里{product}。",
+                    "配合设一个满额立减档位，写清活动起止日期和每天限量，节日最后一天发圈提醒抓紧来。",
+                ],
+                "costEstimate": "每份应景小礼成本控制在 2–6 元，每天限 30 份，整体预算一两百元就能撑起节日气氛。",
+                "safetyAndCompliance": "门口立牌别挡消防和行人通道；活动截止时间和每天送完为止一定提前写清楚。",
+                "optionalMaterials": ["员工节日招呼话术", "朋友圈节日文案", "节日活动海报", "门口 X 展架"],
+                "evidenceNote": "基于实体门店节日氛围小活动通用做法适配。",
             }
         return {
-            "title": f"「{product}」熟客带新体验小活动",
-            "highlight": "不靠大额亏本打折，用小额体验或互动把路人和老客聚起来。",
+            "title": f"进店免费试一下{product}，满意再聊不尴尬",
+            "highlight": f"把「进店怕被推销」变成 3 分钟轻松体验，路人先免费试一下{product}，觉得好再顺手留微信或下单。",
             "steps": [
-                f"围绕{product}设计一个 3 分钟低门槛互动（如现场试吃/试饮/免费小检测或趣味打卡）。",
-                "先明确规则：限定闲时时段、每人限参与 1 次、设定每日赠品或折扣上限。",
-                "顾客参与后引导顺手拍图发圈或加微信领实用小贴士，沉淀回头客。",
+                f"在门口或店里显眼处摆出体验区，贴张大字提示「免费体验 3 分钟{product}，不买也能试」。",
+                "客人进店后热情招呼，让他亲手摸、亲口尝或现场试一试，过程中只讲实在细节，不急着推销。",
+                "体验完送一张小福利券或邀他加微信发实用小贴士，每天限 20 份，轻松把路人变成熟客。",
             ],
-            "costEstimate": "单客体验成本可控制在客单价的 5%–15% 以内（具体按本店实际核定）。",
-            "safetyAndCompliance": "活动前先确认场地安全、赠品库存及优惠上限，不得做无上限承诺。",
+            "costEstimate": "体验物料按每客几块钱控制，设好每天限量 20 份，一天总花费可控，不靠大打折亏本。",
+            "safetyAndCompliance": "提前确认体验区安全整洁，写清每天限量和活动时段，做到承诺和现场完全一致。",
             "optionalMaterials": ["员工引导话术", "朋友圈预告文案", "手机宣传海报", "门口 X 展架 / 桌牌"],
-            "evidenceNote": "基于本地实体门店低成本互动通用玩法适配。",
+            "evidenceNote": "基于实体门店拉新体验通用做法适配。",
         }
 
     # mode == "knowledge"
     is_fictional = ins or ("案例" in clean_q) or ("情景" in clean_q)
     prefix = "【虚构情景示例】" if (is_fictional and (ins or risk_level == "L3")) else ""
-    topic_name = clean_q[:24] if clean_q else f"挑{product}最容易踩的 3 个坑"
+    topic_name = clean_q[:20] if clean_q else f"挑{product}看这 3 点"
     return {
         "title": prefix + topic_name,
-        "headline": prefix + f"关于「{product}」，普通人最容易忽略的 3 件事",
+        "headline": prefix + f"挑「{product}」，记住这 3 点不踩坑",
         "isFictionalCase": bool(prefix),
-        "painPoint": f"终端消费者面对「{product}」时最担心信息不透明、花冤枉钱或选错不适合自己的方案。",
+        "painPoint": f"选「{product}」最怕买贵、买错，怎么一眼看明白？",
         "keyPoints": [
-            f"先看真实需求：明确使用场景和预算区间，不盲目追最贵，也不只图最低价。",
-            f"看懂核心差异：重点核对「{product}」的材质/服务边界、关键明细与售后保障。",
-            "避开常见误区：遇到夸大承诺或模糊报价多问一句细节，选透明靠谱的更省心。",
+            "先看自己怎么用，按预算选合适，不盲目买最贵。",
+            f"看清「{product}」用料、细节和售后，问明白再下单。",
+            "遇到夸大承诺或含糊报价多问一句，透明才省心。",
         ],
         "socialPost": (
-            f"{prefix}平时常被朋友问「{clean_q or ('怎么选' + product)}」。"
-            f"其实不用把事想复杂，记住三个判断标准：先看合不合自己当下需要、再看核心细节透不透明、最后看售后有没有保障。"
-            f"弄懂这三点，选{product}基本不容易踩坑。"
+            f"{prefix}挑{product}不用想太复杂，记住三点就够：合不合自己平时用、细节用料透不透明、售后有人管不管。弄懂这三点基本不踩坑。"
         ),
-        "audienceAngle": "从顾客怕踩坑的角度做真诚科普，比直接发广告更容易获得点赞和私信询问。",
+        "audienceAngle": "从顾客怕踩坑切入，简短实在更容易让人问细节。",
         "evidenceNote": (
             "明确标注为虚构情景/通用框架科普，不代表真实个案结果。"
             if prefix
@@ -2124,6 +2294,21 @@ def run_consult(
 
     if card.get("sourceCaption") and str(card.get("sourceUrl") or "").startswith("https://"):
         card["sourceLink"] = card["sourceUrl"]
+    if source == "model" and not previous_text:
+        card = dict(card)
+        if mode == "knowledge":
+            max_post = 80 if card.get("isFictionalCase") else 68
+            if isinstance(card.get("socialPost"), str) and len(card["socialPost"]) > max_post:
+                card["socialPost"] = _trim_copy(card["socialPost"], max_post)
+            if isinstance(card.get("keyPoints"), list):
+                max_pt = 42 if card.get("isFictionalCase") else 32
+                card["keyPoints"] = [
+                    _trim_copy(p, max_pt) if isinstance(p, str) and len(p) > max_pt else p
+                    for p in card["keyPoints"][:3]
+                ]
+        elif mode == "sales_coach":
+            if isinstance(card.get("sayDirectly"), str) and len(card["sayDirectly"]) > 72:
+                card["sayDirectly"] = _trim_copy(card["sayDirectly"], 72)
     card["mode"] = mode
     card["source"] = source
     card["query"] = (query or card.get("title") or "").strip()
@@ -2142,9 +2327,9 @@ def run_consult(
         is_jump = "跳远" in (card.get("title", "") + " " + query)
         card["requiresSafetyCheck"] = role != "solo_advisor"
         card["ruleDefaults"] = {
-            "discountCap": "例如：最高 7.8 折（仅限菜品，锅底酒水不参与）" if is_jump else "例如：每日限量 20 份 / 最高立减 20 元",
-            "timeWindow": "例如：周一至周四全天 / 每日 14:00–21:00",
-            "participationLimit": "例如：每桌限参与 1 次，不可与其他优惠同享",
+            "discountCap": "例：菜品最高 7.8 折（锅底酒水不算）" if is_jump else "例：每天限 20 份，每人最多减 20 元",
+            "timeWindow": "例：周一到周四下午 2 点到晚上 9 点",
+            "participationLimit": "例：每桌限 1 次，不和其他优惠一起用",
         }
         card["selectableMaterials"] = campaign_materials(card, print_material.list_specs(c))
     return card
@@ -2179,13 +2364,13 @@ def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None):
                 b64 = base64.b64encode(buf.getvalue()).decode("ascii")
             sys_prompt = (
                 "你是商家和销售的微信随身军师。观察这张顾客微信聊天截图或比价截图，理解顾客的真实顾虑，"
-                "给出 3 句可以直接复制发给顾客的微信回复。\n"
-                '只输出 JSON：{"customerConcern":"一句话概括顾客在担心什么(25字内)",'
+                "给出 3 句可以直接复制发给顾客的简短微信回复。\n"
+                '只输出 JSON：{"customerConcern":"一句话概括顾客在担心什么(22字内)",'
                 '"replies":['
-                '{"style":"gentle","label":"温和接话版","text":"40-80字自然口语回复"},'
-                '{"style":"pro","label":"专业干货版","text":"40-85字讲清价值的实在回复"},'
-                '{"style":"relaxed","label":"轻松破冰版","text":"30-65字像熟人聊天的轻松回复"}'
-                '],"followUp":"1句顺势追问顾客的话","caution":"1句避坑或合规提醒"}。\n'
+                '{"style":"gentle","label":"温和接话版","text":"25-50字自然口语回复，1-2句说完"},'
+                '{"style":"pro","label":"专业干货版","text":"25-55字讲清价值的实在回复，1-2句说完"},'
+                '{"style":"relaxed","label":"轻松破冰版","text":"20-45字像熟人聊天的轻松回复，1-2句说完"}'
+                '],"followUp":"1句20字内顺势追问顾客的话","caution":"1句25字内避坑或合规提醒"}。\n'
                 "严禁 AI 腔、严禁虚构理赔或医疗疗效承诺。\n"
                 + SALES_COACH_GUIDANCE
                 + humanizer.PROMPT_GUIDANCE
@@ -2223,8 +2408,7 @@ def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None):
                     "style": "gentle",
                     "label": "温和接话版",
                     "text": (
-                        f"特别理解您的顾虑，买{subject}本来就该多对比、花明白钱。"
-                        "您先不用急着定，我把核心细节和您最关心的点讲清楚，觉得踏实咱们再继续。"
+                        f"买{subject}本来就该多对比。您先不用急着定，我把关键细节讲清楚，觉得踏实再决定。"
                     ),
                 },
                 {

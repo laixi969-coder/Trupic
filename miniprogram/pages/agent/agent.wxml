@@ -134,26 +134,43 @@
         </block>
       </block>
 
-      <view wx:if="{{item.card.sourceCaption}}" class="sub">{{item.card.sourceCaption}}</view>
-      <button wx:if="{{item.card.sourceLink}}" class="small-action" data-text="{{item.card.sourceLink}}" bindtap="copy">复制资料链接</button>
+      <block wx:if="{{item.card.mode==='playbook'}}">
+        <view wx:if="{{item.card.highlight}}" class="playbook-lead">
+          <view class="playbook-label">怎么玩</view>
+          <view class="playbook-text"><text selectable>{{item.card.highlight}}</text></view>
+        </view>
+        <view wx:if="{{item.card.steps && item.card.steps.length}}" class="playbook-block">
+          <view class="playbook-label">具体怎么做</view>
+          <view wx:for="{{item.card.steps}}" wx:for-item="st" wx:key="*this" class="playbook-step">{{index + 1}}. {{st}}</view>
+        </view>
+        <view wx:if="{{item.card.costEstimate}}" class="playbook-block">
+          <view class="playbook-label">大概花多少钱</view>
+          <view class="playbook-text">{{item.card.costEstimate}}</view>
+        </view>
+        <view wx:if="{{item.card.safetyAndCompliance}}" class="caution-box">提前注意：{{item.card.safetyAndCompliance}}</view>
+      </block>
+
+      <block wx:else>
+        <view wx:if="{{item.card.sourceCaption}}" class="sub">{{item.card.sourceCaption}}</view>
+        <button wx:if="{{item.card.sourceLink}}" class="small-action" data-text="{{item.card.sourceLink}}" bindtap="copy">复制资料链接</button>
+        <view wx:if="{{item.card.caution}}" class="caution-box">{{item.card.caution}}</view>
+      </block>
+
       <view wx:if="{{item.card.photoPairing && item.card.photoPairing.length}}" class="pairing-box">
         <button class="link" data-seq="{{item.seq}}" bindtap="togglePhotoPairing" aria-expanded="{{!!openPairings[item.seq]}}">{{openPairings[item.seq]?'收起配图建议':'配图建议'}}</button>
         <block wx:if="{{openPairings[item.seq]}}">
           <view wx:for="{{item.card.photoPairing}}" wx:for-item="pp" wx:key="*this" class="sub">{{pp}}</view>
         </block>
       </view>
-      <view wx:for="{{item.card.steps}}" wx:for-item="st" wx:key="*this" class="sub">{{index + 1}}. {{st}}</view>
-      <view wx:if="{{item.card.costEstimate}}" class="sub">预计成本：{{item.card.costEstimate}}</view>
-      <view wx:if="{{item.card.safetyAndCompliance || item.card.caution}}" class="sub">{{item.card.safetyAndCompliance || item.card.caution}}</view>
       <view wx:if="{{item.card.complianceNotice}}" class="sub">{{item.card.complianceNotice}}</view>
 
       <block wx:if="{{item.card.mode==='playbook' && item.card.selectableMaterials && item.card.selectableMaterials.length}}">
         <button wx:if="{{campaignSeq !== item.seq}}" class="primary" data-seq="{{item.seq}}" data-card="{{item.card}}" bindtap="openCampaignForm" disabled="{{busy}}">选规则和物料</button>
         <view wx:else class="campaign-form">
           <view class="card-state">活动规则</view>
-          <input class="mp-field" placeholder="{{item.card.ruleDefaults.discountCap || '优惠上限（必填）'}}" value="{{campaignDraft.discountCap}}" data-key="discountCap" bindinput="campaignInput"/>
-          <input class="mp-field" placeholder="{{item.card.ruleDefaults.timeWindow || '适用时段（必填）'}}" value="{{campaignDraft.timeWindow}}" data-key="timeWindow" bindinput="campaignInput"/>
-          <input class="mp-field" placeholder="{{item.card.ruleDefaults.participationLimit || '参与限制'}}" value="{{campaignDraft.participationLimit}}" data-key="participationLimit" bindinput="campaignInput"/>
+          <input class="mp-field" placeholder="{{item.card.ruleDefaults.discountCap || '最多优惠多少（必填）'}}" value="{{campaignDraft.discountCap}}" data-key="discountCap" bindinput="campaignInput"/>
+          <input class="mp-field" placeholder="{{item.card.ruleDefaults.timeWindow || '什么时候能参加（必填）'}}" value="{{campaignDraft.timeWindow}}" data-key="timeWindow" bindinput="campaignInput"/>
+          <input class="mp-field" placeholder="{{item.card.ruleDefaults.participationLimit || '每人/每桌限几次'}}" value="{{campaignDraft.participationLimit}}" data-key="participationLimit" bindinput="campaignInput"/>
           <label wx:if="{{item.card.requiresSafetyCheck}}" class="safety-row" bindtap="toggleCampaignSafety">
             <text>{{campaignDraft.safetyConfirmed ? '☑' : '☐'}} 已确认场地安全与活动规则合规</text>
           </label>
@@ -319,7 +336,7 @@
       </button>
     </view>
     <view wx:if="{{consultMode}}" class="between">
-      <view class="recalled-tag">{{consultMode==='sales_coach' ? '客户怎么说' : '行业科普'}}</view>
+      <view class="recalled-tag">{{consultMode==='sales_coach' ? '客户怎么说' : consultMode==='playbook' ? '门店玩法' : '教顾客懂行'}}</view>
       <button class="link" bindtap="exitConsultMode">退出</button>
     </view>
     <view wx:if="{{asset}}" class="attachment">

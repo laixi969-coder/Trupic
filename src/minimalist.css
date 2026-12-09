@@ -857,6 +857,7 @@ button:not(:disabled):active {
 }
 
 .da-say-box,
+.da-playbook-lead,
 .da-spec-summary,
 .da-spec-grid,
 .da-fold-wrap,
@@ -873,6 +874,7 @@ button:not(:disabled):active {
 }
 
 .da-box-label,
+.da-playbook-lead b,
 .da-use-industry,
 .da-photo-rec-hint,
 .da-onboard-loading,

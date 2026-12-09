@@ -25,7 +25,7 @@ function spokenReply(turns) {
     const c = last.card;
     if (c.sayDirectly) return c.sayDirectly + (c.followUp ? "。可以顺势追问：" + c.followUp : "");
     if (c.socialPost) return (c.headline || c.title || "") + "。" + c.socialPost;
-    if (c.steps && c.steps.length) return (c.title || "") + "。" + c.steps.join("。");
+    if (c.steps && c.steps.length) return (c.title || "") + "。" + (c.highlight ? c.highlight + "。" : "") + c.steps.join("。");
     return c.title || "";
   }
   if (last.kind === "content_plan" && last.plan) {
@@ -85,6 +85,7 @@ async function readAll(speaker, text) {
 }
 
 module.exports = {
+  spokenReply,
   data: { callActive: false, voiceState: "idle", voiceNote: "", speaking: false },
   methods: {
     setupAudio() {
