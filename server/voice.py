@@ -1,6 +1,8 @@
 """Local dictation and reply audio for the agent. These routes never submit a task."""
 
 import base64
+import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -31,6 +33,13 @@ LOCAL = ROOT / ".trupic"
 SILENT_MESSAGE = "没有听到清楚的人声，请靠近麦克风再说一次。"
 ACTIVE = set()
 LOCK = threading.Lock()
+_CACHE_LOCK = threading.Lock()
+_QUOTA_LOCK = threading.Lock()
+_THREAD_STATE = threading.local()
+_DAILY_SYNTHESIS = {}  # (tenant, YYYY-MM-DD) -> uncached synthesis count
+_CACHE_WRITES = 0
+DEFAULT_TTS_CACHE_MB = 500
+DEFAULT_TTS_DAILY_LIMIT = 60
 
 _CODE_FENCE = re.compile(r"```[\s\S]*?```")
 _MD_LINK = re.compile(r"\[([^\]]+)\]\((?:https?://|/)[^)]+\)")
@@ -464,9 +473,135 @@ def _speak_local(text, folder):
     return _to_mp3(source, folder)
 
 
+def _tts_cache_dir():
+    base = Path(os.getenv("TRUPIC_DATA") or LOCAL)
+    return base / "tts_cache"
+
+
+def _tts_cache_max_bytes():
+    try:
+        mb = int(os.getenv("TRUPIC_TTS_CACHE_MB", str(DEFAULT_TTS_CACHE_MB)))
+    except ValueError:
+        mb = DEFAULT_TTS_CACHE_MB
+    return max(0, mb) * 1024 * 1024
+
+
+def _tts_daily_limit():
+    try:
+        return max(0, int(os.getenv("TRUPIC_TTS_DAILY_LIMIT", str(DEFAULT_TTS_DAILY_LIMIT))))
+    except ValueError:
+        return DEFAULT_TTS_DAILY_LIMIT
+
+
+def _tts_cache_key(info, text, emotion):
+    provider = info.get("provider") or "local"
+    voice_name = info.get("voice") or ""
+    model_name = ""
+    if provider == "bailian":
+        model_name = (os.getenv("TRUPIC_BAILIAN_TTS_MODEL") or "qwen3-tts-flash").strip()
+    elif provider == "atlas":
+        model_name = (os.getenv("TRUPIC_ATLAS_TTS_MODEL") or "minimax/speech-2.8-turbo").strip()
+    elif provider == "minimax":
+        model_name = (os.getenv("TRUPIC_MINIMAX_TTS_MODEL") or "speech-02-turbo").strip()
+    elif provider == "volc":
+        model_name = (os.getenv("VOLC_TTS_CLUSTER") or "volcano_tts").strip()
+    eff_emotion = "" if provider in ("bailian", "local") else (emotion or "")
+    raw = f"v1|{provider}|{model_name}|{voice_name}|{eff_emotion}|{text}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _read_cached_audio(key):
+    if _tts_cache_max_bytes() <= 0:
+        return None
+    path = _tts_cache_dir() / f"{key}.mp3"
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    if not data:
+        return None
+    try:
+        os.utime(path, None)
+    except OSError:
+        pass
+    return data
+
+
+def _prune_tts_cache(cache_dir, max_bytes):
+    try:
+        entries = []
+        total = 0
+        for item in cache_dir.iterdir():
+            if item.suffix != ".mp3":
+                continue
+            try:
+                st = item.stat()
+            except OSError:
+                continue
+            total += st.st_size
+            entries.append((st.st_mtime, st.st_size, item))
+        if total <= max_bytes:
+            return
+        target = int(max_bytes * 0.85)
+        entries.sort(key=lambda row: row[0])
+        for _, size, path in entries:
+            if total <= target:
+                break
+            try:
+                path.unlink()
+                total -= size
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
+def _write_cached_audio(key, audio):
+    global _CACHE_WRITES
+    max_bytes = _tts_cache_max_bytes()
+    if max_bytes <= 0 or not audio or len(audio) > max_bytes:
+        return
+    cache_dir = _tts_cache_dir()
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        tmp = cache_dir / f"{key}.{uuid.uuid4().hex[:8]}.tmp"
+        tmp.write_bytes(audio)
+        os.replace(tmp, cache_dir / f"{key}.mp3")
+    except OSError:
+        return
+    with _CACHE_LOCK:
+        _CACHE_WRITES += 1
+        should_prune = (_CACHE_WRITES % 16 == 0) or (len(audio) * 4 > max_bytes)
+        if should_prune:
+            _prune_tts_cache(cache_dir, max_bytes)
+
+
+def _check_tts_quota(tenant):
+    limit = _tts_daily_limit()
+    if not limit or not tenant:
+        return
+    today = dt.date.today().isoformat()
+    with _QUOTA_LOCK:
+        if len(_DAILY_SYNTHESIS) > 500:
+            for k in [k for k in _DAILY_SYNTHESIS if k[1] != today]:
+                _DAILY_SYNTHESIS.pop(k, None)
+        used = _DAILY_SYNTHESIS.get((tenant, today), 0)
+        if used >= limit:
+            abort(429, description="今日语音朗读次数已达上限，已听过的内容仍可免费重播，明天自动恢复。")
+
+
+def _record_tts_synthesis(tenant):
+    if not tenant or not _tts_daily_limit():
+        return
+    today = dt.date.today().isoformat()
+    with _QUOTA_LOCK:
+        _DAILY_SYNTHESIS[(tenant, today)] = _DAILY_SYNTHESIS.get((tenant, today), 0) + 1
+
+
 def speak(text, folder, *, emotion=None):
     pref = (os.getenv("TRUPIC_TTS_PROVIDER") or "auto").strip().lower()
     resolved_emotion = (emotion or "").strip() or infer_emotion(text)
+    _THREAD_STATE.provider = None
     if pref != "local":
         order = [pref] if pref in ("volc", "minimax", "bailian", "atlas") else ["volc", "minimax", "bailian", "atlas"]
         for engine in order:
@@ -482,10 +617,30 @@ def speak(text, folder, *, emotion=None):
                 else:
                     audio = None
                 if audio:
+                    _THREAD_STATE.provider = engine
                     return audio
             except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError, KeyError, OSError):
                 continue
+    _THREAD_STATE.provider = "local"
     return _speak_local(text, folder)
+
+
+def _speak_with_cache(text, folder, *, emotion=None, tenant=None):
+    info = active_tts_info()
+    resolved_emotion = (emotion or "").strip() or infer_emotion(text)
+    cache_key = _tts_cache_key(info, text, resolved_emotion)
+    cached = _read_cached_audio(cache_key)
+    if cached:
+        return cached, True
+    _check_tts_quota(tenant)
+    _THREAD_STATE.provider = None
+    audio = speak(text, folder, emotion=emotion) if emotion else speak(text, folder)
+    used = getattr(_THREAD_STATE, "provider", None)
+    fell_back_to_local = info.get("provider") != "local" and used == "local"
+    if audio and not fell_back_to_local:
+        _record_tts_synthesis(tenant)
+        _write_cached_audio(cache_key, audio)
+    return audio, False
 
 
 def register(app, reqtenant):
@@ -528,7 +683,10 @@ def register(app, reqtenant):
     @routes.get("/status")
     def voice_status():
         reqtenant()
-        return jsonify(active_tts_info())
+        info = active_tts_info()
+        info["cacheEnabled"] = _tts_cache_max_bytes() > 0
+        info["dailyLimit"] = _tts_daily_limit()
+        return jsonify(info)
 
     @routes.post("/speak")
     def speech():
@@ -545,8 +703,11 @@ def register(app, reqtenant):
         if len(text) > MAX_TEXT:
             abort(400, description=f"每次最多朗读 {MAX_TEXT} 个字，请分段播放。")
         req_emotion = value.get("emotion") if isinstance(value, dict) and isinstance(value.get("emotion"), str) else None
-        with voice_slot(reqtenant()), tempfile.TemporaryDirectory(prefix="trupic-speak-") as tmp:
-            audio = speak(text, Path(tmp), emotion=req_emotion) if req_emotion else speak(text, Path(tmp))
-            return Response(audio, mimetype="audio/mpeg")
+        tenant = reqtenant()
+        with voice_slot(tenant), tempfile.TemporaryDirectory(prefix="trupic-speak-") as tmp:
+            audio, from_cache = _speak_with_cache(text, Path(tmp), emotion=req_emotion, tenant=tenant)
+            resp = Response(audio, mimetype="audio/mpeg")
+            resp.headers["X-Trupic-Voice-Cache"] = "hit" if from_cache else "miss"
+            return resp
 
     app.register_blueprint(routes)

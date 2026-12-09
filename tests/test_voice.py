@@ -97,6 +97,60 @@ class VoiceTests(TestCase):
                 finish.set()
             self.assertEqual(future.result().data, b"mp3")
 
+    def test_tts_cache_hits_and_daily_quota_guardrail(self):
+        calls = []
+
+        def fake_speak(text, _):
+            calls.append(text)
+            return f"mp3:{text}".encode("utf-8")
+
+        voice._DAILY_SYNTHESIS.clear()
+        with patch.dict(os.environ, {"TRUPIC_TTS_DAILY_LIMIT": "2", "TRUPIC_TTS_CACHE_MB": "10"}), \
+             patch.object(voice, "speak", fake_speak):
+            # First call: cache miss, hits speak()
+            r1 = self.client.post(API + "/speak", json={"text": "进店先试喝一口"})
+            self.assertEqual(r1.status_code, 200)
+            self.assertEqual(r1.headers.get("X-Trupic-Voice-Cache"), "miss")
+            self.assertEqual(r1.data, "mp3:进店先试喝一口".encode("utf-8"))
+
+            # Repeat call: cache hit, zero extra API calls
+            r1_again = self.client.post(API + "/speak", json={"text": "进店先试喝一口"})
+            self.assertEqual(r1_again.status_code, 200)
+            self.assertEqual(r1_again.headers.get("X-Trupic-Voice-Cache"), "hit")
+            self.assertEqual(r1_again.data, r1.data)
+            self.assertEqual(calls, ["进店先试喝一口"])
+
+            # Second new phrase uses remaining daily synthesis quota
+            r2 = self.client.post(API + "/speak", json={"text": "今天限量二十份"})
+            self.assertEqual(r2.status_code, 200)
+            self.assertEqual(r2.headers.get("X-Trupic-Voice-Cache"), "miss")
+
+            # Third uncached phrase is blocked by daily guardrail (429)
+            r3 = self.client.post(API + "/speak", json={"text": "第三句未缓存文案"})
+            self.assertEqual(r3.status_code, 429)
+
+            # Previously cached phrases STILL replay freely even after hitting daily cap
+            r1_after_cap = self.client.post(API + "/speak", json={"text": "进店先试喝一口"})
+            self.assertEqual(r1_after_cap.status_code, 200)
+            self.assertEqual(r1_after_cap.headers.get("X-Trupic-Voice-Cache"), "hit")
+
+            # Status reports cache and daily limit
+            status = self.client.get(API + "/status").json
+            self.assertTrue(status["cacheEnabled"])
+            self.assertEqual(status["dailyLimit"], 2)
+
+    def test_cloud_fallback_to_local_is_not_cached_under_cloud_key(self):
+        with patch.dict(os.environ, {"TRUPIC_TTS_PROVIDER": "bailian", "DASHSCOPE_API_KEY": "fake-key"}), \
+             patch.object(voice, "_speak_bailian", side_effect=OSError("network down")), \
+             patch.object(voice, "_speak_local", return_value=b"local-fallback-mp3") as mock_local:
+            r1 = self.client.post(API + "/speak", json={"text": "临时断网回退测试"})
+            r2 = self.client.post(API + "/speak", json={"text": "临时断网回退测试"})
+            self.assertEqual(r1.status_code, 200)
+            self.assertEqual(r2.status_code, 200)
+            self.assertEqual(r1.headers.get("X-Trupic-Voice-Cache"), "miss")
+            self.assertEqual(r2.headers.get("X-Trupic-Voice-Cache"), "miss")
+            self.assertEqual(mock_local.call_count, 2)
+
     @skipUnless(os.getenv("TRUPIC_TEST_VOICE_LIVE") == "1", "requires local Mandarin voice and multilingual Whisper model")
     def test_real_chinese_round_trip(self):
         source = self.client.post(API + "/speak", json={"text": "选第二组。"})
