@@ -415,8 +415,12 @@ def render(
         )
         catalog_page = plan.get("bundleSkill") in ("detail_page", "ecommerce_listing")
         keep_role_layout = style and not directed_cover
+        mounted_gallery = (asset_path and plan.get("posterOutput") == "layered" and
+                           (plan.get("posterRecipe") or {}).get("typesetting", {}).get("merchantFrame") and
+                           plan.get("bundleRole") in (None, "promotion", "campaign") and not dense and
+                           not (plan.get("references") or plan.get("moment")) and plan.get("lettering") not in ("both", "han", "latin"))
         if (kind == "poster" and (plan.get("posterRecipe") or {}).get("typesetting")
-                and (plan.get("artTitleModel") or plan.get("posterStudy") or (
+                and (mounted_gallery or plan.get("artTitleModel") or plan.get("posterStudy") or (
                     not (dense or plan.get("bundleRole") or plan.get("moment") or plan.get("references")
                          or (plan.get("brandKit") or {}).get("logo"))
                     and plan.get("lettering") not in ("both", "han", "latin")))):
@@ -427,7 +431,7 @@ def render(
             artist = TitleArt(folder, plan) if plan.get("artTitleModel") else None
             plate, overlay, box = compose(dims, plan, copy, asset_path, background, typesetter, artist, repair=repair)
             planes = [("photograph", plate, (0, 0))]
-            if (plan.get("brandKit") or {}).get("logo") and (artist or plan.get("posterStudy")):
+            if (plan.get("brandKit") or {}).get("logo") and (mounted_gallery or artist or plan.get("posterStudy")):
                 from .skill_render import brand_logo
                 assets_dir = folder.parents[2] / "assets" if folder.parent.parent.name == "works" else None
                 if logo_path := brand_logo(asset_path, plan["brandKit"], assets_dir=assets_dir):

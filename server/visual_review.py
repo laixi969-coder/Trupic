@@ -916,10 +916,12 @@ def _preflight_cache_key(cfg, spec, original, locate):
             cfg.get("url", ""),
             bool(locate),
             bool(spec["plan"].get("posterRecipe")),
-            "surface-v2",
+            "gallery-copy-v5",
+            (spec["plan"].get("posterRecipe") or {}).get("sampleClosing"),
+            (spec["plan"].get("posterRecipe") or {}).get("sampleTitle"),
             mtime,
             spec.get("identityRegion"),
-            spec.get("plan", {}).get("original", ""),
+            spec["plan"].get("galleryBrief") or spec["plan"].get("original", ""),
             spec["kind"],
             evidence_clauses(spec["plan"]) if locate else None,
         ],
@@ -949,11 +951,14 @@ def preflight(spec, folder):
 
     cfg = model.route("vision")
     try:
-        return preflight_with(cfg, spec, folder)
+        preflight_with(cfg, spec, folder)
     except (OSError, model.InvalidModelOutput) as exc:
         if not cfg.get("backup"):
             raise ValueError(model.vision_failure_message(exc)) from exc
-        return preflight_with(cfg["backup"], spec, folder)
+        preflight_with(cfg["backup"], spec, folder)
+    if spec.get("asset") and spec.get("kind") == "poster":
+        from .poster_recipes import adapt_sample_brief
+        adapt_sample_brief(spec["plan"])
 
 
 def preflight_with(cfg, spec, folder):
@@ -990,7 +995,7 @@ def preflight_with(cfg, spec, folder):
             pass
     instructions = "查看商品原图和可选的局部。输出 JSON，ok 是图片可用的布尔值，reason 用一句中文点名实际看见的商品与可辨细节。若必需标识或形状确实被遮挡或模糊，描述换图原因。一般宣传照即使无商标也可接受。"
     cfg_for_review = review_schema(cfg, "ok") if compact_local_vision(cfg) else cfg
-    request = plan["original"]
+    request = plan.get("galleryBrief") or plan["original"]
     if locate:
         positive, excluded = evidence_clauses(plan)
         request += "\n商家资料：" + "。".join(positive)
@@ -1010,8 +1015,15 @@ def preflight_with(cfg, spec, folder):
                 }, "required": ["label", "region"], "additionalProperties": False,
             }
     read_surface = spec["kind"] == "poster" and bool(plan.get("posterRecipe"))
+    sample = plan.get("posterRecipe") or {}
+    if read_surface and sample.get("sampleClosing"):
+        request += "\n待核对的样张文案：" + " ".join(filter(None, (sample.get("sampleTitle"), sample["sampleClosing"])))
+        instructions += " photoSubject 写照片中实际可见的物件名称。reason 只写当前可见事实，不推演道具或下一步动作。人物或玩偶的手势用抬起、垂下等可辨姿态描述，避免混淆观者与角色的左右。sampleCopyFits 返回布尔值。样张文案所依赖的商品和外观细节与此照片吻合才返回 true；更换了物件、颜色或所指细节时返回 false。"
+        if "responseSchema" in cfg_for_review:
+            cfg_for_review["responseSchema"]["properties"]["photoSubject"] = {"type":"string"}
+            cfg_for_review["responseSchema"]["properties"]["sampleCopyFits"] = {"type": "boolean"}
     if read_surface:
-        instructions += (" 另请观察原图，选取有先后阅读关系的两处实物细节，如手柄转轴和承接咖啡的杯口。"
+        instructions += (" 另请观察原图，选取有先后阅读关系的两处实物细节，从此图中的商品轮廓、材质或动作选取。"
                          "surface.first 和 surface.second 分别为两处细节中心的 [x,y]，以完整原图左上为零、右下为一。"
                          "surface.relation 用一句话点明两个位置上的物件、光向或轮廓关系。找不到细节就省略 surface。surface.zones 按顺序给出可排短标题、主标题、正文、行动句的四个互不重叠的空白矩形，逐个用 [左,上,右,下] 归一化坐标表示。前两个分别紧靠上述两处细节、避开人物、主体及标识，宁可移到一旁的干净背景。若确实没有可用空白则省略 zones。")
         if "responseSchema" in cfg_for_review:
@@ -1054,6 +1066,10 @@ def preflight_with(cfg, spec, folder):
         "endpoint": endpoint,
         "reason": result["reason"][:200],
     }
+    if read_surface and type(result.get("sampleCopyFits")) is bool:
+        plan["sourceReview"]["sampleCopyFits"] = result["sampleCopyFits"]
+        if isinstance(result.get("photoSubject"), str):
+            plan["sourceReview"]["photoSubject"] = result["photoSubject"].strip()[:80]
     surface = result.get("surface")
     if read_surface and isinstance(surface, dict):
         points = [surface.get(key) for key in ("first", "second")]

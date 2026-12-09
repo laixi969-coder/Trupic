@@ -231,6 +231,16 @@ test(
     const gallery = page("inspiration");
     await gallery.onShow();
     assert.equal(gallery.data.samples.length, 20);
+    for (const sample of gallery.data.samples.filter(row => row.id !== "style-product")) {
+      gallery.open(click({ id: sample.id }));
+      assert.ok(gallery.data.selected.sampleClosing);
+      assert.ok(gallery.data.selected.typesetting.merchantFrame);
+      gallery.use();
+      await home.onShow();
+      assert.equal(home.data.recipeId, sample.id);
+      assert.equal(home.data.brief, sample.brief);
+    }
+    home.input(input("保留我的原创需求"));
     const style = gallery.data.samples.find(s => s.id === "style-riso");
     assert.match(style.prompt, /印色/);
     assert.equal(style.steps.length, 3);
