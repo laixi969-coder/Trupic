@@ -833,6 +833,9 @@ class DailyAssistantV51Tests(TestCase):
         self.assertLessEqual(len(h_post), 48, h_post)
         self.assertNotIn("分享一点小经验", h_post)
         self.assertNotIn("不买聊聊也行", h_post)
+        self.assertFalse(handover.json["card"].get("sourceCaption"), "Editorial topics should not show self-attribution")
+        from server import knowledge_visuals as kv
+        self.assertEqual(kv.card_content({"title": "测试", "keyPoints": ["要点"], "sourceCaption": "TruPic 行业实务整理"})["notice"], "")
 
         # 3. Cold-start recommendations stay concise
         for role in ("store_owner", "solo_advisor"):

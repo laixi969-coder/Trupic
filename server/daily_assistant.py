@@ -269,7 +269,7 @@ BANNED_EFFICACY = re.compile(
     r"(?:包治百病|百分百治愈|彻底治愈|一次根治|包治|根治|药到病除|立竿见影治好|代替就医|不用去医院|稳赚不赔|保证理赔|肯定能赔|零风险高收益)"
 )
 
-SEED_VERSION = 3
+SEED_VERSION = 4
 
 SEED_ASSETS = [
     # --- 1. 茶叶 / 普洱 (L1) ---
@@ -630,14 +630,21 @@ def seed_assets(c):
         for topic in catalog["topics"][preset["id"]]:
             title, points = topic["title"], topic["points"]
             source = catalog["sources"].get(topic.get("source"))
-            caption, url = source or ("TruPic 行业实务整理", "")
+            caption, url = source or ("", "")
+            payload = {
+                "headline": title,
+                "painPoint": title,
+                "keyPoints": points,
+                "socialPost": _compact_topic_social_post(title, points),
+            }
+            if caption:
+                payload["sourceCaption"] = caption
             extra.append({
                 "id": f"topic-{preset['id']}-{topic['slug']}", "industry": preset["label"],
                 "business_role": "all", "kind": "science", "title": title,
                 "risk_level": detect_risk_level(preset["label"], title),
                 "evidence_type": "public_source" if source else "editorial", "source_url": url,
-                "payload": {"headline": title, "painPoint": title, "keyPoints": points,
-                            "socialPost": _compact_topic_social_post(title, points), "sourceCaption": caption},
+                "payload": payload,
             })
     for item in [*SEED_ASSETS, *extra]:
         payload_json = dump(item["payload"])
@@ -1917,9 +1924,9 @@ def _synthesize_cold_consult(mode, query, profile, role, risk_level):
         ),
         "audienceAngle": "从顾客怕踩坑切入，简短实在更容易让人问细节。",
         "evidenceNote": (
-            "明确标注为虚构情景/通用框架科普，不代表真实个案结果。"
+            "明确标注为虚构情景示例，不代表真实个案结果。"
             if prefix
-            else "基于当前行业通用消费者决策逻辑生成（知识库冷启动兜底）。"
+            else "通用行业消费常识整理。"
         ),
     }
 

@@ -1527,13 +1527,6 @@ function App() {
             </span>
             <h3>{preview.plan.angle}</h3>
             <p>{draft.brief}</p>
-            {preview.plan.posterOutput === "model" && <p>图像模型按选定文案设计整张海报，核对成图中的文字后交付。</p>}
-            {preview.plan.posterOutput === "layered" && <p>本次使用商品原图或样张底图，在本地排印选定文案。</p>}
-            {preview.plan.autoBlueprint && !preview.plan.posterRecipe && (
-              <p className="muted">
-                智能匹配商业版式：{preview.plan.autoBlueprint.name}（{preview.plan.autoBlueprint.tag}）
-              </p>
-            )}
           </div>
           <div className="datarows">
             <div>
@@ -1589,7 +1582,7 @@ function App() {
             </div>
           </div>
           {preview.requiresCopyChoice && <CopyChoices key={preview.quote} quote={preview.quote} recipeChoice={preview.recipeChoice} value={chosenCopy?.quote === preview.quote ? chosenCopy.token : ""} onChange={setChosenCopy} disabled={!!busy} />}
-          {preview.plan.posterOutput === "art-title" ? <p>单独生成标题，核对成图文字后交付透明标题 PNG。</p> : preview.plan.posterOutput === "model" ? <p>图像模型会绘制画面和定稿文字，生成整张海报。</p> : preview.plan.posterOutput === "layered" ? <p>本次使用商品原图或示意底图，按已选版式排印定稿。</p> : preview.plan.modelPoster && <p>本次同时交付模型整张创意稿与分层海报。</p>}
+          {preview.plan.posterOutput === "art-title" && <p>单独生成标题，核对成图文字后交付透明标题 PNG。</p>}
           <OptimizedBrief
             plan={preview.plan}
             fullPosterPrompt={preview.requiresCopyChoice ? (chosenCopy?.quote === preview.quote && chosenCopy.fullPosterPrompt) : preview.fullPosterPrompt}

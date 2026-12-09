@@ -483,9 +483,6 @@ export function ConsultCard({
               可以这样说
             </div>
             <p className="da-say-text">{card.sayDirectly}</p>
-            {card.source === "cold_start" && (
-              <p className="da-detail-block">这是通用建议，可以补充顾客原话和商品情况。</p>
-            )}
             <div className="da-inline-tools">
               <button
                 type="button"
@@ -574,9 +571,11 @@ export function ConsultCard({
             </div>
           )}
 
-          {card.sourceCaption && <p className="da-detail-block">
-            {card.sourceLink ? <a href={card.sourceLink} target="_blank" rel="noreferrer">{card.sourceCaption} ↗</a> : card.sourceCaption}
-          </p>}
+          {card.sourceCaption && card.sourceLink && (
+            <p className="da-detail-block">
+              <a href={card.sourceLink} target="_blank" rel="noreferrer">{card.sourceCaption} ↗</a>
+            </p>
+          )}
 
           {Array.isArray(card.photoPairing) && card.photoPairing.length > 0 && (
             <div className="da-fold-wrap">
@@ -845,9 +844,6 @@ export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, 
         <span className="da-free-tag">{cardCost > 0 ? `${cardCost} 积分` : "免费"}</span>
       </header>
       <h3 className="da-card-title">{knowledgeCard.headline}</h3>
-      {knowledgeCard.model && (
-        <p className="da-fineprint">大模型直出 · {knowledgeCard.model}</p>
-      )}
       {pages && pages.length > 1 && (
         <div className="da-pill-row" role="tablist" aria-label="连环故事幕次">
           {pages.map((p, idx) => (

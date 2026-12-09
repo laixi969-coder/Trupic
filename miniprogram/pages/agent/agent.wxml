@@ -119,7 +119,6 @@
 
       <block wx:else>
         <view wx:if="{{item.card.sayDirectly}}" class="locked-copy"><text selectable>{{item.card.sayDirectly}}</text></view>
-        <view wx:if="{{item.card.mode==='sales_coach' && item.card.source==='cold_start'}}" class="sub">这是通用建议，可以补充顾客原话和商品情况。</view>
         <view wx:if="{{item.card.socialPost && (item.card.mode!=='knowledge' || !item.card.keyPoints || !item.card.keyPoints.length || openPosts[item.seq])}}" class="locked-copy"><text selectable>{{item.card.socialPost}}</text></view>
         <view wx:if="{{item.card.sayDirectly || item.card.socialPost}}" class="quick-row">
           <button class="primary" data-text="{{item.card.sayDirectly || item.card.socialPost}}" data-kind="{{item.card.mode}}" bindtap="copy">{{item.card.mode==='knowledge'?'复制配文':'复制这句话'}}</button>
@@ -151,8 +150,10 @@
       </block>
 
       <block wx:else>
-        <view wx:if="{{item.card.sourceCaption}}" class="sub">{{item.card.sourceCaption}}</view>
-        <button wx:if="{{item.card.sourceLink}}" class="small-action" data-text="{{item.card.sourceLink}}" bindtap="copy">复制资料链接</button>
+        <block wx:if="{{item.card.sourceCaption && item.card.sourceLink}}">
+          <view class="sub">{{item.card.sourceCaption}}</view>
+          <button class="small-action" data-text="{{item.card.sourceLink}}" bindtap="copy">复制资料链接</button>
+        </block>
         <view wx:if="{{item.card.caution}}" class="caution-box">{{item.card.caution}}</view>
       </block>
 
@@ -162,7 +163,7 @@
           <view wx:for="{{item.card.photoPairing}}" wx:for-item="pp" wx:key="*this" class="sub">{{pp}}</view>
         </block>
       </view>
-      <view wx:if="{{item.card.complianceNotice}}" class="sub">{{item.card.complianceNotice}}</view>
+      <view wx:if="{{item.card.riskLevel && item.card.riskLevel !== 'L1' && item.card.complianceNotice}}" class="sub">{{item.card.complianceNotice}}</view>
 
       <block wx:if="{{item.card.mode==='playbook' && item.card.selectableMaterials && item.card.selectableMaterials.length}}">
         <button wx:if="{{campaignSeq !== item.seq}}" class="primary" data-seq="{{item.seq}}" data-card="{{item.card}}" bindtap="openCampaignForm" disabled="{{busy}}">选规则和物料</button>
@@ -198,7 +199,6 @@
     <block wx:elif="{{item.kind==='knowledge_card' && item.knowledgeCard}}">
       <view class="between"><view class="card-state">{{item.knowledgeCard.formatLabel || "剧情科普单图"}} · 3:4 朋友圈图</view><text class="sub">{{item.knowledgeCard.cost > 0 ? item.knowledgeCard.cost + ' 积分' : '免费'}}</text></view>
       <view class="request-line">{{item.knowledgeCard.headline}}</view>
-      <view wx:if="{{item.knowledgeCard.model}}" class="sub">大模型直出 · {{item.knowledgeCard.model}}</view>
       <view wx:if="{{item.knowledgeCard.pages && item.knowledgeCard.pages.length > 1}}" class="quick-row">
         <button wx:for="{{item.knowledgeCard.pages}}" wx:for-item="pg" wx:for-index="pidx" wx:key="id" class="scenario-pill {{item.activePageIndex===pidx?'active':''}}" data-card-id="{{item.knowledgeCard.id}}" data-index="{{pidx}}" bindtap="pickSeriesPage">0{{pg.index}} {{pg.label}}</button>
       </view>
@@ -260,13 +260,11 @@
     <block wx:elif="{{item.kind==='topics'}}"><view class="label">本周营销主题</view><button wx:for="{{item.items}}" wx:for-item="r" wx:key="topicId" class="line" data-item="{{r}}" bindtap="topic" disabled="{{busy}}">{{r.title}} ›</button></block>
     <block wx:elif="{{item.kind==='switch'}}"><view>这是一个新任务。要在哪里继续？</view><button class="link" data-action="branch" data-item="{{item}}" bindtap="switchTask" disabled="{{busy}}">另开对话</button><button class="link" data-action="here" data-item="{{item}}" bindtap="switchTask" disabled="{{busy}}">留在这里</button></block>
     <block wx:elif="{{item.kind==='pick_work'}}"><text>{{item.text}}</text><button wx:for="{{item.items}}" wx:for-item="work" wx:key="id" data-work="{{work}}" data-question="{{item}}" bindtap="pickWork">{{work.label}}</button></block>
-    <block wx:elif="{{item.kind==='task'}}"><view class="card-state">{{item.card.stateText}}</view><view class="request-line">{{item.card.deliveryLabel}}</view><view wx:if="{{!item.card.posterRecipe && item.card.autoBlueprint}}" class="sub">智能匹配版式 · {{item.card.autoBlueprint.name}}（{{item.card.autoBlueprint.tag}}）</view><view wx:if="{{item.card.recalledText}}" class="recalled-tag">已参考记忆：{{item.card.recalledText}}</view><view wx:if="{{item.card.note}}" class="sub">{{item.card.note}}</view><view wx:if="{{item.card.locked && item.card.productNarration}}" class="locked-copy"><view>逐镜口播</view><view wx:for="{{item.card.storyboard}}" wx:for-item="shot" wx:key="start">{{shot.start}}–{{shot.end}} 秒　{{shot.narration || '仅展示商品'}}</view></view><view wx:elif="{{item.card.locked}}" class="locked-copy"><view>{{item.card.locked.title}}</view><view wx:if="{{item.card.locked.body}}">{{item.card.locked.body}}</view><view wx:if="{{item.card.locked.dealLine}}">{{item.card.locked.dealLine}}</view><view wx:if="{{item.card.locked.cta}}">{{item.card.locked.cta}}</view></view>
+    <block wx:elif="{{item.kind==='task'}}"><view class="card-state">{{item.card.stateText}}</view><view class="request-line">{{item.card.deliveryLabel}}</view><view wx:if="{{item.card.recalledText}}" class="recalled-tag">已参考记忆：{{item.card.recalledText}}</view><view wx:if="{{item.card.note}}" class="sub">{{item.card.note}}</view><view wx:if="{{item.card.locked && item.card.productNarration}}" class="locked-copy"><view>逐镜口播</view><view wx:for="{{item.card.storyboard}}" wx:for-item="shot" wx:key="start">{{shot.start}}–{{shot.end}} 秒　{{shot.narration || '仅展示商品'}}</view></view><view wx:elif="{{item.card.locked}}" class="locked-copy"><view>{{item.card.locked.title}}</view><view wx:if="{{item.card.locked.body}}">{{item.card.locked.body}}</view><view wx:if="{{item.card.locked.dealLine}}">{{item.card.locked.dealLine}}</view><view wx:if="{{item.card.locked.cta}}">{{item.card.locked.cta}}</view></view>
       <button wx:if="{{item.card.status==='waiting_script'}}" class="secondary" data-action="options" data-card="{{item.card}}" bindtap="stage" disabled="{{busy}}">生成并复核脚本</button>
       <block wx:if="{{item.card.status==='waiting_copy'}}"><button wx:if="{{!item.card.options.length || (item.card.options.length === 1 && item.card.options[0].recipeCopy)}}" class="secondary" data-action="options" data-card="{{item.card}}" bindtap="stage" disabled="{{busy}}">获取候选文案</button>
         <button wx:for="{{item.card.options}}" wx:for-item="opt" wx:key="title" class="line" data-index="{{index}}" data-card="{{item.card}}" bindtap="choose" disabled="{{busy}}"><view><view wx:if="{{opt.archetypeLabel}}" class="sub">{{opt.archetypeLabel}}</view><view>{{opt.title}}</view><view wx:if="{{opt.englishAccent}}" class="sub">{{opt.englishAccent}}</view><view wx:if="{{opt.body}}" class="sub">{{opt.body}}</view><view wx:if="{{opt.dealLine}}" class="sub">{{opt.dealLine}}</view><view wx:if="{{opt.cta}}">{{opt.cta}}</view></view></button></block>
       <block wx:if="{{item.card.status==='quoted'}}">
-        <view wx:if="{{item.card.posterOutput==='model'}}" class="sub">图像模型会把定稿文字直接排进海报。</view>
-        <view wx:elif="{{item.card.posterOutput==='layered'}}" class="sub">本次使用商品原图或示意底图，按已选版式排印定稿。</view>
         <view wx:if="{{item.card.merchantOffer}}" class="locked-copy">{{item.card.merchantOffer.product}} · {{item.card.merchantOffer.weekday}}{{item.card.merchantOffer.channel}}价　<text wx:if="{{item.card.previousOffer.amount && item.card.previousOffer.amount !== item.card.merchantOffer.amount}}">¥{{item.card.previousOffer.amount}} → </text>¥{{item.card.merchantOffer.amount}}</view>
         <block wx:if="{{item.card.productNarration && item.card.locked && item.card.locked.cta}}">
           <button wx:if="{{!item.card.endingTakes.length}}" data-action="ending-previews" data-card="{{item.card}}" bindtap="stage" disabled="{{busy}}">试听两种片尾读法</button>

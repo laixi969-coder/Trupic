@@ -136,11 +136,6 @@ export default function AgentTask({
 
       {t.posterRecipe && <details className="shot-list"><summary>同款 · {t.posterRecipe.name}</summary>
         <p>{t.posterRecipe.prompt}</p></details>}
-      {!t.posterRecipe && t.autoBlueprint && (
-        <p className="agent-note-box">
-          智能匹配版式 · {t.autoBlueprint.name}（{t.autoBlueprint.tag}）
-        </p>
-      )}
       {t.note && (
         <p className="agent-note-box" role="status">
           {t.note}
@@ -277,8 +272,6 @@ export default function AgentTask({
       )}
       {t.status === "quoted" && (
         <div className="agent-quote">
-          {t.posterOutput === "model" && <p>图像模型会把定稿文字直接排进海报。</p>}
-          {t.posterOutput === "layered" && <p>本次使用商品原图或示意底图，按已选版式排印定稿。</p>}
           {t.videoMotion && <p>{t.videoMotion === "economy" ? "动态氛围背景 · 商品与字幕合成（省积分）" : "商品实拍轻动效 · 画面清晰稳定"}</p>}
           {t.merchantOffer && (
             <div className="agent-offer-summary">

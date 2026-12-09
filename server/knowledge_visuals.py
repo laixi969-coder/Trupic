@@ -223,9 +223,12 @@ def card_content(card):
         raise ValueError("每个科普要点请使用 1–300 字的文字。")
     question = field("painPoint", 400) or field("customerConcern", 400) or field("title", 180) or title
     notice = field("complianceNotice", 350)
+    src = field("sourceCaption", 220)
+    if src == "TruPic 行业实务整理":
+        src = ""
     if notice == MERCHANT_NOTE:
-        notice = field("sourceCaption", 220)
-    elif (src := field("sourceCaption", 220)) and src not in notice:
+        notice = src
+    elif src and src not in notice:
         notice = f"{src}　{notice}".strip()
     return {
         "title": title,
