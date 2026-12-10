@@ -176,10 +176,18 @@ def register(app, services):
                     ),
                 )
             job = request.args.get("job", "").strip()
+            pending = request.args.get("pending") == "1"
+            start, end = (request.args.get(k, "") for k in ("start", "end"))
+            if start:
+                start = dt.date.fromisoformat(start).isoformat()
+            if end:
+                end = (dt.date.fromisoformat(end) + dt.timedelta(days=1)).isoformat()
             rows = c.execute(
                 """SELECT j.id,j.created,j.state,json_extract(j.spec,'$.plan.original') brief,
                 (SELECT COUNT(*) FROM model_call mc WHERE mc.job=j.id) calls FROM job j
-                WHERE (?='' OR j.id=?) ORDER BY j.created DESC,j.rowid DESC LIMIT 50""",
-                (job, job),
+                WHERE (?='' OR j.id=?) AND (?='' OR j.created>=?) AND (?='' OR j.created<?)
+                AND (NOT ? OR (j.state IN ('complete','failed') AND NOT EXISTS(
+                    SELECT 1 FROM job_bill b WHERE b.job=j.id))) ORDER BY j.created DESC,j.rowid DESC LIMIT 50""",
+                (job, job, start, start, end, end, pending),
             )
             return jsonify([dict(r, **job_margin(c, r["id"])) for r in rows])

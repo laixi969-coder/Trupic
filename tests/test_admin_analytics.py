@@ -2,6 +2,7 @@
 
 from unittest import TestCase
 from urllib.parse import urlencode
+import datetime as dt
 
 from test_workflows import studio
 
@@ -59,6 +60,157 @@ class AdminAnalyticsTests(TestCase):
         )
         self.assertIsNone(
             self.report("merchants", start="2002-01-01", end="2002-01-01")["registered"]
+        )
+
+    def test_followups_renewals_snooze_and_read_permissions(self):
+        industry = studio.ident()
+        trial, cold, renewal, extended = [
+            self.account(studio.app.test_client()) for _ in range(4)
+        ]
+        with studio.db(True) as c:
+            for tenant in (trial, cold, renewal, extended):
+                c.execute(
+                    "UPDATE merchant SET bound_at=datetime('now','-5 days'),profile=? WHERE id=?",
+                    (studio.dump({"industry": industry}), tenant),
+                )
+            for tenant in (cold, renewal):
+                c.execute(
+                    """INSERT INTO purchase(id,tenant,request_key,offer,snapshot,cents,state,created,paid)
+                    VALUES(?,?,'order','pack','{}',300,'paid',date('now','-20 days'),date('now','-20 days'))""",
+                    (studio.ident(), tenant),
+                )
+            for tenant in (renewal, extended):
+                c.execute(
+                    """INSERT INTO subscription VALUES(?,?,date('now','-27 days'),date('now','+3 days'),1,10)""",
+                    (studio.ident(), tenant),
+                )
+            c.execute(
+                """INSERT INTO subscription VALUES(?,?,date('now','+3 days'),date('now','+33 days'),1,10)""",
+                (studio.ident(), extended),
+            )
+            c.execute(
+                """INSERT INTO merchant_signal(id,tenant,signal_type,kind,meta,created)
+                         VALUES(?,?,'copy','knowledge','{}',date('now'))""",
+                (studio.ident(), extended),
+            )
+        followups = self.report("merchants", industry=industry)["followups"]
+        self.assertEqual(
+            {r["tenant"]: r["segment"] for r in followups},
+            {trial: "activate", cold: "inactive", renewal: "renew"},
+        )
+        future = (dt.datetime.now(dt.UTC).date() + dt.timedelta(days=3)).isoformat()
+        payload = dict(
+            tenant=trial,
+            segment="activate",
+            nextDay=future,
+            note="下次协助首作",
+            revision=0,
+        )
+        url = "/api/admin/merchant-followup"
+        self.assertEqual(
+            studio.app.test_client().post(url, json=payload).status_code, 403
+        )
+        self.assertEqual(self.admin.post(url, json=payload).status_code, 200)
+        self.assertEqual(self.admin.post(url, json=payload).status_code, 200)
+        self.assertEqual(
+            self.admin.post(url, json=dict(payload, note="过期修改")).status_code, 409
+        )
+        row = next(
+            r
+            for r in self.report("merchants", industry=industry)["followups"]
+            if r["tenant"] == trial
+        )
+        self.assertEqual(
+            (row["deferred"], row["revision"], row["note"]), (1, 1, payload["note"])
+        )
+        with studio.db(True) as c:
+            c.execute(
+                "UPDATE merchant_followup SET next_day=date('now') WHERE tenant=?",
+                (trial,),
+            )
+        row = next(
+            r
+            for r in self.report("merchants", industry=industry)["followups"]
+            if r["tenant"] == trial
+        )
+        self.assertEqual(row["deferred"], 0)
+
+    def test_merchant_costs_show_missing_jobs_and_net_cash_without_fanout(self):
+        tenant, industry = self.account(studio.app.test_client()), studio.ident()
+        with studio.db(True) as c:
+            c.execute(
+                "UPDATE merchant SET profile=? WHERE id=?",
+                (studio.dump({"industry": industry}), tenant),
+            )
+            for state in ("complete", "failed", "queued"):
+                job = studio.ident()
+                c.execute(
+                    """INSERT INTO job(id,tenant,request_key,spec,state,cost,work,version,created)
+                            VALUES(?,?,?,'{}',?,0,?,1,'2007-05-02')""",
+                    (job, tenant, job, state, job),
+                )
+                if state == "complete":
+                    c.execute(
+                        "INSERT INTO job_bill VALUES(?,0,'零费用凭证',?)",
+                        (job, studio.now()),
+                    )
+                if state == "failed":
+                    missing = job
+            for cents in (150, 300):
+                oid = studio.ident()
+                c.execute(
+                    """INSERT INTO purchase(id,tenant,request_key,offer,snapshot,cents,state,created,paid)
+                          VALUES(?,?,?,'pack','{}',?,'paid','2007-05-02','2007-05-02')""",
+                    (oid, tenant, oid, cents),
+                )
+        result = self.report(
+            "merchants", start="2007-05-01", end="2007-05-03", industry=industry
+        )["customers"][0]
+        self.assertEqual(
+            [result[k] for k in ("jobs", "delivered", "billed", "cost", "netCents")],
+            [2, 1, 1, 0, 450],
+        )
+        pending = self.admin.get(
+            "/api/admin/task-costs?pending=1&start=2007-05-01&end=2007-05-03"
+        )
+        self.assertEqual([r["id"] for r in pending.json], [missing])
+
+    def test_cost_change_matches_same_currency_period_and_distinguishes_unknown(self):
+        platform = studio.ident()
+        with studio.db(True) as c:
+            for day, model, currency, amount in [
+                ("2007-06-02", "a", "USD", 0),
+                ("2007-06-04", "a", "USD", 15),
+                ("2007-06-04", "a", "CNY", 100),
+                ("2007-06-01", "b", "USD", 76),
+                ("2007-06-05", "b", "USD", -5),
+            ]:
+                c.execute(
+                    "INSERT INTO provider_bill VALUES(?,?,?,'text',?,?,'fixture',?)",
+                    (day, platform, model, currency, amount, studio.now()),
+                )
+        result = self.report(
+            "models", platform=platform, start="2007-06-03", end="2007-06-04"
+        )
+        self.assertEqual(
+            (result["previousStart"], result["previousEnd"]),
+            ("2007-06-01", "2007-06-02"),
+        )
+        lookup = {
+            (r["model"], r["currency"]): (r["previous"], r["current"])
+            for r in result["billChanges"]
+        }
+        self.assertEqual(
+            lookup,
+            {
+                ("a", "CNY"): (None, 100),
+                ("a", "USD"): (0, 15),
+                ("b", "USD"): (76, None),
+            },
+        )
+        self.assertEqual(
+            [(r["currency"], r["amount"]) for r in result["dailyBills"]],
+            [("CNY", 100), ("USD", 15)],
         )
 
     def test_binding_dedup_and_joint_acquisition(self):

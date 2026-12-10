@@ -29,6 +29,12 @@ const initialOffer = {
 };
 
 function TaskCosts() {
+  const params = new URLSearchParams(location.hash.split("?")[1]);
+  const fromReport = params.get("taskCosts") === "1";
+  const panel = useRef(null);
+  useEffect(() => {
+    if (fromReport) panel.current?.scrollIntoView({ block: "start" });
+  }, [fromReport]);
   const [rows, setRows] = useState([]),
     [filter, setFilter] = useState(""),
     [err, setErr] = useState(""),
@@ -36,7 +42,13 @@ function TaskCosts() {
   async function load() {
     setErr("");
     try {
-      setRows(await api("/admin/task-costs?job=" + encodeURIComponent(filter)));
+      const query = new URLSearchParams({ job: filter });
+      if (fromReport && !filter) {
+        query.set("pending", "1");
+        for (const key of ["start", "end"])
+          if (params.get(key)) query.set(key, params.get(key));
+      }
+      setRows(await api("/admin/task-costs?" + query));
     } catch (e) {
       setErr(e.message);
     }
@@ -44,11 +56,19 @@ function TaskCosts() {
   return (
     <details
       className="formpanel"
+      ref={panel}
+      open={fromReport || undefined}
       onToggle={(e) => {
         if (e.target === e.currentTarget && e.currentTarget.open) load();
       }}
     >
       <summary>逐任务成本与毛利</summary>
+      {fromReport && (
+        <p>
+          显示所选日期发起、已结束且待核对的全平台任务，最多 50
+          项。输入任务编号可查询单项。
+        </p>
+      )}
       <p>
         收入按该任务消耗的积分占原单全部权益的比例分摊。模型毛利为分摊收入减已核对的模型成本，单位为人民币元。
       </p>

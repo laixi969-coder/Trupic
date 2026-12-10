@@ -90,13 +90,16 @@ export default function Admin({tip,superuser}) {
   }
   const filters=new URLSearchParams(hash.split("?")[1]);
   const from=filters.get("from") || "overview";
+  const login=filters.get("login") || "";
   filters.delete("from");
   filters.delete("billing");
+  filters.delete("login");
+  filters.delete("taskCosts");
   return <>{superuser && <a href={"#admin/"+from+"?"+filters} className="an-link">← 返回经营分析</a>}
-    <Management key={selected} initialTab={superuser?selected:null} tip={tip}/></>;
+    <Management key={JSON.stringify([selected,login])} initialLogin={login} initialTab={superuser?selected:null} tip={tip}/></>;
 }
 
-function Management({tip,initialTab}) {
+function Management({tip,initialTab,initialLogin}) {
   const [d, set] = useState(null),
     [tab, setTab] = useState(initialTab || "merchants"),
     [dialog, show] = useState(""),
@@ -181,7 +184,7 @@ function Management({tip,initialTab}) {
         <p>{err || "正在载入…"}</p>
       ) : (
         <>
-          {tab === "merchants" && <Merchants role={d.role} tip={tip}/>}
+          {tab === "merchants" && <Merchants role={d.role} tip={tip} initialLogin={initialLogin}/>}
           {tab === "growth" && <GrowthAdmin tip={tip} />}
           {tab === "finance" && <FinanceAdmin tip={tip} />}
           {tab === "password" && <AdminPassword config={d.adminAuth} refresh={refresh} tip={tip} />}

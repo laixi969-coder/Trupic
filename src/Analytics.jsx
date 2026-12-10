@@ -18,11 +18,13 @@ import {
 } from "lucide-react";
 import {
   ComparisonBars,
+  CurrencySelect,
   DeliveryMix,
   ModelRanking,
   ModelTimeline,
   ProviderSpend,
   RetentionHeatmap,
+  useBillCurrency,
 } from "./AnalyticsCharts.jsx";
 import { api } from "./ui.jsx";
 import "./analytics.css";
@@ -147,9 +149,9 @@ function Panel({ title, note, children, action }) {
     </section>
   );
 }
-function Table({ title, note, cols, rows, empty = "所选范围暂无记录", onRow }) {
+function Table({ title, note, cols, rows, empty = "所选范围暂无记录", onRow, action }) {
   return (
-    <Panel title={title} note={note}>
+    <Panel title={title} note={note} action={action}>
       <div className="an-scroll">
         <table>
           <thead>
@@ -304,7 +306,183 @@ function Filters({ label, field, options, value, update }) {
 const col = (label, key) => [label, (r) => name(r[key])];
 const cash = (label, key) => [label, (r) => money(r[key])];
 
-function MerchantReport({ d }) {
+const followupGroups = {
+  renew: ["订阅即将到期", "未来 7 天内订阅到期，优先查看最早到期的账号。"],
+  inactive: [
+    "已付费待召回",
+    "距最近一次有效使用和未退款付款都已满 14 天，优先查看累计付款较高的账号。",
+  ],
+  activate: [
+    "新商家待激活",
+    "绑定满 3 天且在最近 30 天内，尚无制作、物料或采纳记录，也无未退款付款。",
+  ],
+};
+
+function CustomerFollowups({ rows, inspect, reload }) {
+  const [chosen, choose] = useState(null);
+  const [deferred, setDeferred] = useState(false);
+  const [entry, edit] = useState(null),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const groups = Object.keys(followupGroups);
+  const visible = rows.filter((r) => Boolean(r.deferred) === deferred);
+  const first = groups.find((k) => visible.some((r) => r.segment === k));
+  const selected = chosen || first || "renew";
+  const list = visible.filter((r) => r.segment === selected);
+  async function save(e) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("/admin/merchant-followup", "POST", entry);
+      choose(entry.segment);
+      setDeferred(true);
+      edit(null);
+      reload();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <Table
+        title="今日商家跟进名单"
+        note={
+          followupGroups[selected][1] +
+          " 按今天的状态和页面商家筛选计算，每组最多显示 50 家。到期、召回、激活依次优先。"
+        }
+        action={
+          <div className="an-followup-controls">
+            <label className="an-filter">
+              跟进类型
+              <select value={selected} onChange={(e) => choose(e.target.value)}>
+                {groups.map((k) => (
+                  <option key={k} value={k}>
+                    {followupGroups[k][0]}（
+                    {visible.find((r) => r.segment === k)?.total || 0} 家）
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="an-filter">
+              名单
+              <select
+                value={deferred ? "later" : "due"}
+                onChange={(e) => setDeferred(e.target.value === "later")}
+              >
+                <option value="due">待跟进</option>
+                <option value="later">已安排回访</option>
+              </select>
+            </label>
+          </div>
+        }
+        rows={list}
+        empty={
+          deferred
+            ? "当前分组没有已安排回访的商家"
+            : "当前分组没有需要跟进的已绑定商家"
+        }
+        onRow={(r) => inspect(r.login)}
+        cols={[
+          ["商家账号", (r) => r.login],
+          col("来源", "channel"),
+          [
+            selected === "renew"
+              ? "到期日"
+              : selected === "inactive"
+                ? "最近有效付款"
+                : "绑定日",
+            (r) =>
+              (r.expires && selected === "renew"
+                ? r.expires
+                : selected === "inactive"
+                  ? r.lastPaid
+                  : r.boundAt
+              )?.slice(0, 10) || "—",
+          ],
+          ["最近有效使用", (r) => r.lastActive?.slice(0, 10) || "暂无记录"],
+          ["累计未退款付款", (r) => money(r.paidCents || 0)],
+          ["回访日期", (r) => r.nextDay || "—"],
+          [
+            "最近跟进结果",
+            (r) => <span className="an-followup-note">{r.note || "—"}</span>,
+          ],
+          [
+            "操作",
+            (r) => (
+              <button
+                className="an-text"
+                disabled={busy}
+                onClick={() => {
+                  edit({
+                    tenant: r.tenant,
+                    login: r.login,
+                    segment: r.segment,
+                    revision: r.revision,
+                    note: r.note || "",
+                    nextDay: r.deferred ? r.nextDay : ago(-7),
+                  });
+                  setError("");
+                }}
+              >
+                记录跟进
+              </button>
+            ),
+          ],
+        ]}
+      />
+      {entry && (
+        <Panel
+          title={"记录跟进 · " + entry.login}
+          note="回访日前该商家列在已安排回访中，到期仍符合条件时重新列入待跟进。"
+        >
+          <form className="an-followup-form" onSubmit={save}>
+            <label>
+              跟进结果
+              <textarea
+                autoFocus
+                required
+                maxLength={500}
+                value={entry.note}
+                onChange={(e) => edit({ ...entry, note: e.target.value })}
+              />
+            </label>
+            <label>
+              下次回访（UTC）
+              <input
+                type="date"
+                required
+                min={ago(-1)}
+                value={entry.nextDay}
+                onChange={(e) => edit({ ...entry, nextDay: e.target.value })}
+              />
+            </label>
+            {error && <p role="alert">{error}</p>}
+            <div>
+              <button className="primary" disabled={busy}>
+                保存回访安排
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => edit(null)}
+              >
+                取消
+              </button>
+            </div>
+          </form>
+        </Panel>
+      )}
+    </>
+  );
+}
+
+function MerchantReport({ d, inspect, reload, reconcile }) {
+  const customers = d.customers || [];
   return (
     <>
       <div className="an-cards">
@@ -333,6 +511,50 @@ function MerchantReport({ d }) {
           icon={Activity}
         />
       </div>
+      <CustomerFollowups
+        rows={d.followups || []}
+        inspect={inspect}
+        reload={reload}
+      />
+      <Table
+        title="商家收入与交付成本"
+        note={`所选期间发起且已结束的任务已核对 ${customers[0]?.allBilled || 0} / ${customers[0]?.allJobs || 0} 项。按已核对成本列出前 50 家，未绑定工作室合并显示。净实收按收退款日期统计。`}
+        rows={customers}
+        action={
+          customers[0]?.allBilled < customers[0]?.allJobs && (
+            <button className="an-text" onClick={reconcile}>
+              核对任务成本
+            </button>
+          )
+        }
+        empty="所选期间没有已结束的制作任务或收退款记录"
+        cols={[
+          [
+            "商家",
+            (r) =>
+              r.login ? (
+                <button className="an-text" onClick={() => inspect(r.login)}>
+                  {r.login}
+                </button>
+              ) : (
+                `未绑定工作室（${r.workspaces} 家）`
+              ),
+          ],
+          cash("净实收", "netCents"),
+          ["成功交付", "delivered"],
+          ["已核对 / 已结束任务", (r) => r.billed + " / " + r.jobs],
+          ["已核对制作成本", (r) => (r.jobs ? money(r.cost, 1e6) : "—")],
+          [
+            "平均每份交付",
+            (r) =>
+              !r.delivered
+                ? "—"
+                : r.billed === r.jobs
+                  ? money(r.cost / r.delivered, 1e6)
+                  : "待完整核对",
+          ],
+        ]}
+      />
       <div className="an-split">
         <Panel
           title="新商家行为覆盖率"
@@ -568,6 +790,55 @@ function GrowthReport({ d }) {
     </>
   );
 }
+const billAmount = (amount) =>
+  amount == null
+    ? "无账单记录"
+    : (amount / 1e6).toLocaleString("zh-CN", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 6,
+      });
+
+function CostChangeReport({ d, drill }) {
+  const changes = d.billChanges || [];
+  const selection = useBillCurrency(changes);
+  const list = changes.filter((r) => r.currency === selection.currency);
+  return (
+    <Table
+      title="哪些模型的费用在上涨"
+      note={`对比等长的上期（${d.previousStart} 至 ${d.previousEnd}），按费用增加额排序。天数表示有账单的日期数，当期金额仍可能调整。`}
+      action={selection.currency && <CurrencySelect {...selection} />}
+      rows={list}
+      empty="两个期间均无账单记录"
+      onRow={drill}
+      cols={[
+        col("模型", "model"),
+        col("供应商", "platform"),
+        ["本期金额", (r) => billAmount(r.current)],
+        ["上期金额", (r) => billAmount(r.previous)],
+        [
+          "金额变化",
+          (r) => {
+            if (r.current == null || r.previous == null) return "待两期账单";
+            const delta = r.current - r.previous;
+            return (delta > 0 ? "+" : "") + billAmount(delta);
+          },
+        ],
+        [
+          "变化率",
+          (r) =>
+            r.current != null && r.previous > 0
+              ? pct(r.current - r.previous, r.previous)
+              : "—",
+        ],
+        [
+          "有账天数（本期 / 上期）",
+          (r) => r.currentDays + " / " + r.previousDays,
+        ],
+      ]}
+    />
+  );
+}
+
 function ModelReport({ d, drill, manage, start, end }) {
   const calls = sum(d.usage, "calls"),
     current = d.budget;
@@ -575,6 +846,11 @@ function ModelReport({ d, drill, manage, start, end }) {
   for (const row of d.bills) totals.set(row.currency, (totals.get(row.currency) || 0) + row.amount);
   const amounts = [...totals.entries()].sort().map(([currency, amount]) =>
     (amount / 1e6).toLocaleString("zh-CN", { maximumFractionDigits: 6 }) + " " + currency);
+  const daily = new Map();
+  for (const r of d.dailyBills || []) {
+    if (!daily.has(r.day)) daily.set(r.day, new Map());
+    daily.get(r.day).set(r.currency, r.amount);
+  }
 
   return (
     <>
@@ -627,21 +903,22 @@ function ModelReport({ d, drill, manage, start, end }) {
               {sync?.success && " · 上次成功 " + new Date(sync.success).toLocaleString()}
               {sync?.message && " · " + sync.message}
               {id === "bailian" && sync?.state === "setup" &&
-                <button className="an-text" onClick={() => manage("platforms", null, "bailian")}>配置账单连接</button>}</p>;
+                <button className="an-text" onClick={() => manage("platforms", null, {billing: "bailian"})}>配置账单连接</button>}</p>;
           })}
         </details>
       </Panel>
       <div className="an-split">
         <Panel
           title="模型日趋势"
-          note="调用按 UTC 日统计，人民币费用按供应商账单日统计。"
+          note="调用按 UTC 日统计，费用按供应商账单日和原币种显示。缺账日期留空。"
         >
-          <ModelTimeline rows={d.days} start={start} end={end} />
+          <ModelTimeline rows={d.days} dailyBills={d.dailyBills} start={start} end={end} />
         </Panel>
         <Panel title="供应商费用分布" note="按所选币种比较供应商账单金额。">
           <ProviderSpend bills={d.bills} />
         </Panel>
       </div>
+      <CostChangeReport d={d} drill={drill} />
       <Table
         title="模型调用明细"
         note="点击模型可筛选其费用与失败原因。时延按请求统计，视频记录提交响应。"
@@ -733,13 +1010,15 @@ function ModelReport({ d, drill, manage, start, end }) {
         ]}
       />
       <Table
-        title="每日用量与人民币费用"
+        title="每日用量与账单费用"
         rows={d.days}
         cols={[
           ["日期", (r) => r.day],
           ["调用", "calls"],
           ["失败", "failed"],
-          ["账单费用", (r) => money(r.cny, 1e6)],
+          ...[...totals.keys()].sort().map((currency) => [
+            "费用 · " + currency, (r) => billAmount(daily.get(r.day)?.get(currency)),
+          ]),
         ]}
       />
       <Table
@@ -1116,13 +1395,13 @@ export function Analytics({ hash, managementTabs }) {
     location.hash = path(p, next);
     setDateForm(null);
   }
-  function manage(target, issue, billing) {
+  function manage(target, issue, options = {}) {
     if (issue) return navigate("operations", { issue });
     const next = new URLSearchParams(params);
     next.set("start", start);
     next.set("end", end);
     next.set("from", page);
-    if (billing) next.set("billing", billing);
+    for (const [k, v] of Object.entries(options)) next.set(k, v);
     location.hash = path("manage/" + target, next);
   }
   const apiQuery = new URLSearchParams({ start, end });
@@ -1183,7 +1462,8 @@ export function Analytics({ hash, managementTabs }) {
           />
         );
       case "merchants":
-        return <MerchantReport d={d} />;
+        return <MerchantReport d={d} inspect={(login) => manage("merchants", null, {login})}
+          reload={() => refresh((v) => v + 1)} reconcile={() => manage("finance", null, {taskCosts:"1"})} />;
       case "growth":
         return <GrowthReport d={d} />;
       case "models":

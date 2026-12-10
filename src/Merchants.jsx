@@ -4,11 +4,11 @@ import { api, dateText } from "./ui.jsx";
 const taskStates = { queued: "等待制作", running: "正在制作", failed: "制作中断", complete: "已完成" };
 const orderStates = { pending: "待支付", paid: "已支付", refunded: "已退款", cancelled: "已关闭" };
 const money = (cents) => "¥" + (cents / 100).toFixed(2);
-export default function Merchants({ role, tip }) {
+export default function Merchants({ role, tip, initialLogin = "" }) {
   const [list, setList] = useState([]),
     [detail, setDetail] = useState(null),
     [f, set] = useState({
-      login: "",
+      login: initialLogin,
       role: "",
       reason: "",
       ref: "",

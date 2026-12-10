@@ -176,14 +176,14 @@ export function DeliveryMix({ rows, labelFor }) {
   );
 }
 
-function useBillCurrency(bills) {
+export function useBillCurrency(bills) {
   const currencies = [...new Set(bills.map((b) => b.currency))].sort();
   const [choice, setChoice] = useState("CNY");
   const currency = currencies.includes(choice) ? choice : currencies[0];
   return { currencies, currency, setChoice };
 }
 
-function CurrencySelect({ currencies, currency, setChoice }) {
+export function CurrencySelect({ currencies, currency, setChoice }) {
   return (
     <label>
       账单币种{" "}
@@ -343,9 +343,16 @@ export function ModelRanking({ usage, bills }) {
 }
 
 const dayMs = 86400000;
-export function ModelTimeline({ rows, start, end }) {
-  const [metric, setMetric] = useState("calls"),
+export function ModelTimeline({ rows, dailyBills = [], start, end }) {
+  const [metric, setMetric] = useState(dailyBills.length ? "amount" : "calls"),
     [selected, setSelected] = useState(null);
+  const selection = useBillCurrency(dailyBills);
+  const isBill = metric === "amount";
+  const amounts = new Map(
+    dailyBills
+      .filter((r) => r.currency === selection.currency)
+      .map((r) => [r.day, r.amount]),
+  );
   const byDay = new Map(rows.map((r) => [r.day, r]));
   const points = [];
   for (let t = Date.parse(start); t <= Date.parse(end); t += dayMs) {
@@ -353,15 +360,17 @@ export function ModelTimeline({ rows, start, end }) {
     const row = byDay.get(date);
     points.push({
       date,
-      value: row?.[metric] ?? (metric === "cny" ? null : 0),
+      value: isBill ? (amounts.get(date) ?? null) : (row?.[metric] ?? 0),
     });
   }
-  const isBill = metric === "cny";
   const format = (v) =>
     isBill
-      ? "¥" + (v / 1e6).toLocaleString("zh-CN", { maximumFractionDigits: 6 })
+      ? (v / 1e6).toLocaleString("zh-CN", { maximumFractionDigits: 6 }) +
+        " " +
+        selection.currency
       : count(v) + " 次";
   const max = Math.max(0, ...points.map((p) => p.value ?? 0));
+  const min = Math.min(0, ...points.map((p) => p.value ?? 0));
   const display =
     points.length && rows.length && points.some((p) => p.value !== null);
   const lastObserved = points.findLastIndex((p) => p.value != null);
@@ -371,7 +380,7 @@ export function ModelTimeline({ rows, start, end }) {
       : Math.min(selected, points.length - 1);
   const at = points[index];
   const x = (i) => (points.length === 1 ? 50 : (100 * i) / (points.length - 1));
-  const y = (v) => (max ? 96 - (92 * v) / max : 96);
+  const y = (v) => (max > min ? 96 - (92 * (v - min)) / (max - min) : 96);
   const path = points
     .map((p, i) =>
       p.value === null
@@ -388,7 +397,7 @@ export function ModelTimeline({ rows, start, end }) {
         {[
           ["calls", "请求数"],
           ["failed", "失败数"],
-          ["cny", "人民币费用"],
+          ["amount", "账单费用"],
         ].map(([k, label]) => (
           <button
             key={k}
@@ -402,11 +411,10 @@ export function ModelTimeline({ rows, start, end }) {
             {label}
           </button>
         ))}
+        {isBill && selection.currency && <CurrencySelect {...selection} />}
       </div>
       {!display ? (
-        <Empty>
-          {isBill ? "所选范围暂无人民币账单" : "所选范围暂无记录"}
-        </Empty>
+        <Empty>{isBill ? "所选范围暂无账单" : "所选范围暂无记录"}</Empty>
       ) : (
         <>
           <div className="an-line-readout">
@@ -416,7 +424,7 @@ export function ModelTimeline({ rows, start, end }) {
           <div className="an-timeline">
             <div className="an-line-scale">
               <span>{format(max)}</span>
-              {max > 0 && <span>{format(0)}</span>}
+              {max > min && <span>{format(min)}</span>}
             </div>
             <div
               className="an-line-area"

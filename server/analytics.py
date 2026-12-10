@@ -5,7 +5,7 @@ import datetime as dt
 from flask import abort, jsonify, request
 
 from . import agent_store, costs, merchant_blind, providers
-from .store import db, now, surface
+from .store import audit, db, now, surface
 
 PAGES = {
     "overview",
@@ -49,6 +49,9 @@ def initialize(c):
         BEGIN INSERT OR IGNORE INTO analytics_acquisition VALUES(NEW.guest,NEW.kind,NEW.owner,NEW.created); END;
         CREATE TABLE IF NOT EXISTS analytics_quote(tenant TEXT,day TEXT,flow TEXT,surface TEXT,
             PRIMARY KEY(tenant,day,flow,surface));
+        CREATE TABLE IF NOT EXISTS merchant_followup(
+            tenant TEXT NOT NULL,segment TEXT NOT NULL,note TEXT NOT NULL,next_day TEXT NOT NULL,
+            updated TEXT NOT NULL,revision INTEGER NOT NULL,PRIMARY KEY(tenant,segment));
         CREATE TABLE IF NOT EXISTS promotion_touch(
             day TEXT NOT NULL, tenant TEXT NOT NULL, event TEXT NOT NULL, surface TEXT NOT NULL,
             code TEXT NOT NULL, channel TEXT NOT NULL, owner TEXT NOT NULL, kind TEXT NOT NULL,
@@ -184,6 +187,63 @@ def issues(c):
     return result
 
 
+def customer_followups(c):
+    # This queue is operational (now), independent of the historical reporting window.
+    return rows(
+        c,
+        f"""WITH RECURSIVE activity AS (SELECT tenant,MAX(created) lastActive FROM ({ACTIVITY}) GROUP BY tenant),
+        paying AS (SELECT tenant,MAX(paid) lastPaid,SUM(cents) paidCents FROM purchase
+            WHERE state='paid' AND cents>0 GROUP BY tenant),
+        active_terms(tenant,expires) AS (
+            SELECT tenant,ends FROM subscription WHERE julianday(starts)<=julianday('now')
+            AND julianday(ends)>julianday('now')
+            UNION SELECT s.tenant,s.ends FROM active_terms a JOIN subscription s ON s.tenant=a.tenant
+            AND julianday(s.starts)<=julianday(a.expires) AND julianday(s.ends)>julianday(a.expires)),
+        plans AS (SELECT tenant,MAX(expires) expires FROM active_terms GROUP BY tenant),
+        candidates AS (SELECT s.id tenant,s.login,s.channel,s.bound_at boundAt,a.lastActive,p.lastPaid,
+            p.paidCents,plans.expires,
+            CASE WHEN julianday(plans.expires)<=julianday('now','+7 days') THEN 'renew'
+                 WHEN p.lastPaid IS NOT NULL AND julianday(MAX(p.lastPaid,COALESCE(a.lastActive,p.lastPaid)))
+                    <=julianday('now','-14 days') THEN 'inactive'
+                 WHEN a.lastActive IS NULL AND p.lastPaid IS NULL
+                    AND julianday(s.bound_at) BETWEEN julianday('now','-30 days') AND julianday('now','-3 days')
+                    THEN 'activate' END segment
+            FROM scope s LEFT JOIN activity a ON a.tenant=s.id LEFT JOIN paying p ON p.tenant=s.id
+            LEFT JOIN plans ON plans.tenant=s.id WHERE s.login IS NOT NULL),
+        reviewed AS (SELECT q.*,f.note,f.next_day nextDay,COALESCE(f.revision,0) revision,
+            COALESCE(f.next_day>date('now'),0) deferred FROM candidates q
+            LEFT JOIN merchant_followup f USING(tenant,segment) WHERE q.segment IS NOT NULL),
+        ranked AS (SELECT *,COUNT(*) OVER(PARTITION BY segment,deferred) total,
+            ROW_NUMBER() OVER(PARTITION BY segment,deferred ORDER BY
+                CASE WHEN deferred=1 THEN nextDay END,
+                CASE WHEN segment='renew' THEN expires WHEN segment='activate' THEN boundAt END,
+                paidCents DESC,login) position FROM reviewed)
+        SELECT * FROM ranked WHERE position<=50 ORDER BY segment,position""",
+    )
+
+
+def customer_costs(c, a):
+    return rows(
+        c,
+        f"""WITH tasks AS (
+            SELECT j.tenant,COUNT(*) jobs,SUM(j.state='complete') delivered,
+                   COUNT(b.amount) billed,SUM(b.amount) cost
+            FROM job j LEFT JOIN job_bill b ON b.job=j.id WHERE j.state IN ('complete','failed')
+            AND j.created>=:s AND j.created<:e GROUP BY j.tenant),
+        cash AS (SELECT tenant,SUM(amount) net FROM ({CASH}) WHERE stamp>=:s AND stamp<:e GROUP BY tenant),
+        accounts AS (SELECT s.login,COUNT(*) workspaces,COALESCE(SUM(t.jobs),0) jobs,
+            COALESCE(SUM(t.delivered),0) delivered,COALESCE(SUM(t.billed),0) billed,
+            SUM(t.cost) cost,COALESCE(SUM(cash.net),0) netCents FROM scope s
+            LEFT JOIN tasks t ON t.tenant=s.id LEFT JOIN cash ON cash.tenant=s.id
+            WHERE t.jobs IS NOT NULL OR cash.net IS NOT NULL GROUP BY s.login),
+        ranked AS (SELECT *,ROW_NUMBER() OVER(PARTITION BY (login IS NULL)
+            ORDER BY cost DESC,jobs DESC,netCents DESC,login) position,
+            SUM(jobs) OVER() allJobs,SUM(billed) OVER() allBilled FROM accounts)
+        SELECT * FROM ranked WHERE position<=50 ORDER BY (login IS NULL),position""",
+        a,
+    )
+
+
 def merchants(c, a):
     data = one(
         c,
@@ -198,6 +258,8 @@ def merchants(c, a):
             GROUP BY w.tenant) WHERE first>=:s AND first<:e) firstWorks""",
         a,
     )
+    data["followups"] = customer_followups(c)
+    data["customers"] = customer_costs(c, a)
     data["activation"] = one(
         c,
         f"""WITH cohort AS (SELECT * FROM scope WHERE bound_at>=:s AND bound_at<:e)
@@ -355,6 +417,27 @@ def models(c, a):
         ORDER BY currency,amount DESC""",
         a,
     )
+    start, end = (dt.date.fromisoformat(a[k]) for k in ("s", "e"))
+    prev = dt.date.fromordinal(max(1, start.toordinal() - (end - start).days))
+    data["previousStart"] = str(prev)
+    data["previousEnd"] = str(dt.date.fromordinal(max(1, start.toordinal() - 1)))
+    data["billChanges"] = rows(
+        c,
+        f"""SELECT platform,model,currency,
+        SUM(CASE WHEN day>=:s THEN amount END) current,
+        SUM(CASE WHEN day<:s THEN amount END) previous,
+        COUNT(DISTINCT CASE WHEN day>=:s THEN day END) currentDays,
+        COUNT(DISTINCT CASE WHEN day<:s THEN day END) previousDays
+        FROM model_bill_ledger WHERE day>=:previous AND day<:e {filt} GROUP BY platform,model,currency
+        ORDER BY currency,(current-previous) DESC,current DESC,previous DESC,model,platform""",
+        {**a, "previous": str(prev)},
+    )
+    data["dailyBills"] = rows(
+        c,
+        f"""SELECT day,currency,SUM(amount) amount FROM ({select_bills})
+            GROUP BY day,currency ORDER BY day,currency""",
+        a,
+    )
     data["reasons"] = rows(
         c,
         f"""SELECT COALESCE(error,'unknown') reason,kind,COUNT(*) calls
@@ -379,8 +462,8 @@ def models(c, a):
     data["days"] = rows(
         c,
         f"""WITH daily AS (SELECT day,COUNT(*) calls,SUM(ok=0) failed,NULL cny
-        FROM ({select_calls}) GROUP BY day UNION ALL SELECT day,0,0,SUM(amount)
-        FROM ({select_bills}) WHERE currency='CNY' GROUP BY day)
+        FROM ({select_calls}) GROUP BY day UNION ALL SELECT day,0,0,SUM(CASE WHEN currency='CNY' THEN amount END)
+        FROM ({select_bills}) GROUP BY day)
         SELECT day,SUM(calls) calls,SUM(failed) failed,SUM(cny) cny FROM daily GROUP BY day ORDER BY day DESC""",
         a,
     )
@@ -636,6 +719,56 @@ def register(app, services):
         with db() as c:
             c.execute("BEGIN")
             return jsonify(report(c, page, request.args))
+
+    @app.post("/api/admin/merchant-followup")
+    def save_followup():
+        services["require_admin"]()
+        actor = services["reqtenant"]()
+        data = services["body"]()
+        note, segment, revision = (
+            data.get("note"),
+            data.get("segment"),
+            data.get("revision"),
+        )
+        if (
+            segment not in ("renew", "inactive", "activate")
+            or type(revision) is not int
+            or revision < 0
+            or not isinstance(note, str)
+            or not 1 <= len(note.strip()) <= 500
+        ):
+            raise ValueError("请填写 1 至 500 字的跟进结果。")
+        if not isinstance(data.get("tenant"), str):
+            raise ValueError("请选择已绑定的商家。")
+        try:
+            due = dt.date.fromisoformat(str(data.get("nextDay", "")))
+        except ValueError:
+            raise ValueError("请填写有效的回访日期。") from None
+        if due <= dt.datetime.now(dt.UTC).date():
+            raise ValueError("下次回访请选择明天或之后的日期。")
+        with db(True) as c:
+            merchant = c.execute(
+                "SELECT id FROM merchant WHERE id=? AND login IS NOT NULL",
+                (data.get("tenant"),),
+            ).fetchone()
+            if not merchant:
+                abort(404, description="找不到该已绑定商家。")
+            key = (merchant["id"], segment)
+            old = c.execute(
+                "SELECT * FROM merchant_followup WHERE tenant=? AND segment=?", key
+            ).fetchone()
+            if revision != (old["revision"] if old else 0):
+                if old and old["note"] == note.strip() and old["next_day"] == str(due):
+                    return jsonify(ok=True)
+                abort(409, description="已有新的跟进记录，请刷新名单后再编辑。")
+            c.execute(
+                """INSERT INTO merchant_followup VALUES(?,?,?,?,?,?)
+                         ON CONFLICT(tenant,segment) DO UPDATE SET note=excluded.note,
+                         next_day=excluded.next_day,updated=excluded.updated,revision=excluded.revision""",
+                (*key, note.strip(), str(due), now(), revision + 1),
+            )
+            audit(c, actor, "记录商家跟进", merchant["id"])
+        return jsonify(ok=True)
 
     @app.post("/api/promotion/touch")
     def promotion_touch():
