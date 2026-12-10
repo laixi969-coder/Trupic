@@ -1,0 +1,370 @@
+import React, { useState } from "react";
+
+const palette = ["#2874bd", "#178477", "#bc6727", "#8795a5"];
+const count = (value) => value.toLocaleString("zh-CN");
+const percent = (value) => value.toFixed(1) + "%";
+
+function Empty({ children = "所选范围暂无记录" }) {
+  return <p className="an-chart-empty">{children}</p>;
+}
+
+function Legend({ labels }) {
+  return (
+    <div className="an-chart-legend">
+      {labels.map((label, i) => (
+        <span key={label}>
+          <i style={{ background: palette[i] }} />
+          {label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+// Each group uses the same zero baseline and scale. Null is an unobserved value.
+export function ComparisonBars({ rows, labels, format = count, ceiling }) {
+  if (!rows.length) return <Empty />;
+  const max =
+    ceiling ??
+    Math.max(0, ...rows.flatMap((row) => row.values).filter(Number.isFinite));
+  return (
+    <div className="an-chart">
+      {labels.length > 1 && <Legend labels={labels} />}
+      <div className="an-chart-scroll">
+        {rows.map(({ label, values, detail }) => (
+          <div className="an-bar-group" key={label}>
+            <div className="an-group-label">
+              <strong>{label}</strong>
+              {detail && <small>{detail}</small>}
+            </div>
+            {values.map((value, i) => (
+              <div
+                className="an-bar-row"
+                key={labels[i]}
+                title={
+                  labels[i] + " · " + (value == null ? "未记录" : format(value))
+                }
+              >
+                <span className="an-bar-track">
+                  <i
+                    style={{
+                      width:
+                        (max && value != null ? (100 * value) / max : 0) + "%",
+                      background: palette[i],
+                    }}
+                  />
+                </span>
+                <span>
+                  <span className="an-sr">{labels[i]} </span>
+                  {value == null ? "—" : format(value)}
+                </span>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function RetentionHeatmap({ rows }) {
+  if (!rows.length) return <Empty />;
+  return (
+    <div className="an-chart an-heatmap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">首次使用周</th>
+            <th scope="col">次周</th>
+            <th scope="col">第四周</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.week}>
+              <th scope="row">
+                {row.week}
+                <small>{count(row.activated)} 家首次使用</small>
+              </th>
+              {[2, 4].map((week) => {
+                const n = row["eligible" + week],
+                  returning = row["retained" + week];
+                const ratio = n ? returning / n : null;
+                return (
+                  <td key={week}>
+                    <div
+                      className="an-heat-cell"
+                      style={
+                        ratio === null
+                          ? undefined
+                          : {
+                              backgroundColor: `hsl(208 62% ${96 - ratio * 58}%)`,
+                              color: ratio > 0.81 ? "white" : "#091b2a",
+                            }
+                      }
+                    >
+                      {n ? (
+                        <>
+                          <strong>{percent(100 * ratio)}</strong>
+                          <small>
+                            {returning} / {n} 家
+                          </small>
+                        </>
+                      ) : (
+                        <small>观察期未满</small>
+                      )}
+                    </div>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function DeliveryMix({ rows, labelFor }) {
+  if (!rows.length) return <Empty />;
+  const labels = ["已交付", "进行中", "失败", "其他状态"];
+  return (
+    <div className="an-chart">
+      <Legend labels={labels} />
+      {rows.map((r) => {
+        const values = [
+          r.complete,
+          r.open,
+          r.failed,
+          r.submitted - r.complete - r.open - r.failed,
+        ];
+        return (
+          <div className="an-bar-group" key={r.kind}>
+            <div className="an-group-label">
+              <strong>{labelFor(r.kind)}</strong>
+              <small>{count(r.submitted)} 项</small>
+            </div>
+            <div className="an-stack">
+              {values.map(
+                (v, i) =>
+                  v > 0 && (
+                    <span
+                      key={i}
+                      style={{
+                        width: (100 * v) / r.submitted + "%",
+                        background: palette[i],
+                      }}
+                      title={labels[i] + " " + v + " 项"}
+                    />
+                  ),
+              )}
+            </div>
+            <div className="an-stack-values">
+              {values.map(
+                (v, i) =>
+                  (i < 3 || v > 0) && (
+                    <span key={i}>
+                      {labels[i]} {count(v)}
+                    </span>
+                  ),
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function ProviderSpend({ bills }) {
+  const currencies = [...new Set(bills.map((b) => b.currency))].sort();
+  const [choice, setChoice] = useState("CNY");
+  if (!currencies.length) return <Empty>所选范围暂无已核对的供应商账单</Empty>;
+  const currency = currencies.includes(choice) ? choice : currencies[0];
+  const totals = new Map();
+  for (const b of bills)
+    if (b.currency === currency)
+      totals.set(b.platform, (totals.get(b.platform) || 0) + b.amount);
+  const total = [...totals.values()].reduce((a, b) => a + b, 0);
+  const rows = [...totals.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([platform, amount]) => ({
+      label: platform,
+      values: [amount / 1e6],
+      detail: total ? "占 " + percent((100 * amount) / total) : undefined,
+    }));
+  return (
+    <>
+      <div className="an-chart-controls">
+        <label>
+          账单币种{" "}
+          <select value={currency} onChange={(e) => setChoice(e.target.value)}>
+            {currencies.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <ComparisonBars
+        rows={rows}
+        labels={["核对金额"]}
+        format={(v) =>
+          v.toLocaleString("zh-CN", { maximumFractionDigits: 6 }) +
+          " " +
+          currency
+        }
+      />
+    </>
+  );
+}
+
+const dayMs = 86400000;
+export function ModelTimeline({ rows, start, end }) {
+  const [metric, setMetric] = useState("calls"),
+    [selected, setSelected] = useState(null);
+  const byDay = new Map(rows.map((r) => [r.day, r]));
+  const points = [];
+  for (let t = Date.parse(start); t <= Date.parse(end); t += dayMs) {
+    const date = new Date(t).toISOString().slice(0, 10);
+    const row = byDay.get(date);
+    points.push({
+      date,
+      value: row?.[metric] ?? (metric === "cny" ? null : 0),
+    });
+  }
+  const isBill = metric === "cny";
+  const format = (v) =>
+    isBill
+      ? "¥" + (v / 1e6).toLocaleString("zh-CN", { maximumFractionDigits: 6 })
+      : count(v) + " 次";
+  const max = Math.max(0, ...points.map((p) => p.value ?? 0));
+  const display =
+    points.length && rows.length && points.some((p) => p.value !== null);
+  const lastObserved = points.findLastIndex((p) => p.value != null);
+  const index =
+    selected == null
+      ? Math.max(0, lastObserved)
+      : Math.min(selected, points.length - 1);
+  const at = points[index];
+  const x = (i) => (points.length === 1 ? 50 : (100 * i) / (points.length - 1));
+  const y = (v) => (max ? 96 - (92 * v) / max : 96);
+  const path = points
+    .map((p, i) =>
+      p.value === null
+        ? ""
+        : (i === 0 || points[i - 1].value === null ? "M" : "L") +
+          x(i) +
+          "," +
+          y(p.value),
+    )
+    .join(" ");
+  return (
+    <div className="an-chart">
+      <div className="an-series" aria-label="趋势指标">
+        {[
+          ["calls", "请求数"],
+          ["failed", "失败数"],
+          ["cny", "核对费用"],
+        ].map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={metric === k}
+            onClick={() => {
+              setMetric(k);
+              setSelected(null);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {!display ? (
+        <Empty>
+          {isBill ? "所选范围暂无已核对的人民币账单" : "所选范围暂无记录"}
+        </Empty>
+      ) : (
+        <>
+          <div className="an-line-readout">
+            <small>{at.date}</small>
+            <strong>{at.value === null ? "待对账" : format(at.value)}</strong>
+          </div>
+          <div className="an-timeline">
+            <div className="an-line-scale">
+              <span>{format(max)}</span>
+              {max > 0 && <span>{format(0)}</span>}
+            </div>
+            <div
+              className="an-line-area"
+              onPointerMove={(e) => {
+                if (e.pointerType !== "mouse") return;
+                const bounds = e.currentTarget.getBoundingClientRect();
+                setSelected(
+                  Math.min(
+                    points.length - 1,
+                    Math.max(
+                      0,
+                      Math.round(
+                        ((e.clientX - bounds.left) / bounds.width) *
+                          (points.length - 1),
+                      ),
+                    ),
+                  ),
+                );
+              }}
+            >
+              <svg
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path
+                  d={path}
+                  fill="none"
+                  stroke={palette[0]}
+                  strokeWidth="2"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </svg>
+              {points.map(
+                (p, i) =>
+                  p.value !== null &&
+                  (i === index ||
+                    ((i === 0 || points[i - 1].value === null) &&
+                      (i === points.length - 1 ||
+                        points[i + 1].value === null))) && (
+                    <i
+                      className="an-line-point"
+                      key={p.date}
+                      style={{ left: x(i) + "%", top: y(p.value) + "%" }}
+                    />
+                  ),
+              )}
+            </div>
+          </div>
+          <div className="an-timeline-dates">
+            <span>{start}</span>
+            {start !== end && <span>{end}</span>}
+          </div>
+          {points.length > 1 && (
+            <label className="an-day-slider">
+              查看日期
+              <input
+                type="range"
+                min={0}
+                max={points.length - 1}
+                value={index}
+                aria-valuetext={
+                  at.date +
+                  "，" +
+                  (at.value === null ? "待对账" : format(at.value))
+                }
+                onChange={(e) => setSelected(Number(e.target.value))}
+              />
+            </label>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

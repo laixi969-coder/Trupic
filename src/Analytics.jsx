@@ -16,6 +16,13 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
+import {
+  ComparisonBars,
+  DeliveryMix,
+  ModelTimeline,
+  ProviderSpend,
+  RetentionHeatmap,
+} from "./AnalyticsCharts.jsx";
 import { api } from "./ui.jsx";
 import "./analytics.css";
 
@@ -324,6 +331,44 @@ function MerchantReport({ d }) {
           icon={Activity}
         />
       </div>
+      <div className="an-split">
+        <Panel
+          title="新商家行为覆盖率"
+          note="同批绑定商家中，完成各项行为的比例。"
+        >
+          <ComparisonBars
+            labels={["商家占比"]}
+            ceiling={100}
+            format={(v) => v.toFixed(1) + "%"}
+            rows={
+              d.activation?.registered
+                ? [
+                    ["采纳助理建议", "adopted"],
+                    ["确认制作", "confirmed"],
+                    ["获得首作", "delivered"],
+                    ["实际付费", "paying"],
+                  ].map(([label, key]) => ({
+                    label,
+                    values: [
+                      (100 * d.activation[key]) / d.activation.registered,
+                    ],
+                    detail:
+                      num(d.activation[key]) +
+                      " / " +
+                      num(d.activation.registered) +
+                      " 家",
+                  }))
+                : []
+            }
+          />
+        </Panel>
+        <Panel
+          title="商家留存热力图"
+          note="按首次使用周比较，单元格显示回来的商家数和观察期已满的商家数。"
+        >
+          <RetentionHeatmap rows={d.retention} />
+        </Panel>
+      </div>
       <Table
         title="新绑定商家的激活与付费"
         note="跟踪所选期间绑定账号的同一批商家至今，包含绑定前在同一工作室的体验。"
@@ -419,6 +464,26 @@ function GrowthReport({ d }) {
           icon={Users}
         />
       </div>
+      <Panel
+        title="各渠道首作与实付转化率"
+        note="两项都以本渠道同期新增归属商家为分母。"
+      >
+        <ComparisonBars
+          labels={["完成首作", "首次实付"]}
+          ceiling={100}
+          format={(v) => v.toFixed(1) + "%"}
+          rows={rows
+            .filter((r) => r.bound > 0)
+            .map((r) => ({
+              label: name(r.channel),
+              detail: num(r.bound) + " 家归属商家",
+              values: [
+                (100 * r.activated) / r.bound,
+                (100 * r.paying) / r.bound,
+              ],
+            }))}
+        />
+      </Panel>
       <Table
         title="渠道转化与次月留存"
         note="跟踪所选期间首次归属的商家至今天，联合推广只计一次。次月留存仅统计已观察完整次月的商家。"
@@ -501,7 +566,7 @@ function GrowthReport({ d }) {
     </>
   );
 }
-function ModelReport({ d, drill, manage }) {
+function ModelReport({ d, drill, manage, start, end }) {
   const calls = sum(d.usage, "calls"),
     current = d.budget,
     cny = d.bills.filter((r) => r.currency === "CNY");
@@ -540,6 +605,17 @@ function ModelReport({ d, drill, manage }) {
           }
           icon={CircleDollarSign}
         />
+      </div>
+      <div className="an-split">
+        <Panel
+          title="模型日趋势"
+          note="按 UTC 日查看，核对费用采用人民币账单。"
+        >
+          <ModelTimeline rows={d.days} start={start} end={end} />
+        </Panel>
+        <Panel title="供应商费用分布" note="按所选币种比较已核对费用。">
+          <ProviderSpend bills={d.bills} />
+        </Panel>
       </div>
       <Table
         title="模型调用明细"
@@ -690,6 +766,12 @@ function DeliveryReport({ d }) {
           }
         />
       </div>
+      <Panel
+        title="各品类交付进度"
+        note="每条代表一个品类提交的全部任务，按当前状态拆分。"
+      >
+        <DeliveryMix rows={d.kinds} labelFor={name} />
+      </Panel>
       <Table
         title="按品类看交付"
         note="按发起日统计任务当前进度。耗时从提交至成功交付。"
@@ -753,6 +835,35 @@ function FinanceReport({ d }) {
           note="按交付结算流水统计"
         />
       </div>
+      <div className="an-split">
+        <Panel
+          title="各购买类型收款与退款"
+          note="收款按实付日，退款按退款发生日。"
+        >
+          <ComparisonBars
+            rows={d.sales.map((r) => ({
+              label: name(r.kind),
+              values: [r.received, r.refunded],
+              detail: "净实收 " + money(r.net),
+            }))}
+            labels={["收款", "退款"]}
+            format={(v) => money(v)}
+          />
+        </Panel>
+        <Panel
+          title="各来源积分发放与消耗"
+          note="按本期流水展示，消耗可来自以前发放的积分。"
+        >
+          <ComparisonBars
+            rows={d.credits.map((r) => ({
+              label: r.source,
+              values: [r.granted, r.consumed],
+            }))}
+            labels={["发放", "制作消耗"]}
+            format={(v) => num(v) + " 分"}
+          />
+        </Panel>
+      </div>
       <Table
         title="收款与退款"
         rows={d.sales}
@@ -809,6 +920,23 @@ function OperationsReport({ d, manage }) {
         ))}
       </div>
       <Issues data={d.issues} manage={manage} />
+      <Panel
+        title="高频经营行为"
+        note="按操作次数取前六个场景与行为组合，商家数在每个组合内去重。"
+      >
+        <ComparisonBars
+          labels={["操作次数"]}
+          rows={d.signals.slice(0, 6).map((r) => ({
+            label:
+              name(r.kind) +
+              " · " +
+              (r.event === "copy" ? "复制" : name(r.event)),
+            detail: num(r.merchants) + " 家商家",
+            values: [r.total],
+          }))}
+          format={(v) => num(v) + " 次"}
+        />
+      </Panel>
       <Table
         title="经营内容使用"
         rows={d.signals}
@@ -1034,6 +1162,8 @@ export function Analytics({ hash, managementTabs }) {
       case "models":
         return (
           <ModelReport
+            start={start}
+            end={end}
             d={d}
             manage={manage}
             drill={(r) =>
