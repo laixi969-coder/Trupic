@@ -44,7 +44,7 @@ from .creative import (
 from .governance import active_rule, discover_feed, importable_feed, pinterest_preview, pinterest_source, run_tests, retrieve_method, validate_pinterest_settings
 from .media import ROOT, SIZES, inspect_upload, photo_layout_features, render
 from .store import DATA, TRIAL_NOTE, audit, db, dump, grant_trial, ident, init, now, secret, tenant_new
-from . import object_storage, region_edit, reference_assets, event_sources, costs, pricing, work_history, revisions, wallet, commerce, model_admission, growth, coupons, staff
+from . import provider_billing, object_storage, region_edit, reference_assets, event_sources, costs, pricing, work_history, revisions, wallet, commerce, model_admission, growth, coupons, staff
 from .topics import weekly, check_topic
 from .formats import output_spec
 from .design import (
@@ -2022,7 +2022,7 @@ def admin_state():
                 (SELECT COUNT(*) FROM merchant WHERE date(bound_at)=date('now','-7 days')) cohort,
                 (SELECT COUNT(*) FROM merchant m WHERE date(bound_at)=date('now','-7 days') AND EXISTS
                     (SELECT 1 FROM job j WHERE j.tenant=m.id AND date(j.created)=date('now'))) retained""").fetchone()),
-            costSummary=dict(c.execute("""SELECT (SELECT SUM(amount) FROM provider_bill WHERE currency='CNY') billed,
+            costSummary=dict(c.execute("""SELECT (SELECT SUM(amount) FROM model_bill_ledger WHERE currency='CNY') billed,
                 (SELECT COUNT(*) FROM job_bill) reconciled,(SELECT COUNT(*) FROM cos_object WHERE error IS NOT NULL) storageErrors""").fetchone()),
             assistantMetrics={
                 **personal_agent.metrics(c),
@@ -2174,6 +2174,11 @@ def admin_action(action):
             c.execute("INSERT INTO admin_auth VALUES(1,?) ON CONFLICT(id) DO UPDATE SET password_hash=excluded.password_hash", (encoded,))
             audit(c, t, "修改管理密码", "")
             session["admin"] = admin_token(encoded)
+        return jsonify(ok=True)
+    if action == "bailian-billing":
+        with db(True) as c:
+            provider_billing.save_bailian_connection(c, v, t)
+        threading.Thread(target=provider_billing.sync_provider, args=("bailian",), daemon=True).start()
         return jsonify(ok=True)
     if action == "provider-bill":
         with db(True) as c:
@@ -2648,6 +2653,7 @@ def start():
                 app.logger.exception("Scheduled work interrupted")
             time.sleep(60)
 
+    threading.Thread(target=provider_billing.run_worker, daemon=True, name="provider-billing").start()
     threading.Thread(target=sync, daemon=True).start()
     from waitress import serve
 

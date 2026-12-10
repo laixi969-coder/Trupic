@@ -170,6 +170,8 @@ def init():
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {column} {datatype}")
         c.execute("CREATE INDEX IF NOT EXISTS model_call_job ON model_call(job)")
         sealing.open_provider_table(c)
+        from . import provider_billing
+        provider_billing.initialize(c)
         # Stamp each model call once the column exists, whatever wrote the row.
         c.execute("""CREATE TRIGGER IF NOT EXISTS model_call_stamp AFTER INSERT ON model_call WHEN NEW.created IS NULL
             BEGIN UPDATE model_call SET created=strftime('%Y-%m-%d %H:%M:%S','now') WHERE id=NEW.id; END""")

@@ -134,8 +134,8 @@ def overview(c, a):
         ((SELECT COUNT(*) FROM version WHERE created>=:s AND created<:e)
          +(SELECT COUNT(*) FROM offline_material WHERE status='delivered' AND created>=:s AND created<:e)) deliveries,
         (SELECT COALESCE(SUM(amount),0) FROM ({CASH}) WHERE stamp>=:s AND stamp<:e) netCents,
-        (SELECT SUM(amount) FROM provider_bill WHERE currency='CNY' AND day>=:s AND day<:e) billed,
-        (SELECT MAX(day) FROM provider_bill WHERE currency='CNY' AND day>=:s AND day<:e) billDay""",
+        (SELECT SUM(amount) FROM model_bill_ledger WHERE currency='CNY' AND day>=:s AND day<:e) billed,
+        (SELECT MAX(day) FROM model_bill_ledger WHERE currency='CNY' AND day>=:s AND day<:e) billDay""",
         a,
     )
     data["trend"] = rows(
@@ -332,7 +332,7 @@ def models(c, a):
     filt = """AND (:platform='' OR platform=:platform) AND (:kind='' OR kind=:kind)
         AND (:model='' OR model=:model)"""
     select_calls = "SELECT * FROM model_call WHERE day>=:s AND day<:e " + filt
-    select_bills = "SELECT * FROM provider_bill WHERE day>=:s AND day<:e " + filt
+    select_bills = "SELECT * FROM model_bill_ledger WHERE day>=:s AND day<:e " + filt
     data = {}
     data["usage"] = rows(
         c,
@@ -351,7 +351,7 @@ def models(c, a):
     data["bills"] = rows(
         c,
         f"""SELECT platform,model,kind,currency,SUM(amount) amount,
-        COUNT(*) days,MAX(day) lastDay FROM ({select_bills}) GROUP BY platform,model,kind,currency
+        COUNT(*) days,MAX(day) lastDay,GROUP_CONCAT(DISTINCT origin) origins FROM ({select_bills}) GROUP BY platform,model,kind,currency
         ORDER BY currency,amount DESC""",
         a,
     )
@@ -389,10 +389,11 @@ def models(c, a):
         """SELECT (SELECT amount FROM provider_reserve WHERE day=date('now')) reserved""",
     )
     data["budget"]["limit"] = costs.budget()
+    data["billSync"] = rows(c, "SELECT platform,state,message,success,attempt FROM provider_bill_sync ORDER BY platform")
     data["choices"] = rows(
         c,
         """SELECT platform,model,kind FROM model_call WHERE day>=:s AND day<:e
-        UNION SELECT platform,model,kind FROM provider_bill WHERE day>=:s AND day<:e ORDER BY 1,2,3""",
+        UNION SELECT platform,model,kind FROM model_bill_ledger WHERE day>=:s AND day<:e ORDER BY 1,2,3""",
         a,
     )
     data["units"] = rows(

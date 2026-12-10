@@ -49,7 +49,7 @@ export function ComparisonBars({ rows, labels, format = count, ceiling }) {
                   <i
                     style={{
                       width:
-                        (max && value != null ? (100 * value) / max : 0) + "%",
+                        (max && value != null ? Math.max(0, Math.min(100, (100 * value) / max)) : 0) + "%",
                       background: palette[i],
                     }}
                   />
@@ -199,7 +199,7 @@ function CurrencySelect({ currencies, currency, setChoice }) {
 export function ProviderSpend({ bills }) {
   const selection = useBillCurrency(bills);
   const { currency } = selection;
-  if (!currency) return <Empty>所选范围暂无已核对的供应商账单</Empty>;
+  if (!currency) return <Empty>所选范围暂无供应商账单</Empty>;
   const totals = new Map();
   for (const b of bills)
     if (b.currency === currency)
@@ -219,7 +219,7 @@ export function ProviderSpend({ bills }) {
       </div>
       <ComparisonBars
         rows={rows}
-        labels={["核对金额"]}
+        labels={["账单金额"]}
         format={(v) =>
           v.toLocaleString("zh-CN", { maximumFractionDigits: 6 }) +
           " " +
@@ -236,7 +236,7 @@ const modelMetrics = {
   outputTokens: "输出 Token",
   images: "成功图像数",
   videoSeconds: "视频提交秒数",
-  amount: "已核对费用",
+  amount: "账单费用",
 };
 
 function modelTotals(rows, metric) {
@@ -258,7 +258,7 @@ function modelTotals(rows, metric) {
 }
 
 export function ModelRanking({ usage, bills }) {
-  const [metric, setMetric] = useState("calls");
+  const [metric, setMetric] = useState(bills.length ? "amount" : "calls");
   const selection = useBillCurrency(bills);
   const isCost = metric === "amount";
   const source = isCost
@@ -273,7 +273,7 @@ export function ModelRanking({ usage, bills }) {
   const totalCalls = usage.reduce((n, r) => n + r.calls, 0);
   const rows = ranked.map(({ key, model, platform, value }) => {
     const label = model + " · " + platform;
-    const share = total ? (100 * value) / total : null;
+    const share = total > 0 ? (100 * value) / total : null;
     if (isCost) {
       const callShare = totalCalls
         ? (100 * (calls.get(key)?.value ?? 0)) / totalCalls
@@ -294,22 +294,22 @@ export function ModelRanking({ usage, bills }) {
   });
   const leader = ranked[0];
   let summary;
-  if (leader && total > 0) {
+  if (leader && leader.value > 0) {
     const tied = ranked.filter((r) => r.value === leader.value).length;
     const names = rows.slice(0, Math.min(tied, 2)).map((r) => r.label).join("、");
     const amount = isCost ? rows[0].detail : count(leader.value);
-    const share = percent((100 * leader.value) / total);
+    const share = total > 0 ? percent((100 * leader.value) / total) : null;
     summary = (
       <>
         <strong>{names}{tied > 2 && " 等 " + tied + " 个模型"}</strong>
         {"的" + modelMetrics[metric] + (tied > 1 ? "并列最高，各为 " : "最高，为 ")}
-        {amount}（{tied > 1 ? "各占 " : "占 "}{share}）。
+        {amount}{share && "（" + (tied > 1 ? "各占 " : "占 ") + share + "）"}。
         {isCost && tied === 1 && totalCalls > 0 &&
-          "该模型占同期全部调用的 " + percent(rows[0].values[1]) + "。"}
+          "该模型占同期本地调用的 " + percent(rows[0].values[1]) + "。"}
       </>
     );
   } else if (leader) {
-    summary = "本期" + modelMetrics[metric] + "合计为 0" +
+    summary = "本期" + modelMetrics[metric] + "合计为 " + (isCost ? (total / 1e6).toLocaleString("zh-CN", { maximumFractionDigits: 6 }) : count(total)) +
       (isCost ? " " + selection.currency : "") + "。";
   }
   return (
@@ -329,13 +329,13 @@ export function ModelRanking({ usage, bills }) {
       {rows.length ? (
         <ComparisonBars
           rows={rows}
-          labels={isCost ? ["同币种费用占比", "全部调用占比"] : [modelMetrics[metric]]}
+          labels={isCost ? ["同币种费用占比", "本地调用占比"] : [modelMetrics[metric]]}
           format={isCost ? percent : count}
           ceiling={isCost ? 100 : undefined}
         />
       ) : (
         <Empty>
-          {isCost ? "所选范围暂无已核对的模型账单" : "所选范围暂无" + modelMetrics[metric] + "记录"}
+          {isCost ? "所选范围暂无模型账单" : "所选范围暂无" + modelMetrics[metric] + "记录"}
         </Empty>
       )}
     </>
@@ -388,7 +388,7 @@ export function ModelTimeline({ rows, start, end }) {
         {[
           ["calls", "请求数"],
           ["failed", "失败数"],
-          ["cny", "核对费用"],
+          ["cny", "人民币费用"],
         ].map(([k, label]) => (
           <button
             key={k}
@@ -405,7 +405,7 @@ export function ModelTimeline({ rows, start, end }) {
       </div>
       {!display ? (
         <Empty>
-          {isBill ? "所选范围暂无已核对的人民币账单" : "所选范围暂无记录"}
+          {isBill ? "所选范围暂无人民币账单" : "所选范围暂无记录"}
         </Empty>
       ) : (
         <>

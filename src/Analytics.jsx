@@ -37,6 +37,7 @@ const pages = {
   operations: ["运营与治理", ClipboardList],
 };
 const names = {
+  model_total: "按模型出账",
   merchant: "商家邀请",
   agent: "代理渠道",
   both: "联合推广",
@@ -569,8 +570,12 @@ function GrowthReport({ d }) {
 }
 function ModelReport({ d, drill, manage, start, end }) {
   const calls = sum(d.usage, "calls"),
-    current = d.budget,
-    cny = d.bills.filter((r) => r.currency === "CNY");
+    current = d.budget;
+  const totals = new Map();
+  for (const row of d.bills) totals.set(row.currency, (totals.get(row.currency) || 0) + row.amount);
+  const amounts = [...totals.entries()].sort().map(([currency, amount]) =>
+    (amount / 1e6).toLocaleString("zh-CN", { maximumFractionDigits: 6 }) + " " + currency);
+
   return (
     <>
       <div className="an-cards">
@@ -587,9 +592,9 @@ function ModelReport({ d, drill, manage, start, end }) {
           icon={Activity}
         />
         <Card
-          label="已核对人民币账单"
-          value={cny.length ? money(sum(cny, "amount"), 1e6) : "待对账"}
-          note="其他币种单列"
+          label="模型账单金额"
+          value={amounts.length ? amounts.join(" / ") : "暂无账单"}
+          note="各币种单独汇总"
           icon={Wallet}
         />
         <Card
@@ -609,18 +614,31 @@ function ModelReport({ d, drill, manage, start, end }) {
       </div>
       <Panel
         title="模型消耗排行"
-        note="按供应商和模型汇总。用量统计已上报的数据，费用按已核对的同币种账单排名，可与所选范围的调用占比对照。"
+        note="按同币种账单金额排名。自动账单包含该密钥在供应商处的全部费用，调用占比仅统计本地记录。"
       >
         <ModelRanking usage={d.usage} bills={d.bills} />
+        <details className="an-bill-sync" open={d.billSync?.some((s) => s.state === "error") || undefined}>
+          <summary>账单同步状态{d.billSync?.some((s) => s.platform === "bailian" && s.state === "setup") && " · 百炼待连接"}</summary>
+          <p>服务每小时更新最近 35 个账单日。Atlas 使用 UTC，百炼采用供应商账单日期，当期金额可能随出账调整。</p>
+          {[["atlas", "Atlas Cloud"], ["bailian", "阿里云百炼"]].map(([id, label]) => {
+            const sync = d.billSync?.find((s) => s.platform === id);
+            const state = { ok: "已同步", running: "正在同步", setup: "待配置", error: "同步失败" }[sync?.state] || "等待首次同步";
+            return <p key={id}><strong>{label} · {state}</strong>
+              {sync?.success && " · 上次成功 " + new Date(sync.success).toLocaleString()}
+              {sync?.message && " · " + sync.message}
+              {id === "bailian" && sync?.state === "setup" &&
+                <button className="an-text" onClick={() => manage("platforms", null, "bailian")}>配置账单连接</button>}</p>;
+          })}
+        </details>
       </Panel>
       <div className="an-split">
         <Panel
           title="模型日趋势"
-          note="按 UTC 日查看，核对费用采用人民币账单。"
+          note="调用按 UTC 日统计，人民币费用按供应商账单日统计。"
         >
           <ModelTimeline rows={d.days} start={start} end={end} />
         </Panel>
-        <Panel title="供应商费用分布" note="按所选币种比较已核对费用。">
+        <Panel title="供应商费用分布" note="按所选币种比较供应商账单金额。">
           <ProviderSpend bills={d.bills} />
         </Panel>
       </div>
@@ -646,8 +664,8 @@ function ModelReport({ d, drill, manage, start, end }) {
         ]}
       />
       <Table
-        title="供应商已核对费用"
-        note="按币种独立汇总；账单覆盖天数为有核对凭证的日期数。"
+        title="模型账单明细"
+        note="同日、模型和币种有自动账单时，采用供应商金额。覆盖天数指有账单记录的日期数。"
         rows={d.bills}
         onRow={drill}
         cols={[
@@ -673,6 +691,7 @@ function ModelReport({ d, drill, manage, start, end }) {
                 ),
               ),
           ],
+          ["账单来源", (r) => r.origins === "api" ? "自动同步" : r.origins === "manual" ? "手工核对" : "自动同步、手工核对"],
           ["覆盖天数", "days"],
           ["最近账期", (r) => r.lastDay],
         ]}
@@ -720,7 +739,7 @@ function ModelReport({ d, drill, manage, start, end }) {
           ["日期", (r) => r.day],
           ["调用", "calls"],
           ["失败", "failed"],
-          ["已核对费用", (r) => money(r.cny, 1e6)],
+          ["账单费用", (r) => money(r.cny, 1e6)],
         ]}
       />
       <Table
@@ -1036,7 +1055,7 @@ function OverviewReport({ d, go, manage, start, end, selectDay }) {
             "finance",
           ],
           [
-            "已核对模型费用",
+            "模型账单费用",
             money(d.billed, 1e6),
             d.billDay ? "最近账期 " + d.billDay : "本期暂无人民币账单",
             Cpu,
@@ -1097,12 +1116,13 @@ export function Analytics({ hash, managementTabs }) {
     location.hash = path(p, next);
     setDateForm(null);
   }
-  function manage(target, issue) {
+  function manage(target, issue, billing) {
     if (issue) return navigate("operations", { issue });
     const next = new URLSearchParams(params);
     next.set("start", start);
     next.set("end", end);
     next.set("from", page);
+    if (billing) next.set("billing", billing);
     location.hash = path("manage/" + target, next);
   }
   const apiQuery = new URLSearchParams({ start, end });
@@ -1177,7 +1197,7 @@ export function Analytics({ hash, managementTabs }) {
               navigate("models", {
                 model: r.model,
                 platform: r.platform,
-                kind: r.kind,
+                kind: "",
               })
             }
           />

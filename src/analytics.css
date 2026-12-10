@@ -657,3 +657,12 @@ button.an-stat:hover,
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.an-bill-sync {
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.an-bill-sync summary { cursor: pointer; }
+.an-bill-sync p { margin: 8px 0 2px; }

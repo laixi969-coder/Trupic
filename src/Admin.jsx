@@ -91,6 +91,7 @@ export default function Admin({tip,superuser}) {
   const filters=new URLSearchParams(hash.split("?")[1]);
   const from=filters.get("from") || "overview";
   filters.delete("from");
+  filters.delete("billing");
   return <>{superuser && <a href={"#admin/"+from+"?"+filters} className="an-link">← 返回经营分析</a>}
     <Management key={selected} initialTab={superuser?selected:null} tip={tip}/></>;
 }

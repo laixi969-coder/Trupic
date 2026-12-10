@@ -90,7 +90,7 @@ def overview(c):
         "bills": [
             dict(r, amount=str(Decimal(r["amount"]) / SCALE))
             for r in c.execute(
-                "SELECT * FROM provider_bill ORDER BY day DESC,updated DESC LIMIT 100"
+                "SELECT * FROM model_bill_ledger ORDER BY day DESC,updated DESC LIMIT 100"
             )
         ],
     }

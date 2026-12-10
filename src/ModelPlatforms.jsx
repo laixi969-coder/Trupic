@@ -134,8 +134,28 @@ function Connection({ kind, platform, busy, act, routeVersion, formal }) {
 function ProviderCosts({ costs, act, busy }) {
   const initial = { day: new Date().toISOString().slice(0,10), kind:"text", currency:"CNY" };
   const [bill, setBill] = useState(initial);
-  return <details className="formpanel"><summary>模型预算与账单</summary>
+  const [billingKey, setBillingKey] = useState({access:"", secret:"", keyIds:""});
+  const openBilling = new URLSearchParams(location.hash.split("?")[1]).get("billing") === "bailian";
+  const panel = useRef(null);
+  useEffect(() => {
+    if (openBilling) panel.current?.scrollIntoView({block:"start"});
+  }, [openBilling]);
+  return <details ref={panel} className="formpanel" open={openBilling || undefined}><summary>模型预算与账单</summary>
     <p>{costs.limit == null ? "当前未设置每日金额上限。" : `今日已预留 ${costs.reserved} / ${costs.limit} 元（UTC）。`}</p>
+    <p>Atlas Cloud 使用本项目保存的官方模型连接自动读取费用。</p>
+    <details open={openBilling || undefined}><summary>百炼账单连接设置</summary>
+      <p>使用具备 DescribeInstanceBill 读取权限的阿里云中国站 RAM 凭据。保存后按所填的百炼 API Key ID 同步模型应付金额。</p>
+      <form onSubmit={async e => {
+        e.preventDefault();
+        if (await act("bailian-billing", billingKey)) setBillingKey({access:"", secret:"", keyIds:""});
+      }}>
+        <Field name="access" label="RAM AccessKey ID" required form={billingKey} set={setBillingKey} />
+        <label className="field">RAM AccessKey Secret<input type="password" required autoComplete="new-password"
+          value={billingKey.secret} onChange={e => setBillingKey({...billingKey, secret:e.target.value})}/></label>
+        <Field name="keyIds" label="项目的百炼 API Key ID（多个用英文逗号分隔）" limit={2000} required form={billingKey} set={setBillingKey} />
+        <button className="secondary" disabled={busy}>保存并同步百炼账单</button>
+      </form>
+    </details>
     <form onSubmit={async e => {e.preventDefault(); if (await act("provider-bill",bill)) setBill(initial);}}>
       <p>按供应商账单录入当日合计。同日、平台、模型、用途及币种相同的记录可重新核对。</p>
       <label className="field">账单日期（UTC）<input type="date" required value={bill.day} onChange={e => setBill({...bill,day:e.target.value})}/></label>
@@ -143,7 +163,7 @@ function ProviderCosts({ costs, act, busy }) {
       {[["platform","平台",80],["model","模型",180],["currency","币种代码",3],["amount","账单金额",30],["source","账单编号或核对来源",220]].map(([key,label,size]) => <Field key={key} name={key} label={label} limit={size} required form={bill} set={setBill} />)}
       <button className="secondary" disabled={busy}>保存核对金额</button>
     </form>
-    {costs.bills.map(b => <p key={JSON.stringify([b.day,b.platform,b.model,b.kind,b.currency])}>{b.day} · {b.platform} / {b.model} · {kinds.find(([id])=>id===b.kind)?.[1]} · {b.amount} {b.currency} · {b.source}</p>)}
+    {costs.bills.map(b => <p key={JSON.stringify([b.day,b.platform,b.model,b.kind,b.currency])}>{b.day} · {b.platform} / {b.model} · {kinds.find(([id])=>id===b.kind)?.[1] || "按模型出账"} · {b.amount} {b.currency} · {b.source}</p>)}
   </details>;
 }
 
@@ -233,9 +253,9 @@ export default function ModelPlatforms({config,usage,failures,costs,busy,act}) {
     </section>
     <Connection key={selected.id + kind} kind={kind} platform={selected} busy={busy} act={act}
       routeVersion={config.routeVersion} formal={config.formal} />
+    {costs && <ProviderCosts costs={costs} act={act} busy={busy} />}
     <details className="formpanel"><summary>高级设置与用量</summary>
     <Routing key={config.routeVersion} config={config} act={act} busy={busy} />
-    {costs && <ProviderCosts costs={costs} act={act} busy={busy} />}
     <h2>今日模型调用</h2><small>UTC · 未配置的能力使用本地处理</small>
     {!usage.length&&<p className="muted">今天还没有模型请求记录。</p>}
     {usage.map(row=><div className="reviewrow" key={[row.platform,row.model,row.kind].join("/")}><strong>{platforms.find(p=>p.id===row.platform)?.label||"默认连接"} · {row.model}</strong><p>{kinds.find(k=>k[0]===row.kind)?.[1]||row.kind} · 请求 {row.calls} 次 · 成功 {row.succeeded} 次 · 平均 {(row.meanMs/1000).toFixed(1)} 秒</p><small>输入 token：{row.inputTokens??"未返回"}；输出 token：{row.outputTokens??"未返回"}</small></div>)}
