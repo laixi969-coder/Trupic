@@ -19,6 +19,7 @@ import {
 import {
   ComparisonBars,
   DeliveryMix,
+  ModelRanking,
   ModelTimeline,
   ProviderSpend,
   RetentionHeatmap,
@@ -617,6 +618,12 @@ function ModelReport({ d, drill, manage, start, end }) {
           <ProviderSpend bills={d.bills} />
         </Panel>
       </div>
+      <Panel
+        title="模型消耗排行"
+        note="按供应商和模型汇总。用量统计已上报的数据，费用按已核对的同币种账单排名，可与所选范围的调用占比对照。"
+      >
+        <ModelRanking usage={d.usage} bills={d.bills} />
+      </Panel>
       <Table
         title="模型调用明细"
         note="点击模型可筛选其费用与失败原因。时延按请求统计，视频记录提交响应。"

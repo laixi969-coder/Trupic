@@ -176,11 +176,30 @@ export function DeliveryMix({ rows, labelFor }) {
   );
 }
 
-export function ProviderSpend({ bills }) {
+function useBillCurrency(bills) {
   const currencies = [...new Set(bills.map((b) => b.currency))].sort();
   const [choice, setChoice] = useState("CNY");
-  if (!currencies.length) return <Empty>所选范围暂无已核对的供应商账单</Empty>;
   const currency = currencies.includes(choice) ? choice : currencies[0];
+  return { currencies, currency, setChoice };
+}
+
+function CurrencySelect({ currencies, currency, setChoice }) {
+  return (
+    <label>
+      账单币种{" "}
+      <select value={currency} onChange={(e) => setChoice(e.target.value)}>
+        {currencies.map((c) => (
+          <option key={c}>{c}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export function ProviderSpend({ bills }) {
+  const selection = useBillCurrency(bills);
+  const { currency } = selection;
+  if (!currency) return <Empty>所选范围暂无已核对的供应商账单</Empty>;
   const totals = new Map();
   for (const b of bills)
     if (b.currency === currency)
@@ -196,14 +215,7 @@ export function ProviderSpend({ bills }) {
   return (
     <>
       <div className="an-chart-controls">
-        <label>
-          账单币种{" "}
-          <select value={currency} onChange={(e) => setChoice(e.target.value)}>
-            {currencies.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
+        <CurrencySelect {...selection} />
       </div>
       <ComparisonBars
         rows={rows}
@@ -214,6 +226,97 @@ export function ProviderSpend({ bills }) {
           currency
         }
       />
+    </>
+  );
+}
+
+const modelMetrics = {
+  calls: "调用次数",
+  inputTokens: "输入 Token",
+  outputTokens: "输出 Token",
+  images: "成功图像数",
+  videoSeconds: "视频提交秒数",
+  amount: "已核对费用",
+};
+
+function modelTotals(rows, metric) {
+  const totals = new Map();
+  for (const row of rows) {
+    if (row[metric] == null) continue;
+    const key = JSON.stringify([row.platform, row.model]);
+    if (!totals.has(key)) {
+      totals.set(key, {
+        key,
+        model: row.model,
+        platform: row.platform,
+        value: 0,
+      });
+    }
+    totals.get(key).value += row[metric];
+  }
+  return totals;
+}
+
+export function ModelRanking({ usage, bills }) {
+  const [metric, setMetric] = useState("calls");
+  const selection = useBillCurrency(bills);
+  const isCost = metric === "amount";
+  const source = isCost
+    ? bills.filter((b) => b.currency === selection.currency)
+    : usage;
+  const ranked = [...modelTotals(source, metric).values()].sort(
+    (a, b) => b.value - a.value ||
+      a.model.localeCompare(b.model) || a.platform.localeCompare(b.platform),
+  );
+  const total = ranked.reduce((n, r) => n + r.value, 0);
+  const calls = modelTotals(usage, "calls");
+  const totalCalls = usage.reduce((n, r) => n + r.calls, 0);
+  const rows = ranked.map(({ key, model, platform, value }) => {
+    const label = model + " · " + platform;
+    const share = total ? (100 * value) / total : null;
+    if (isCost) {
+      const callShare = totalCalls
+        ? (100 * (calls.get(key)?.value ?? 0)) / totalCalls
+        : null;
+      return {
+        label,
+        detail: (value / 1e6).toLocaleString("zh-CN", {
+          maximumFractionDigits: 6,
+        }) + " " + selection.currency,
+        values: [share, callShare],
+      };
+    }
+    return {
+      label,
+      values: [value],
+      detail: share == null ? undefined : "占 " + percent(share),
+    };
+  });
+  return (
+    <>
+      <div className="an-chart-controls">
+        <label>
+          排名指标{" "}
+          <select value={metric} onChange={(e) => setMetric(e.target.value)}>
+            {Object.entries(modelMetrics).map(([k, label]) => (
+              <option key={k} value={k}>{label}</option>
+            ))}
+          </select>
+        </label>
+        {isCost && selection.currency && <CurrencySelect {...selection} />}
+      </div>
+      {rows.length ? (
+        <ComparisonBars
+          rows={rows}
+          labels={isCost ? ["同币种费用占比", "全部调用占比"] : [modelMetrics[metric]]}
+          format={isCost ? percent : count}
+          ceiling={isCost ? 100 : undefined}
+        />
+      ) : (
+        <Empty>
+          {isCost ? "所选范围暂无已核对的模型账单" : "所选范围暂无" + modelMetrics[metric] + "记录"}
+        </Empty>
+      )}
     </>
   );
 }
