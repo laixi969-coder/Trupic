@@ -1,0 +1,17 @@
+[Unit]
+Description=TruPic read-only operating reports
+After=network.target
+
+[Service]
+User=trupic
+EnvironmentFile=/etc/trupic/reports.env
+WorkingDirectory=/srv/trupic/releases/reports/current
+ExecStart=/srv/trupic/reports-venv/bin/python -Bm server.reports
+Restart=on-failure
+RestartSec=2
+ProtectSystem=strict
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

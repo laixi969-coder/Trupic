@@ -172,7 +172,7 @@ class WorkflowTests(unittest.TestCase):
 
     def admin(self):
         self.assertEqual(
-            post(self.c, "account/admin", password=studio.ADMIN).status_code, 200
+            post(self.c, "admin/login", password=studio.ADMIN).status_code, 200
         )
 
     def bundle_plan(self, cutout=False):
@@ -386,6 +386,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(guest.get("/api/state").json["credits"],120)
         self.assertEqual(agent.get("/api/promotion").json["commissions"][0]["status"],"recovery_due")
         post(self.c,"admin/staff",login=login,role="support")
+        self.assertEqual(post(agent, "admin/login", login=login, password="channel-fixture").status_code, 200)
         self.assertEqual(agent.get("/api/admin").json["allowedTabs"],["merchants"])
         self.assertEqual(agent.get("/api/admin/merchants").status_code,200)
         self.assertEqual(agent.get("/api/admin/pricing").status_code,403)
@@ -948,6 +949,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(support.get("/api/admin/complaints").status_code, 403)
         self.admin()
         post(self.c, "admin/staff", login=login, role="support")
+        self.assertEqual(post(support, "admin/login", login=login, password="test-support").status_code, 200)
         self.assertEqual(support.get("/api/admin/complaints").status_code, 200)
         self.assertEqual(support.get("/api/admin/task-costs").status_code, 403)
         self.assertEqual(
@@ -2070,17 +2072,17 @@ class WorkflowTests(unittest.TestCase):
         self.admin()
         other = studio.app.test_client()
         other.get("/api/state")
-        self.assertEqual(post(other, "account/admin", password=studio.ADMIN).status_code, 200)
+        self.assertEqual(post(other, "admin/login", password=studio.ADMIN).status_code, 200)
         try:
             self.assertEqual(post(self.c, "admin/password", **{**payload, "currentPassword": "wrong"}).status_code, 403)
             self.assertEqual(post(self.c, "admin/password", **{**payload, "confirmPassword": "different"}).status_code, 400)
             self.assertEqual(post(self.c, "admin/password", **{**payload, "newPassword": "short", "confirmPassword": "short"}).status_code, 400)
             self.assertEqual(post(self.c, "admin/password", **payload).status_code, 200)
-            self.assertTrue(self.state()["admin"])
-            self.assertFalse(other.get("/api/state").json["admin"])
+            self.assertTrue(self.c.get("/api/admin/session").json["superuser"])
+            self.assertFalse(other.get("/api/admin/session").json["superuser"])
             self.assertEqual(other.get("/api/admin").status_code, 403)
-            self.assertEqual(post(other, "account/admin", password=studio.ADMIN).status_code, 403)
-            self.assertEqual(post(other, "account/admin", password=payload["newPassword"]).status_code, 200)
+            self.assertEqual(post(other, "admin/login", password=studio.ADMIN).status_code, 403)
+            self.assertEqual(post(other, "admin/login", password=payload["newPassword"]).status_code, 200)
             with studio.db() as c:
                 stored = c.execute("SELECT password_hash FROM admin_auth WHERE id=1").fetchone()[0]
                 self.assertNotIn(payload["newPassword"], stored)
@@ -2088,8 +2090,8 @@ class WorkflowTests(unittest.TestCase):
                 logs = str([tuple(row) for row in c.execute("SELECT action,target FROM audit")])
                 self.assertNotIn(payload["newPassword"], logs)
             with patch.dict(os.environ, {"TRUPIC_ADMIN_KEY": "test-deployment-managed-key"}):
-                self.assertFalse(self.state()["admin"])
-                self.assertEqual(post(self.c, "account/admin", password="test-deployment-managed-key").status_code, 200)
+                self.assertFalse(self.c.get("/api/admin/session").json["superuser"])
+                self.assertEqual(post(self.c, "admin/login", password="test-deployment-managed-key").status_code, 200)
                 self.assertTrue(self.c.get("/api/admin").json["adminAuth"]["environmentManaged"])
                 self.assertEqual(post(self.c, "admin/password", **payload).status_code, 400)
         finally:
@@ -4005,8 +4007,8 @@ class WorkflowTests(unittest.TestCase):
                 self.assertEqual(post(self.c, "account/login", login="another-account",
                                       password="wrong-password").status_code, 401)
                 for _ in range(3):
-                    self.assertEqual(post(self.c, "account/admin", password="wrong-password").status_code, 403)
-                self.assertEqual(post(self.c, "account/admin", password=studio.ADMIN).status_code, 429)
+                    self.assertEqual(post(self.c, "admin/login", password="wrong-password").status_code, 403)
+                self.assertEqual(post(self.c, "admin/login", password=studio.ADMIN).status_code, 429)
         finally:
             studio.SIGNIN_FAILURES.clear()
 
@@ -4106,6 +4108,7 @@ class WorkflowTests(unittest.TestCase):
         other = uuid.uuid4().hex
         post(studio.app.test_client(), "account/register", login=other, password="fixture-account")
         post(self.c, "admin/staff", login=name, role="finance")
+        self.assertEqual(post(bookkeeper, "admin/login", login=name, password="fixture-account").status_code, 200)
         own = post(bookkeeper, "admin/credits", login=name, amount=50, ref="self", reason="自己补给自己")
         self.assertEqual(own.status_code, 400, own.json)
         self.assertEqual(bookkeeper.get("/api/state").json["credits"], 120)
@@ -4135,6 +4138,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(sorted(detail.json), ["created", "jobs", "ledger", "login", "orders", "profile", "role"])
         for group, allowed in (("operations", False), ("finance", True), ("support", True)):
             post(self.c, "admin/staff", login=operator_name, role=group)
+            self.assertEqual(post(operator, "admin/login", login=operator_name, password="fixture-account").status_code, 200)
             self.assertEqual(operator.get(path).status_code, 200 if allowed else 403, group)
             self.assertEqual(operator.post(path).status_code, 405, group)
         self.assertEqual(self.c.get("/api/admin/merchants/nobody-" + name).status_code, 404)

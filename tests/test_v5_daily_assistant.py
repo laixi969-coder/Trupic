@@ -334,10 +334,7 @@ class DailyAssistantV51Tests(TestCase):
         self.assertEqual(denied.status_code, 404)
 
         # Admin can create and disable knowledge asset
-        with studio.db() as c:
-            token = studio.admin_token(studio.admin_credential(c)[0])
-        with self.c.session_transaction() as s:
-            s["admin"] = token
+        self.assertEqual(post(self.c, "admin/login", password=studio.ADMIN).status_code, 200)
         created = post(
             self.c,
             "admin/knowledge",

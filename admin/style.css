@@ -1,0 +1,11 @@
+body { margin: 0; background: #f5f7fb; color: #172942; }
+.ops-login { width: min(390px, calc(100% - 32px)); margin: min(16vh, 140px) auto;
+  padding: 30px; background: white; border: 1px solid #dce3eb; border-radius: 14px; }
+.ops-login h1 { font-size: 26px; margin: 28px 0 16px; }
+.ops-login form { display: grid; gap: 14px; }
+.ops-choices { display: flex; gap: 8px; margin-bottom: 22px; }
+.ops-choices button { padding: 7px 13px; border-radius: 6px; }
+.ops-choices [aria-pressed=true] { background: #e8f1fc; color: #1557a4; }
+.ops-shell { max-width: 1540px; margin: auto; padding: 0 clamp(12px, 3vw, 48px) 36px; }
+.ops-bar, .ops-bar > div { display: flex; align-items: center; gap: 16px; }
+.ops-bar { justify-content: space-between; padding: 16px 0; }

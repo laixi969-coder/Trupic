@@ -24,7 +24,7 @@ test("小程序「教顾客懂行」配文精简与「门店玩法」大白话�
     cwd: root,
     env: {
       ...process.env,
-      PORT: String(port),
+      PORT: String(port), TRUPIC_STAFF_PORT: "0",
       TRUPIC_DATA: temp,
       NO_PROXY: "127.0.0.1,localhost",
       no_proxy: "127.0.0.1,localhost",

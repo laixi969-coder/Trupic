@@ -38,8 +38,11 @@ test(
         options: ["今天这一杯，留给你", "慢慢喝，也一起慢慢聊", "杯边藏着一圈春天的绿"].map(title =>
           ({ ...draft, title, shareTo: "午休常一起喝茶的同事", reply: "帮我留个座。" })),
       };
-      else if ("writingBrief" in input) result = draft;
-      else if (input.draft) result = { ok: true, headlineOk: true, closingOk: true };
+      else if ("writingBrief" in input) result = input.plan?.original?.includes("店里的招牌")
+        ? { title: "周末和老朋友坐一桌", body: "邀老朋友来尝尝店里的招牌。", cta: "问问朋友周末想点哪道招牌。" }
+        : draft;
+      else if (input.draft) result = { ok: true, headlineOk: true, closingOk: true,
+        hookFact: input.source.includes("店里的招牌") ? "店里的招牌" : "杯壁", hookLine: input.draft.cta };
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(result) } }] }));
     }).listen(0, "127.0.0.1");
@@ -47,7 +50,7 @@ test(
     t.after(() => writer.close());
     const server = spawn(join(root, ".venv/bin/python"), ["-m", "server.app"], {
       cwd: root,
-      env: { ...process.env, PORT: String(port), TRUPIC_DATA: temp,
+      env: { ...process.env, PORT: String(port), TRUPIC_STAFF_PORT: "0", TRUPIC_DATA: temp,
         TRUPIC_MODEL: "fixture-writer", TRUPIC_MODEL_URL: "http://127.0.0.1:" + writer.address().port + "/v1/chat/completions" },
       stdio: "ignore",
     });

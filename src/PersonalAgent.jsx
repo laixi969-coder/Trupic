@@ -107,7 +107,6 @@ export default function PersonalAgent({
   onGo,
   onOpenCredits,
   onOpenAccount,
-  onOpenAdmin,
 }) {
   const [home, setHome] = useState({
       conversations: [],
@@ -1827,9 +1826,6 @@ export default function PersonalAgent({
               <a href="#blind-review" onClick={() => setRailOpen(false)}>
                 商家盲评
               </a>
-              <button type="button" onClick={() => { setRailOpen(false); onOpenAdmin(); }}>
-                <Settings2 size={13} />后台
-              </button>
             </div>
           )}
 

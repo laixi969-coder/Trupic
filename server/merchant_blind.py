@@ -9,6 +9,7 @@ from pathlib import Path
 
 from flask import abort, jsonify, send_file
 
+from .operating_metrics import blind_summary as summary
 from .store import DATA, db, dump, ident, now
 
 CATALOG = Path(__file__).parent / "data" / "merchant_blind_briefs.json"
@@ -230,43 +231,6 @@ def case_view(row):
             for slot in slots
         ],
         "reveal": json.loads(row["result"]) if row["result"] else None,
-    }
-
-
-def summary(rows):
-    selected = {}
-    answered = excluded = 0
-    # Latest-first list view is ordered in SQL for display. Analytics uses actual first response.
-    for row in sorted(
-        (r for r in rows if r["submitted"]),
-        key=lambda r: (r["submitted"], r["sequence"]),
-    ):
-        result = json.loads(row["result"])
-        answered += 1
-        if result["firstDraftEvidence"] == "no_first_draft":
-            continue
-        if result["firstDraftEvidence"] == "changed_facts":
-            excluded += 1
-            continue
-        prior = selected.get(row["work"])
-        if (
-            not prior
-            or prior["firstDraftEvidence"] == "retrospective"
-            and result["firstDraftEvidence"] == "at_first_delivery"
-        ):
-            selected[row["work"]] = result
-    accepted = sum(r["firstDraftPublish"] for r in selected.values())
-    return {
-        "issued": len(rows),
-        "answered": answered,
-        "firstDraftResponses": len(selected),
-        "firstDraftPublish": accepted,
-        "firstDraftRate": accepted / len(selected) if selected else None,
-        "responseRate": answered / len(rows) if rows else None,
-        "excludedFactChanged": excluded,
-        "retrospectiveFirstDrafts": sum(
-            r["firstDraftEvidence"] == "retrospective" for r in selected.values()
-        ),
     }
 
 

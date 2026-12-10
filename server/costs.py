@@ -3,31 +3,12 @@
 import datetime as dt
 import os
 import re
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
+from .operating_metrics import units, budget, SCALE
 from .store import audit, now
 
 KINDS = ("text", "image", "video", "vision", "edit")
-SCALE = 1_000_000
-
-
-def units(value):
-    try:
-        amount = Decimal(str(value))
-        if (
-            not amount.is_finite()
-            or not 0 <= amount <= 1_000_000_000
-            or amount != amount.quantize(Decimal(".000001"))
-        ):
-            raise ValueError
-        return int(amount * SCALE)
-    except (InvalidOperation, ValueError, OverflowError):
-        raise ValueError("金额须为非负数，最多六位小数。")
-
-
-def budget():
-    limit = os.getenv("TRUPIC_DAILY_BUDGET_CNY", "").strip()
-    return units(limit) if limit else None
 
 
 def reserve(c, day, kind):

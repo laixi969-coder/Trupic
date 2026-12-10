@@ -5,6 +5,7 @@ import hashlib
 import os
 
 from flask import abort
+from .operating_metrics import agent_metrics as metrics
 from .store import db, dump, ident, now
 
 
@@ -274,39 +275,6 @@ def run_status(c, task):
     if "queued" in states:
         return "queued"
     return "delivered" if states == {"complete"} else "failed"
-
-
-def metrics(c):
-    counts = dict(
-        c.execute("""
-        WITH task_states AS (
-          SELECT t.id,CASE
-            WHEN t.run IS NULL OR t.status='cancelled' THEN t.status
-            WHEN SUM(j.state='running')>0 THEN
-              CASE WHEN SUM(j.state='running' AND COALESCE(j.stage,'') NOT LIKE '%审核%')>0 THEN 'running' ELSE 'reviewing' END
-            WHEN SUM(j.state='queued')>0 THEN 'queued'
-            WHEN COUNT(j.id)>0 AND SUM(j.state='complete')=COUNT(j.id) THEN 'delivered'
-            ELSE 'failed' END AS state
-          FROM agent_task t LEFT JOIN creative_run r ON r.id=t.run
-          LEFT JOIN json_each(r.items) i ON TRUE LEFT JOIN job j ON j.id=json_extract(i.value,'$.job')
-          GROUP BY t.id)
-        SELECT state,COUNT(*) FROM task_states GROUP BY state""")
-    )
-    mem = dict(
-        c.execute(
-            "SELECT COALESCE(status,'confirmed'), COUNT(*) FROM agent_memory GROUP BY COALESCE(status,'confirmed')"
-        )
-    )
-    compacted = c.execute("SELECT COUNT(*) FROM agent_context_summary").fetchone()[0]
-    return dict(
-        conversations=c.execute(
-            "SELECT COUNT(*) FROM conversation WHERE archived=0"
-        ).fetchone()[0],
-        tasks=sum(counts.values()),
-        states=counts,
-        memories=dict(confirmed=mem.get("confirmed", 0), candidate=mem.get("candidate", 0)),
-        compactedConversations=compacted,
-    )
 
 
 def preferences(c, tenant):

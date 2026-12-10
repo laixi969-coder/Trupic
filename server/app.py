@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import threading
 import time
+from .surfaces import SurfaceSessions, restricted_surface
 from .production_queue import ProductionQueue
 from pathlib import Path
 from urllib.parse import urlparse
@@ -28,7 +29,7 @@ from io import BytesIO
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import analytics, creative_display, model, model_poster, moments, providers, personal_agent, merchant_blind
+from . import analytics_events, creative_display, model, model_poster, moments, providers, personal_agent, merchant_blind
 from .film_edit import downloadable_edit
 from .copy_choices import apply_choice, choices_for_quote, recipe_option, selected_copy
 from .background import make_scene
@@ -84,10 +85,12 @@ app.config.update(
     MAX_CONTENT_LENGTH=12 * 1024 * 1024,
     SESSION_COOKIE_NAME="trupic_workspace",
     SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SECURE=os.getenv("TRUPIC_COOKIE_SECURE") == "1",
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_REFRESH_EACH_REQUEST=False,
     PERMANENT_SESSION_LIFETIME=dt.timedelta(days=180),
 )
+app.session_interface = SurfaceSessions()
 quotes = URLSafeTimedSerializer(app.config["SECRET_KEY"], salt="trupic-creative-quote")
 COST = {key: pricing.DEFAULT[key] for key in pricing.KINDS}
 LABEL = {"copy": "推广文案", "poster": "营销海报", "video": "宣传短片"}
@@ -466,7 +469,6 @@ def state():
             )
         ]
         recs = weekly(c, t, prof, history(c, t))
-        superuser = is_admin(c)
         return jsonify(
             profile=prof,
             posterStyles=[{"id": key, **value, "image": RECIPES["style-" + key]["image"]} for key, value in STYLES.items()],
@@ -482,8 +484,8 @@ def state():
             login=m["login"],
             workspace=t,
             personalAgent=personal_agent.enabled(t),
-            superuser=superuser,
-            admin=superuser or bool(staff.role(c)),
+            superuser=False,
+            admin=False,
             credits=pricing.available(c, t),
             # Shown only when the daily network quota actually withheld the trial.
             trialNote="" if trial_ok else TRIAL_NOTE,
@@ -588,8 +590,55 @@ def font_sample(font_id):
     return send_file(buffer, mimetype="image/png")
 
 
+@app.get("/api/admin/session")
+def staff_session():
+    with db() as c:
+        superuser = is_admin(c)
+        role = "superuser" if superuser else staff.role(c)
+        return jsonify(authenticated=bool(role), superuser=superuser, role=role)
+
+
+@app.post("/api/admin/login")
+def staff_login():
+    values = body()
+    login = string(values.get("login"), 64).lower()
+    password = string(values.get("password"), 160)
+    source = (client_source(), "admin")
+    if blocked_signin(source):
+        abort(429, description="尝试次数过多，请十分钟后再试。")
+    with db(True) as c:
+        if login:
+            row = c.execute("""SELECT m.id,m.password,s.role FROM merchant m
+                JOIN staff_role s ON s.tenant=m.id WHERE m.login=?""", (login,)).fetchone()
+            if not row or not check_password_hash(row["password"], password):
+                fail_signin(source)
+                abort(403, description="员工账号、密码或后台权限无效。")
+            actor, role = row["id"], row["role"]
+        else:
+            credential, hashed = admin_credential(c)
+            if not admin_matches(password, credential, hashed):
+                fail_signin(source)
+                abort(403, description="管理密码不正确。")
+            actor, role = "superadmin", "superuser"
+        audit(c, actor, "管理登录", "")
+    SIGNIN_FAILURES.pop(source, None)
+    session.clear()
+    session["tenant"] = actor
+    if role == "superuser":
+        session["admin"] = admin_token(credential)
+    return jsonify(authenticated=True, role=role, superuser=role == "superuser")
+
+
+@app.post("/api/admin/logout")
+def staff_logout():
+    session.clear()
+    return jsonify(ok=True)
+
+
 @app.post("/api/account/<action>")
 def account(action):
+    if action not in ("login", "register", "logout"):
+        abort(404)
     # Signing in must not spend a trial on a workspace the visitor is about to leave.
     t = reqtenant(trial=action not in ("login", "register"))
     v = body()
@@ -597,19 +646,6 @@ def account(action):
     pw = string(v.get("password"), 160)
     if action == "logout":
         session.clear()
-        return jsonify(ok=True)
-    if action == "admin":
-        source = (request.remote_addr, "admin")
-        if blocked_signin(source):
-            abort(429, description="尝试次数过多，请十分钟后再试。")
-        with db(True) as c:
-            credential, hashed = admin_credential(c)
-            if not admin_matches(pw, credential, hashed):
-                fail_signin(source)
-                abort(403, description="管理密码不正确；首次登录请使用本机初始管理密钥，它与商家账号密码不同。")
-            SIGNIN_FAILURES.pop(source, None)
-            session["admin"] = admin_token(credential)
-            audit(c, t, "管理登录", "")
         return jsonify(ok=True)
     if not login or len(pw) < 8:
         raise ValueError("请填写账号，并使用至少 8 位的密码。")
@@ -890,7 +926,7 @@ def preview():
         apply_poster_layout(s["plan"], draft)
         poster_prompt = full_poster_prompt(s["plan"], draft)
     token = quotes.dumps({"tenant": t, "spec": s, "cost": cost})
-    analytics.record_quote(t, "studio")
+    analytics_events.record_quote(t, "studio")
     return jsonify(
         plan=creative_display.creation_plan(s["plan"]),
         fullPosterPrompt=poster_prompt,
@@ -2562,13 +2598,13 @@ def admin_action(action):
 @app.get("/")
 @app.get("/<path:path>")
 def site(path=""):
+    if path.startswith("api/"):
+        abort(404)
     dist = ROOT / "dist"
     if path.startswith(("designs/", "visuals/")):
         return send_from_directory(dist if (dist / path).is_file() else ROOT / "public", path)
     if not (dist / "index.html").exists():
         return "请先运行 npm run build，或使用 npm run dev。", 503
-    if path.startswith("api/"):
-        abort(404)
     if path and (dist / path).is_file():
         return send_from_directory(dist, path)
     return send_from_directory(dist, "index.html")
@@ -2585,13 +2621,23 @@ register_bundles(app, globals())
 creation_submit, creation_details = register_creations(app, globals())
 personal_agent.register(app, globals())
 merchant_blind.register(app, globals())
-analytics.register(app, globals())
+analytics_events.register(app, globals())
 register_voice(app, reqtenant)
 register_model_tools(app, globals())
 model_admission.register(app, globals())
 
 
 def start():
+    from waitress import create_server
+
+    port = int(os.getenv("PORT", 7341))
+    print(f"响指出片 Trupic  http://127.0.0.1:{port}", flush=True)
+    proxy = {"trusted_proxy": "127.0.0.1", "trusted_proxy_headers": {"x-forwarded-for", "x-forwarded-proto"}} if os.getenv("TRUPIC_TRUST_PROXY") == "1" else {}
+    staff_api = create_server(restricted_surface(app, staff=True), host="127.0.0.1",
+                             port=int(os.getenv("TRUPIC_STAFF_PORT", 7346)), threads=4, **proxy)
+    merchant_api = create_server(restricted_surface(app, staff=False),
+                                 host=os.getenv("TRUPIC_HOST", "127.0.0.1"), port=port, threads=8, **proxy)
+
     # Nothing can still be running on a host where this process is the only producer.
     with db(True) as c:
         for j in c.execute(
@@ -2655,11 +2701,11 @@ def start():
 
     threading.Thread(target=provider_billing.run_worker, daemon=True, name="provider-billing").start()
     threading.Thread(target=sync, daemon=True).start()
-    from waitress import serve
-
-    port = int(os.getenv("PORT", 7341))
-    print(f"响指出片 Trupic  http://127.0.0.1:{port}", flush=True)
-    serve(app, host=os.getenv("TRUPIC_HOST", "127.0.0.1"), port=port, threads=8)
+    threading.Thread(target=staff_api.run, name="staff-api", daemon=True).start()
+    # A read-only WAL client needs the shared-memory sidecar while the writer is idle.
+    with db() as anchor:
+        anchor.execute("SELECT name FROM sqlite_schema LIMIT 1").fetchone()
+        merchant_api.run()
 
 
 if __name__ == "__main__":

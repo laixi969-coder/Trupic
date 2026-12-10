@@ -423,7 +423,7 @@ def register(app, services):
             return jsonify(result)
         quote = {"autoCreation": True, "tenant": t, **result}
         token = quotes.dumps(quote)
-        from .analytics import record_quote
+        from .analytics_events import record_quote
         record_quote(t, "quick")
         poster = poster_for_copy(quote)
         return jsonify(ready=True, requiresCopyChoice=poster is not None, title=result["title"], cost=result["cost"],

@@ -23,7 +23,7 @@ class ProviderBillingTests(TestCase):
         }
         route = "/api/admin/bailian-billing"
         self.assertEqual(user.post(route, json=payload).status_code, 403)
-        user.post("/api/account/admin", json={"password": studio.ADMIN})
+        user.post("/api/admin/login", json={"password": studio.ADMIN})
         self.assertEqual(
             user.post(
                 route, json=dict(payload, keyIds="sk-accidental-secret")

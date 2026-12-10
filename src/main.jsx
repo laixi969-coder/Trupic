@@ -9,7 +9,6 @@ import {
   Compass,
   Store,
   HelpCircle,
-  ShieldCheck,
   ChevronsUpDown,
   Menu,
   X,
@@ -37,9 +36,7 @@ import {
   History,
   Copy,
   ArrowLeft,
-  Settings2,
   LogOut,
-  LockKeyhole,
   RefreshCw,
   ScanLine,
   Zap,
@@ -59,7 +56,6 @@ import {
   dateText,
   copyText,
 } from "./ui.jsx";
-const Admin = React.lazy(() => import("./Admin.jsx"));
 import { RatioPicker } from "./CreationSpecs.jsx";
 import IndustryPicker from "./IndustryPicker.jsx";
 import { Promotion } from "./Growth.jsx";
@@ -92,7 +88,7 @@ const navs = [
 ];
 const route = () => {
   const value = decodeURIComponent(location.hash.slice(1)) || "home";
-  if (value.startsWith("admin/")) return "admin";
+  if (/^admin(?:$|[/?])/.test(value)) return "home";
   return value === "bundles" ? "home" : value;
 };
 const ratios = {
@@ -470,7 +466,7 @@ function App() {
   const section = page.startsWith("work/") ? "works" : page;
   const pageName =
     navs.find((n) => n[0] === section)?.[1] ||
-    (section === "admin" ? "运营管理" : "创作工作台");
+    "创作工作台";
   function navItem([id, label, Icon]) {
     return (
       <button
@@ -489,14 +485,6 @@ function App() {
         )}
       </button>
     );
-  }
-  function navAdmin() {
-    if (data.admin) {
-      go("admin");
-    } else {
-      setAuth({ password: "" });
-      open("adminLogin");
-    }
   }
   if (!data)
     return (
@@ -560,14 +548,6 @@ function App() {
           <div className="nav-label second">品牌与灵感</div>
           <nav>{navs.slice(3).map(navItem)}</nav>
           <div className="sidebottom">
-            <button
-              className={"navitem subdued" + (section === "admin" ? " active" : "")}
-              aria-current={section === "admin" ? "page" : undefined}
-              onClick={navAdmin}
-            >
-              <Settings2 size={17} />
-              运营管理
-            </button>
             <button className="accountbtn" onClick={showAccount}>
               <span className="avatar">
                 <Store size={18} />
@@ -602,7 +582,6 @@ function App() {
           onGo={go}
           onOpenCredits={() => open("credits")}
           onOpenAccount={showAccount}
-          onOpenAdmin={navAdmin}
         />
       ) : (
       <main className="main">
@@ -1296,21 +1275,9 @@ function App() {
                 {error && !modal && <div className="error">{error}</div>}
               </>
             ))}
-          {page === "admin" &&
-            (data.admin ? (
-              <React.Suspense fallback={<Busy text="正在打开运营管理…" />}><Admin tip={tip} superuser={data.superuser} /></React.Suspense>
-            ) : (
-              <Blank
-                icon={ShieldCheck}
-                title="运营管理"
-                desc="使用管理密码查看审核和策略版本。"
-                action="管理员登录"
-                onClick={navAdmin}
-              />
-            ))}
           {!navs.some((n) => n[0] === page) &&
             !page.startsWith("work/") &&
-            page !== "admin" && page !== "studio" && (
+            page !== "studio" && (
               <Blank
                 title="页面不存在"
                 desc="返回工作台继续创作。"
@@ -1796,46 +1763,6 @@ function App() {
           )}
         </Modal>
       )}
-      {modal === "adminLogin" && (
-        <Modal title="进入运营管理" onClose={close}>
-          <p>请输入管理密码。它与商家账号密码不同。</p>
-          <details className="original">
-            <summary>首次登录，不知道管理密码？</summary>
-            <p>首次启动会自动生成本机初始密钥，保存在项目数据目录的 <code>admin.key</code> 文件中，默认位置是 <code>.trupic/admin.key</code>。复制文件中的内容到下方即可登录。</p>
-            <p>登录后进入「管理密码」，就能设置自己的密码。如果启动时指定了 <code>TRUPIC_ADMIN_KEY</code>，请使用该启动配置中的值。</p>
-          </details>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              run("admin", async () => {
-                await api("/account/admin", "POST", {
-                  password: auth.password,
-                });
-                setAuth({ password: "" });
-                await refresh();
-                go("admin");
-                close();
-              });
-            }}
-          >
-            <label className="field">
-              管理密码或初始密钥
-              <input
-                required
-                type="password"
-                autoComplete="off"
-                value={auth.password}
-                onChange={(e) => setAuth({ password: e.target.value })}
-              />
-            </label>
-            {error && <p className="error">{error}</p>}
-            <button className="primary full" disabled={!!busy}>
-              <LockKeyhole size={16} />
-              进入管理台
-            </button>
-          </form>
-        </Modal>
-      )}
       {toast && (
         <div role="status" className="toast">
           <CheckCircle2 size={16} />
@@ -1909,4 +1836,18 @@ function WorkspaceRouter() {
   }
   return <App />;
 }
-createRoot(document.getElementById("root")).render(<WorkspaceRouter />);
+function openLegacyAdminBookmark() {
+  if (!/^#admin(?:$|[/?])/.test(location.hash)) return false;
+  const origin = import.meta.env.VITE_ADMIN_ORIGIN ||
+    (import.meta.env.DEV && location.hostname === "127.0.0.1" ? "http://127.0.0.1:7343" : "");
+  if (!origin) return false;
+  if (!URL.canParse(origin)) return false;
+  const target = new URL(origin);
+  if (!["http:", "https:"].includes(target.protocol) || target.origin === location.origin) return false;
+  location.replace(target.origin + "/" + location.hash);
+  return true;
+}
+if (!openLegacyAdminBookmark()) {
+  window.addEventListener("hashchange", openLegacyAdminBookmark);
+  createRoot(document.getElementById("root")).render(<WorkspaceRouter />);
+}

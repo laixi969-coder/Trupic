@@ -1,0 +1,35 @@
+(website) {
+	handle /releases/* {
+		root * {$TRUPIC_RELEASE_ROOT}/{args[0]}
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+	handle {
+		root * {$TRUPIC_RELEASE_ROOT}/{args[0]}/current
+		header Cache-Control "no-cache"
+		file_server
+	}
+}
+
+{$TRUPIC_MERCHANT_SITE} {
+	handle /api/* {
+		reverse_proxy 127.0.0.1:{$TRUPIC_CORE_PORT:7342}
+	}
+	import website merchant
+}
+
+{$TRUPIC_ADMIN_SITE} {
+	route {
+		handle /api/admin/analytics/* {
+			reverse_proxy 127.0.0.1:{$TRUPIC_REPORT_PORT:7344}
+		}
+		@staff path /api/admin /api/admin/*
+		handle @staff {
+			reverse_proxy 127.0.0.1:{$TRUPIC_STAFF_PORT:7346}
+		}
+		handle /api/* {
+			respond 404
+		}
+		import website admin
+	}
+}

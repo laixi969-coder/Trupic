@@ -7,6 +7,9 @@ import datetime as dt
 from test_workflows import studio
 
 from server.analytics import PAGES
+from server.reports import create_app, report_connection
+from contextlib import closing
+import sqlite3
 from server.store import model_origin
 
 
@@ -14,12 +17,21 @@ class AdminAnalyticsTests(TestCase):
     def setUp(self):
         self.admin = studio.app.test_client()
         response = self.admin.post(
-            "/api/account/admin", json={"password": studio.ADMIN}
+            "/api/admin/login", json={"password": studio.ADMIN}
         )
         self.assertEqual(response.status_code, 200, response.json)
 
+        def authorize(cookie):
+            verify = studio.app.test_client()
+            verify.set_cookie("trupic_staff", cookie, path="/api/admin")
+            return verify.get("/api/admin/session").json["superuser"]
+
+        self.reports = create_app(authorize=authorize).test_client()
+        self.reports.set_cookie("trupic_staff", self.admin.get_cookie("trupic_staff", path="/api/admin").value,
+                                path="/api/admin")
+
     def report(self, page, **query):
-        result = self.admin.get("/api/admin/analytics/" + page + "?" + urlencode(query))
+        result = self.reports.get("/api/admin/analytics/" + page + "?" + urlencode(query))
         self.assertEqual(result.status_code, 200, result.json)
         return result.json
 
@@ -41,19 +53,31 @@ class AdminAnalyticsTests(TestCase):
     def test_access_and_date_validation(self):
         ordinary = studio.app.test_client()
         tenant = self.account(ordinary)
+        guest_reports = self.reports.application.test_client()
         for page in PAGES:
             self.assertEqual(
-                ordinary.get("/api/admin/analytics/" + page).status_code, 403
+                guest_reports.get("/api/admin/analytics/" + page).status_code, 403
             )
             self.assertIn("trackingSince", self.report(page))
         with studio.db(True) as c:
             c.execute("INSERT INTO staff_role VALUES(?,'finance')", (tenant,))
-        self.assertEqual(ordinary.get("/api/admin/analytics/models").status_code, 403)
+        ordinary.post("/api/admin/login", json={"login": ordinary.get("/api/state").json["login"],
+                                                   "password": "analytics-fixture"})
+        guest_reports.set_cookie("trupic_staff", ordinary.get_cookie("trupic_staff", path="/api/admin").value,
+                                 path="/api/admin")
+        self.assertEqual(guest_reports.get("/api/admin/analytics/models").status_code, 403)
+        self.assertEqual(self.admin.get("/api/admin/analytics/models").status_code, 404)
+        self.assertEqual(self.reports.post("/api/admin/analytics/models").status_code, 405)
+        self.assertEqual(self.reports.post("/api/admin/merchant-followup").status_code, 404)
+        with closing(report_connection(studio.DATA / "studio.sqlite3")) as c:
+            with self.assertRaisesRegex(sqlite3.OperationalError, "readonly"):
+                c.execute("UPDATE merchant SET credits=0")
+
         self.assertEqual(
-            self.admin.get("/api/admin/analytics/models?start=broken").status_code, 400
+            self.reports.get("/api/admin/analytics/models?start=broken").status_code, 400
         )
         self.assertEqual(
-            self.admin.get(
+            self.reports.get(
                 "/api/admin/analytics/operations?end=2999-01-01"
             ).status_code,
             400,

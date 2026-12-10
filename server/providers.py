@@ -1,11 +1,11 @@
 """Independent capability connections, compatible protocols and provider routing."""
 
-import datetime as dt
 import hashlib
 import json
 import os
 import re
 from urllib.parse import urlsplit
+from .operating_metrics import tripped
 from . import model_admission, model_catalog
 from .store import audit, db, dump, now
 
@@ -34,32 +34,6 @@ DEFAULT_URLS = {("atlas","video"): "https://api.atlascloud.ai/api/v1/model/gener
 
 def supported(platform):
     return SUPPORTED.get(platform, KINDS)
-
-
-# A platform whose latest calls for one capability all failed rests for this long.
-BREAKER_FAILURES = int(os.getenv("TRUPIC_BREAKER_FAILURES") or 3)
-BREAKER_SECONDS = int(os.getenv("TRUPIC_BREAKER_SECONDS") or 120)
-
-
-def tripped(c, kind, platform):
-    """True while the platform's most recent calls all failed inside the cooldown.
-
-    Rows older than the cooldown no longer count, so the platform is tried again
-    after it rests; one success resets the count.
-    """
-    if not BREAKER_FAILURES or not BREAKER_SECONDS or not platform or platform == "local-rules":
-        return False
-    rows = c.execute(
-        "SELECT ok,created FROM model_call WHERE kind=? AND platform=? ORDER BY id DESC LIMIT ?",
-        (kind, platform, BREAKER_FAILURES),
-    ).fetchall()
-    if len(rows) < BREAKER_FAILURES or any(r["ok"] for r in rows) or not rows[0]["created"]:
-        return False
-    try:
-        last = dt.datetime.fromisoformat(rows[0]["created"].replace(" ", "T") + "+00:00")
-    except ValueError:
-        return False
-    return (dt.datetime.now(dt.UTC) - last).total_seconds() < BREAKER_SECONDS
 
 
 def protocols_for(platform, kind):
