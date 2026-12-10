@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"营销助理","usingComponents":{"style-reference":"/components/style-reference/style-reference"}}
+{"navigationBarTitleText":"营销助理","usingComponents":{"shot-clips": "/components/shot-clips/shot-clips", "style-reference":"/components/style-reference/style-reference"}}

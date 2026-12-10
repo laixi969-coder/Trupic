@@ -14,6 +14,10 @@
     </block>
     <view class="label">画幅</view>
     <view class="ratio-row"><button wx:for="{{ratios}}" wx:key="key" data-key="{{mode==='video'?'videoRatioKey':'ratioKey'}}" data-value="{{item.key}}" bindtap="pick" aria-pressed="{{(mode==='video'?videoRatioKey:ratioKey)===item.key}}" class="chip ratio-chip {{(mode==='video'?videoRatioKey:ratioKey)===item.key?'active':''}}"><view class="ratio-shape" style="{{shapeStyles[index]}}" aria-hidden="true"/><text>{{item.label}}</text></button></view>
+    <block wx:if="{{mode==='video'}}">
+      <button class="link" bindtap="pick" data-key="showClips" data-value="{{!showClips}}" disabled="{{clipBusy}}">实拍分镜{{shotClips.length?'（已选 '+shotClips.length+' 镜）':''}}</button>
+      <shot-clips wx:if="{{showClips}}" clips="{{shotClips}}" duration="{{duration}}" workspace="{{styleWorkspace}}" disabled="{{busy}}" bind:change="changeClips" bind:busychange="clipBusy"/>
+    </block>
     <view class="between tools">
       <button wx:if="{{asset}}" class="link" bindtap="addPhoto" disabled="{{busy}}">{{assetConfirmed?'已选商品图':'更换商品图'}}</button>
       <button wx:else class="link" bindtap="addPhoto" disabled="{{busy}}">＋ 商品图（选填）</button>
@@ -30,7 +34,7 @@
       <button class="link" bindtap="removePhoto" disabled="{{busy}}">移除商品图</button>
     </block>
     <view wx:if="{{planError}}" class="error" aria-live="polite">{{planError}}</view>
-    <button class="primary spaced" bindtap="go" disabled="{{busy || styleBusy || planning || !plan || !plan.ready}}">{{mode==='video'?'开始制作视频':'生成候选文案'}}{{plan && plan.ready?' · '+plan.cost+' 积分':''}}</button>
+    <button class="primary spaced" bindtap="go" disabled="{{busy || clipBusy || styleBusy || planning || !plan || !plan.ready}}">{{mode==='video'?'开始制作视频':'生成候选文案'}}{{plan && plan.ready?' · '+plan.cost+' 积分':''}}</button>
     <view class="sub">每项成功交付后结算，失败自动退回积分。</view>
   </view>
   <button class="link" bindtap="history">我的作品与制作进度 ›</button>

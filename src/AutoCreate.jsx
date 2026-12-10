@@ -1,4 +1,5 @@
 import CreationSpecs from "./CreationSpecs.jsx";
+import ShotClips, { clipInputs } from "./ShotClips.jsx";
 import ReferenceStylePicker from "./ReferenceStylePicker.jsx";
 import CopyChoices from "./CopyChoices.jsx";
 import React, { useEffect, useRef, useState } from "react";
@@ -106,6 +107,7 @@ export default function AutoCreate({ assets, draft, patch, refresh, textRef, che
     imageCount: draft.imageCount || 1, promotedItem: draft.promotedItem, businessGoal: draft.businessGoal,
     references: draft.kind === "video" ? [] : draft.references || [],
     videoReference: draft.kind === "video" ? draft.videoReference?.id : undefined,
+    shotClips: draft.kind === "video" ? clipInputs(draft.shotClips) : undefined,
     profile, pricingVersion: prices.version,
     brief: draft.brief, asset: draft.asset, facts, assetConfirmed: draft.assetConfirmed,
     assetMode: draft.assetMode, identityRegion: draft.identityRegion, topicId: draft.topicId,
@@ -264,6 +266,8 @@ export default function AutoCreate({ assets, draft, patch, refresh, textRef, che
               }}/></label>
               {current && <label><input type="checkbox" checked={current.authorized} onChange={e=>change({...current,authorized:e.target.checked})}/> 我有权使用这张参考图</label>}</div>;
           })}</details>}
+        {draft.kind === "video" && <ShotClips clips={draft.shotClips} duration={draft.duration} busy={busy}
+          perform={perform} onChange={(shotClips) => patch({ shotClips })} />}
         {draft.kind === "video" && <details className="brief-facts"><summary>参考视频节奏</summary>
           <label><input type="checkbox" checked={!!draft.clipAuthorized} onChange={e=>patch({clipAuthorized:e.target.checked,videoReference:null})}/> 我有权使用这段参考视频</label>
           <label className="field">上传 MP4 或 MOV（最大 12 MB）<input type="file" accept="video/mp4,video/quicktime" disabled={!!busy || !draft.clipAuthorized} onChange={e=>{

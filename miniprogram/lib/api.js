@@ -101,6 +101,14 @@ async function upload(path, formData = {}) {
   });
   return JSON.parse(res.data);
 }
+async function uploadFilmClip(path) {
+  await ready();
+  const response = await network("uploadFile", {
+    url: base() + "/api/film-clips", filePath: path, name: "video",
+    formData: { use: "include-in-film" },
+  });
+  return JSON.parse(response.data);
+}
 async function download(path) {
   if (!path.startsWith("/api/")) throw new Error("文件地址无效");
   await ready();
@@ -146,4 +154,4 @@ function message(e) {
     showCancel: false,
   });
 }
-module.exports = { base, request, upload, download, transcribeVoice, prepareVoice, speakVoice, message };
+module.exports = { base, request, upload, uploadFilmClip, download, transcribeVoice, prepareVoice, speakVoice, message };

@@ -449,11 +449,11 @@ def attach(plan, kind, workflow=None, overrides=None):
         if workflow in ("launch", "promotion", "social", "live", "motion"):
             ids.insert(0, "poster_design")
         if kind == "video":
-            ids.append("video_storyboard")
+            ids.extend(("video_storyboard", "openmontage-product-video"))
     else:
         ids = ["poster_design"] if kind in ("poster", "video") else []
         if kind == "video":
-            ids.append("video_storyboard")
+            ids.extend(("video_storyboard", "openmontage-product-video"))
         if kind == "poster":
             brief = visual_requests(plan.get("original", "")).lower()
             ids.extend(

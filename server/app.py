@@ -32,6 +32,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import analytics_events, creative_display, model, model_poster, moments, providers, personal_agent, merchant_blind
 from .film_edit import downloadable_edit
+from . import montage
 from .copy_choices import apply_choice, choices_for_quote, recipe_option, selected_copy
 from .background import make_scene
 from .creative import (
@@ -251,6 +252,7 @@ def error(e):
         error=(
             "单款字体最大为 32 MB。"
             if request.path == "/api/fonts"
+            else "请上传小于 12 MB 的视频。" if request.path in ("/api/film-clips", "/api/video-references")
             else "请上传小于 12 MB 的图片。"
         )
         if e.code == 413
@@ -834,6 +836,10 @@ def plan_spec(c, t, v, *, original_photo=False, agent_profile=None):
         plan["briefGoal"] = plan["businessGoal"]
     plan["output"] = output
     plan["kind"] = kind
+    if v.get("shotClips"):
+        if kind != "video":
+            raise ValueError("实拍镜头用于视频创作。")
+        plan["shotClips"] = montage.bind(c, t, v["shotClips"], output.get("duration", 9), owner)
     if recipe:
         apply_recipe(plan, recipe, asset, promoted)
     if kind == "poster" and region:
@@ -1441,8 +1447,8 @@ def produce_job(id):
             background, visual_engine = None, "复用已交付动态背景"
         elif s["kind"] == "video" and p.get("knowledgeVisual"):
             background, visual_engine = None, "手绘科普分镜"
-        elif s["kind"] == "video" and p.get("videoMotion") == "local":
-            background, visual_engine = None, "本地商品运镜"
+        elif s["kind"] == "video" and (p.get("videoMotion") == "local" or p.get("shotClips") and p.get("videoMotion") != "economy"):
+            background, visual_engine = None, "实拍分镜剪辑" if p.get("shotClips") else "本地商品运镜"
         elif s["kind"] == "video" and p.get("videoMotion") == "economy":
             from .video_api import economy_config, prepare_background
             cfg = economy_config()
@@ -1560,6 +1566,7 @@ def produce_job(id):
                             background,
                             custom_font,
                             repair=repair and not locked_background,
+                            **({"clip_root": DATA / t / "film-clips"} if p.get("shotClips") else {}),
                         )
                     if s["kind"] == "poster":
                         region_edit.apply(dest,DATA / t / "works",layout,s,id)
@@ -2614,6 +2621,7 @@ def site(path=""):
 
 costs.register(app, globals())
 reference_assets.register(app, globals())
+montage.register(app, globals())
 staff.register(app, globals())
 growth.register(app, globals())
 commerce.register(app, globals())

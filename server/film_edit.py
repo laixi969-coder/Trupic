@@ -56,7 +56,7 @@ def downloadable_edit(path):
     return public
 
 
-def encode(plates, folder, audio, dims, shots, move, titles, pace, dynamic=False, narration=None, captions=()):
+def encode(plates, folder, audio, dims, shots, move, titles, pace, dynamic=False, narration=None, captions=(), clip_sources=None):
     codec = [
         "-c:v",
         "libx264",
@@ -72,7 +72,7 @@ def encode(plates, folder, audio, dims, shots, move, titles, pace, dynamic=False
         tmp = Path(tmp)
         project = tmp / "trupic"
         source_picture = narration.get("picture") if narration else None
-        motion_master = bool(source_picture or (dynamic and narration))
+        motion_master = bool(clip_sources or source_picture or (dynamic and narration))
         composition(project, dims, plates, titles, shots, audio, pace, captions, narration, motion_master)
         rendered = False if dynamic or source_picture else render_composition(project, tmp / "video.mp4")
         master = tmp / "picture.mp4"
@@ -144,6 +144,7 @@ def encode(plates, folder, audio, dims, shots, move, titles, pace, dynamic=False
                     "adaptation": purpose,
                     "purpose": shot.get("purpose", purpose),
                     **({"evidence": shot["evidence"]} if shot.get("evidence") else {}),
+                    **({"footage": shot["footage"]} if shot.get("footage") else {}),
                 }
             )
         srt = narration["subtitles"].read_text(encoding="utf-8") if narration else "\n".join(subtitles)
@@ -154,6 +155,8 @@ def encode(plates, folder, audio, dims, shots, move, titles, pace, dynamic=False
         with zipfile.ZipFile(
             folder / "edit.zip", "w", compression=zipfile.ZIP_DEFLATED, compresslevel=2
         ) as archive:
+            from .montage import archive_plan
+            archive_plan(archive, shots, clip_sources or {}, "hyperframes" if rendered else "ffmpeg", captions)
             archive.write(master, "picture.mp4", compress_type=zipfile.ZIP_STORED)
             archive.write(audio, "soundtrack.wav")
             if narration:

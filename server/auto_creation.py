@@ -17,6 +17,7 @@ from . import model_poster, pricing, work_history, wallet, commerce
 from .catalog_photos import SHOP_PAGES, PIXELS, clean_listing_copy, prepare_page
 from .skill_catalog import ROLE_NAMES, SKILLS
 from .reference_assets import study
+from . import montage
 from .design import choose_style, layout_alternative
 from .formats import output_spec, RATIOS
 from .product_bundle import qualified_cutout
@@ -108,6 +109,8 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     knowledge = (agent_context or {}).get("knowledgeVisual")
     route = dict(workflow=None, roles=["copy", "motion"]) if knowledge else route_request(brief)
     mode = v.get("deliveryMode")
+    if v.get("shotClips") and (mode != "video" or knowledge):
+        raise ValueError("实拍镜头用于商品短片。")
     if v.get("recipeId") and mode == "video":
         raise ValueError("这张样张用于制作海报，请选择图文。")
     if mode is not None and mode not in ("image", "video"):
@@ -276,6 +279,8 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
             if type(duration) is not int or duration not in (15,30,45) or duration > 15 and not commerce.subscription(c,tenant):
                 raise ValueError("当前体验视频支持 15 秒。")
             p["output"]["duration"] = duration
+            if v.get("shotClips"):
+                p["shotClips"] = montage.bind(c, tenant, v["shotClips"], duration, services["owner"])
             if (agent_context and asset and duration == 15
                     and not re.search(r"纯配乐|只要配乐|只配乐|(?:不要|不用|无需|不加|无)(?:人声|口播|旁白|配音)|静音|无声(?:短片|视频)", brief)):
                 p["productNarration"] = True
@@ -364,6 +369,9 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     if "motion" in roles:
         if knowledge:
             notes = ["按科普要点逐镜绘制，交付带配乐的动画、中文字幕与可编辑分镜。"]
+        elif v.get("shotClips"):
+            notes.extend(f"第 {index} 镜：{shot['purpose']}" for row in specs if row["role"] == "motion"
+                         for index, shot in enumerate(row["spec"]["replacement"]["storyboard"], 1) if shot.get("footage"))
         elif common.get("videoMotion") == "local":
             notes.append("商品原图在本地编排运镜、字幕与声音。")
         elif common.get("videoMotion") == "economy":

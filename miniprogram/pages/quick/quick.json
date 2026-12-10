@@ -1,4 +1,4 @@
 {
   "navigationBarTitleText": "一键创作",
-  "usingComponents": { "style-reference": "/components/style-reference/style-reference" }
+  "usingComponents": { "shot-clips": "/components/shot-clips/shot-clips", "style-reference": "/components/style-reference/style-reference" }
 }

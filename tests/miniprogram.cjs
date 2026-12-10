@@ -89,12 +89,13 @@ test(
           if (type === "upload") {
             body = new FormData();
             for (const [key, value] of Object.entries(options.formData || {})) body.append(key, value);
+            const video = options.name === "video";
             body.append(
-              "image",
+              options.name,
               new Blob([readFileSync(options.filePath)], {
-                type: "image/jpeg",
+                type: video ? "video/mp4" : "image/jpeg",
               }),
-              "sample.jpg",
+              video ? "sample.mp4" : "sample.jpg",
             );
           } else if (options.data) {
             headers["Content-Type"] = "application/json";
@@ -156,7 +157,7 @@ test(
       chooseMedia: (o) =>
         o.success({
           tempFiles: [
-            { tempFilePath: join(root, "miniprogram/images/tea.jpg") },
+            { tempFilePath: o.mediaType?.includes("video") ? join(temp, "sample.mp4") : join(root, "miniprogram/images/tea.jpg") },
           ],
         }),
     };
@@ -661,6 +662,27 @@ test(
     clip.pick(click({ key: "duration", value: 30 }));
     assert.deepEqual(Array.from(clip.data.durations), [15]);
     assert.equal(clip.data.duration, 15);
+    const clipComponent = "/components/shot-clips/shot-clips";
+    for (const pageName of ["quick", "agent"]) {
+      const prefix = join(root, "miniprogram/pages", pageName, pageName);
+      assert.equal(JSON.parse(readFileSync(prefix + ".json")).usingComponents["shot-clips"], clipComponent);
+      assert.match(readFileSync(prefix + ".wxml", "utf8"), /<shot-clips\b[^>]*bind:change="changeClips"/);
+    }
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=24:d=2",
+      "-c:v", "libx264", join(temp, "sample.mp4")]);
+    load(join(root, "miniprogram", clipComponent + ".js"));
+    const filmPicker = { ...componentDefinition.methods, data: { ...componentDefinition.data, clips: [] },
+      setData: clip.setData, triggerEvent(event, detail) {
+        if (event === "change") {
+          this.setData({ clips: detail.clips, current: detail.clips[0] });
+          clip.changeClips({ detail });
+        } else clip.clipBusy({ detail });
+      } };
+    filmPicker.choose();
+    for (let i = 0; i < 100 && !clip.data.shotClips.length; i++) await delay(50);
+    assert.equal(clip.data.shotClips[0]?.frames, 48, filmPicker.data.error);
+    filmPicker.start(input("0.75"));
+    assert.equal(clip.request().shotClips[0].start, .75);
     await settle(clip);
     assert.deepEqual(clip.data.plan.deliveries.map((d) => d.kind), ["copy", "video"]);
     clip.go();
@@ -676,6 +698,8 @@ test(
     }
     assert.equal(progress.data.run.complete, true, JSON.stringify(progress.data.items.map((i) => i.error)));
     const film = progress.data.items.find((i) => i.kind === "video");
+    const filmVersion = (await api.request("works/" + film.work)).versions[0];
+    assert.equal(filmVersion.storyboard[1].footage.startFrame, 18);
     assert.ok(film.media);
     assert.equal(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", film.media], { encoding: "utf8" }).trim().split(".")[0], "15");
     await progress.save(click({ job: film.job }));
@@ -805,6 +829,19 @@ test(
     await assistantHome.onShow();
     await api.request("profile", "POST", previousProfile);
     await assistantHome.loadHomePending();
+    assistantHome.homeOpenShotClips();
+    assert.ok(app.globalData.agentEntry.showShotClips);
+    assistantHome.onHide();
+    const clipAssistant = page("agent");
+    clipAssistant.onLoad({mode: "new"});
+    await clipAssistant.onShow();
+    assert.ok(clipAssistant.data.showShotClips);
+    clipAssistant.changeClips({ detail: { clips: clip.data.shotClips } });
+    clipAssistant.setData({ text: "用实拍素材制作商品短片" });
+    await clipAssistant.send();
+    assert.equal(clipAssistant.data.chat.tasks.at(-1).storyboard[1].footage.startFrame, 18);
+    clipAssistant.onHide();
+    await assistantHome.onShow();
     assistantHome.changeStyle({detail:{value:savedStyle}});
     assistantHome.setData({homeText: "给茶馆做一张海报，文案用「今晚来喝茶」", homeHasText: true});
     assistantHome.sendHome();

@@ -343,6 +343,7 @@ def render(
     background=None,
     custom_font=None,
     repair=False,
+    clip_root=None,
 ):
     if kind == "video" and plan.get("knowledgeVisual"):
         from .knowledge_film import render as render_knowledge_film
@@ -369,7 +370,7 @@ def render(
     frames = []
     original_box = product_geometry(dims, asset_path) if asset_path else None
 
-    directed = (kind == "video" and output.get("duration", 9) != 9) or repair or (kind == "video" and asset_path is not None) or bool(
+    directed = (kind == "video" and (output.get("duration", 9) != 9 or plan.get("shotClips"))) or repair or (kind == "video" and asset_path is not None) or bool(
         plan.get("posterArt") and not (dense and not asset_path)
         and (
             kind == "video"
@@ -570,6 +571,8 @@ def render(
             tmp = Path(tmp)
             size = dims
             shots = copy.get("storyboard") or storyboard(plan, copy, asset_path)
+            from .montage import prepare_sources
+            clip_sources = prepare_sources(shots, clip_root, tmp, dims)
             soundtrack(
                 tmp / "track.wav", optical=bool(plan.get("posterArt", {}).get("optics")),
                 duration=shots[-1]["end"], cuts=[s["start"] for s in shots]
@@ -603,6 +606,8 @@ def render(
                     plate, foreground, _ = layers[i+1]
                     layers[i+1] = plate, foreground, original_titles[i]
                 frames[-1].update(startFrame=shot["start"]*24, frameCount=frame_count(shot))
+                if clip := shot.get("footage"):
+                    frames[-1]["footageFrames"] = clip["frames"]
                 for cue in shot_cues:
                     overlay, samples = caption_layer(cue, frames[-1], typesetter)
                     if base_archive:
@@ -620,11 +625,17 @@ def render(
                     image.save(tmp / f"shot{i}.png")
             if directed:
                 def motion(bg, fg, index, tick):
+                    shot = shots[index-1]
+                    is_footage = tick < frames[index].get("footageFrames", 0)
+                    if is_footage and not base_archive:
+                        with Image.open(tmp / f"clip-{shot['start']}" / f"{tick:04d}.jpg") as filmed:
+                            return filmed.convert("RGB")
                     if cloud_frames:
-                        with Image.open(cloud_frames / f"{shots[index-1]['start']*24+tick+1:03d}.jpg") as cloud:
+                        with Image.open(cloud_frames / f"{shot['start']*24+tick+1:03d}.jpg") as cloud:
                             if base_archive:
-                                result = film_background.swap_frame(read_master(), cloud.convert("RGB"), masks[index],
-                                                                    shots[index-1], index, tick, pace)
+                                original = read_master()
+                                result = original if is_footage else film_background.swap_frame(
+                                    original, cloud.convert("RGB"), masks[index], shot, index, tick, pace)
                                 sample = result.resize((80, 80))
                                 title = original_titles[index-1].resize(sample.size)
                                 sample.paste(title, mask=title.getchannel("A"))
@@ -636,8 +647,10 @@ def render(
                     masks = {i:film_background.photo_mask(dims, frames[i]["product"], asset_path) for i in layers}
                     for i in layers:
                         frames[i]["sequence"] = []
-                elif cloud_frames:
+                elif cloud_frames or clip_sources:
                     for index, (bg, fg, overlay) in layers.items():
+                        if not cloud_frames and not frames[index].get("footageFrames"):
+                            continue
                         sequence = []
                         for tick in range(frame_count(shots[index-1])):
                             expected = motion(bg, fg, index, tick)
@@ -647,8 +660,8 @@ def render(
                 with (film_background.master_frames(tmp / "picture.mp4", dims) if base_archive else nullcontext()) as read_master:
                     video_renderer = encode(
                         layers, folder, narration["mix"] if narration else tmp / "track.wav", dims, shots,
-                        motion, shot_titles, pace, dynamic=bool(cloud_frames),
-                        narration=narration, captions=caption_layers,
+                        motion, shot_titles, pace, dynamic=bool(cloud_frames or clip_sources),
+                        narration=narration, captions=caption_layers, clip_sources=clip_sources,
                     )
             else:
                 video_renderer = "FFmpeg"

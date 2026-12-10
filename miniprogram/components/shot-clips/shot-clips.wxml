@@ -1,0 +1,12 @@
+<view class="film">
+  <picker mode="selector" range="{{labels}}" value="{{shot-1}}" bindchange="pickShot" disabled="{{disabled || uploading}}">
+    <view class="pick">剪入镜头　{{labels[shot-1]}} ›</view>
+  </picker>
+  <button size="mini" bindtap="choose" disabled="{{disabled || uploading || shot > count}}">{{uploading ? '正在准备实拍…' : (current ? '更换' : '上传') + '我有权剪入成片的实拍'}}</button>
+  <view wx:if="{{current}}" class="row">
+    <label>原片起点（秒）<input type="digit" value="{{current.start}}" bindinput="start" disabled="{{disabled || uploading}}"/></label>
+    <button size="mini" bindtap="remove" disabled="{{disabled || uploading}}">移除本镜实拍</button>
+  </view>
+  <view class="hint">MP4 或 MOV，小于 12 MB。实拍取画面，沿用短片音轨。片段较短时接回原有画面。</view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+</view>

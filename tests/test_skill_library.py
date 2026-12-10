@@ -78,7 +78,7 @@ class SkillLibraryTests(unittest.TestCase):
         self.assertNotIn("banner_design", selected)
         self.assertEqual(attach(plan, "copy")["skills"], [])
         selected = {item["id"] for item in attach(plan, "video")["skills"]}
-        self.assertEqual(selected, {"poster_design", "video_storyboard", "trupic-commercial-visuals"})
+        self.assertEqual(selected, {"poster_design", "video_storyboard", "openmontage-product-video", "trupic-commercial-visuals"})
 
     def test_commercial_skill_routes_the_requested_output_and_honors_its_switch(self):
         from server.skill_library import COMMERCIAL_SKILL, VISUAL_MODES

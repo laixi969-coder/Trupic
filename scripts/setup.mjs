@@ -4,6 +4,7 @@ function execute(cmd, args) {
   const r = spawnSync(cmd, args, { stdio: "inherit" });
   if (r.error || r.status !== 0) process.exit(r.status || 1);
 }
+execute("git", ["submodule", "update", "--init", "--depth", "1", "--", "integrations/openmontage"]);
 execute("uv", ["venv", "--allow-existing", "--python", "3.12", ".venv"]);
 execute("uv", [
   "pip",

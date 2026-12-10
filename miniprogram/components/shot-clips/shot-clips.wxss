@@ -1,0 +1,1 @@
+.film{padding:16rpx 0;color:#27342f;font-size:26rpx}.pick{padding:10rpx 0;font-weight:600}.hint,.error{margin-top:8rpx;font-size:22rpx}.hint{color:#58625d}.error{color:#983d2b}.row{display:flex;align-items:center;gap:12rpx;margin-top:8rpx}.row input{width:110rpx;border-bottom:1px solid #a7b6ad}

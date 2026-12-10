@@ -816,6 +816,79 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(spec["replacement"]["storyboard"][1]["end"], 8)
 
     @with_text_model
+    def test_openmontage_authorized_cut_and_export(self):
+        from server.montage import validator
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pour.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=160x160:r=24:d=1",
+                            "-f", "lavfi", "-i", "color=blue:s=160x160:r=24:d=1", "-filter_complex",
+                            "[0:v][1:v]concat=n=2:v=1:a=0", "-c:v", "libx264", str(path)], check=True)
+            def upload(route, **form):
+                with path.open("rb") as src:
+                    return self.c.post("/api/" + route, data={"video": (src, path.name), **form})
+            self.assertEqual(upload("film-clips", authorized="true").status_code, 400)
+            result = upload("film-clips", use="include-in-film")
+            self.assertEqual(result.status_code, 200, result.json)
+            clip = result.json
+            self.assertEqual(clip["frames"], 48)
+            rhythm = upload("video-references", authorized="true").json["id"]
+        payload = dict(brief="做一条门店商品展示短片", deliveryMode="video", ratio="square", duration=15)
+        binding = dict(shot=2, id=clip["id"], start=1.25)
+        def plan(client, bindings):
+            return post(client, "creations/plan", shotClips=bindings, **payload)
+        self.assertEqual(plan(studio.app.test_client(), [binding]).status_code, 404)
+        self.assertEqual(plan(self.c, [{**binding, "id": rhythm}]).status_code, 404)
+        for invalid in ([binding, binding], [{**binding, "shot": 4}], [{**binding, "start": 2}]):
+            self.assertEqual(plan(self.c, invalid).status_code, 400)
+        response = plan(self.c, [{**binding, "shot": 1, "start": 0}, binding])
+        self.assertEqual(response.status_code, 200, response.json)
+        quote = response.json
+        self.assertTrue(quote["ready"], quote)
+        signed = studio.quotes.loads(quote["quote"])["items"]
+        shot = next(s["spec"] for s in signed if s["spec"]["kind"] == "video")["replacement"]["storyboard"][1]
+        self.assertEqual((shot["footage"]["startFrame"], shot["footage"]["frames"]), (30, 18))
+        with patch.object(studio.pool, "submit"), patch.dict(os.environ, {"TRUPIC_VIDEO_RENDERER": "ffmpeg"}):
+            run = post(self.c, "creations", quote=quote["quote"], confirmedCost=quote["cost"], requestKey=uuid.uuid4().hex).json
+            for item in run["items"]:
+                studio.produce(item["job"])
+        run = self.c.get("/api/creations/" + run["id"]).json
+        self.assertTrue(run["complete"], [(i["state"], i["error"]) for i in run["items"]])
+        work = next(i["work"] for i in run["items"] if i["kind"] == "video")
+        delivered = self.c.get(f"/api/works/{work}/v/1/edit-source")
+        self.assertEqual(delivered.status_code, 200)
+        with delivered, zipfile.ZipFile(io.BytesIO(delivered.data)) as archive:
+            for name in ("scene_plan", "asset_manifest", "edit_decisions", "source_media_review"):
+                validator(name).validate(json.loads(archive.read(name + ".json")))
+            reviewed = json.loads(archive.read("source_media_review.json"))["files"][0]
+            self.assertEqual(reviewed["technical_probe"]["resolution"], "160x160")
+            self.assertEqual(reviewed["path"], f"sources/{clip['id']}.mp4")
+            edl = json.loads(archive.read("edit_decisions.json"))
+            cuts = edl["cuts"]
+            self.assertEqual([c["id"] for c in cuts], ["shot-1-footage", "shot-1-picture", "shot-2-footage", "shot-2-picture", "shot-3-picture"])
+            self.assertEqual([(c["in_seconds"], c["out_seconds"]) for c in cuts[2:4]],
+                             [(1.25, 2), (shot["start"] + 0.75, shot["end"])])
+            self.assertEqual(edl["audio"]["music"]["asset_id"], "mix")
+            self.assertEqual([item["asset_id"] for item in edl["overlays"]], ["title-1", "title-2", "title-3"])
+            for a in json.loads(archive.read("asset_manifest.json"))["assets"]:
+                self.assertIn(a["path"], archive.namelist())
+            self.assertEqual(archive.namelist().count(reviewed["path"]), 1)
+        with self.c.session_transaction() as session:
+            path = studio.DATA / session["tenant"] / "works" / work / "1" / "video.mp4"
+        streams = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(path)]))["streams"]
+        self.assertEqual([(s["nb_frames"], s["r_frame_rate"]) for s in streams if s["codec_type"] == "video"], [("360", "24/1")])
+        self.assertTrue(any(s["codec_type"] == "audio" for s in streams))
+        def blue_fraction(tick):
+            rgb = subprocess.check_output(["ffmpeg", "-v", "error", "-ss", str(tick / 24), "-i", str(path),
+                                           "-frames:v", "1", "-vf", "scale=64:64", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
+            return sum(b > 160 and r < 75 and g < 75 for r, g, b in zip(rgb[::3], rgb[1::3], rgb[2::3])) / (64*64)
+        first = shot["start"] * 24
+        for tick in (first, first + 17):
+            self.assertGreater(blue_fraction(tick), .5)
+        for tick in (first - 1, first + 18):
+            self.assertLess(blue_fraction(tick), .25)
+
+    @with_text_model
     def test_v3_poster_region_preserves_pixels_and_task_margin(self):
         from PIL import ImageChops
 

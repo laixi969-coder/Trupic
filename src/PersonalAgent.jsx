@@ -1,3 +1,4 @@
+import ShotClips, { clipInputs } from "./ShotClips.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import ReferenceStylePicker from "./ReferenceStylePicker.jsx";
 import {
@@ -288,7 +289,11 @@ export default function PersonalAgent({
     (p) => p.id === (chat?.project || project),
   )?.title;
   const task = chat?.tasks.find((t) => t.id === target);
-  const change = (v) => setOptions((o) => ({ ...o, ...v }));
+  const change = (v) => setOptions((o) => {
+    const next = { ...o, ...v };
+    if (v.kind && v.kind !== "video") delete next.shotClips;
+    return next;
+  });
   const confirmRights = (checked) => {
     setAssetRights(checked);
     try {
@@ -481,7 +486,7 @@ export default function PersonalAgent({
       const c = chat || (await create(project));
       const body = {
         text: text.trim(),
-        options: providedOptions,
+        options: providedOptions.shotClips ? { ...providedOptions, shotClips: clipInputs(providedOptions.shotClips) } : providedOptions,
         ...(workRef ? { workRef, action: "new" } : {}),
         ...extra,
       };
@@ -1008,7 +1013,7 @@ export default function PersonalAgent({
         { id: "material", label: "做宣传物料", action: "material" },
       ];
   const selectedScenario = scenarioList.find((s) => s.id === activeScenario);
-  const canSubmit = !!(input.trim() || options.ownCopy || options.asset);
+  const canSubmit = !!(input.trim() || options.ownCopy || options.asset || options.shotClips?.length);
 
   const submitComposer = () => {
     setCameraMenuOpen(false);
@@ -1020,7 +1025,7 @@ export default function PersonalAgent({
       return;
     }
     send(
-      input ||
+      trimmed || (options.shotClips?.length && "用实拍素材制作商品短片") ||
         (options.ownCopy
           ? "使用我的文案"
           : options.asset
@@ -1036,6 +1041,10 @@ export default function PersonalAgent({
       <div className="pa-bottom-dock-inner">
         {cameraMenuOpen && (
           <div className="pa-dock-popover left" role="menu" aria-label="发图与截屏">
+            <button type="button" role="menuitem" disabled={!!busy} onClick={() => {
+              setCameraMenuOpen(false);
+              setPanel("footage");
+            }}><Camera size={16}/><span><b>实拍分镜</b><small>选一段视频剪入指定镜头</small></span></button>
             <button
               type="button"
               role="menuitem"
@@ -1287,6 +1296,8 @@ export default function PersonalAgent({
             options.kind ||
             options.ownCopy) && (
             <div className="agent-attachments">
+              {!!options.shotClips?.length && <button type="button" className="textbtn" disabled={!!busy}
+                onClick={() => setPanel("footage")}>已选 {options.shotClips.length} 镜实拍</button>}
               {consultMode && (
                 <span className="da-mode-pill">
                   {consultLabels[consultMode]}
@@ -2490,6 +2501,12 @@ export default function PersonalAgent({
         </Modal>
       )}
 
+      {panel === "footage" && (
+        <Modal title="实拍分镜" onClose={() => setPanel("")}>
+          <ShotClips clips={options.shotClips} duration={options.duration || task?.duration || 15}
+            expanded busy={busy} perform={perform} onChange={(shotClips) => change({ kind: "video", shotClips })} />
+        </Modal>
+      )}
       {panel === "asset" && (
         <Modal title="商品实拍与参考素材" onClose={() => setPanel("")}>
           <div className="agent-fields">
@@ -2608,6 +2625,7 @@ export default function PersonalAgent({
                       onClick={() =>
                         setOptions((o) => {
                           const { kind, ratio, ...rest } = o;
+                          if (k !== "video") delete rest.shotClips;
                           if (k && k !== "poster") {
                             delete rest.references;
                             delete rest.recipeId;

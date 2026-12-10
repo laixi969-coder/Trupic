@@ -613,6 +613,30 @@
       "workflow": null
     },
     {
+      "id": "openmontage-product-video",
+      "name": "商品实拍分镜剪辑",
+      "category": "视频",
+      "status": "integrated",
+      "version": "1.0.0",
+      "source": {
+        "title": "OpenMontage · Commercial Product Video",
+        "url": "https://github.com/OpenMontageInc/OpenMontage/blob/d56b9ab8d55af571f53b13f74257dd8e2929bc74/skills/creative/commercial-product-video.md",
+        "kind": "项目内固定版本的上游制作指导与剪辑规范",
+        "definitionAvailable": true
+      },
+      "inputs": ["商家确认的信息", "商品原图", "逐镜授权的实拍片段与起点"],
+      "output": "逐镜来源、剪入点、成片及可编辑的素材清单与剪辑决定",
+      "instructions": {
+        "copy": "",
+        "image": "",
+        "video": "开场辨认商品，中镜用授权素材展示卖点或实际操作，收尾停在商品与活动条件上。每镜标明证明哪个事实、用哪份素材、从哪一帧剪入和何时接回原画面。",
+        "qa": "在剪入与接回的边界对照实际源帧，核对总时长、字幕与音轨。确认交付包里的剪辑决定能找到对应素材。"
+      },
+      "limits": "实拍只采用商家指定可剪入成片的素材。",
+      "match": [],
+      "workflow": null
+    },
+    {
       "id": "video_storyboard",
       "name": "商品广告分镜",
       "category": "视频",

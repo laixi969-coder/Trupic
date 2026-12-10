@@ -468,7 +468,9 @@ def inspect_export(dest, layout, original, asset, region, copy, output):
             )
             if reason:
                 issues.append(label + " · " + reason)
-            if source:
+            # A filmed insert is compared to its authorized decoded clip in the every-frame
+            # check above. The SKU photograph is the reference for the remaining frames.
+            if source and tick >= entry.get("footageFrames", 0):
                 if not entry["product"]:
                     issues.append(label + " · 商品主体蒙版为空")
                     continue

@@ -1,3 +1,4 @@
+import ShotClips, { clipInputs } from "./ShotClips.jsx";
 import { Promotion } from "./Growth.jsx";
 import { ActivityGuide } from "./ActivityGuide.jsx";
 import React, { useEffect, useRef, useState } from "react";
@@ -107,6 +108,8 @@ export default function MiniProgramPreview({
   const [text, setText] = useState("");
   const [asset, setAsset] = useState(null);
   const [references, setReferences] = useState([]);
+  const [shotClips, setShotClips] = useState([]);
+  const [showShotClips, setShowShotClips] = useState(false);
   const [recipePreview, setRecipePreview] = useState(null);
   const [recipeDraft, setRecipeDraft] = useState(null);
   const composerRef = useRef(null);
@@ -348,6 +351,8 @@ export default function MiniProgramPreview({
       const c = await api(root + "/" + id + "/visit", "POST", {});
       setChat(c);
       setReferences([]);
+      setShotClips([]);
+      setShowShotClips(false);
       setShowHistory(false);
       setScreen("chat");
       setTab("home");
@@ -362,6 +367,8 @@ export default function MiniProgramPreview({
       setRecipeDraft(null);
       setAsset(null);
       setReferences([]);
+      setShotClips([]);
+      setShowShotClips(false);
       setShowHistory(false);
       setScreen("chat");
       await syncHome();
@@ -685,7 +692,7 @@ export default function MiniProgramPreview({
 
   async function send(rawText, extra = {}, customOpts = null) {
     const content = (rawText ?? text).trim();
-    const finalText = content || (asset ? "用这张商品图做一张海报" : "");
+    const finalText = content || (shotClips.length ? "用实拍素材制作商品短片" : asset ? "用这张商品图做一张海报" : "");
     if (!finalText) return;
     await run("send", async () => {
       const c =
@@ -693,7 +700,8 @@ export default function MiniProgramPreview({
       const opts =
         customOpts ??
         { ...(asset ? { asset: asset.id, assetMode: "original" } : {}), ...(references.length ? {references} : {}),
-          ...(rawText == null && recipeDraft && screen === "home" ? {kind: "poster", recipeId: recipeDraft.id, fontId: recipeDraft.fontId} : {}) };
+          ...(shotClips.length ? {kind: "video", shotClips: clipInputs(shotClips)}
+            : rawText == null && recipeDraft && screen === "home" ? {kind: "poster", recipeId: recipeDraft.id, fontId: recipeDraft.fontId} : {}) };
       const body = { text: finalText, options: opts, requestKey: uid(), ...extra };
       if (!extra.action && c.tasks?.length) {
         const latest = c.tasks.at(-1);
@@ -706,6 +714,8 @@ export default function MiniProgramPreview({
       setText("");
       setAsset(null);
       setReferences([]);
+      setShotClips([]);
+      setShowShotClips(false);
       setRecipeDraft(null);
       await syncHome();
       requestAnimationFrame(() =>
@@ -1516,6 +1526,10 @@ export default function MiniProgramPreview({
               <div className="mp-bottom-dock">
                 {cameraMenuOpen && (
                   <div className="mp-dock-popover left" role="menu">
+                    <button type="button" disabled={!!busy} onClick={() => {
+                      setCameraMenuOpen(false);
+                      setShowShotClips(true);
+                    }}><Camera size={15}/><span><b>实拍分镜</b><small>选一段视频剪入指定镜头</small></span></button>
                     <button
                       type="button"
                       disabled={!!busy}
@@ -1723,6 +1737,8 @@ export default function MiniProgramPreview({
                   </div>
                 )}
 
+                {(showShotClips || shotClips.length > 0) && <ShotClips clips={shotClips} onChange={setShotClips}
+                  duration={Number(text.match(/(15|30|45)\s*秒/)?.[1] || 15)} busy={busy} perform={run} expanded />}
                 {(asset || recipeDraft || showRefPicker || references.length > 0) && (
                   <div className="mp-dock-attachments">
                     {recipeDraft && (
@@ -1816,7 +1832,7 @@ export default function MiniProgramPreview({
                   >
                     <Plus size={19} />
                   </button>
-                  {(text.trim() || asset) && (
+                  {(text.trim() || asset || shotClips.length > 0) && (
                     <button
                       type="button"
                       className="mp-pill-send"

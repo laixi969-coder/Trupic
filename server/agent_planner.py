@@ -22,6 +22,7 @@ OPTIONS = {
     "assetConfirmed",
     "references",
     "videoReference",
+    "shotClips",
     "videoMotion",
     "blindBriefId",
     "visualDetail",
@@ -109,7 +110,7 @@ def task_input(text, options, previous=None):
         elif key == "assetConfirmed":
             if type(value) is not bool:
                 raise ValueError("请核对素材。")
-        elif key not in ("references", "identityRegion", "visualDetail") and (
+        elif key not in ("references", "identityRegion", "visualDetail", "shotClips") and (
             not isinstance(value, str) or len(value) > 400
         ):
             raise ValueError("创作选项格式无效。")
@@ -134,6 +135,8 @@ def task_input(text, options, previous=None):
         values.pop("references", None)
     if kind != "poster" and "recipeId" not in options:
         values.pop("recipeId", None)
+    if kind != "video" and "shotClips" not in options:
+        values.pop("shotClips", None)
     values.update(kind=kind, brief=text if not previous else previous["brief"])
     if previous and text:
         values["facts"] = "；".join(filter(None, [values.get("facts"), text]))
@@ -402,10 +405,10 @@ CAPABILITIES = {
         version=1,
         fallbackVersion=1,
         supportedTasks=["video"],
-        dependencies=["video_storyboard@1.1.0", "film_timing", "film_edit", "visual_review"],
+        dependencies=["video_storyboard@1.2.0", "openmontage-product-video@1.0.0", "film_timing", "film_edit", "visual_review"],
         routes=["text", "video", "vision"],
-        inputs=["brief", "facts", "duration", "assets"],
-        inputSchema={"brief": "string", "ratio": "enum", "duration": "enum(15,30,45)"},
+        inputs=["brief", "facts", "duration", "assets", "shotClips"],
+        inputSchema={"brief": "string", "ratio": "enum", "duration": "enum(15,30,45)", "shotClips": "optional array"},
         output="video.mp4",
         outputSchema={"mp4": "binary/mp4", "storyboard": "array", "review": "object"},
         timeoutSeconds=300,

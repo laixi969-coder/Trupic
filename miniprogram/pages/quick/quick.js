@@ -19,7 +19,7 @@ const shapeStyles = ratios.map(({ label }) => {
   const scale = 28 / Math.max(w, h);
   return `width:${Math.round(w * scale)}rpx;height:${Math.round(h * scale)}rpx;`;
 });
-const savedFields = "brief mode imageCount ratioKey videoRatioKey duration facts styleReference".split(" ");
+const savedFields = "brief mode imageCount ratioKey videoRatioKey duration facts styleReference shotClips".split(" ");
 const empty = {
   brief: "",
   mode: "image",
@@ -29,6 +29,7 @@ const empty = {
   duration: 15,
   facts: "",
   styleReference: null,
+  shotClips: [],
 };
 
 Page({
@@ -73,7 +74,7 @@ Page({
       if (this.draftWorkspace !== state.workspace) {
         this.draftWorkspace = state.workspace;
         wx.setStorageSync("trupic.quick", null);
-        this.setData({ ...empty, asset: null, assetConfirmed: false, styleBusy: false });
+        this.setData({ ...empty, asset: null, assetConfirmed: false, styleBusy: false, clipBusy: false });
       } else if (this.savedDraft) {
         this.setData({ ...this.savedDraft, mode: this.data.mode });
       }
@@ -107,6 +108,8 @@ Page({
     for (const key of savedFields) draft[key] = this.data[key];
     wx.setStorageSync("trupic.quick", draft);
   },
+  changeClips(e) { this.update({ shotClips: e.detail.clips }); },
+  clipBusy(e) { this.setData({ clipBusy: e.detail.busy }); },
   onStyleChange() {
     this.save();
     return this.replan();
@@ -120,6 +123,7 @@ Page({
       duration: d.mode === "video" ? d.duration : undefined,
       brief: d.brief,
       facts: d.facts,
+      shotClips: d.mode === "video" ? d.shotClips.map(({id,shot,start}) => ({id,shot,start:Number(start || 0)})) : undefined,
       asset: d.asset ? d.asset.id : "",
       assetMode: "original",
       assetConfirmed: d.assetConfirmed,
@@ -191,7 +195,7 @@ Page({
   },
   go() {
     const { plan } = this.data;
-    if (!plan?.ready || this.data.planning || this.data.busy || this.data.styleBusy) return;
+    if (!plan?.ready || this.data.planning || this.data.busy || this.data.styleBusy || this.data.clipBusy) return;
     const request = JSON.stringify(this.request());
     if (this.keyFor !== request) {
       this.keyFor = request;

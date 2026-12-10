@@ -238,7 +238,8 @@ def storyboard(plan, copy, asset=None):
                 shot["line"] = shot["narration"]
             if direction:
                 shot["voiceStyle"] = "bright" if direction in ("轻快", "活泼", "明亮", "兴奋") else "warm"
-    return shots
+    from .montage import assign
+    return assign(shots, plan.get("shotClips", []))
 
 
 def long_form(plan, copy):

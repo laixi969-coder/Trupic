@@ -130,32 +130,12 @@ def suggest_sources(c, tenant, ids, brief, owner):
 
 
 def analyze_clip(path):
-    import json
     import subprocess
+    from .montage import probe_upload
 
     source = ["-v", "error", "-protocol_whitelist", "file", "-f", "mov"]
     try:
-        info = subprocess.run(
-            [
-                "ffprobe",
-                *source,
-                "-select_streams",
-                "v:0",
-                "-show_entries",
-                "stream=width,height,codec_name:format=duration",
-                "-of",
-                "json",
-                str(path),
-            ],
-            capture_output=True,
-            timeout=8,
-            check=True,
-        )
-        metadata = json.loads(info.stdout)
-        stream = metadata["streams"][0]
-        duration = float(metadata["format"]["duration"])
-        if not 1 <= duration <= 120 or stream["width"] * stream["height"] > 4096 * 2160:
-            raise ValueError("参考视频须为 1–120 秒，画面最大支持 4K。")
+        duration = probe_upload(path, "参考视频")
         result = subprocess.run(
             [
                 "ffmpeg",

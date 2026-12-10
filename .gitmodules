@@ -1,0 +1,3 @@
+[submodule "integrations/openmontage"]
+	path = integrations/openmontage
+	url = https://github.com/OpenMontageInc/OpenMontage.git

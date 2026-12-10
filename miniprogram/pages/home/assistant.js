@@ -705,6 +705,11 @@ module.exports = {
         homeActivePicks: [],
       });
     },
+    homeOpenShotClips() {
+      this.setData({ homeCameraMenu: false });
+      this.openHomeAgent("mode=new", { workspace: this.workspace, showShotClips: true,
+        text: this.data.homeText, asset: this.data.homeAsset, photo: this.data.homePhoto });
+    },
     homePickProductFromMenu() {
       this.setData({ homeCameraMenu: false });
       this.pickHomePhoto();

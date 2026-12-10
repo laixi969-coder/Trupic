@@ -175,6 +175,9 @@
 
   <view class="assistant-dock">
     <view wx:if="{{homeCameraMenu}}" class="dock-popover left">
+      <button class="dock-pop-item" bindtap="homeOpenShotClips" disabled="{{homeNavigating || homeUploading || homeVoiceState !== 'idle'}}">
+        <view class="dock-pop-title">实拍分镜</view><view class="dock-pop-sub">选一段视频剪入指定镜头</view>
+      </button>
       <button class="dock-pop-item" bindtap="homePickProductFromMenu" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
         <view class="dock-pop-title">{{homePhoto ? '更换商品图' : '拍 / 选商品图'}}</view>
         <view class="dock-pop-sub">做海报或宣传图</view>

@@ -147,6 +147,9 @@ export default function AgentTask({
           <p>{t.concept}</p>
         </details>
       )}
+      {open && t.storyboard?.map((shot, i) => shot.footage && (
+        <p key={shot.start} className="agent-feedback">第 {i + 1} 镜 · {shot.purpose}</p>
+      ))}
       {t.productNarration && t.locked && open ? (
         <div className="agent-locked-tiers">
           <strong>逐镜口播</strong>

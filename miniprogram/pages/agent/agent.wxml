@@ -265,6 +265,9 @@
     <block wx:elif="{{item.kind==='switch'}}"><view>这是一个新任务。要在哪里继续？</view><button class="link" data-action="branch" data-item="{{item}}" bindtap="switchTask" disabled="{{busy}}">另开对话</button><button class="link" data-action="here" data-item="{{item}}" bindtap="switchTask" disabled="{{busy}}">留在这里</button></block>
     <block wx:elif="{{item.kind==='pick_work'}}"><text>{{item.text}}</text><button wx:for="{{item.items}}" wx:for-item="work" wx:key="id" data-work="{{work}}" data-question="{{item}}" bindtap="pickWork">{{work.label}}</button></block>
     <block wx:elif="{{item.kind==='task'}}"><view class="card-state">{{item.card.stateText}}</view><view class="request-line">{{item.card.deliveryLabel}}</view><view wx:if="{{item.card.recalledText}}" class="recalled-tag">已参考记忆：{{item.card.recalledText}}</view><view wx:if="{{item.card.note}}" class="sub">{{item.card.note}}</view><view wx:if="{{item.card.locked && item.card.productNarration}}" class="locked-copy"><view>逐镜口播</view><view wx:for="{{item.card.storyboard}}" wx:for-item="shot" wx:key="start">{{shot.start}}–{{shot.end}} 秒　{{shot.narration || '仅展示商品'}}</view></view><view wx:elif="{{item.card.locked}}" class="locked-copy"><view>{{item.card.locked.title}}</view><view wx:if="{{item.card.locked.body}}">{{item.card.locked.body}}</view><view wx:if="{{item.card.locked.dealLine}}">{{item.card.locked.dealLine}}</view><view wx:if="{{item.card.locked.cta}}">{{item.card.locked.cta}}</view></view>
+      <block wx:for="{{item.card.storyboard}}" wx:for-item="shot" wx:key="start">
+        <view wx:if="{{shot.footage}}" class="sub">第 {{index + 1}} 镜 · {{shot.purpose}}</view>
+      </block>
       <button wx:if="{{item.card.status==='waiting_script'}}" class="secondary" data-action="options" data-card="{{item.card}}" bindtap="stage" disabled="{{busy}}">生成并复核脚本</button>
       <block wx:if="{{item.card.status==='waiting_copy'}}"><button wx:if="{{!item.card.options.length || (item.card.options.length === 1 && item.card.options[0].recipeCopy)}}" class="secondary" data-action="options" data-card="{{item.card}}" bindtap="stage" disabled="{{busy}}">获取候选文案</button>
         <button wx:for="{{item.card.options}}" wx:for-item="opt" wx:key="title" class="line" data-index="{{index}}" data-card="{{item.card}}" bindtap="choose" disabled="{{busy}}"><view><view wx:if="{{opt.archetypeLabel}}" class="sub">{{opt.archetypeLabel}}</view><view>{{opt.title}}</view><view wx:if="{{opt.englishAccent}}" class="sub">{{opt.englishAccent}}</view><view wx:if="{{opt.body}}" class="sub">{{opt.body}}</view><view wx:if="{{opt.dealLine}}" class="sub">{{opt.dealLine}}</view><view wx:if="{{opt.cta}}">{{opt.cta}}</view></view></button></block>
@@ -318,6 +321,7 @@
   </view>
   <view class="composer agent-pill-dock" id="message-composer">
     <view wx:if="{{cameraMenuOpen}}" class="agent-dock-popover left">
+      <button class="agent-pop-item" bindtap="openShotClips" disabled="{{busy || callActive}}"><view class="agent-pop-title">实拍分镜</view><view class="agent-pop-sub">选一段视频剪入指定镜头</view></button>
       <button class="agent-pop-item" bindtap="pickPhotoFromMenu" disabled="{{busy || callActive}}">
         <view class="agent-pop-title">{{asset ? '更换商品图' : '拍 / 选商品图'}}</view>
         <view class="agent-pop-sub">做海报或宣传图</view>
@@ -345,6 +349,7 @@
       <image wx:if="{{assetPhoto}}" src="{{assetPhoto}}" mode="aspectFill"/>
       <text>{{asset.name || '商品照片'}}</text><button class="small-action" bindtap="removePhoto" disabled="{{busy || callActive}}">移除</button>
     </view>
+    <shot-clips wx:if="{{showShotClips && !consultMode}}" clips="{{shotClips}}" brief="{{text}}" workspace="{{styleWorkspace}}" disabled="{{busy || callActive}}" bind:change="changeClips" bind:busychange="clipBusy"/>
     <style-reference wx:if="{{!consultMode && (showRefPicker || styleReference)}}" selected="{{styleReference}}" workspace="{{styleWorkspace}}" disabled="{{busy || styleBusy || callActive}}" bind:upload="uploadStyle" brief="{{text}}" bind:briefchange="input" bind:change="changeStyle" />
     <view class="agent-pill-row">
       <button class="agent-pill-ico {{cameraMenuOpen ? 'active' : ''}}" bindtap="toggleCameraMenu" disabled="{{busy || callActive}}" aria-label="发图或传顾客截图">
@@ -355,7 +360,7 @@
         <image src="/images/assistant-mic.png" aria-hidden="true"/>
       </button>
       <button class="agent-pill-ico {{plusMenuOpen ? 'active' : ''}}" bindtap="togglePlusMenu" disabled="{{busy || callActive}}" aria-label="更多选项">＋</button>
-      <button wx:if="{{text || asset}}" class="agent-pill-send" bindtap="send" disabled="{{busy || styleBusy || (!text && !asset) || callActive || voiceState !== 'idle'}}" aria-label="发送">↑</button>
+      <button wx:if="{{text || asset || shotClips.length}}" class="agent-pill-send" bindtap="send" disabled="{{busy || styleBusy || clipBusy || callActive || voiceState !== 'idle'}}" aria-label="发送">↑</button>
     </view>
   </view>
   <view wx:if="{{callActive}}" class="live-call">
