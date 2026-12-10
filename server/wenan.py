@@ -346,6 +346,11 @@ def only_headline(plan):
     return bool(re.search(r"只(?:需(?:要)?|写|要|给|放|留|保留)(?:品牌名和|品牌名与)?(?:一[句行])?(?:短?主?标题|广告语)(?!和|与|以及|、)", plan.get("original", "")))
 
 
+def allows_english_accent(plan):
+    return (plan.get("posterOutput") == "model" and not only_headline(plan)
+            and not re.search(r"(?:不加|不用|不要|无需|禁止)[^。；]{0,16}英文", plan.get("original", "")))
+
+
 def no_cta(plan):
     return bool(
         only_headline(plan) or re.search(

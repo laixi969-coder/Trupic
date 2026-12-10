@@ -3,6 +3,7 @@ import json
 import os
 import secrets
 import sqlite3
+import tempfile
 import uuid
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -45,12 +46,21 @@ def call_origin():
 def secret(name):
     p = DATA / name
     try:
-        fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        with os.fdopen(fd, "w") as f:
-            f.write(secrets.token_urlsafe(32))
-    except FileExistsError:
-        pass
-    return p.read_text().strip()
+        value = p.read_text().strip()
+    except FileNotFoundError:
+        # Publish the complete private file without replacing another process's key.
+        with tempfile.NamedTemporaryFile(mode="w", dir=DATA) as pending:
+            pending.write(secrets.token_urlsafe(32))
+            pending.flush()
+            os.fsync(pending.fileno())
+            try:
+                os.link(pending.name, p)
+            except FileExistsError:
+                pass
+        value = p.read_text().strip()
+    if not value:
+        raise RuntimeError(f"{name} 为空，请从备份恢复密钥。")
+    return value
 
 
 @contextmanager
@@ -245,7 +255,7 @@ def grant_trial(c, tenant, source):
 
 
 def tenant_new(c, tenant, source=None):
-    """Open a workspace. No source means it is a side effect of signing in, not a trial visit."""
+    """Open a workspace, optionally issuing its trial within the current transaction."""
     c.execute(
         "INSERT INTO merchant(id,profile,credits,created)VALUES(?,?,?,?)", (tenant, "{}", 0, now())
     )

@@ -53,7 +53,9 @@ function network(method, options) {
 }
 // Requests and private downloads must share the same signed Flask workspace.
 let starting;
+let accountChange = Promise.resolve();
 async function ready() {
+  await accountChange;
   if (wx.getStorageSync(cookieKey())) return;
   if (!starting)
     starting = network("request", { url: base() + "/api/state" })
@@ -67,10 +69,27 @@ async function ready() {
   await starting;
 }
 async function request(path, method = "GET", data) {
+  const send = async () => (await network("request", { url: base() + "/api/" + path, method, data })).data;
+  if (method === "POST" && ["account/register", "account/login", "account/logout"].includes(path)) {
+    // Finish any guest bootstrap before switching cookies. A cold sign-in needs no guest.
+    const result = accountChange.then(async () => {
+      if (starting) await starting;
+      const response = await send();
+      if (path !== "account/register") {
+        for (const key of ["trupic.draft", "trupic.quick"]) wx.setStorageSync(key, null);
+        Object.assign(getApp().globalData, {
+          preview: null, quickPlan: null, handoff: null, agentEntry: null,
+          sample: null, showSample: null, quickMode: null,
+        });
+      }
+      return response;
+    });
+    // Subsequent calls can use the current workspace even if the credentials were rejected.
+    accountChange = result.then(() => {}, () => {});
+    return result;
+  }
   await ready();
-  return (
-    await network("request", { url: base() + "/api/" + path, method, data })
-  ).data;
+  return send();
 }
 async function upload(path, formData = {}) {
   await ready();

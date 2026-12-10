@@ -247,10 +247,6 @@ Page({
     this.setData({ saving: true, error: "" });
     try {
       await api.request("account/" + this.data.mode, "POST", { login: this.data.login, password: this.data.password });
-      // Another account must not inherit the drafts of the previous one.
-      for (const key of ["trupic.draft", "trupic.quick"]) wx.setStorageSync(key, null);
-      getApp().globalData.preview = null;
-      getApp().globalData.quickPlan = null;
       this.setData({ password: "" });
       await this.load();
     } catch (e) {
@@ -264,9 +260,6 @@ Page({
     this.setData({ saving: true });
     try {
       await api.request("account/logout", "POST", {});
-      for (const key of ["trupic.draft", "trupic.quick"]) wx.setStorageSync(key, null);
-      getApp().globalData.preview = null;
-      getApp().globalData.quickPlan = null;
       await this.load();
     } catch (e) {
       this.setData({ error: e.message });

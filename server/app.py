@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import threading
 import time
+from collections import OrderedDict
 from .surfaces import SurfaceSessions, restricted_surface
 from .production_queue import ProductionQueue
 from pathlib import Path
@@ -103,24 +104,28 @@ pool = ProductionQueue(int(os.getenv("TRUPIC_JOB_WORKERS", "2")))
 ACTIVE = set()
 ACTIVE_LOCK = threading.Lock()
 RECOVERIES = {}
-SIGNIN_FAILURES = {}
+# Login checks and updates run under the same immediate database transaction.
+# Keep keys ordered by their latest failure so inactive accounts age out too.
+SIGNIN_FAILURES = OrderedDict()
 SIGNIN_LIMIT = int(os.getenv("TRUPIC_SIGNIN_FAILURES") or 20)
 
 
-def blocked_signin(key):
-    """Slow down password guessing: failures per source and account within ten minutes."""
-    if not SIGNIN_LIMIT:
-        return False
-    recent = [at for at in SIGNIN_FAILURES.get(key, []) if at > time.monotonic() - 600]
-    if recent:
-        SIGNIN_FAILURES[key] = recent
-    else:
-        SIGNIN_FAILURES.pop(key, None)
-    return len(recent) >= SIGNIN_LIMIT
+def check_signin(key):
+    if SIGNIN_LIMIT <= 0:
+        return
+    cutoff = time.monotonic() - 600
+    while SIGNIN_FAILURES and next(iter(SIGNIN_FAILURES.values()))[-1] <= cutoff:
+        SIGNIN_FAILURES.popitem(last=False)
+    if attempts := SIGNIN_FAILURES.get(key):
+        attempts[:] = [at for at in attempts if at > cutoff]
+        if len(attempts) >= SIGNIN_LIMIT:
+            abort(429, description="尝试次数过多，请十分钟后再试。")
 
 
 def fail_signin(key):
-    SIGNIN_FAILURES.setdefault(key, []).append(time.monotonic())
+    if SIGNIN_LIMIT > 0:
+        SIGNIN_FAILURES.setdefault(key, []).append(time.monotonic())
+        SIGNIN_FAILURES.move_to_end(key)
 
 
 def body():
@@ -149,11 +154,11 @@ def client_source():
     return request.remote_addr or ""
 
 
-def reqtenant(trial=True):
+def reqtenant():
     if not session.get("tenant"):
         t = ident()
         with db(True) as c:
-            tenant_new(c, t, client_source() if trial else None)
+            tenant_new(c, t, client_source())
         session["tenant"] = t
         session.permanent = True
     return session["tenant"]
@@ -182,8 +187,12 @@ def is_admin(c):
 
 def require_admin():
     with db() as c:
-        if not is_admin(c) and not staff.permitted(staff.role(c),request.path,request.method):
-            abort(403, description="当前账号没有此项管理权限。")
+        if is_admin(c):
+            return "superuser"
+        role = staff.role(c)
+        if staff.permitted(role, request.path, request.method):
+            return role
+        abort(403, description="当前账号没有此项管理权限。")
 
 
 def owner(c, table, id, t):
@@ -603,25 +612,24 @@ def staff_login():
     values = body()
     login = string(values.get("login"), 64).lower()
     password = string(values.get("password"), 160)
-    source = (client_source(), "admin")
-    if blocked_signin(source):
-        abort(429, description="尝试次数过多，请十分钟后再试。")
+    key = (client_source(), "staff", login)
     with db(True) as c:
+        check_signin(key)
         if login:
             row = c.execute("""SELECT m.id,m.password,s.role FROM merchant m
                 JOIN staff_role s ON s.tenant=m.id WHERE m.login=?""", (login,)).fetchone()
             if not row or not check_password_hash(row["password"], password):
-                fail_signin(source)
+                fail_signin(key)
                 abort(403, description="员工账号、密码或后台权限无效。")
             actor, role = row["id"], row["role"]
         else:
             credential, hashed = admin_credential(c)
             if not admin_matches(password, credential, hashed):
-                fail_signin(source)
+                fail_signin(key)
                 abort(403, description="管理密码不正确。")
             actor, role = "superadmin", "superuser"
         audit(c, actor, "管理登录", "")
-    SIGNIN_FAILURES.pop(source, None)
+        SIGNIN_FAILURES.pop(key, None)
     session.clear()
     session["tenant"] = actor
     if role == "superuser":
@@ -639,48 +647,43 @@ def staff_logout():
 def account(action):
     if action not in ("login", "register", "logout"):
         abort(404)
-    # Signing in must not spend a trial on a workspace the visitor is about to leave.
-    t = reqtenant(trial=action not in ("login", "register"))
-    v = body()
-    login = string(v.get("login"), 64).lower()
-    pw = string(v.get("password"), 160)
     if action == "logout":
         session.clear()
         return jsonify(ok=True)
+    v = body()
+    login = string(v.get("login"), 64).lower()
+    pw = string(v.get("password"), 160)
     if not login or len(pw) < 8:
         raise ValueError("请填写账号，并使用至少 8 位的密码。")
-    entering = None
-    if action == "login" and blocked_signin((request.remote_addr, "account", login)):
-        abort(429, description="尝试次数过多，请十分钟后再试。")
+    source = client_source()
+    key = (source, "account", login)
     with db(True) as c:
         if action == "register":
             if c.execute("SELECT id FROM merchant WHERE login=?", (login,)).fetchone():
                 raise ValueError("账号已被使用，请登录或换一个名称。")
-            if c.execute("SELECT login FROM merchant WHERE id=?", (t,)).fetchone()[0]:
+            t = session.get("tenant")
+            if not t:
+                t = ident()
+                tenant_new(c, t)
+            elif c.execute("SELECT login FROM merchant WHERE id=?", (t,)).fetchone()[0]:
                 raise ValueError("当前工作空间已绑定账号。")
             c.execute(
                 "UPDATE merchant SET login=?,password=?,bound_at=?,bound_surface=current_surface() WHERE id=?",
                 (login, generate_password_hash(pw), now(), t),
             )
-            # Binding an account is the moment a withheld trial may be granted.
-            grant_trial(c, t, client_source())
-            growth.bind_link(c,t,string(v.get("invite"),64),string(v.get("channel"),64),new=True)
-        elif action == "login":
-            r = c.execute("SELECT * FROM merchant WHERE login=?", (login,)).fetchone()
-            if not r or not check_password_hash(r["password"], pw):
-                fail_signin((request.remote_addr, "account", login))
-                abort(401, description="账号或密码不正确。")
-            # A rejected promotion link must not sign the merchant out of the current workspace.
-            growth.bind_link(c,r["id"],string(v.get("invite"),64),string(v.get("channel"),64))
-            grant_trial(c, r["id"], client_source())
-            entering = r["id"]
         else:
-            abort(404)
-    SIGNIN_FAILURES.pop((request.remote_addr, "account", login), None)
-    if entering:
-        session.clear()
-        session["tenant"] = entering
-        session.permanent = True
+            check_signin(key)
+            r = c.execute("SELECT id,password FROM merchant WHERE login=?", (login,)).fetchone()
+            if not r or not check_password_hash(r["password"], pw):
+                fail_signin(key)
+                abort(401, description="账号或密码不正确。")
+            t = r["id"]
+        growth.bind_link(c, t, string(v.get("invite"), 64), string(v.get("channel"), 64), new=action == "register")
+        grant_trial(c, t, source)
+        SIGNIN_FAILURES.pop(key, None)
+    session.clear()
+    session["tenant"] = t
+    session.permanent = True
     return jsonify(ok=True)
 
 
@@ -2013,12 +2016,11 @@ def admin_pricing():
 
 @app.get("/api/admin")
 def admin_state():
-    require_admin()
+    group = require_admin()
+    if group in ("finance", "support"):
+        return jsonify(allowedTabs=staff.TABS[group], role=group)
     cfg = model.settings()
     with db() as c:
-        group = None if is_admin(c) else staff.role(c)
-        if group in ("finance","support"):
-            return jsonify(allowedTabs=staff.TABS[group],role=group)
         works = []
         for row in c.execute(
             """SELECT w.id,w.kind,v.n,v.copy,v.quality,r.rating,r.tags,r.metrics,
@@ -2161,7 +2163,7 @@ def admin_state():
             feedConfigured=importable_feed(cfg),
         )
 
-        if group:
+        if group != "superuser":
             keys = ("works","visualReviews","cases","events","eventFeeds","jobs","effects")
             return jsonify(**{k:dashboard[k] for k in keys},allowedTabs=staff.TABS[group],role=group)
         return jsonify(dashboard)

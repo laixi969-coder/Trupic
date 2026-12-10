@@ -20,9 +20,17 @@ def initialize(c):
     CREATE TRIGGER IF NOT EXISTS event_no_edit BEFORE UPDATE ON credit_event BEGIN SELECT RAISE(ABORT,'immutable ledger'); END;
     CREATE TRIGGER IF NOT EXISTS event_no_delete BEFORE DELETE ON credit_event BEGIN SELECT RAISE(ABORT,'immutable ledger'); END;
     """)
-    # Pre-lot balances have no recorded expiry. Preserve that entitlement on upgrade.
     c.execute("BEGIN IMMEDIATE")
-    for row in c.execute("""SELECT id,credits FROM merchant WHERE NOT EXISTS
+    # Before lots existed, opening a workspace always wrote this unkeyed trial grant.
+    legacy_trials = "SELECT tenant FROM ledger WHERE job IS NULL AND note='开通工作室体验积分'"
+    # Older startups also created empty opening lots for guests still waiting for a
+    # trial. Remove only those placeholders, preserving spent balances and holds.
+    c.execute(f"""DELETE FROM credit_lot WHERE ref='opening' AND remaining=0
+        AND tenant NOT IN ({legacy_trials})
+        AND id NOT IN (SELECT lot FROM credit_event)
+        AND id NOT IN (SELECT lot FROM credit_hold)""")
+    for row in c.execute(f"""SELECT id,credits FROM merchant
+        WHERE (credits>0 OR id IN ({legacy_trials})) AND NOT EXISTS
         (SELECT 1 FROM credit_lot WHERE tenant=merchant.id)""").fetchall():
         c.execute(
             "INSERT INTO credit_lot(tenant,source,ref,remaining) VALUES(?,?,?,?)",

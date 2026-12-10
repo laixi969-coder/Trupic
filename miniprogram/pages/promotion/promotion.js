@@ -90,7 +90,6 @@ Page({
         password: this.data.password,
         ...this.source,
       });
-      if (this.data.mode === "login") wx.setStorageSync("trupic.draft", null);
       this.source = {};
       this.setData({ password: "" });
       await this.load();
@@ -105,8 +104,6 @@ Page({
     this.setData({ busy: true });
     try {
       await api.request("account/logout", "POST", {});
-      wx.setStorageSync("trupic.draft", null);
-      getApp().globalData.preview = null;
       await this.load();
     } catch (e) {
       this.setData({ error: e.message });

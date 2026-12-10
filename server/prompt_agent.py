@@ -81,9 +81,7 @@ def poster_words(plan, copy):
         brand = None
     body = copy.get("posterDeck", copy.get("body")) or ""
     words = [brand, copy.get("title"), *body.splitlines(), *separate_offer(copy), copy.get("cta")]
-    from .poster_recipes import merchant_model_sample
-    allow_accent = bool(merchant_model_sample(plan) or plan.get("posterOutput") == "model")
-    if copy.get("englishAccent") and allow_accent and not wenan.only_headline(plan) and not re.search(r"(?:不加|不用|不要|无需|禁止)[^。；]{0,16}英文", brief):
+    if copy.get("englishAccent") and wenan.allows_english_accent(plan):
         words.append(copy["englishAccent"])
     return list(dict.fromkeys(filter(None, words)))
 
@@ -135,6 +133,13 @@ def full_poster_prompt(plan, copy):
     blueprint = poster_blueprint.ensure_blueprint(plan, copy=copy)
     sector = plan.get("sector") or (plan.get("design") or {}).get("sector") or "general"
     archetype = wenan.poster_archetype(plan)
+    skill_plan = plan.get("skillPlan") or {}
+    study = skill_plan.get("study", {})
+    guide = haibao.direction(plan)
+    method = (skill_plan.get("commercialVisuals") or {}).get("visual") or study.get("direction")
+    idea = copy.get("visualIdea")
+    if method and (not guide or study) and method not in (idea or ""):
+        brief.append(method)
     if blueprint and plan.get("visualSource") in ("photograph", "cutout"):
         brief.extend((
             poster_reflow.framing(plan),
@@ -151,7 +156,6 @@ def full_poster_prompt(plan, copy):
             brief.append("桌面、器皿与背景整洁明亮，无杂物或脏旧痕迹。")
         if copy.get("offer") and copy.get("terms"):
             brief.append("价格紧邻适用条件，在手机上能一起读清。")
-        idea = copy.get("visualIdea")
         composition = art.get("modelConcept") or reading.get("visual") or reading.get("focus")
         if idea:
             brief.append("取景与光影细节参考：" + idea)
@@ -230,11 +234,7 @@ def full_poster_prompt(plan, copy):
     detail = plan.get("markedDetail") or (plan.get("sourceReview") or {}).get("visualDetail") or {}
     if label := detail.get("label"):
         brief.append("原图取景重点为「" + label + "」。")
-    skill_plan = plan.get("skillPlan") or {}
-    study = skill_plan.get("study", {})
-    method = (skill_plan.get("commercialVisuals") or {}).get("visual") or study.get("direction")
     craft = skill_plan.get("visualCraft") or {}
-    guide = haibao.direction(plan)
     if aesthetic := skill_plan.get("posterAesthetic"):
         brief.append(aesthetic["image"])
     if guide:
@@ -244,11 +244,8 @@ def full_poster_prompt(plan, copy):
             brief.append("本轮修改优先：" + change)
         brief.append(guide)
         brief.append("由图像模型在成图中直接排印以下定稿文字。")
-    idea = copy.get("visualIdea")
     composition = art.get("modelConcept") or reading.get("visual") or reading.get("focus")
     brief.extend(dict.fromkeys(filter(None, (idea, composition if guide or not idea else None))))
-    if method and (not guide or study) and method not in (idea or ""):
-        brief.append(method)
     if craft_visual := craft.get("visual"):
         if craft_visual not in (idea or "") and craft_visual not in (method or ""):
             brief.append(f"视觉质感标准（{craft.get('label', '')}）：{craft_visual}")

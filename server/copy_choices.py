@@ -409,7 +409,7 @@ def write_options(spec, tenant, previous=()):
                     if isinstance(row.get("englishAccent"), str)
                     else ""
                 )
-                if english_accent and re.fullmatch(r"[A-Za-z0-9\s/&·\-+.]+", english_accent):
+                if english_accent and wenan.allows_english_accent(plan) and re.fullmatch(r"[A-Za-z0-9\s/&·\-+.]+", english_accent):
                     draft_item["englishAccent"] = english_accent
                 if social_post and not (unsupported_copy(social_post, known) or wenan.unconfirmed_channel(social_post, known) or wenan.cliche_error(social_post, plan["original"])):
                     draft_item["socialPost"] = social_post

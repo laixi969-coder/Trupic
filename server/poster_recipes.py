@@ -1,9 +1,10 @@
 """Built-in gallery examples and the visual directions used to produce a new poster."""
 
+import json
 import re
 from pathlib import Path
 
-from .creative import CASES
+from .creative import CASES, unsupported_copy
 from .design import GALLERY, STYLES, industry_examples, visual_requests
 from .skill_library import VISUAL_CRAFT_METHODS
 from .poster_faces import FACES, OPTIONS, requested_face, type_guidance
@@ -96,6 +97,17 @@ def matches_subject(recipe, text):
     return re.search(GALLERY["photos"][recipe["id"]]["match"], visual_requests(text), re.I) is not None
 
 
+def reusable_line(photo, field, known):
+    line = photo[field]
+    fallback = photo.get(field + "Fallback", "")
+    # A sample's price or performance claim belongs to that sample. Reuse the
+    # literal line only when the merchant supplied it; otherwise use the visual cue.
+    needs_confirmation = field == "closing" or bool(fallback)
+    if not unsupported_copy(line, known) and (not needs_confirmation or line.rstrip("。") in known):
+        return line
+    return fallback if not unsupported_copy(fallback, known) else ""
+
+
 def adapt_sample_brief(plan):
     """Only rebase the untouched gallery example. Merchant-written requirements stay authoritative."""
     review = plan.get("sourceReview") or {}
@@ -114,11 +126,12 @@ def adapt_sample_brief(plan):
 def apply_recipe(plan, recipe, asset, promoted):
     plan["posterRecipe"] = {k: recipe[k] for k in ("id", "name", "prompt", "style", "artSector", "titleInk", "titleFace", "typesetting", "craftMethod") if k in recipe}
     photo = GALLERY["photos"][recipe["id"]]
+    known = " ".join((plan["original"], plan.get("facts", ""), json.dumps(plan.get("profile", {}), ensure_ascii=False)))
     subject = promoted or plan["original"]
     if asset:
         plan["scenePhoto"] = ""
     if matches_subject(recipe, subject):
-        plan["posterRecipe"]["sampleClosing"] = recipe["sampleClosing"]
+        plan["posterRecipe"]["sampleClosing"] = reusable_line(photo, "closing", known)
         plan["posterRecipe"]["layout"] = recipe["layout"]
         plan["posterRecipe"]["copyDirection"] = recipe["copyDirection"]
         original_brief = recipe["brief"].rstrip("。")
@@ -128,7 +141,7 @@ def apply_recipe(plan, recipe, asset, promoted):
             requested_face(part) or any(re.search(pattern, part) for pattern, _, _ in TITLE_POSITIONS)
             for part in changes)
         if plan["original"] == recipe["brief"] or type_only or re.search(r"沿用样张(?:定稿|标题|文案)", plan["original"]):
-            plan["posterRecipe"]["sampleTitle"] = recipe["sampleTitle"]
+            plan["posterRecipe"]["sampleTitle"] = reusable_line(photo, "title", known)
         if not asset and recipe["style"] != "ipscene":
             if photo.get("surface"):
                 plan["posterRecipe"]["surface"] = photo["surface"]
@@ -139,7 +152,7 @@ def apply_recipe(plan, recipe, asset, promoted):
         plan["posterRecipe"]["prompt"] = recipe["transfer"]
         alternate = next((r for r in RECIPES.values() if r["style"] != "ipscene" and matches_subject(r, subject)), None)
         if alternate:
-            plan["posterRecipe"]["sampleClosing"] = alternate["sampleClosing"]
+            plan["posterRecipe"]["sampleClosing"] = reusable_line(GALLERY["photos"][alternate["id"]], "closing", known)
         if not asset:
             plan["scenePhoto"] = "gallery/" + alternate["id"] if alternate else ""
     directions = visual_requests(plan["original"])

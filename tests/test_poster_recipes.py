@@ -207,6 +207,9 @@ class GalleryTests(TestCase):
             asset = self.client.post("/api/assets", data={"image": (photo, "角色.webp")}).json
         for row in rows:
             with self.subTest(recipe=row["id"]):
+                photo = GALLERY["photos"][row["id"]]
+                title = photo.get("titleFallback", row["sampleTitle"])
+                closing = photo["closingFallback"]
                 with self.client.get(row["image"]) as cover, Image.open(io.BytesIO(cover.data)) as image:
                     self.assertEqual(image.format, "WEBP")
                 self.assertIn(GALLERY["photos"][row["id"]]["prompt"], row["photoPrompt"])
@@ -220,7 +223,8 @@ class GalleryTests(TestCase):
                 preview = response.json
                 combined = post(self.client, "creations/plan", **{k: v for k, v in options.items() if k != "kind"}).json
                 self.assertTrue(combined["ready"], combined.get("message"))
-                self.assertEqual(combined["recipeChoice"]["title"], row["sampleTitle"])
+                self.assertEqual(combined["recipeChoice"]["title"], title)
+                self.assertEqual(combined["recipeChoice"]["cta"], closing)
                 self.assertEqual([r["spec"]["kind"] for r in studio.quotes.loads(combined["quote"])["items"]], ["copy", "poster"])
                 plan = studio.quotes.loads(preview["quote"])["spec"]["plan"]
                 self.assertEqual(plan["design"]["id"], row["style"])
@@ -234,9 +238,9 @@ class GalleryTests(TestCase):
                     self.assertEqual(row["photoPrompt"], plan["posterRecipe"]["photoPrompt"])
                     self.assertIn(GALLERY["photos"][row["id"]]["prompt"], preview["fullPosterPrompt"])
                 choice = preview["recipeChoice"]
-                self.assertEqual(choice["title"], row["sampleTitle"])
-                self.assertEqual(choice["cta"], row["sampleClosing"])
-                self.assertIn(choice["cta"], row["samplePrompt"])
+                self.assertEqual(choice["title"], title)
+                self.assertEqual(choice["cta"], closing)
+                self.assertIn(row["sampleClosing"], row["samplePrompt"])
                 self.assertIn(choice["cta"], choice["fullPosterPrompt"])
                 self.assertIn(choice["title"], choice["fullPosterPrompt"])
                 proof = studio.quotes.loads(choice["token"], salt="trupic-copy-choice")["draft"]
@@ -249,10 +253,22 @@ class GalleryTests(TestCase):
                 task = self.client.get("/api/jobs/" + job.json["id"]).json
                 self.assertEqual(task["state"], "complete", task.get("error"))
                 version = self.client.get("/api/works/" + job.json["work"]).json["versions"][0]
-                self.assertEqual(version["title"], row["sampleTitle"])
-                self.assertIn(row["sampleClosing"], version["fullPosterPrompt"])
+                self.assertEqual(version["title"], title)
+                self.assertIn(closing, version["fullPosterPrompt"])
                 with self.client.get(version["download"]) as download, Image.open(io.BytesIO(download.data)) as rendered:
                     self.assertEqual((rendered.format, rendered.size), ("PNG", (1080, 1440)))
+
+    def test_gallery_offer_requires_the_merchants_terms_before_reuse(self):
+        for recipe, facts, claim in (("case-pool", "球杆保养服务享8折。", "8折"),
+                                     ("style-swiss", "上个月的灯架售价 ¥299。", "¥299"),
+                                     ("case-matcha", "使用鲜奶。", "第二杯半价")):
+            with self.subTest(recipe=recipe):
+                row = next(r for r in self.state["posterRecipes"] if r["id"] == recipe)
+                params = dict(brief=row["brief"], kind="poster", recipeId=recipe)
+                unrelated = post(self.client, "preview", **params, facts=facts).json
+                self.assertNotIn(claim, unrelated["recipeChoice"]["cta"])
+                confirmed = post(self.client, "preview", **params, facts=row["sampleClosing"]).json
+                self.assertEqual(confirmed["recipeChoice"]["cta"], row["sampleClosing"])
 
     def test_type_preview_and_selected_font_reach_actual_layout_and_prompt(self):
         from server.gallery_layout import compose
@@ -274,10 +290,14 @@ class GalleryTests(TestCase):
         ts.audit_text = []
         compose((540,720), plan, quote["recipeChoice"], None, None, ts)
         self.assertIn(" ".join(load_face(FONT_DIR / FACES["oblique"][1], 20).getname()), ts.used)
-        first, second = ts.audit_text[0][0], ts.audit_text[1][0]
-        self.assertGreater(first[0], second[0])
+        first = ts.audit_text[0][0]
         self.assertGreater(first[3]-first[1], first[2]-first[0])
-        self.assertEqual("".join(s[3] for s in ts.audit_text[:2]), row["sampleTitle"])
+        self.assertEqual(ts.audit_text[0][3], row["sampleTitle"])
+        ts.audit_text = []
+        two_phrases = {**quote["recipeChoice"], "title": "玻璃一转，光先落下来"}
+        compose((540,720), plan, two_phrases, None, None, ts)
+        self.assertGreater(ts.audit_text[0][0][0], ts.audit_text[1][0][0])
+        self.assertEqual("".join(s[3] for s in ts.audit_text[:2]), two_phrases["title"])
         self.assertEqual(post(self.client, "preview", **{**params, "fontId":"face:missing"}).status_code, 400)
         moved = post(self.client, "preview", kind="poster", recipeId=row["id"],
                      brief=row["brief"]+"标题放在照片下方，用得意黑。").json
@@ -340,7 +360,8 @@ class GalleryTests(TestCase):
 
     def test_writing_and_independent_review_receive_the_selected_recipe(self):
         row = next(r for r in self.state["posterRecipes"] if r["id"] == "industry-tea")
-        quote = post(self.client, "preview", kind="poster", brief=row["brief"] + "邀请顾客到店体验。", recipeId=row["id"]).json["quote"]
+        quote = post(self.client, "preview", kind="poster", brief=row["brief"] + "邀请顾客到店体验。",
+                     recipeId=row["id"], fontId="face:oblique").json["quote"]
         replies = [dict(title=title, body="杯壁的两种颜色还没混开。", cta="转一下杯子，看看奶纹绕到哪儿。",
                         visualIdea="把杯壁分界线放到标题下方。", emphasis=title[:3], englishAccent="MATCHA LATTE")
                    for title in ("慢点搅，还有一层绿", "牛奶绕了个弯", "先看看杯壁，再喝一口")]
@@ -357,7 +378,8 @@ class GalleryTests(TestCase):
         for option in result.json["options"]:
             self.assertIn(option["title"], option["fullPosterPrompt"])
             self.assertIn(option["cta"], option["fullPosterPrompt"])
-            self.assertIn("MATCHA LATTE", option["fullPosterPrompt"])
+            self.assertNotIn("englishAccent", option)
+            self.assertNotIn("MATCHA LATTE", option["fullPosterPrompt"])
             self.assertEqual(option["archetype"], "promotion")
             record = studio.quotes.loads(option["token"], salt="trupic-copy-choice")["draft"]
             self.assertEqual(record["closingReview"]["hookFact"], "杯壁")
@@ -442,7 +464,8 @@ class GalleryTests(TestCase):
             self.assertTrue(sent["url"].endswith("/edits"))
             self.assertGreater(reference.width, 300)
             self.assertIn(recipe["sampleTitle"], instruction)
-            self.assertIn(recipe["sampleClosing"], instruction)
+            self.assertIn(result["recipeChoice"]["cta"], instruction)
+            self.assertNotIn(recipe["sampleClosing"], instruction)
             self.assertIn(recipe["layout"], instruction)
 
     def test_model_poster_reads_parallel_columns_and_rejects_duplicate_closings(self):

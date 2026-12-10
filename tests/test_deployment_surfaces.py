@@ -1,11 +1,17 @@
 """Entry points and session boundaries used by both the local and production gateways."""
 
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Barrier
 from unittest import TestCase
+from unittest.mock import patch
 
 from werkzeug.test import Client
 from werkzeug.wrappers import Response
 
 from test_workflows import studio
+from server import store
 from server.surfaces import restricted_surface
 
 
@@ -13,6 +19,74 @@ class SurfaceTests(TestCase):
     def setUp(self):
         self.merchant = Client(restricted_surface(studio.app, staff=False), Response)
         self.admin = Client(restricted_surface(studio.app, staff=True), Response)
+
+    def test_concurrent_first_start_uses_one_private_key_and_rejects_an_empty_file(self):
+        with TemporaryDirectory() as tmp, patch.object(store, "DATA", Path(tmp)):
+            together = Barrier(8)
+
+            def open_key(_):
+                together.wait(timeout=5)
+                return store.secret("session.key")
+
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                keys = set(pool.map(open_key, range(8)))
+            path = Path(tmp, "session.key")
+            self.assertEqual(keys, {path.read_text()})
+            self.assertTrue(store.secret("session.key"))
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            path.write_text("  \n")
+            with self.assertRaisesRegex(RuntimeError, "session.key 为空"):
+                store.secret("session.key")
+            self.assertEqual(path.read_text(), "  \n")
+
+    def test_account_requests_create_only_the_workspace_being_registered(self):
+        credentials = {"login": studio.ident(), "password": "merchant-password"}
+
+        def counts():
+            with studio.db() as c:
+                return tuple(c.execute("""SELECT (SELECT COUNT(*) FROM merchant),
+                    (SELECT COUNT(*) FROM ledger WHERE note='开通工作室体验积分')""").fetchone())
+
+        before, grants = counts()
+        account = "/api/account/"
+        self.assertEqual(self.merchant.post(account + "logout").status_code, 200)
+        self.assertEqual(self.merchant.post(account + "login", json=credentials).status_code, 401)
+        rejected = self.merchant.post(account + "register", json={**credentials, "invite": "unknown-code"})
+        self.assertEqual(rejected.status_code, 400)
+        self.assertIsNone(self.merchant.get_cookie("trupic_workspace"))
+        self.assertEqual(counts(), (before, grants))
+
+        self.assertEqual(self.merchant.post(account + "register", json=credentials).status_code, 200)
+        workspace = self.merchant.get("/api/state").json["workspace"]
+        for headers in ({"X-Trupic-Surface": "web"}, {"X-Trupic-Surface": "preview"}, {"X-Trupic-Native": "1"}):
+            with self.subTest(headers=headers):
+                device = Client(restricted_surface(studio.app, staff=False), Response)
+                self.assertEqual(device.post(account + "register", json=credentials, headers=headers).status_code, 400)
+                self.assertEqual(device.post(account + "login", json=credentials, headers=headers).status_code, 200)
+                self.assertEqual(device.get("/api/state", headers=headers).json["workspace"], workspace)
+                self.assertEqual(device.post(account + "logout", headers=headers).status_code, 200)
+                self.assertIsNone(device.get_cookie("trupic_workspace"))
+        self.assertEqual(counts(), (before + 1, grants + 1))
+
+    def test_staff_throttling_is_scoped_to_the_account_and_expires(self):
+        employee = {"login": studio.ident(), "password": "employee-password"}
+        self.merchant.post("/api/account/register", json=employee)
+        tenant = self.merchant.get("/api/state").json["workspace"]
+        with studio.db(True) as c:
+            c.execute("INSERT INTO staff_role VALUES(?,'support')", (tenant,))
+
+        with patch.object(studio, "SIGNIN_LIMIT", 2), patch.dict(studio.SIGNIN_FAILURES, clear=True):
+            def login(**data):
+                return self.admin.post("/api/admin/login", json=data).status_code
+
+            self.assertEqual(login(password="incorrect"), 403)
+            self.assertEqual(login(**employee), 200)
+            self.assertEqual(login(password="incorrect"), 403)
+            self.assertEqual(login(password=studio.ADMIN), 429)
+            self.assertEqual(login(**employee), 200)
+            self.assertEqual(self.merchant.post("/api/account/login", json=employee).status_code, 200)
+            with patch.object(studio.time, "monotonic", return_value=studio.time.monotonic() + 601):
+                self.assertEqual(login(password=studio.ADMIN), 200)
 
     def test_superuser_login_is_independent_and_does_not_create_a_merchant(self):
         self.assertEqual(self.merchant.post("/api/admin/login", json={}).status_code, 404)
@@ -56,7 +130,17 @@ class SurfaceTests(TestCase):
         self.assertEqual(self.admin.post("/api/admin/login", json=credentials).json["role"], "support")
         self.assertEqual(self.admin.get("/api/admin/merchants").status_code, 200)
         self.assertEqual(self.admin.get("/api/admin/pricing").status_code, 403)
-        with studio.db(True) as c:
-            c.execute("DELETE FROM staff_role WHERE tenant=?", (tenant,))
+        read_role = studio.staff.role
+
+        def revoke_after_read(c):
+            group = read_role(c)
+            with studio.db(True) as writer:
+                writer.execute("DELETE FROM staff_role WHERE tenant=?", (tenant,))
+            return group
+
+        with patch.object(studio.staff, "role", side_effect=revoke_after_read):
+            dashboard = self.admin.get("/api/admin")
+            self.assertEqual(dashboard.json, {"allowedTabs": ["merchants"], "role": "support"})
+        self.assertEqual(self.admin.get("/api/admin").status_code, 403)
         self.assertEqual(self.admin.get("/api/admin/merchants").status_code, 403)
         self.assertFalse(self.admin.get("/api/admin/session").json["authenticated"])

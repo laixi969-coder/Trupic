@@ -213,14 +213,29 @@ test(
     const shared = growth.onShareAppMessage({target:{dataset:{query:growth.data.links[0].query}}});
     const invite = new URL("https://fixture.invalid"+shared.path).searchParams.get("invite");
     assert.ok(invite);
-    await api.request("account/logout","POST",{});
+    app.globalData.handoff = { brief: "上一工作室的商品" };
+    storage.set("trupic.quick", { brief: "上一工作室的草稿" });
+    await growth.logout();
+    assert.equal(app.globalData.handoff, null);
+    assert.equal(storage.get("trupic.quick"), null);
     const joined = page("promotion");
     joined.onLoad({invite});
     joined.setData({login:"wechat-guest",password:"wechat-fixture"});
     await joined.bind();
     assert.equal(joined.data.registered,true);
     assert.equal(joined.data.error,"");
-    await api.request("account/login","POST",{login:"wechat-owner",password:"wechat-fixture"});
+    app.globalData.quickPlan = { requestKey: "old-workspace" };
+    storage.set("trupic.draft", { brief: "当前店铺的草稿" });
+    await assert.rejects(api.request("account/login","POST",{login:"wechat-owner",password:"incorrect-password"}));
+    assert.equal(storage.get("trupic.draft").brief, "当前店铺的草稿");
+    const [signedIn, signedInState] = await Promise.all([
+      api.request("account/login","POST",{login:"wechat-owner",password:"wechat-fixture"}),
+      api.request("state"),
+    ]);
+    assert.equal(signedIn.ok, true);
+    assert.equal(signedInState.login, "wechat-owner");
+    assert.equal(app.globalData.quickPlan, null);
+    assert.equal(storage.get("trupic.draft"), null);
     await growth.load();
     assert.equal(growth.data.invites[0].login,"wechat-guest");
     const home = page("home");
@@ -874,9 +889,8 @@ test(
     await index.onShow();
     assert.equal(index.data.reviews.find(r=>r.id===feedback.id).status,"submitted");
     index.onUnload();
-    // The account changes without the page-level logout that clears the stored draft.
-    // Another merchant on this device must not inherit the earlier brief or photo.
-    await api.request("account/logout", "POST", {});
+    // Losing the session between visits can leave an older merchant's drafts on the device.
+    storage.delete("trupic.session:" + api.base());
     await api.request("account/register", "POST", { login: "wechat-stranger", password: "wechat-fixture" });
     const stranger = page("home");
     stranger.onLoad();

@@ -321,6 +321,7 @@ class AdminAnalyticsTests(TestCase):
                     )
             finally:
                 model_origin.reset(token)
+            c.execute("UPDATE job SET state='complete' WHERE id=?", (job,))
             for currency, amount in (("CNY", 200000), ("USD", 10000)):
                 c.execute(
                     "INSERT INTO provider_bill VALUES(date('now'),?,'sample','video',?,?, 'fixture',?)",

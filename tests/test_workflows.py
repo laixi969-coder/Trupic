@@ -44,9 +44,15 @@ def with_text_model(test):
     def answer(prompt, inputs, *args):
         if "writingBrief" in inputs:
             title = "换个角度和你再见面" if "上一稿" in prompt else "留一段好时光等你来"
-            return dict(title=title, body="把今天的这一刻留给你。", cta="问问详情。"), "fixture-writer"
+            cta = "问问详情。"
+            if inputs["plan"]["profile"].get("product") == "台球桌":
+                cta = "站在台球桌边，你想从哪边开球？"
+            return dict(title=title, body="把今天的这一刻留给你。", cta=cta), "fixture-writer"
         if "draft" in inputs:
-            return dict(ok=True, headlineOk=True, closingOk=True), "fixture-writer"
+            review = dict(ok=True, headlineOk=True, closingOk=True)
+            if "台球桌" in inputs.get("source", "") and "从哪边开球" in inputs["draft"].get("cta", ""):
+                review.update(hookFact="台球桌", hookLine="从哪边开球")
+            return review, "fixture-writer"
         return {}, "fixture-writer"
 
     @wraps(test)
@@ -308,6 +314,43 @@ class WorkflowTests(unittest.TestCase):
             post(blocked, "account/logout")
             blocked.post("/api/account/login", json=sign_in, headers=net)
             self.assertEqual(blocked.get("/api/state", headers=net).json["credits"], 120)
+
+    def test_restart_preserves_deferred_trials_and_spent_legacy_balances(self):
+        from server import store, wallet
+
+        net = {"REMOTE_ADDR": "192.0.2.36"}
+        devices = [studio.app.test_client() for _ in range(3)]
+        with patch.object(store, "TRIAL_LIMIT", 1):
+            states = [device.get("/api/state", environ_overrides=net).json for device in devices]
+            self.assertEqual([s["credits"] for s in states], [120, 0, 0])
+            waiting = [s["workspace"] for s in states[1:]]
+            spent = studio.ident()
+            with studio.db(True) as c:
+                # One waiting guest has already been through startup on the old release.
+                c.execute("INSERT INTO credit_lot(tenant,source,ref,remaining) VALUES(?,'历史余额','opening',0)",
+                          (waiting[0],))
+                # A pre-lot merchant spent the entire original trial before upgrading.
+                c.execute("INSERT INTO merchant(id,profile,credits,created) VALUES(?,'{}',0,?)", (spent, studio.now()))
+                c.executemany("INSERT INTO ledger(tenant,delta,note,created) VALUES(?,?,?,?)", [
+                    (spent, 120, "开通工作室体验积分", studio.now()), (spent, -120, "已完成作品", studio.now())])
+
+            for _ in range(2):
+                with studio.db() as c:
+                    wallet.initialize(c)
+            for device in devices[1:]:
+                state = device.get("/api/state", environ_overrides=net).json
+                self.assertTrue(state["trialNote"])
+                self.assertEqual(state["credits"], 0)
+            with studio.db(True) as c:
+                self.assertTrue(store.grant_trial(c, spent, "127.0.0.1"))
+                self.assertEqual(c.execute("SELECT credits FROM merchant WHERE id=?", (spent,)).fetchone()[0], 0)
+                self.assertEqual(c.execute("SELECT ref FROM credit_lot WHERE tenant=?", (spent,)).fetchone()[0], "opening")
+            for device in devices[1:]:
+                with studio.db(True) as c:
+                    c.execute("UPDATE trial_grant SET created='2000-01-01' WHERE source=?", (net["REMOTE_ADDR"],))
+                for _ in range(2):
+                    state = device.get("/api/state", environ_overrides=net).json
+                    self.assertEqual((state["credits"], state["trialNote"]), (120, ""))
 
     @with_text_model
     def test_v3_signed_payments_and_invite_milestones(self):
@@ -1305,6 +1348,7 @@ class WorkflowTests(unittest.TestCase):
         q = post(self.c, "creations/plan", brief="帮我宣传台球室").json
         self.assertTrue(q["ready"], q)
         self.assertEqual(q["cost"], 4)
+        post(self.c, "profile", industry="台球室", product="台球桌")
         topic = self.state()["recs"][0]
         q = post(self.c, "creations/plan", brief=topic["brief"], topicId=topic["topicId"]).json
         run = submit_with_copy(self.c, "creations", confirmedCost=q["cost"], quote=q["quote"], requestKey=uuid.uuid4().hex).json

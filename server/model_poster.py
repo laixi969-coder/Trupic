@@ -449,8 +449,8 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
         review_spec.update(
             gallerySample=bp_sample,
             gallerySampleLabel=f"自动匹配的商业版式参考（{bp.get('name', '精选版式')}），核对主体占比、标题字重层级与平面设计完成度",
-            visual=plan["original"],
-            qa="对照商品原图核对实物容器、轮廓与包装，检查有无虚构商标或商品被遮挡；再对照版式参考核对主标题字重与视觉层级、图文分区和商业设计完成度。"
+            visual=plan["original"] + "\n" + review_spec["visual"],
+            qa=review_spec["qa"] + "\n对照商品原图核对实物容器、轮廓与包装，检查有无虚构商标或商品被遮挡；再对照版式参考核对主标题字重与视觉层级、图文分区和商业设计完成度。"
                "忽略因文案替换、省略未提供的促销标签/副文案/说明文字及适配画幅产生的差别。"
                "正当的细线、角标、色带或画框构件应予以保留，不要判为多余装饰；但若退化成原图未裁切、只浮两行小字或明显丢失版式层级时应返修。",
         )

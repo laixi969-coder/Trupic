@@ -151,11 +151,19 @@ function promotionSource() {
   const query = new URLSearchParams(location.search);
   return { invite: query.get("invite") || "", channel: query.get("channel") || "" };
 }
-function clearPromotionSource() {
+function clearPromotionSource(hash = location.hash) {
   const url = new URL(location.href);
   url.searchParams.delete("invite");
   url.searchParams.delete("channel");
+  url.hash = hash;
   history.replaceState(history.state, "", url);
+}
+function reopenWorkspace() {
+  for (const key of ["trupic-draft", "trupic.assetRights", "trupic.blindBriefDraft"]) {
+    sessionStorage.removeItem(key);
+  }
+  clearPromotionSource(route() === "mp" ? "#mp" : "");
+  location.reload();
 }
 function App() {
   const [data, setData] = useState(null),
@@ -229,7 +237,7 @@ function App() {
         const { invite, channel } = promotionSource();
         if (invite) api("/promotion/touch", "POST", { event: "open", invite, channel }).catch(() => {});
         if (invite && !d.login) setModal("account");
-        if (invite && d.login) api("/promotion/claim","POST",{code:invite, channel}).then(clearPromotionSource).catch(e=>tip(e.message));
+        if (invite && d.login) api("/promotion/claim","POST",{code:invite, channel}).then(() => clearPromotionSource()).catch(e=>tip(e.message));
         setBootError("");
         const j = d.jobs.find((j) => !j.autoCreation && ["queued", "running"].includes(j.state));
         if (j) {
@@ -1675,9 +1683,7 @@ function App() {
                 onClick={() =>
                   run("logout", async () => {
                     await api("/account/logout", "POST", {});
-                    sessionStorage.removeItem("trupic-draft");
-                    location.href = location.pathname;
-                    location.reload();
+                    reopenWorkspace();
                   })
                 }
               >
@@ -1711,13 +1717,13 @@ function App() {
                   e.preventDefault();
                   run("account", async () => {
                     await api("/account/" + accountMode, "POST", {...auth, ...promotionSource()});
+                    if (accountMode === "login") {
+                      reopenWorkspace();
+                      return;
+                    }
                     clearPromotionSource();
                     const d = await refresh();
                     setProfile(d.profile);
-                    if (accountMode === "login") {
-                      setDraft(initialDraft);
-                      go("home");
-                    }
                     close();
                     tip("账号已就绪");
                   });
