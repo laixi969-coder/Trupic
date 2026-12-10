@@ -1,0 +1,220 @@
+"""Regression checks for cohort, attribution, model and cash reporting boundaries."""
+
+from unittest import TestCase
+from urllib.parse import urlencode
+
+from test_workflows import studio
+
+from server.analytics import PAGES
+from server.store import model_origin
+
+
+class AdminAnalyticsTests(TestCase):
+    def setUp(self):
+        self.admin = studio.app.test_client()
+        response = self.admin.post(
+            "/api/account/admin", json={"password": studio.ADMIN}
+        )
+        self.assertEqual(response.status_code, 200, response.json)
+
+    def report(self, page, **query):
+        result = self.admin.get("/api/admin/analytics/" + page + "?" + urlencode(query))
+        self.assertEqual(result.status_code, 200, result.json)
+        return result.json
+
+    def account(self, client, surface="web", **extras):
+        who = studio.ident()
+        headers = (
+            {"X-Trupic-Native": "1"}
+            if surface == "native"
+            else {"X-Trupic-Surface": surface}
+        )
+        response = client.post(
+            "/api/account/register",
+            json=dict(login=who, password="analytics-fixture", **extras),
+            headers=headers,
+        )
+        self.assertEqual(response.status_code, 200, response.json)
+        return client.get("/api/state").json["workspace"]
+
+    def test_access_and_date_validation(self):
+        ordinary = studio.app.test_client()
+        tenant = self.account(ordinary)
+        for page in PAGES:
+            self.assertEqual(
+                ordinary.get("/api/admin/analytics/" + page).status_code, 403
+            )
+            self.assertIn("trackingSince", self.report(page))
+        with studio.db(True) as c:
+            c.execute("INSERT INTO staff_role VALUES(?,'finance')", (tenant,))
+        self.assertEqual(ordinary.get("/api/admin/analytics/models").status_code, 403)
+        self.assertEqual(
+            self.admin.get("/api/admin/analytics/models?start=broken").status_code, 400
+        )
+        self.assertEqual(
+            self.admin.get(
+                "/api/admin/analytics/operations?end=2999-01-01"
+            ).status_code,
+            400,
+        )
+        self.assertIsNone(
+            self.report("merchants", start="2002-01-01", end="2002-01-01")["registered"]
+        )
+
+    def test_binding_dedup_and_joint_acquisition(self):
+        owner, guest = studio.app.test_client(), studio.app.test_client()
+        promoter = self.account(owner)
+        with studio.db(True) as c:
+            c.execute(
+                "INSERT INTO channel_agent(tenant,kind,enabled) VALUES(?,'个人推广员',1)",
+                (promoter,),
+            )
+        codes = owner.get("/api/promotion").json["codes"]
+        link = {"invite": codes["merchant"], "channel": codes["agent"]}
+        for surface in ("web", "preview"):
+            for _ in range(2):
+                self.assertEqual(
+                    owner.post(
+                        "/api/promotion/touch",
+                        json=dict(event="copy", **link),
+                        headers={"X-Trupic-Surface": surface},
+                    ).status_code,
+                    200,
+                )
+        guest.get("/api/state")
+        opened = dict(event="open", **link)
+        for _ in range(2):
+            guest.post(
+                "/api/promotion/touch", json=opened, headers={"X-Trupic-Native": "1"}
+            )
+        tenant = self.account(guest, "native", **link)
+        industry = studio.ident()
+        with studio.db(True) as c:
+            c.execute(
+                "UPDATE merchant SET profile=? WHERE id=?",
+                (studio.dump({"industry": industry}), tenant),
+            )
+            state = c.execute(
+                "SELECT bound_at,bound_surface FROM merchant WHERE id=?", (tenant,)
+            ).fetchone()
+            self.assertTrue(state["bound_at"])
+            self.assertEqual(state["bound_surface"], "native")
+            self.assertEqual(
+                c.execute(
+                    "SELECT count(*) FROM promotion_touch WHERE code=?",
+                    (link["invite"],),
+                ).fetchone()[0],
+                3,
+            )
+            c.execute(
+                "INSERT INTO work VALUES(?,?, 'poster',1,?)",
+                (studio.ident(), tenant, studio.now()),
+            )
+        group = self.report("growth", industry=industry, channel="both")["channels"]
+        self.assertEqual([(r["bound"], r["activated"]) for r in group], [(1, 1)])
+        metrics = self.report("merchants", industry=industry)
+        self.assertEqual(metrics["registered"], 1)
+        self.assertEqual(metrics["activation"]["delivered"], 1)
+        # A later ownership transfer does not change initial acquisition or create a new member.
+        with studio.db(True) as c:
+            c.execute(
+                "UPDATE attribution SET created='2030-01-01' WHERE guest=?", (tenant,)
+            )
+        self.assertEqual(
+            self.report("growth", industry=industry)["channels"][0]["bound"], 1
+        )
+
+    def test_calls_with_missing_tokens_currency_and_retry(self):
+        platform = studio.ident()
+        job = studio.ident()
+        with studio.db(True) as c:
+            c.execute(
+                """INSERT INTO job(id,tenant,request_key,spec,state,cost,work,version,created)
+                VALUES(?,'fixture',?,'{"kind":"video"}','queued',0,?,1,?)""",
+                (job, job, job, studio.now()),
+            )
+            for state in ("running", "failed", "queued", "running"):
+                c.execute("UPDATE job SET state=? WHERE id=?", (state, job))
+            token = model_origin.set("test")
+            try:
+                for ms in (10, 30):
+                    c.execute(
+                        """INSERT INTO model_call(origin,day,kind,platform,model,ok,ms,job)
+                        VALUES(current_model_origin(),date('now'),'video',?,'sample',1,?,?)""",
+                        (platform, ms, job),
+                    )
+            finally:
+                model_origin.reset(token)
+            for currency, amount in (("CNY", 200000), ("USD", 10000)):
+                c.execute(
+                    "INSERT INTO provider_bill VALUES(date('now'),?,'sample','video',?,?, 'fixture',?)",
+                    (platform, currency, amount, studio.now()),
+                )
+        data = self.report("models", platform=platform)
+        use = data["usage"][0]
+        self.assertEqual(
+            (use["calls"], use["medianMs"], use["p95Ms"], use["retry"]), (2, 20, 30, 2)
+        )
+        self.assertIsNone(use["inputTokens"])
+        self.assertEqual(data["purposes"][0]["origin"], "test")
+        self.assertEqual(
+            {r["currency"]: r["amount"] for r in data["bills"]},
+            {"CNY": 200000, "USD": 10000},
+        )
+        self.assertIsNone(data["jobs"][0]["cost"])
+
+    def test_multisector_retention_counts_a_return_once(self):
+        tenant = self.account(studio.app.test_client())
+        industry = studio.ident()
+        with studio.db(True) as c:
+            c.execute(
+                "UPDATE merchant SET profile=? WHERE id=?",
+                (studio.dump({"industry": industry + "、餐饮"}), tenant),
+            )
+            for stamp in ("2004-03-01", "2004-03-08", "2004-03-09", "2004-03-26"):
+                c.execute(
+                    """INSERT INTO merchant_signal(id,tenant,signal_type,kind,meta,created)
+                          VALUES(?,?,'copy','knowledge','{}',?)""",
+                    (studio.ident(), tenant, stamp),
+                )
+        data = self.report(
+            "merchants", industry=industry, start="2004-03-01", end="2004-03-01"
+        )
+        self.assertEqual(data["advice"], 1)
+        self.assertEqual(
+            data["retention"],
+            [
+                {
+                    "week": "2004-03-01",
+                    "activated": 1,
+                    "eligible2": 1,
+                    "eligible4": 1,
+                    "retained2": 1,
+                    "retained4": 1,
+                }
+            ],
+        )
+        self.assertEqual(
+            {r["industry"] for r in data["industries"]}, {industry, "餐饮"}
+        )
+
+    def test_refund_belongs_to_refund_day(self):
+        oid = studio.ident()
+        with studio.db(True) as c:
+            c.execute(
+                """INSERT INTO purchase(id,tenant,request_key,offer,snapshot,cents,state,created,paid)
+                VALUES(?,?,?,'fixture','{"cycle":"month"}',1234,'refunded','2001-01-30','2001-01-31')""",
+                (oid, oid, oid),
+            )
+            c.execute(
+                """INSERT INTO audit(actor,action,target,created) VALUES(
+                'payment-bridge','原单全额退款并冲回权益',?,'2001-02-01')""",
+                (oid,),
+            )
+        for day, expected in (("2001-01-31", 1234), ("2001-02-01", -1234)):
+            self.assertEqual(
+                self.report("overview", start=day, end=day)["netCents"], expected
+            )
+            self.assertEqual(
+                self.report("finance", start=day, end=day)["sales"][0]["net"], expected
+            )

@@ -85,20 +85,28 @@ def download(url, path):
             output.write(block)
 
 
+def requested_seconds(cfg):
+    if cfg["protocol"] == "atlas-video":
+        return ECONOMY_SECONDS if cfg["model"] == ECONOMY_MODEL else None
+    if cfg["protocol"] == "dashscope-video" and not cfg["model"].startswith("wan2.7"):
+        return None
+    return 9
+
+
 def submit(cfg, prompt, ratio):
     protocol, name = cfg["protocol"], cfg["model"]
     if protocol == "dashscope-video":
-        params = {"resolution":"720P", "ratio":ratio, "duration":9} if name.startswith("wan2.7") else {}
+        params = {"resolution":"720P", "ratio":ratio, "duration":requested_seconds(cfg)} if name.startswith("wan2.7") else {}
         result = request_json(cfg, cfg["url"], {"model":name, "input":{"prompt":prompt}, "parameters":params})
         return result.get("output", {}).get("task_id")
     if protocol == "atlas-video":
         payload = {"model":name, "prompt":prompt}
         if name == ECONOMY_MODEL:
-            payload.update(resolution="480P", duration=ECONOMY_SECONDS, ratio=ratio, prompt_expansion=False)
+            payload.update(resolution="480P", duration=requested_seconds(cfg), ratio=ratio, prompt_expansion=False)
         result = request_json(cfg, cfg["url"], payload)
         return result.get("data", {}).get("id")
     result = request_json(cfg, cfg["url"], dict(model=name, content=[dict(type="text",text=prompt)],
-                                               duration=9, ratio=ratio, resolution="720p", generate_audio=False))
+                                               duration=requested_seconds(cfg), ratio=ratio, resolution="720p", generate_audio=False))
     return result.get("id")
 
 
@@ -268,7 +276,7 @@ def render_background(folder, plan, copy, cfg):
             raise
         finally:
             with db(True) as c:
-                c.execute('INSERT INTO model_call(day,kind,platform,model,ok,ms,job,error) VALUES(?,?,?,?,?,?,current_model_job(),?)',(now()[:10],'video',cfg.get('provider','default'),cfg['model'],ok,round((time.monotonic()-started)*1000),reason))
+                c.execute('INSERT INTO model_call(origin,day,kind,platform,model,ok,ms,job,error,video_seconds) VALUES(current_model_origin(),?,?,?,?,?,?,current_model_job(),?,?)',(now()[:10],'video',cfg.get('provider','default'),cfg['model'],ok,round((time.monotonic()-started)*1000),reason,requested_seconds(cfg) if ok else None))
     if not task.get('id'):
         raise ValueError('视频提交结果未知，请先在视频平台确认任务；不会自动重复提交。')
     task.update(requestHash=request_hash, job=model_job.get())

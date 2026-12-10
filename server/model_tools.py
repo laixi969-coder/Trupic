@@ -167,6 +167,15 @@ def probe_image(cfg, folder):
 
 
 def execute_probe(folder,kind,cfg):
+    from .store import model_origin
+    token = model_origin.set("test")
+    try:
+        return run_probe(folder,kind,cfg)
+    finally:
+        model_origin.reset(token)
+
+
+def run_probe(folder,kind,cfg):
     started = time.monotonic()
     result = dict(id=folder.name,state='running',kind=kind,model=cfg['model'],signature=probe_signature(cfg),worker=os.getpid())
     write_status(folder,result)
@@ -209,7 +218,7 @@ def execute_probe(folder,kind,cfg):
     write_status(folder,result)
     if kind=='image':
         with db(True) as c:
-            c.execute('INSERT INTO model_call(day,kind,platform,model,ok,ms,error) VALUES(?,?,?,?,?,?,?)',(now()[:10],kind,cfg['provider'],cfg['model'],result['state']=='complete',result['ms'],result.get('reason')))
+            c.execute('INSERT INTO model_call(origin,day,kind,platform,model,ok,ms,error) VALUES(current_model_origin(),?,?,?,?,?,?,?)',(now()[:10],kind,cfg['provider'],cfg['model'],result['state']=='complete',result['ms'],result.get('reason')))
 
 
 def register(app,services):

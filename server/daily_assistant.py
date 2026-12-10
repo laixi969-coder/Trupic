@@ -924,7 +924,7 @@ def record_signal(c, tenant, signal_type, kind="", meta=None):
         return None
     sid = ident()
     c.execute(
-        "INSERT INTO merchant_signal(id, tenant, signal_type, kind, meta, created) VALUES(?,?,?,?,?,?)",
+        "INSERT INTO merchant_signal(surface,id,tenant,signal_type,kind,meta,created) VALUES(current_surface(),?,?,?,?,?,?)",
         (sid, tenant, stype, (kind or "").strip()[:32], dump(meta or {}), now()),
     )
     return sid

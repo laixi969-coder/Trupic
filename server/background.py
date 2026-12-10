@@ -186,4 +186,4 @@ def generate_scene(selected, folder, plan, asset, kind, fresh, strict, name="con
         raise
     finally:
         with db(True) as c:
-            c.execute('INSERT INTO model_call(day,kind,platform,model,ok,ms,job,error) VALUES(?,?,?,?,?,?,current_model_job(),?)',(now()[:10],'image',selected.get('provider','default'),cfg['imageModel'],ok,round((time.monotonic()-started)*1000),reason))
+            c.execute('INSERT INTO model_call(origin,day,kind,platform,model,ok,ms,job,error) VALUES(current_model_origin(),?,?,?,?,?,?,current_model_job(),?)',(now()[:10],'image',selected.get('provider','default'),cfg['imageModel'],ok,round((time.monotonic()-started)*1000),reason))

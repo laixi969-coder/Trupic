@@ -59,7 +59,7 @@ import {
   dateText,
   copyText,
 } from "./ui.jsx";
-import Admin from "./Admin.jsx";
+const Admin = React.lazy(() => import("./Admin.jsx"));
 import { RatioPicker } from "./CreationSpecs.jsx";
 import IndustryPicker from "./IndustryPicker.jsx";
 import { Promotion } from "./Growth.jsx";
@@ -92,6 +92,7 @@ const navs = [
 ];
 const route = () => {
   const value = decodeURIComponent(location.hash.slice(1)) || "home";
+  if (value.startsWith("admin/")) return "admin";
   return value === "bundles" ? "home" : value;
 };
 const ratios = {
@@ -230,6 +231,7 @@ function App() {
       .then((d) => {
         setProfile(d.profile);
         const { invite, channel } = promotionSource();
+        if (invite) api("/promotion/touch", "POST", { event: "open", invite, channel }).catch(() => {});
         if (invite && !d.login) setModal("account");
         if (invite && d.login) api("/promotion/claim","POST",{code:invite, channel}).then(clearPromotionSource).catch(e=>tip(e.message));
         setBootError("");
@@ -1296,7 +1298,7 @@ function App() {
             ))}
           {page === "admin" &&
             (data.admin ? (
-              <Admin tip={tip} />
+              <React.Suspense fallback={<Busy text="正在打开运营管理…" />}><Admin tip={tip} superuser={data.superuser} /></React.Suspense>
             ) : (
               <Blank
                 icon={ShieldCheck}

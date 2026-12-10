@@ -308,8 +308,8 @@ def chat_request(cfg, name, messages, max_tokens, kind):
         counts = [usage.get(k) for k in ("prompt_tokens", "completion_tokens")]
         with db(True) as c:
             c.execute(
-                """INSERT INTO model_call(day,kind,platform,model,ok,ms,input_tokens,output_tokens,job,error)
-                      VALUES(?,?,?,?,?,?,?,?,current_model_job(),?)""",
+                """INSERT INTO model_call(origin,day,kind,platform,model,ok,ms,input_tokens,output_tokens,job,error)
+                      VALUES(current_model_origin(),?,?,?,?,?,?,?,?,current_model_job(),?)""",
                 (
                     now()[:10],
                     kind,

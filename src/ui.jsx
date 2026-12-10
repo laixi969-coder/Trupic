@@ -23,7 +23,8 @@ export async function api(path, method = "GET", data) {
   const form = data instanceof FormData;
   const response = await fetch("/api" + path, {
     method,
-    headers: data && !form ? { "Content-Type": "application/json" } : {},
+    headers: { "X-Trupic-Surface": location.hash === "#mp" ? "preview" : "web",
+      ...(data && !form ? { "Content-Type": "application/json" } : {}) },
     body: data ? (form ? data : JSON.stringify(data)) : undefined,
   });
   let result;

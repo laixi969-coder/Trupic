@@ -330,6 +330,7 @@ export function Promotion({ onLogin }) {
     const url = new URL(location.pathname, location.origin);
     url.searchParams.set("invite", sharedCode(k));
     if (k === "both") url.searchParams.set("channel", data.channel);
+    if (location.hash === "#mp") url.hash = "mp";
     return url.href;
   };
   return (
@@ -356,7 +357,10 @@ export function Promotion({ onLogin }) {
                   className="secondary"
                   onClick={async () => {
                     try {
-                      if (await copyText(link(k))) setMsg("链接已复制");
+                      if (await copyText(link(k))) {
+                        setMsg("链接已复制");
+                        api("/promotion/touch","POST",{event:"copy",invite:sharedCode(k),channel:k==="both"?data.channel:""}).catch(() => {});
+                      }
                       else setMsg("请选中上方链接复制");
                     } catch {
                       setMsg("请选中上方链接复制");

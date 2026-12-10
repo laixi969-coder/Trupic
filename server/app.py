@@ -28,7 +28,7 @@ from io import BytesIO
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import creative_display, model, model_poster, moments, providers, personal_agent, merchant_blind
+from . import analytics, creative_display, model, model_poster, moments, providers, personal_agent, merchant_blind
 from .film_edit import downloadable_edit
 from .copy_choices import apply_choice, choices_for_quote, recipe_option, selected_copy
 from .background import make_scene
@@ -466,6 +466,7 @@ def state():
             )
         ]
         recs = weekly(c, t, prof, history(c, t))
+        superuser = is_admin(c)
         return jsonify(
             profile=prof,
             posterStyles=[{"id": key, **value, "image": RECIPES["style-" + key]["image"]} for key, value in STYLES.items()],
@@ -481,7 +482,8 @@ def state():
             login=m["login"],
             workspace=t,
             personalAgent=personal_agent.enabled(t),
-            admin=is_admin(c) or bool(staff.role(c)),
+            superuser=superuser,
+            admin=superuser or bool(staff.role(c)),
             credits=pricing.available(c, t),
             # Shown only when the daily network quota actually withheld the trial.
             trialNote="" if trial_ok else TRIAL_NOTE,
@@ -621,8 +623,8 @@ def account(action):
             if c.execute("SELECT login FROM merchant WHERE id=?", (t,)).fetchone()[0]:
                 raise ValueError("当前工作空间已绑定账号。")
             c.execute(
-                "UPDATE merchant SET login=?,password=? WHERE id=?",
-                (login, generate_password_hash(pw), t),
+                "UPDATE merchant SET login=?,password=?,bound_at=?,bound_surface=current_surface() WHERE id=?",
+                (login, generate_password_hash(pw), now(), t),
             )
             # Binding an account is the moment a withheld trial may be granted.
             grant_trial(c, t, client_source())
@@ -888,6 +890,7 @@ def preview():
         apply_poster_layout(s["plan"], draft)
         poster_prompt = full_poster_prompt(s["plan"], draft)
     token = quotes.dumps({"tenant": t, "spec": s, "cost": cost})
+    analytics.record_quote(t, "studio")
     return jsonify(
         plan=creative_display.creation_plan(s["plan"]),
         fullPosterPrompt=poster_prompt,
@@ -1054,7 +1057,7 @@ def enqueue(t, v, work=None, *, moment=False, agent_reserve=None):
         if agent_reserve:
             agent_reserve(c, id, s)
         c.execute(
-            "INSERT INTO job(id,tenant,request_key,spec,state,cost,work,version,error,created) VALUES(?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO job(surface,id,tenant,request_key,spec,state,cost,work,version,error,created) VALUES(current_surface(),?,?,?,?,?,?,?,?,?,?)",
             (id, t, key, dump(s), "queued", cost, work, nxt, None, now()),
         )
         wallet.reserve(c,t,id,cost)
@@ -2010,14 +2013,14 @@ def admin_state():
         method_labels = {item["id"]: item["name"] for item in skills}
         dashboard = dict(
             metrics=dict(c.execute("""SELECT
-                (SELECT COUNT(*) FROM merchant WHERE login IS NOT NULL AND date(created)=date('now')) registrations,
+                (SELECT COUNT(*) FROM merchant WHERE date(bound_at)=date('now')) registrations,
                 (SELECT COUNT(DISTINCT tenant) FROM job WHERE date(created)=date('now')) active,
                 (SELECT COUNT(DISTINCT tenant) FROM purchase WHERE state='paid') payers,
                 (SELECT COALESCE(SUM(cents),0) FROM purchase WHERE state='paid') revenueCents,
                 (SELECT COUNT(*) FROM job WHERE state='complete') delivered,
                 (SELECT COUNT(*) FROM job WHERE state IN ('complete','failed')) finished,
-                (SELECT COUNT(*) FROM merchant WHERE login IS NOT NULL AND date(created)=date('now','-7 days')) cohort,
-                (SELECT COUNT(*) FROM merchant m WHERE login IS NOT NULL AND date(created)=date('now','-7 days') AND EXISTS
+                (SELECT COUNT(*) FROM merchant WHERE date(bound_at)=date('now','-7 days')) cohort,
+                (SELECT COUNT(*) FROM merchant m WHERE date(bound_at)=date('now','-7 days') AND EXISTS
                     (SELECT 1 FROM job j WHERE j.tenant=m.id AND date(j.created)=date('now'))) retained""").fetchone()),
             costSummary=dict(c.execute("""SELECT (SELECT SUM(amount) FROM provider_bill WHERE currency='CNY') billed,
                 (SELECT COUNT(*) FROM job_bill) reconciled,(SELECT COUNT(*) FROM cos_object WHERE error IS NOT NULL) storageErrors""").fetchone()),
@@ -2577,6 +2580,7 @@ register_bundles(app, globals())
 creation_submit, creation_details = register_creations(app, globals())
 personal_agent.register(app, globals())
 merchant_blind.register(app, globals())
+analytics.register(app, globals())
 register_voice(app, reqtenant)
 register_model_tools(app, globals())
 model_admission.register(app, globals())

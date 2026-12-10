@@ -1,3 +1,4 @@
+import { Promotion } from "./Growth.jsx";
 import { ActivityGuide } from "./ActivityGuide.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import ReferenceStylePicker from "./ReferenceStylePicker.jsx";
@@ -2101,6 +2102,9 @@ export default function MiniProgramPreview({
                   <span>套餐与积分余额</span>
                   <ChevronRight size={15} />
                 </button>
+                <details className="mp-promotion"><summary className="mp-menu-row">邀请与推广</summary>
+                  <Promotion key={data.login || "guest"} onLogin={onOpenAccount} />
+                </details>
                 <button
                   type="button"
                   className="mp-menu-row"

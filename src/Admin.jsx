@@ -18,6 +18,7 @@ import SkillLibrary from "./SkillLibrary.jsx";
 import Merchants from "./Merchants.jsx";
 import { GrowthAdmin } from "./Growth.jsx";
 import { FinanceAdmin } from "./Commerce.jsx";
+import { Analytics } from "./Analytics.jsx";
 import AdminPassword from "./AdminPassword.jsx";
 import KnowledgeAdmin from "./KnowledgeAdmin.jsx";
 const tabs = [
@@ -75,9 +76,28 @@ function PinterestPreview({ settings }) {
   </>;
 }
 
-export default function Admin({ tip }) {
+export default function Admin({tip,superuser}) {
+  const [hash,setHash] = useState(location.hash);
+  useEffect(()=>{
+    const changed=()=>setHash(location.hash);
+    window.addEventListener("hashchange",changed);
+    return ()=>window.removeEventListener("hashchange",changed);
+  },[]);
+  const management = tabs.filter(([key])=>key!=="dashboard");
+  const selected = hash.split("?")[0].split("/")[2];
+  if (superuser && !(hash.startsWith("#admin/manage/") && management.some(([key])=>key===selected))) {
+    return <Analytics hash={hash} managementTabs={management}/>;
+  }
+  const filters=new URLSearchParams(hash.split("?")[1]);
+  const from=filters.get("from") || "overview";
+  filters.delete("from");
+  return <>{superuser && <a href={"#admin/"+from+"?"+filters} className="an-link">← 返回经营分析</a>}
+    <Management key={selected} initialTab={superuser?selected:null} tip={tip}/></>;
+}
+
+function Management({tip,initialTab}) {
   const [d, set] = useState(null),
-    [tab, setTab] = useState("dashboard"),
+    [tab, setTab] = useState(initialTab || "merchants"),
     [dialog, show] = useState(""),
     [f, form] = useState({}),
     [err, error] = useState(""),
@@ -85,8 +105,19 @@ export default function Admin({ tip }) {
     [query, search] = useState("");
   const refresh = async () => set(await api("/admin"));
   useEffect(() => {
-    refresh().catch((e) => error(e.message));
-  }, []);
+    api("/admin").then(value=>{
+      set(value);
+      if(initialTab==="settings") form(Object.fromEntries(["feed","license","board","pinRights"].map(k=>[k,value.settings[k]||""])));
+    }).catch(e=>error(e.message));
+  }, [initialTab]);
+  function chooseTab(key) {
+    if (initialTab) {
+      const query = location.hash.split("?")[1];
+      location.hash = "admin/manage/" + key + (query ? "?" + query : "");
+    } else {
+      setTab(key);
+    }
+  }
   function open(name, v = {}) {
     error("");
     form(v);
@@ -127,13 +158,13 @@ export default function Admin({ tip }) {
         desc="抽查作品、审核创意方法，管理测试与上线记录。"
       />
       <div className="adminnav admin-sections">
-        {tabs.filter(([k])=>!d?.allowedTabs||d.allowedTabs.includes(k)).map(([k, l, I]) => (
+        {tabs.filter(([k])=>k!=="dashboard" && d && (!d.allowedTabs||d.allowedTabs.includes(k))).map(([k, l, I]) => (
           <button
             key={k}
             className={k === tab ? "sel" : ""}
             aria-pressed={k === tab}
             onClick={() => {
-              setTab(k);
+              chooseTab(k);
               if (k === "settings" && d) form(Object.fromEntries(["feed", "license", "board", "pinRights"].map(key => [key, d.settings[key] || ""])));
               // Panels record their own actions; the log must show them when it is opened.
               if (k === "audit" && d) refresh().catch((e) => error(e.message));
@@ -149,13 +180,6 @@ export default function Admin({ tip }) {
         <p>{err || "正在载入…"}</p>
       ) : (
         <>
-          {tab === "dashboard" && <section className="formpanel"><h2>经营概览</h2><div className="datarows">
-            {[["营销助理对话",d.assistantMetrics?.conversations ?? 0],["对话任务",d.assistantMetrics?.tasks ?? 0],["对话任务等待确认",d.assistantMetrics?.states?.quoted ?? 0],["已确认记忆 / 待确认",`${d.assistantMetrics?.memories?.confirmed ?? 0} / ${d.assistantMetrics?.memories?.candidate ?? 0}`],["已压缩长对话",d.assistantMetrics?.compactedConversations ?? 0],["已核对模型账单（人民币）",d.costSummary.billed===null?"待对账":"¥"+(d.costSummary.billed/1000000).toFixed(2)],["已核对成本的任务",d.costSummary.reconciled],["云文件同步异常",d.costSummary.storageErrors],["今日注册商家", d.metrics.registrations],["今日发起创作的商家",d.metrics.active],["付费商家",d.metrics.payers],["累计实收（扣除全额退款）","¥"+(d.metrics.revenueCents/100).toFixed(2)],["已核对模型毛利（实收减已核对模型成本）",d.costSummary.billed===null?"待对账":"¥"+(d.metrics.revenueCents/100-d.costSummary.billed/1000000).toFixed(2)],["任务交付成功率",d.metrics.finished?(100*d.metrics.delivered/d.metrics.finished).toFixed(1)+"%":"暂无完成任务"],["注册后第七天创作留存",d.metrics.cohort?d.metrics.retained+" / "+d.metrics.cohort:"暂无到期商家"]].map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>)}
-          </div>
-          {d.assistantMetrics?.capabilities?.length > 0 && <div style={{marginTop: 18}}><h3>能力注册与健康状态</h3><div className="datarows">
-            {d.assistantMetrics.capabilities.map((cap)=><div key={cap.id}><span>{cap.name}</span><b>{cap.health === "healthy" ? "正常" : "降级"}</b></div>)}
-          </div></div>}
-          </section>}
           {tab === "merchants" && <Merchants role={d.role} tip={tip}/>}
           {tab === "growth" && <GrowthAdmin tip={tip} />}
           {tab === "finance" && <FinanceAdmin tip={tip} />}
@@ -443,7 +467,7 @@ export default function Admin({ tip }) {
             >
               <h2>参考素材来源</h2>
               <p className="fineprint">这里只配置案例与灵感来源。文案、图片、视频和视觉审核统一在「模型平台」配置。</p>
-              <button type="button" className="secondary" onClick={() => setTab("platforms")}>前往模型平台</button>
+              <button type="button" className="secondary" onClick={() => chooseTab("platforms")}>前往模型平台</button>
               <div className="sectionhead">
                 <h2>授权案例订阅源</h2>
               </div>

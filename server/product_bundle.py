@@ -344,7 +344,7 @@ def register(app, services):
                 jid, wid = ident(), ident()
                 role = spec["plan"]["bundleRole"]
                 c.execute(
-                    "INSERT INTO job(id,tenant,request_key,spec,state,cost,work,version,error,created) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    "INSERT INTO job(surface,id,tenant,request_key,spec,state,cost,work,version,error,created) VALUES(current_surface(),?,?,?,?,?,?,?,?,?,?)",
                     (
                         jid,
                         t,

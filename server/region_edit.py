@@ -84,7 +84,7 @@ def cloud_patch(cfg, image, instruction):
     finally:
         with db(True) as c:
             c.execute(
-                "INSERT INTO model_call(day,kind,platform,model,ok,ms,job,error) VALUES(?,?,?,?,?,?,current_model_job(),?)",
+                "INSERT INTO model_call(origin,day,kind,platform,model,ok,ms,job,error) VALUES(current_model_origin(),?,?,?,?,?,?,current_model_job(),?)",
                 (
                     now()[:10],
                     "edit",

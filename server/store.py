@@ -8,6 +8,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 
+from flask import has_request_context, request
+
 from . import sealing
 from .media import ROOT
 
@@ -19,7 +21,25 @@ TRIAL_LIMIT = int(os.getenv("TRUPIC_TRIAL_PER_DAY") or 5)
 TRIAL_NOTE = "同一网络今天的免费体验名额已用完，明天会恢复。也可以注册商家账号或选购套餐后继续。"
 
 
+model_origin = ContextVar("model_origin", default=None)
 model_job = ContextVar("model_job", default=None)
+
+
+def surface():
+    if not has_request_context():
+        return None
+    if request.headers.get("X-Trupic-Native") == "1":
+        return "native"
+    value = request.headers.get("X-Trupic-Surface")
+    return value if value in ("web", "preview") else None
+
+
+def call_origin():
+    if override := model_origin.get():
+        return override
+    if has_request_context() and request.path in ("/api/admin/test-model", "/api/admin/test-vision"):
+        return "test"
+    return "production" if model_job.get() or has_request_context() else "service"
 
 
 def secret(name):
@@ -38,6 +58,8 @@ def db(write=False):
     c = sqlite3.connect(DATA / "studio.sqlite3", timeout=15)
     c.row_factory = sqlite3.Row
     c.create_function("current_model_job", 0, model_job.get)
+    c.create_function("current_surface", 0, surface)
+    c.create_function("current_model_origin", 0, call_origin)
     sealing.register(c)
     try:
         if write:
@@ -115,6 +137,14 @@ def init():
         CREATE INDEX IF NOT EXISTS trial_grant_source ON trial_grant(source,created);
         """)
         for table, column, datatype in (
+            ("merchant", "bound_at", "TEXT"),
+            ("merchant", "bound_surface", "TEXT"),
+            ("job", "run_count", "INTEGER NOT NULL DEFAULT 0"),
+            ("job", "surface", "TEXT"),
+            ("model_call", "origin", "TEXT"),
+            ("model_call", "retried", "INTEGER"),
+            ("model_call", "backup_used", "INTEGER"),
+            ("model_call", "video_seconds", "INTEGER"),
             ("model_call", "job", "TEXT"),
             ("model_call", "error", "TEXT"),
             ("model_call", "created", "TEXT"),

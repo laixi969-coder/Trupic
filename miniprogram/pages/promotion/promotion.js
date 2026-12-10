@@ -30,6 +30,10 @@ Page({
   async load() {
     try {
       const account = await api.request("state");
+      if (this.source.invite && !this.openRecorded) {
+        this.openRecorded = true;
+        api.request("promotion/touch","POST",{event:"open",...this.source}).catch(() => { this.openRecorded = false; });
+      }
       if (account.login && this.source.invite) {
         await api.request("promotion/claim", "POST", {
           code: this.source.invite,
@@ -115,6 +119,10 @@ Page({
   },
   onShareAppMessage(event) {
     const query = event.target?.dataset?.query || this.data.links[0]?.query;
+    if (query) {
+      const [invite, channel] = query.split("&channel=");
+      api.request("promotion/touch","POST",{event:"share",invite:invite.slice(7),channel:channel || ""}).catch(() => {});
+    }
     return {
       title: "一起做门店推广图文与短片",
       path: query ? "/pages/promotion/promotion?" + query : "/pages/home/home",

@@ -423,6 +423,8 @@ def register(app, services):
             return jsonify(result)
         quote = {"autoCreation": True, "tenant": t, **result}
         token = quotes.dumps(quote)
+        from .analytics import record_quote
+        record_quote(t, "quick")
         poster = poster_for_copy(quote)
         return jsonify(ready=True, requiresCopyChoice=poster is not None, title=result["title"], cost=result["cost"],
                        deliveries=[dict(label=i["label"], kind=i["spec"]["kind"]) for i in result["items"]],
@@ -498,7 +500,7 @@ def register(app, services):
                 if spec["asset"]:
                     owner(c, "asset", spec["asset"], t)
                 jid,wid=ident(),ident()
-                c.execute("INSERT INTO job(id,tenant,request_key,spec,state,cost,work,version,error,created)VALUES(?,?,?,?,?,?,?,?,?,?)",(jid,t,f"auto:{rid}:{entry['role']}",dump(spec),"queued",pricing.quoted_cost(spec),wid,1,None,now()))
+                c.execute("INSERT INTO job(surface,id,tenant,request_key,spec,state,cost,work,version,error,created)VALUES(current_surface(),?,?,?,?,?,?,?,?,?,?)",(jid,t,f"auto:{rid}:{entry['role']}",dump(spec),"queued",pricing.quoted_cost(spec),wid,1,None,now()))
                 items.append(dict(job=jid,role=entry["role"],label=entry["label"]))
                 wallet.reserve(c,t,jid,pricing.quoted_cost(spec))
                 ids.append(jid)

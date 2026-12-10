@@ -225,7 +225,7 @@ def render_draft(folder, selection, prompt, original, output):
         raise
     finally:
         with db(True) as c:
-            c.execute("INSERT INTO model_call(day,kind,platform,model,ok,ms,job,error) VALUES(?,?,?,?,?,?,current_model_job(),?)",
+            c.execute("INSERT INTO model_call(origin,day,kind,platform,model,ok,ms,job,error) VALUES(current_model_origin(),?,?,?,?,?,?,current_model_job(),?)",
                       (now()[:10], channel, cfg["provider"], cfg["model"], reason is None, round((time.monotonic() - started) * 1000), reason))
 
 
