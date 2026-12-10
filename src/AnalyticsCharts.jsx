@@ -292,6 +292,26 @@ export function ModelRanking({ usage, bills }) {
       detail: share == null ? undefined : "占 " + percent(share),
     };
   });
+  const leader = ranked[0];
+  let summary;
+  if (leader && total > 0) {
+    const tied = ranked.filter((r) => r.value === leader.value).length;
+    const names = rows.slice(0, Math.min(tied, 2)).map((r) => r.label).join("、");
+    const amount = isCost ? rows[0].detail : count(leader.value);
+    const share = percent((100 * leader.value) / total);
+    summary = (
+      <>
+        <strong>{names}{tied > 2 && " 等 " + tied + " 个模型"}</strong>
+        {"的" + modelMetrics[metric] + (tied > 1 ? "并列最高，各为 " : "最高，为 ")}
+        {amount}（{tied > 1 ? "各占 " : "占 "}{share}）。
+        {isCost && tied === 1 && totalCalls > 0 &&
+          "该模型占同期全部调用的 " + percent(rows[0].values[1]) + "。"}
+      </>
+    );
+  } else if (leader) {
+    summary = "本期" + modelMetrics[metric] + "合计为 0" +
+      (isCost ? " " + selection.currency : "") + "。";
+  }
   return (
     <>
       <div className="an-chart-controls">
@@ -305,6 +325,7 @@ export function ModelRanking({ usage, bills }) {
         </label>
         {isCost && selection.currency && <CurrencySelect {...selection} />}
       </div>
+      {summary && <p className="an-ranking-summary" aria-live="polite">{summary}</p>}
       {rows.length ? (
         <ComparisonBars
           rows={rows}

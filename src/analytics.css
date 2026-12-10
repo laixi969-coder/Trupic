@@ -571,6 +571,13 @@ button.an-stat:hover,
   font-size: 12px;
   color: var(--muted);
 }
+.an-ranking-summary {
+  margin: 10px 18px 4px;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
 .an-chart-controls select {
   border: 1px solid var(--line);
   background: white;
