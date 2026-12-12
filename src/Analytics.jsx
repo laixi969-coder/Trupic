@@ -39,6 +39,11 @@ const pages = {
   operations: ["运营与治理", ClipboardList],
 };
 const names = {
+  sales_script: "答客脚本", science: "科普", pain_point: "消费疑问", fictional_case: "情景示例",
+  package: "整套交付", bundle: "商品套图", plan: "计划转制作",
+  task: "助理交付", work: "作品详情", creation: "一键创作", recommendation: "今日推荐",
+  consult: "快答", material_result: "印刷物料", success: "成功", denied: "拒绝", demo: "演示",
+  food: "餐饮", retail: "零售", bright: "轻快明亮", warm: "温暖亲切",
   model_total: "按模型出账",
   merchant: "商家邀请",
   agent: "代理渠道",
@@ -1071,6 +1076,19 @@ function DeliveryReport({ d }) {
           }
         />
       </div>
+      <Table title="同一作品的片尾读法对照" rows={d.blind.endingStyles || []}
+        note="每件作品取期内首组核验通过的正式对照。工时只算已填写的版本，积分按结算流水汇总。"
+        cols={[["行业", r => r.sector === "service" ? "到店服务" : name(r.sector)], col("读法","style"),
+          ["份数","count"], ["直接发", r => pct(r.accepted,r.count)], ["有工时","timed"],
+          ["平均改稿分钟", r => r.timed ? num(r.minutes / r.timed) : "—"], ["已结算积分","credits"]]} />
+      <Table title="按行业看退稿原因" rows={d.blind.rejections || []}
+        note="同一行业每版取首次反馈，排除演示和事实变化。自由填写的原因仅显示分类。"
+        cols={[["行业", r => r.sector === "service" ? "到店服务" : name(r.sector)], ["退稿原因", r => r.reason], ["版本数","count"]]} />
+      <Table title="每周取用内容的商家" rows={d.weeklyUse || []}
+        note="按 UTC 周一分组，仅含所选日期。跨端去重，演示和测试除外。浏览器无法确认的下载列为未知。"
+        cols={[["周一", r => r.week], ["商家", "merchants"], ["不同结果", "results"], ["点击", "attempts"], ["成功", "successes"], ["失败", "failed"], ["取消", "cancelled"], ["拒绝", "denied"], ["未知", "unresolved"]]} />
+      <Table title="取用明细" rows={d.useBreakdown || []} note="按入口核对操作结果，未回传结果的点击归入未知。"
+        cols={[col("端", "surface"), col("入口", "entry"), col("内容", "kind"), ["操作", r => r.action === "copy" ? "复制" : "保存或分享"], ["结果", r => r.result === "unknown" ? "未知" : name(r.result)], ["来源", r => r.source === "merchant" ? "正式" : name(r.source)], ["次数", "attempts"]]} />
       <Panel
         title="各品类交付进度"
         note="每条代表一个品类提交的全部任务，按当前状态拆分。"

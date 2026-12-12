@@ -32,7 +32,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import analytics_events, creative_display, model, model_poster, moments, providers, personal_agent, merchant_blind
 from .film_edit import downloadable_edit
-from . import montage, knowledge_orders
+from . import montage, knowledge_orders, content_use, film_evidence
 from .copy_choices import apply_choice, choices_for_quote, recipe_option, selected_copy
 from .background import make_scene
 from .creative import (
@@ -1861,6 +1861,13 @@ def produce_job(id):
             checks.append(dict(label="模型创意稿读字", detail=cp["modelPosterReview"]["reason"]))
             if appearance := cp["modelPosterReview"].get("appearance"):
                 checks.append(dict(label="模型创意稿画面对照", detail=appearance["reason"]))
+        s.pop("filmEvidence", None)
+        if s["kind"] == "video" and cp.get("narration"):
+            # Optional reporting evidence cannot turn a reviewed delivery into a failed job.
+            try:
+                s["filmEvidence"] = film_evidence.fingerprint(dest / "edit.zip")
+            except Exception:
+                app.logger.warning("No comparable ending for job %s", id, exc_info=True)
         finish_version(j, s, cp, checks, dest)
     except Exception as e:
         app.logger.exception("Generation failed for %s", id)
@@ -2652,6 +2659,7 @@ creation_submit, creation_details = register_creations(app, globals())
 personal_agent.register(app, globals())
 merchant_blind.register(app, globals())
 analytics_events.register(app, globals())
+content_use.register(app, globals())
 register_voice(app, reqtenant)
 register_model_tools(app, globals())
 model_admission.register(app, globals())

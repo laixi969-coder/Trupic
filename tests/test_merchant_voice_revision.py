@@ -102,6 +102,17 @@ class EndingRevisionTest(unittest.TestCase):
                 self.assertEqual(time["captions"][:2], json.loads(a.read("timeline.json"))["captions"][:2])
                 self.assertEqual(b.read("voice.wav"), project.read("assets/voice.wav"))
 
+            # Hold the new price, photograph, copy and original master fixed across two readings.
+            from server.film_evidence import fingerprint
+            other = root / "warm"
+            render(other, {**plan, "_filmRevision": dict(cfg, takeKey=warm["takeKey"])},
+                   {**cp, "storyboard": revised}, "video", source, "story", 0)
+            a, b = fingerprint(other / "edit.zip"), fingerprint(after / "edit.zip")
+            self.assertEqual(a["locked"], b["locked"])
+            self.assertNotEqual(a["ending"], b["ending"])
+            self.assertEqual((a["style"], b["style"]), ("warm", "bright"))
+            self.assertNotEqual(fingerprint(before)["locked"], a["locked"])
+
             # The exact same key cannot approve different commercial terms.
             with self.assertRaisesRegex(ValueError, "不匹配"):
                 render_revision(after, shots, after / "unused.wav", cfg, (288, 512))

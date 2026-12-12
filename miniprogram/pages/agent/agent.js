@@ -1,3 +1,4 @@
+const uptake = require("../../lib/content-use");
 const api = require("../../lib/api");
 const style = require("../../lib/style-reference");
 const audio = require("../../lib/agent-speech");
@@ -537,33 +538,22 @@ Page({
     });
   },
   shareDrawing(e) {
-    const { url, name } = e.currentTarget.dataset;
-    return this.act(async (valid) => {
-      const path = await api.download(url);
-      if (!valid()) return;
-      if (typeof wx.shareFileMessage !== "function") throw new Error("请在支持文件分享的微信版本中导出源稿。");
-      await wx.shareFileMessage({ filePath: path, fileName: name });
-    });
+    const { url, name, seq } = e.currentTarget.dataset;
+    return this.act(valid => uptake.share({ seq }, url, name, valid));
   },
   saveKnowledgeCard(e) {
-    const { url, post } = e.currentTarget.dataset;
-    return this.act(async (valid) => {
-      if (post) {
-        wx.setClipboardData({ data: post });
-        api.request("agent/signals", "POST", { signalType: "copy", kind: "knowledge" }).catch(() => {});
-      }
-      if (url) {
-        const local = await api.download(url);
-        if (valid() && wx.saveImageToPhotosAlbum) {
-          await new Promise((res) =>
-            wx.saveImageToPhotosAlbum({ filePath: local, complete: () => res() }),
-          );
-        }
-        api.request("agent/signals", "POST", { signalType: "download", kind: "knowledge" }).catch(() => {});
-      }
-      if (valid() && wx.showToast) {
-        wx.showToast({ title: post ? "已存故事图并复制配文" : "已保存到相册", icon: "none" });
-      }
+    const { url, post, seq } = e.currentTarget.dataset;
+    return this.savePair({ seq }, url, () => post);
+  },
+  savePair(target, url, loadPost) {
+    return this.act(async valid => {
+      const post = await loadPost();
+      if (!valid()) return;
+      const copied = post && await uptake.copy(post, target, true);
+      if (!valid()) return;
+      const message = url && await uptake.save(target, () => api.download(url), false, valid);
+      const status = [message, post && (copied ? "已复制配文" : "配文未复制")].filter(Boolean);
+      if (valid() && status.length) wx.showToast({ title: status.join("，"), icon: "none" });
     });
   },
   previewServerImage(e) {
@@ -765,26 +755,13 @@ Page({
     if (!mat) return;
     const r = mat.report || {};
     const printNote = `老板帮我印一下这个：${r.specName || mat.title}，成品尺寸 ${r.widthMm}×${r.heightMm}mm（含出血 ${r.bleedMm}mm），文字已转曲，${r.printShopNotes || "按实际材质转 CMYK 喷绘"}。`;
-    wx.setClipboardData({ data: printNote });
-    api.request("agent/signals", "POST", { signalType: "download", kind: "material" }).catch(() => {});
-    return this.act(async (valid) => {
-      const localPath = await api.download(mat.pdfUrl);
+    return this.act(async valid => {
+      const target = { seq: e.currentTarget.dataset.seq };
+      const copied = await uptake.copy(printNote, target, true);
       if (!valid()) return;
-      const fileName = `${mat.specKind || "material"}_${r.widthMm || 600}x${r.heightMm || 1600}mm.pdf`;
-      if (typeof wx.shareFileMessage === "function") {
-        wx.shareFileMessage({
-          filePath: localPath,
-          fileName,
-          fail: () => {
-            if (typeof wx.openDocument === "function") {
-              wx.openDocument({ filePath: localPath, fileType: "pdf", showMenu: true });
-            }
-          },
-        });
-      } else if (typeof wx.openDocument === "function") {
-        wx.openDocument({ filePath: localPath, fileType: "pdf", showMenu: true });
-      }
-      if (wx.showToast) wx.showToast({ title: "已复制印刷说明，可直接发给广告店", icon: "none" });
+      const name = `${mat.specKind || "material"}_${r.widthMm || 600}x${r.heightMm || 1600}mm.pdf`;
+      wx.showToast({ title: copied ? "已复制印刷说明" : "未能复制印刷说明", icon: "none" });
+      await uptake.share(target, mat.pdfUrl, name, valid, true);
     });
   },
   generatePlan(days = 7) {
@@ -1108,7 +1085,7 @@ Page({
     return this.act(async (valid) => {
       const local = await api.download(e.currentTarget.dataset.url);
       const text = wx.getFileSystemManager().readFileSync(local, "utf8");
-      if (valid()) wx.setClipboardData({ data: text });
+      if (valid()) await uptake.copy(text, uptake.work(e.currentTarget.dataset));
     });
   },
   requote(e) {
@@ -1140,32 +1117,16 @@ Page({
     });
   },
   copy(e) {
-    const { text, kind } = e.currentTarget.dataset;
-    wx.setClipboardData({ data: text });
-    if (kind) api.request("agent/signals", "POST", { signalType: "copy", kind }).catch(() => {});
+    const data = e.currentTarget.dataset;
+    const target = data.work ? uptake.work(data) : data.seq ? { seq: data.seq } : null;
+    return uptake.copy(data.text, target);
   },
   saveAndCopyOffer(e) {
-    const { poster, post } = e.currentTarget.dataset;
-    return this.act(async (valid) => {
-      if (post) {
-        const postLocal = await api.download(post);
-        const text = wx.getFileSystemManager().readFileSync(postLocal, "utf8");
-        if (valid()) wx.setClipboardData({ data: text });
-      }
-      if (poster) {
-        const imgLocal = await api.download(poster);
-        if (valid() && wx.saveImageToPhotosAlbum) {
-          await new Promise((res) =>
-            wx.saveImageToPhotosAlbum({
-              filePath: imgLocal,
-              complete: () => res(),
-            }),
-          );
-        }
-      }
-      if (valid() && wx.showToast) {
-        wx.showToast({ title: "已存图并复制文案，去发朋友圈吧", icon: "none" });
-      }
+    const data = e.currentTarget.dataset;
+    return this.savePair(uptake.work(data), data.poster, async () => {
+      if (!data.post) return "";
+      const local = await api.download(data.post);
+      return wx.getFileSystemManager().readFileSync(local, "utf8");
     });
   },
   quickRevise(e) {

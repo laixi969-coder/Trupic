@@ -145,7 +145,7 @@ test(
         o.success({ confirm: confirmChange, cancel: !confirmChange });
       },
       pageScrollTo: () => {},
-      setClipboardData: (o) => (clipboard = o.data),
+      setClipboardData: (o) => { clipboard = o.data; o.success?.(); },
       saveVideoToPhotosAlbum: (o) => {
         album = o.filePath;
         o.success();
@@ -788,7 +788,7 @@ test(
     assert.equal(drawing.theme, "illustration");
     assert.deepEqual(drawing.sourceCard.keyPoints, topic.keyPoints);
     let sharedFile;
-    wx.shareFileMessage = async (options) => { sharedFile = options; };
+    wx.shareFileMessage = async (options) => { sharedFile = options; options.success?.(); };
     await knowledgeChat.shareDrawing(click({url: drawing.drawingUrl, name: "胎压问答.excalidraw"}));
     assert.equal(sharedFile.fileName, "胎压问答.excalidraw");
     assert.equal(JSON.parse(readFileSync(sharedFile.filePath, "utf8")).type, "excalidraw");

@@ -1,3 +1,4 @@
+import { copyContent as copyResult, saveContent } from "./contentUse.js";
 import ShotClips, { clipInputs } from "./ShotClips.jsx";
 import { Promotion } from "./Growth.jsx";
 import { ActivityGuide } from "./ActivityGuide.jsx";
@@ -1320,7 +1321,7 @@ export default function MiniProgramPreview({
                         busy={!!busy}
                         onConvert={convertConsult}
                         onConfirmCampaign={confirmCampaign}
-                        onSignal={sendSignal}
+                        seq={m.seq}
                         onSpeak={(text, key) => playVoiceText(text, `${m.seq}:${key}`)}
                         speakingKey={
                           typeof speakingSeq === "string" && speakingSeq.startsWith(`${m.seq}:`)
@@ -1356,7 +1357,7 @@ export default function MiniProgramPreview({
                         knowledgeCard={m.knowledgeCard}
                         busy={!!busy}
                         modelVisualCost={home.creditGuide?.knowledgeVisual || 0}
-                        onSignal={sendSignal}
+                        seq={m.seq}
                         onRestyle={(sourceCard, theme, format) =>
                           convertConsult(sourceCard, format, { theme })
                         }
@@ -1375,7 +1376,7 @@ export default function MiniProgramPreview({
                     );
                   if (m.kind === "material_result")
                     return (
-                      <MaterialResultCard key={m.seq} material={m.material} onSignal={sendSignal} />
+                      <MaterialResultCard key={m.seq} material={m.material} seq={m.seq} />
                     );
                   if (m.kind === "content_plan")
                     return (
@@ -1915,7 +1916,8 @@ export default function MiniProgramPreview({
                       (selectedWork.versions || []).slice(-1)[0] ||
                       {};
                     const copyContent = [ver.title, ver.body, ver.cta].filter(Boolean).join("\n\n");
-                    const imgSrc = ver.image || ver.preview || selectedWork.cover;
+                    const imgSrc = selectedWork.kind === "copy" ? null : ver.poster || ver.image || ver.preview || selectedWork.cover;
+                    const target = { work: selectedWork.id, version: ver.n };
                     return (
                       <>
                         {ver.video ? (
@@ -1936,10 +1938,7 @@ export default function MiniProgramPreview({
                               type="button"
                               className="da-primary-btn da-compact-btn"
                               onClick={() => {
-                                navigator.clipboard?.writeText(copyContent).then(
-                                  () => tip?.("文案已复制"),
-                                  () => tip?.("请长按上方文字复制"),
-                                );
+                                copyResult(copyContent, target, tip);
                               }}
                             >
                               复制文案
@@ -1947,13 +1946,12 @@ export default function MiniProgramPreview({
                           </div>
                         )}
                         <div className="mp-work-detail-actions">
-                          {imgSrc && (
-                            <a
-                              className="mp-work-dl-btn"
-                              href={imgSrc}
-                              download={(selectedWork.title || "trupic-work") + ".png"}
+                          <a className="mp-work-dl-btn" href={"#blind-setup/" + selectedWork.id + "/" + ver.n}>匿名评审</a>
+                          {ver.download && (
+                            <a className="mp-work-dl-btn" href={ver.download} download
+                              onClick={e => saveContent(e, target)}
                             >
-                              保存图片
+                              保存作品
                             </a>
                           )}
                           <button
@@ -2027,7 +2025,7 @@ export default function MiniProgramPreview({
                             onClick={() => openWorkDetail(w.id)}
                           >
                             <div className="mp-work-thumb">
-                              {w.cover ? (
+                              {w.kind !== "copy" && w.cover ? (
                                 <img src={w.cover} alt={w.title} loading="lazy" />
                               ) : (
                                 <span className="mp-work-thumb-empty">文案</span>

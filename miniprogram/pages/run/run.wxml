@@ -13,7 +13,7 @@
     <video wx:if="{{item.video && item.media}}" class="movie" src="{{item.media}}" controls muted/>
     <view wx:if="{{item.state!=='complete'}}" class="note" aria-live="polite">{{item.error?('生成失败，预占积分已退回。'+item.error):(item.stage||item.statusText)}}</view>
     <view class="between spaced">
-      <button wx:if="{{item.text}}" class="link" data-text="{{item.text}}" bindtap="copy">复制文案</button>
+      <button wx:if="{{item.text}}" class="link" data-job="{{item.job}}" data-text="{{item.text}}" bindtap="copy">复制文案</button>
       <button wx:if="{{(item.preview || item.video) && item.media}}" class="secondary" data-job="{{item.job}}" bindtap="save" disabled="{{!!busy}}" loading="{{busy===item.job}}">保存到相册</button>
     </view>
     <button wx:if="{{item.state==='failed'}}" class="secondary spaced" data-job="{{item.job}}" bindtap="retry" disabled="{{!!busy}}">重试此项</button>

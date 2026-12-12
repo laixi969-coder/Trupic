@@ -108,6 +108,7 @@ def register(app, services):
             items.append(
                 {
                     **item,
+                    "work": job["work"], "version": job["version"],
                     "state": job["state"],
                     "kind": json.loads(job["spec"])["kind"],
                     "video": base + "/video"

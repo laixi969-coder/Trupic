@@ -36,7 +36,7 @@ Page({
       const base=this.data.bases[this.data.baseIndex]?.n;
       this.catalog=catalog.briefs;
       const at=candidates.candidates.findIndex(w=>w.work===(priorWork || this.query.work));
-      this.setData({works:candidates.candidates,reviews:index.reviews,summary:index.summary});
+      this.setData({works:candidates.candidates,reviews:index.reviews,summary:{...index.summary, rejections:(index.summary.rejections || []).map(r=>({...r,key:r.sector+r.reason}))}});
       this.selectSector(priorBrief ? this.data.sector : 0, priorBrief?.id);
       this.selectWork(at, version, !priorBrief, base);
     });
@@ -108,7 +108,7 @@ Page({
   showResult(review) {
     const r=review.reveal;
     const shown=Object.entries(r.versions).map(([slot,v])=>({
-      slot,role:v.role==="first"?"首稿":slot===r.baseSlot?"对照版":"修改稿",version:v.version,
+      slot,minutes:r.ratings[slot].editMinutes,role:v.role==="first"?"首稿":slot===r.baseSlot?"对照版":"修改稿",version:v.version,
       label:r.ratings[slot].publish?"可以直接发":"需要修改",reason:r.ratings[slot].reason,
       points:v.credits==null?"暂无流水":v.credits+" 积分",
       elapsed:v.requestToDeliverySeconds==null?"暂无计时":v.requestToDeliverySeconds+" 秒",
@@ -133,14 +133,24 @@ Page({
     this.evaluate(this.data.samples.map(s=>s.slot===e.currentTarget.dataset.slot?{...s,reason:e.detail.value}:s),this.data.preference);
   },
   choose(e) { this.evaluate(this.data.samples,e.currentTarget.dataset.key); },
+  slotMinutes(e) {
+    const samples = this.data.samples.map(s => s.slot === e.currentTarget.dataset.slot ?
+      {...s, minutes:e.detail.value} : s);
+    this.setData({samples});
+  },
   minutesChanged(e) { this.setData({minutes:e.detail.value}); },
   played(e) { this.data.samples.forEach(s=>{if(s.slot!==e.currentTarget.dataset.slot)wx.createVideoContext("film"+s.slot,this).pause();}); },
   submit() {
-    this.run(async()=>{
+    return this.run(async()=>{
       const {samples,minutes,preference,review}=this.data;
       const time=minutes.trim()===""?null:Number(minutes);
       if(time!==null && (!Number.isFinite(time)||time<0)) throw new Error("请填写有效的改稿分钟数。");
-      const ratings=Object.fromEntries(samples.map(s=>[s.slot,{publish:s.answer==="yes",reason:s.answer==="no"?s.reason.trim():""}]));
+      const ratings=Object.fromEntries(samples.map(s=>{
+        const editMinutes = s.minutes?.trim() ? Number(s.minutes) : null;
+        if(editMinutes !== null && (!Number.isFinite(editMinutes) || editMinutes < 0))
+          throw new Error("请填写有效的单版改稿分钟数。");
+        return [s.slot, {publish:s.answer==="yes", editMinutes, reason:s.answer==="no"?s.reason.trim():""}];
+      }));
       const row=await api.request(root+"/"+review.id+"/answer","POST",{ratings,preference:samples.length>1?preference:null,merchantEditMinutes:time});
       if(!this.closed) this.showResult(row);
     });

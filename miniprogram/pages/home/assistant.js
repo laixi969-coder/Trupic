@@ -1,3 +1,4 @@
+const uptake = require("../../lib/content-use");
 const api = require("../../lib/api");
 const { createVoice } = require("../../lib/voice");
 const style = require("../../lib/style-reference");
@@ -461,12 +462,7 @@ module.exports = {
     homeCopyRec(e) {
       const text = e.currentTarget.dataset.text;
       if (!text) return;
-      const leadKind = this.data.homeLeadRec?.kind || "knowledge";
-      api.request("agent/signals", "POST", { signalType: "copy", kind: leadKind }).catch(() => {});
-      wx.setClipboardData({
-        data: text,
-        success: () => wx.showToast && wx.showToast({ title: "已复制，去发圈吧", icon: "none" }),
-      });
+      return uptake.copy(text, { token: this.data.homeLeadRec?.useToken });
     },
     homeScreenshotReply() {
       if (!this.homeIsReady()) return;

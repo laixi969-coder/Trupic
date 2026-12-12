@@ -882,11 +882,27 @@ class WorkflowTests(unittest.TestCase):
             rgb = subprocess.check_output(["ffmpeg", "-v", "error", "-ss", str(tick / 24), "-i", str(path),
                                            "-frames:v", "1", "-vf", "scale=64:64", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
             return sum(b > 160 and r < 75 and g < 75 for r, g, b in zip(rgb[::3], rgb[1::3], rgb[2::3])) / (64*64)
+        from scripts.shot_reuse import inspect_package
+        manifest = inspect_package(path.parent, path.parents[3], work, 1)
+        self.assertEqual(manifest["totalFrames"], 360)
         first = shot["start"] * 24
+        second = manifest["shots"][1]
+        self.assertEqual(second["key"], f"{work}:v1:shot-2:{first}-{shot['end']*24}")
+        self.assertEqual((second["start"], second["used"]), (30, 18))
+        self.assertEqual(manifest["shots"][0]["source"], second["source"])
+        self.assertIn("captions.srt", manifest["locks"])
+        self.assertIn("soundtrack.wav", manifest["locks"])
         for tick in (first, first + 17):
             self.assertGreater(blue_fraction(tick), .5)
         for tick in (first - 1, first + 18):
             self.assertLess(blue_fraction(tick), .25)
+        # Reject changed source bytes without mutating the original work or its archive.
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "film-clips" / clip["id"] / "clip.mp4"
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "素材版本不符"):
+                inspect_package(path.parent, Path(tmp), work, 1)
 
     @with_text_model
     def test_v3_poster_region_preserves_pixels_and_task_margin(self):

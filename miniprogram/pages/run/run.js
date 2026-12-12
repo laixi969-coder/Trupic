@@ -1,6 +1,6 @@
+const uptake = require("../../lib/content-use");
 // Progress and deliveries of one one-tap creation; each item recovers on its own.
 const api = require("../../lib/api");
-const { saveToAlbum } = require("../../lib/album");
 
 const status = { queued: "排队中", running: "制作中", complete: "已完成", failed: "生成失败" };
 
@@ -42,7 +42,9 @@ Page({
     }
   },
   copy(e) {
-    wx.setClipboardData({ data: e.currentTarget.dataset.text });
+    const { text, job } = e.currentTarget.dataset;
+    const item = this.data.items.find(i => i.job === job);
+    return uptake.copy(text, item && uptake.work(item, "creation"));
   },
   open(e) {
     wx.navigateTo({ url: "/pages/result/result?id=" + e.currentTarget.dataset.work });
@@ -65,7 +67,7 @@ Page({
     if (this.data.busy || !item?.media) return;
     this.setData({ busy: item.job });
     try {
-      wx.showToast({ title: await saveToAlbum(item.media, item.kind === "video"), icon: "none" });
+      wx.showToast({ title: await uptake.save(uptake.work(item, "creation"), item.media, item.kind === "video"), icon: "none" });
     } catch (err) {
       api.message(err);
     } finally {

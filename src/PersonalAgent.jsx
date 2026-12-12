@@ -2074,7 +2074,6 @@ export default function PersonalAgent({
                 onRefresh={refreshRecommendations}
                 onOpen={runConsult}
                 tip={tip}
-                onSignal={sendSignal}
               />
 
               {home.pending && (
@@ -2163,7 +2162,7 @@ export default function PersonalAgent({
                             busy={!!busy}
                             onConvert={convertConsult}
                             onConfirmCampaign={confirmCampaign}
-                            onSignal={sendSignal}
+                            seq={m.seq}
                             onSpeak={(text, key) => playVoiceReply(text, `${m.seq}:${key}`)}
                             speakingKey={
                               typeof speakingSeq === "string" && speakingSeq.startsWith(`${m.seq}:`)
@@ -2210,7 +2209,7 @@ export default function PersonalAgent({
                             knowledgeCard={m.knowledgeCard}
                             busy={!!busy}
                             modelVisualCost={home.creditGuide?.knowledgeVisual || 0}
-                            onSignal={sendSignal}
+                            seq={m.seq}
                             onRestyle={(sourceCard, theme, format) =>
                               convertConsult(sourceCard, format, { theme })
                             }
@@ -2242,7 +2241,7 @@ export default function PersonalAgent({
                           <img src="/favicon.svg" alt="" />
                         </div>
                         <div className="pa-turn-body">
-                          <MaterialResultCard material={m.material} onSignal={sendSignal} />
+                          <MaterialResultCard material={m.material} seq={m.seq} />
                         </div>
                       </div>
                     );

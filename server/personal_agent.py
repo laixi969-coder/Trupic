@@ -16,6 +16,7 @@ from . import (
     agent_planner as planner,
     agent_qa,
     context_memory,
+    content_use,
     copy_choices,
     daily_assistant,
     intent_router,
@@ -265,6 +266,7 @@ def task_view(c, services, row):
                     entry["version"] = jrow["version"]
             items.append(entry)
         view["items"] = items
+        view["runId"] = result["id"]
         view["download"] = result["download"] if result["complete"] else None
     return view
 
@@ -614,7 +616,7 @@ def register(app, services):
                     profile, print_material.list_specs(c),
                     daily_assistant.query_assets(c, t, industry, role=profile.get("businessRole"), kinds={"science"}),
                 ),
-                recommendations=recommendations,
+                recommendations=content_use.recommendations(t, recommendations),
                 weekStrip=daily_assistant.build_week_strip(c, t, profile, days=7),
                 creditGuide=daily_assistant.credit_guide(c),
                 consultQuota=quota,
@@ -662,7 +664,7 @@ def register(app, services):
                         profile, print_material.list_specs(c),
                         daily_assistant.query_assets(c, t, industry, role=profile.get("businessRole"), kinds={"science"}),
                     ),
-                    recommendations=recommendations,
+                    recommendations=content_use.recommendations(t, recommendations),
                     weekStrip=daily_assistant.build_week_strip(c, t, profile, days=7),
                     consultQuota=quota,
                 )
@@ -1022,7 +1024,7 @@ def register(app, services):
                 (item["title"][:28], cid),
             )
             message(c, cid, "assistant", "task", {"task": tid})
-            event(c, owner(c, "agent_task", tid, t), "planning", {})
+            event(c, owner(c, "agent_task", tid, t), "planning", {"origin":"plan"})
             daily_assistant.mark_plan_item_converted(c, t, pid, idx, tid)
         build_plan(services, tid, t)
         with db() as c:

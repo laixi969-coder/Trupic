@@ -1944,13 +1944,14 @@
 
 .mp-work-detail-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .mp-work-dl-btn,
 .mp-work-edit-btn {
-  flex: 1;
-  height: 40px;
+  flex: 1 0 80px;
+  min-height: 44px;
   border-radius: 10px;
   display: inline-flex;
   align-items: center;

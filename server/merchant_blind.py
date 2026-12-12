@@ -9,6 +9,8 @@ from pathlib import Path
 
 from flask import abort, jsonify, send_file
 
+from . import film_evidence
+from .content_use import usage_source
 from .operating_metrics import blind_summary as summary
 from .store import DATA, db, dump, ident, now
 
@@ -83,12 +85,19 @@ def credits(job):
 
 def version_info(c, tenant, work, number):
     version = c.execute(
-        "SELECT created,spec,json_extract(copy,'$.visualEngine') AS visual_engine FROM version WHERE work=? AND n=?",
+        "SELECT created,spec,copy,json_extract(copy,'$.visualEngine') AS visual_engine FROM version WHERE work=? AND n=?",
         (work, number),
     ).fetchone()
     if not version:
         abort(404, description="版本不存在。")
-    plan = json.loads(version["spec"]).get("plan", {})
+    spec = json.loads(version["spec"])
+    plan = spec.get("plan", {})
+    proof = spec.get("filmEvidence")
+    if proof:
+        cp = json.loads(version["copy"])
+        proof.update(asset=spec.get("asset"), facts=plan.get("merchantOffer") or plan.get("facts"),
+                     copy=[cp.get(k) for k in ("title","body","cta","offer","terms")],
+                     budget=spec.get("pricingSnapshot"))
     q = """SELECT j.id,j.created,j.state,j.cost,l.delta AS debit
            FROM job j LEFT JOIN ledger l ON l.tenant=j.tenant AND l.job=j.id WHERE j.tenant=?"""
     job = c.execute(
@@ -97,6 +106,7 @@ def version_info(c, tenant, work, number):
         (tenant, work, number),
     ).fetchone()
     info = {
+        "_proof": proof,
         "version": number,
         "role": "first" if number == 1 else "revision",
         "credits": None,
@@ -158,6 +168,11 @@ def normalized_answer(value, slots):
         ):
             raise ValueError("请用 1–1200 字记录退稿原因。")
         clean[slot] = {"publish": item["publish"], "reason": reason.strip()}
+        minutes = item.get("editMinutes")
+        if minutes is not None:
+            if type(minutes) not in (int, float) or not 0 <= minutes <= 1000000:
+                raise ValueError("请填写有效的单版改稿分钟数。")
+            clean[slot]["editMinutes"] = minutes
     preference = value.get("preference")
     if len(slots) == 1:
         if preference is not None:
@@ -196,10 +211,21 @@ def reveal_case(c, row, answer, submitted):
         ):
             evidence = "changed_facts"
     first_rating = answer["ratings"].get(first, {})
+    proof = {s: version.pop("_proof") for s, version in versions.items()}
+    comparison = None
+    if revision and row["kind"] == "video":
+        reason = film_evidence.comparison(proof[base], proof[revision], changes)
+        if not reason and any(v["credits"] is None or v["credits"] != proof[s]["budget"].get("cost")
+                              for s,v in versions.items()):
+            reason = "积分流水与预算未核齐"
+        comparison = {"eligible": not reason and row["source"] == "merchant",
+                      "reason": reason or ("演示评审" if row["source"] == "demo" else ""),
+                      "styles": {s: p["style"] for s,p in proof.items() if p}}
     for version in versions.values():
         version.pop("facts")
     return {
         **answer,
+        "endingComparison": comparison,
         "baseSlot": base,
         "firstDraftSlot": first,
         "revisionSlot": revision,
@@ -356,6 +382,8 @@ def register(app, services):
             or source not in ("merchant", "demo")
         ):
             raise ValueError("请选择有效的简报和评审来源。")
+        if usage_source(t) != "merchant":
+            source = "demo"
         if not isinstance(work_id, str) or not work_id:
             raise ValueError("请选择已交付的作品。")
         with db(True) as c:

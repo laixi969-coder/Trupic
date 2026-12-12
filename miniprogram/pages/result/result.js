@@ -1,5 +1,5 @@
+const uptake = require("../../lib/content-use");
 const api = require("../../lib/api");
-const { saveToAlbum } = require("../../lib/album");
 Page({
   data: {
     state: "loading",
@@ -191,9 +191,8 @@ Page({
   },
   copy() {
     const v = this.data.version;
-    wx.setClipboardData({
-      data: [this.data.isMoment ? "" : v.title, v.body, v.cta].filter(Boolean).join("\n\n"),
-    });
+    return uptake.copy([this.data.isMoment ? "" : v.title, v.body, v.cta].filter(Boolean).join("\n\n"),
+      { work: this.id, version: v.n });
   },
   copyPosterPrompt() {
     wx.setClipboardData({ data: this.data.version.fullPosterPrompt });
@@ -203,8 +202,10 @@ Page({
     this.setData({ busy: true });
     try {
       const version = this.data.version;
-      const path = await api.download(event?.currentTarget?.dataset?.titleLayer ? version.titleLayer : event?.currentTarget?.dataset?.model ? version.modelPoster : version.download);
-      wx.showToast({ title: await saveToAlbum(path, this.data.work.kind === "video"), icon: "none" });
+      const path = () => api.download(event?.currentTarget?.dataset?.titleLayer ? version.titleLayer : event?.currentTarget?.dataset?.model ? version.modelPoster : version.download);
+      const title = await uptake.save({ work: this.id, version: version.n }, path,
+        this.data.work.kind === "video", () => this.visible !== false);
+      if (this.visible !== false && title) wx.showToast({ title, icon: "none" });
     } catch (e) {
       api.message(e);
     } finally {

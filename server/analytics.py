@@ -452,6 +452,23 @@ def models(c, a):
 
 def delivery(c, a):
     data = {}
+    # UTC Monday. End-of-week clicks resolved next week belong to the result week.
+    data["weeklyUse"] = rows(c, """
+        SELECT date(updated,'weekday 0','-6 days') week, COUNT(*) attempts,
+        COUNT(DISTINCT CASE WHEN outcome='success' THEN tenant END) merchants,
+        COUNT(DISTINCT CASE WHEN outcome='success'
+            THEN tenant || ':' || CASE WHEN kind='package' THEN 'package' WHEN entry IN ('task','work','creation','plan') THEN 'work' ELSE entry END
+                 || ':' || target END) results,
+        SUM(outcome='success') successes, SUM(outcome='failed') failed,
+        SUM(outcome='cancelled') cancelled, SUM(outcome='denied') denied,
+        SUM(outcome IN ('click','unknown')) unresolved
+        FROM content_use WHERE updated>=:s AND updated<:e AND source='merchant'
+        GROUP BY week ORDER BY week DESC""", a)
+    data["useBreakdown"] = rows(c, """
+        SELECT surface,entry,kind,action,source,
+        CASE WHEN outcome='click' THEN 'unknown' ELSE outcome END result, COUNT(*) attempts
+        FROM content_use WHERE updated>=:s AND updated<:e
+        GROUP BY surface,entry,kind,action,source,result ORDER BY attempts DESC""", a)
     data["kinds"] = rows(
         c,
         """SELECT json_extract(j.spec,'$.kind') kind,COUNT(*) submitted,
@@ -471,7 +488,7 @@ def delivery(c, a):
     data["blind"] = operating_metrics.blind_summary(
         rows(
             c,
-            """SELECT rowid sequence,work,result,submitted
+            """SELECT rowid sequence,work,result,submitted,brief
         FROM merchant_blind_review WHERE source='merchant' AND submitted>=:s AND submitted<:e""",
             a,
         )

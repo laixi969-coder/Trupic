@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TruPic · 首次答客观察</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:24px 16px 64px;max-width:890px;background:#f4f6f2;color:#142e29;font:16px/1.65 system-ui,sans-serif}header{border-bottom:1px solid #b9ccc4;padding-bottom:14px}h1{font-size:28px;line-height:1.25;margin:6px 0 14px}h2{font-size:18px;margin:0}small{color:#47675a}p{margin:8px 0}strong{color:#08594c}section{background:white;border:1px solid #d8e1db;padding:18px;border-radius:16px;margin:16px 0}button,select,input{font:inherit;min-height:44px;border:1px solid #a3b7ad;border-radius:9px;color:inherit;background:white;padding:7px 10px;max-width:100%}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button.start,#export{background:#075949;color:white;border-color:#075949}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #efa03e}article{display:flex;align-items:center;flex-wrap:wrap;gap:8px;border-top:1px solid #e4ece7;padding:12px 0}article b{width:30px}output{font-variant-numeric:tabular-nums;color:#086154;font-weight:600}label{display:flex;gap:6px;align-items:center}input[type=checkbox]{width:20px;min-height:20px}footer{padding:12px 0}#decision{font-weight:bold}summary{cursor:pointer}button.reset{border:none;color:#567268}article output{min-width:75px}section>output{display:block;margin:8px 0}
+</style>
+<header>
+<small>TruPic　/　U01　·　观察员记录</small>
+<h1>首次答客需要多久？</h1>
+<p>给 5 位没有 AI 使用经验的商家同一句任务。每人用独立的新工作空间，在微信真机操作，全程不提示入口。</p>
+<p><strong>“请找一条能回复顾客的话，并把它复制下来。”</strong></p>
+<details><summary>计时和复测方法</summary>
+<p>首页可操作时开始计时。看到复制成功反馈后点「已复制」。若放弃或无法继续，点「未完成」。每人只记最明显的一处停顿。复测使用同样的条件，换一组初次使用者。勾选观察到的异常。</p>
+<p>仅在本页内存记录匿名编号、秒数和观察选项。刷新会清空，离开前请导出。请勿记录顾客聊天原文。</p>
+</details>
+</header>
+<main></main>
+<footer><p id="decision" role="status"></p><button id="export">导出匿名记录</button></footer>
+<script>
+const steps = ["没有明显停顿", "选行业或跳过", "找答客入口", "选问题或输入", "等回复", "找复制按钮", "复制失败", "其他"];
+const rounds = ["首次观察", "改动一处后复测"].map((title,i) => {
+  const section = document.createElement("section");
+  document.querySelector("main").append(section);
+  section.innerHTML = '<h2>'+title+'</h2><output aria-live="polite"></output>';
+  const rows = Array.from({length:5}, (_,n) => {
+    const el = document.createElement("article");
+    const id = (i ? "B" : "A")+(n+1);
+    el.innerHTML = '<b>'+id+'</b><output>待开始</output><button class="start">开始</button><button disabled>已复制</button><button disabled>未完成</button><select aria-label="'+id+' 停顿位置"><option value="">选择停顿位置</option>'+
+      steps.map(s=>'<option>'+s+'</option>').join('')+'</select><button class="reset">重置</button>';
+    section.append(el);
+    const [start,pass,fail,reset]=el.querySelectorAll("button"), time=el.querySelector("output"), step=el.querySelector("select");
+    const row = {id, seconds:null, completed:null, step:""};
+    let since, timer;
+    start.onclick = () => {
+      since=performance.now();
+      start.disabled=true;
+      pass.disabled=fail.disabled=false;
+      time.textContent="计时中";
+      timer=setInterval(()=>time.textContent=((performance.now()-since)/1000).toFixed(1)+" 秒",100);
+    };
+    function stop(ok) {
+      clearInterval(timer);
+      row.seconds=Math.ceil(performance.now()-since)/1000;
+      row.completed=ok;
+      time.textContent=(ok?"":"未完成 · ")+row.seconds+" 秒";
+      pass.disabled=fail.disabled=true;
+      update();
+    }
+    pass.onclick=()=>stop(true);
+    fail.onclick=()=>stop(false);
+    step.onchange=()=>{row.step=step.value;update()};
+    reset.onclick=()=>{
+      if (start.disabled && !confirm("清除 "+id+" 的记录并重新计时？")) return;
+      clearInterval(timer);
+      start.disabled=false;
+      pass.disabled=fail.disabled=true;
+      time.textContent="待开始";
+      step.value="";
+      Object.assign(row,{seconds:null,completed:null,step:""});
+      update();
+    };
+    return row;
+  });
+  section.insertAdjacentHTML("beforeend",'<label><input type="checkbox">出现误触计费</label><label><input type="checkbox">大字模式遮挡主操作</label>');
+  section.querySelectorAll("input").forEach(el=>el.onchange=update);
+  return {section,title,rows};
+});
+function summarize({section,title,rows}) {
+  const [charge,blocked]=Array.from(section.querySelectorAll("input"),el=>el.checked);
+  const done=rows.filter(r=>r.completed!==null), failed=done.filter(r=>!r.completed).length;
+  const complete=done.length===5 && done.every(r=>r.step && (r.completed || r.step!==steps[0]));
+  const median=complete && !failed ? done.map(r=>r.seconds).sort((a,b)=>a-b)[2] : null;
+  const top=steps.slice(1).map(s=>[s,done.filter(r=>r.step===s).length]).sort((a,b)=>b[1]-a[1]);
+  const priority=complete && top[0][1] ? top.filter(x=>x[1]===top[0][1]).map(x=>x[0]).join("、") : "";
+  section.querySelector("output").textContent=done.length+"/5 已记录 · "+failed+" 人未完成"+
+    (median!==null?" · 中位数 "+median+" 秒"+(median<=30?"，达到时间目标":"，超过 30 秒"):" · 暂无法判定达标")+
+    (priority?" · 最常停在"+priority:"")+(done.length===5&&!complete?" · 请补全停顿位置":"");
+  return {title,rows,charge,blocked,failed,complete,median,priority};
+}
+function update() {
+  const [a,b]=rounds.map(summarize);
+  document.getElementById("decision").textContent= b.charge||b.blocked||(a.complete&&b.failed>a.failed)
+   ? "停止放量，恢复原入口并复核异常。"
+   : a.charge||a.blocked ? "先处理原入口的计费或遮挡问题，再复测。"
+   : !a.complete ? "完成首次观察后，再选择一处改动。"
+   : !b.complete ? "保留首次记录，等待复测。"
+   : b.median!==null&&b.median<=30 ? "复测达到时间目标，保留两轮记录。" : "复测未达标，核对未完成和停顿位置。";
+  return [a,b];
+}
+document.getElementById("export").onclick=()=>{
+  const data=update(), link=document.createElement("a");
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+  link.download="TruPic-U01.json";
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+update();
+</script>
+</html>

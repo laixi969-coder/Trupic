@@ -1,3 +1,4 @@
+import { saveContent, workTarget } from "./contentUse.js";
 import CopyChoices from "./CopyChoices.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { api, Modal } from "./ui.jsx";
@@ -400,7 +401,7 @@ export default function ProductBundle({
               {pack.skillName || "商品上新"} · {pack.title}
             </h2>
             {pack.complete ? (
-              <a className="primary" href={pack.download} download>
+              <a className="primary" href={pack.download} download onClick={e => saveContent(e, { batch: pack.id, entry: "bundle" })}>
                 整套下载 ZIP
               </a>
             ) : (
@@ -430,7 +431,7 @@ export default function ProductBundle({
                 <p>{states[item.state]}</p>
                 {item.error && <p role="alert">{item.error}</p>}
                 {item.download && (
-                  <a href={item.download} download>
+                  <a href={item.download} download onClick={e => saveContent(e, workTarget(item, "creation"))}>
                     下载此项
                   </a>
                 )}
@@ -455,7 +456,7 @@ export default function ProductBundle({
           ) : (
             <img className="bundle-zoom" src={zoom.preview} alt={zoom.label} />
           )}
-          <a href={zoom.download} download>
+          <a href={zoom.download} download onClick={e => saveContent(e, workTarget(zoom, "creation"))}>
             下载此项
           </a>
         </Modal>

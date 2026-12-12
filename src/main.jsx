@@ -1,3 +1,4 @@
+import { copyContent, saveContent } from "./contentUse.js";
 import { ActivityGuide } from "./ActivityGuide.jsx";
 import CopyChoices from "./CopyChoices.jsx";
 import React, { useState, useEffect, useRef } from "react";
@@ -54,7 +55,6 @@ import {
   formats,
   imageUrl,
   dateText,
-  copyText,
 } from "./ui.jsx";
 import { RatioPicker } from "./CreationSpecs.jsx";
 import IndustryPicker from "./IndustryPicker.jsx";
@@ -1032,17 +1032,17 @@ function App() {
                 >
                   <div className="result-downloads">
                     {versionData.openDesignSource && (
-                      <a className="secondary" href={versionData.openDesignSource} download>
+                      <a className="secondary" href={versionData.openDesignSource} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>
                         下载 Open Design 剪辑工程
                       </a>
                     )}
-                    {versionData.editSource && <a className="secondary" href={versionData.editSource} download>下载剪辑素材包</a>}
-                    {versionData.subtitles && <a className="secondary" href={versionData.subtitles} download>下载口播字幕</a>}
-                    {versionData.titleLayer && <a className="secondary" href={versionData.titleLayer} download>下载透明标题 PNG</a>}
+                    {versionData.editSource && <a className="secondary" href={versionData.editSource} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>下载剪辑素材包</a>}
+                    {versionData.subtitles && <a className="secondary" href={versionData.subtitles} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>下载口播字幕</a>}
+                    {versionData.titleLayer && <a className="secondary" href={versionData.titleLayer} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>下载透明标题 PNG</a>}
                     {versionData.titleArtReview && <p>{versionData.titleArtReview.reason}</p>}
-                    {versionData.designSource && <a className="secondary" href={versionData.designSource} download>下载分层 SVG</a>}
-                    {versionData.modelPoster && <a className="secondary" href={versionData.modelPoster} download>下载模型创意稿</a>}
-                    <a className="primary" href={versionData.download} download>
+                    {versionData.designSource && <a className="secondary" href={versionData.designSource} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>下载分层 SVG</a>}
+                    {versionData.modelPoster && <a className="secondary" href={versionData.modelPoster} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>下载模型创意稿</a>}
+                    <a className="primary" href={versionData.download} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>
                       <Download size={16} />
                       下载{formats[work.kind].name}
                     </a>
@@ -1124,12 +1124,12 @@ function App() {
                             className="toolbtn"
                           onClick={() =>
                             run("copy", async () => {
-                              if (!(await copyText(
+                              if (!(await copyContent(
                                 [
                                   versionData.title,
                                   versionData.body,
                                   versionData.cta,
-                                ].join("\n\n"),
+                                ].join("\n\n"), { work: work.id, version: versionData.n },
                               )))
                                 throw new Error("复制未成功，请长按文案手动复制。");
                               tip("文案已复制");

@@ -409,7 +409,7 @@ def register(app, services):
                                 spoken=proof["spoken"], post=proof["post"], subtitles=proof["srt"],
                                 burned=" ".join(line["text"] for cue in proof["burnedCaptions"] for line in cue["readback"]))
             items.append({**item, "stage":job["stage"], "cost":job["cost"], "promptEngine":spec["plan"].get("promptBrief", {}).get("engine"),
-                          "offerReadback": readback,
+                          "offerReadback": readback, "version":job["version"],
                           "titleLayer": base + "/title-layer" if done and cp.get("titleArtReview") and (DATA / row["tenant"] / "works" / job["work"] / str(job["version"]) / "title-layer.png").is_file() else None,
                           "titleArtReview": cp.get("titleArtReview") if done else None,
                           "modelPoster": base + "/model-poster" if done and cp.get("modelPosterEngine") else None,

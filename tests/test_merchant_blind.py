@@ -344,3 +344,44 @@ class MerchantBlindTests(TestCase):
         self.assertIsNone(first["requestToDeliverySeconds"])
         self.assertIsNone(result["versions"][result["revisionSlot"]]["credits"])
         self.assertEqual(self.summary()["excludedFactChanged"], 1)
+
+    def test_demo_workspace_cannot_enter_production_report(self):
+        with patch.dict("os.environ", TRUPIC_DEMO_WORKSPACES=self.tenant):
+            self.assertEqual(self.create(1)["source"], "demo")
+        self.assertEqual(self.summary()["issued"], 0)
+
+    def test_verified_ending_pairs_only_and_no_raw_reason_in_reporting(self):
+        from server import film_evidence
+
+        self.add_version(2, "19.90")
+        self.add_version(3, "19.90")
+        with studio.db(True) as c:
+            for n, style in [(2, "warm"), (3, "bright")]:
+                row = c.execute("SELECT spec FROM version WHERE work=? AND n=?", (self.work, n)).fetchone()
+                spec = json.loads(row["spec"])
+                spec.update(asset="same", pricingSnapshot=dict(cost=1, version=1, item="revision"),
+                            filmEvidence=dict(style=style, locked="fixed", ending=style))
+                c.execute("UPDATE version SET spec=? WHERE work=? AND n=?", (studio.dump(spec), self.work, n))
+
+        for source in ["demo", "merchant"]:
+            case = post(self.c, "agent/blind-reviews", briefId="food-01", work=self.work,
+                        baseVersion=2, revisionVersion=3, source=source).json
+            self.assertNotIn("bright", str(case))
+            ratings = {"A": {"publish": True, "editMinutes": 0},
+                       "B": {"publish": False, "reason": "口播不自然，私有意见", "editMinutes": 3}}
+            self.assertEqual(self.vote(case, ratings={**ratings, "A": {"publish": True, "editMinutes": -1}}, preference="A").status_code, 400)
+            result = self.vote(case, ratings=ratings, preference="A").json["reveal"]
+            self.assertEqual(result["endingComparison"]["eligible"], source == "merchant")
+        stats = self.summary()
+        self.assertEqual(stats["pairedWorks"], 1)
+        self.assertEqual(stats["rejections"], [dict(sector="food", reason="口播不自然", count=1)])
+        self.assertNotIn("私有意见", str(stats))
+        self.assertEqual(sum(x["credits"] for x in stats["endingStyles"]), 2)
+        self.assertEqual(sum(x["minutes"] for x in stats["endingStyles"]), 3)
+        self.assertEqual(sum(x["timed"] for x in stats["endingStyles"]), 2)
+        base = dict(asset="same", facts="same", budget={"cost":1}, locked="fixed", copy="same", style="warm", ending="old")
+        other = dict(base, style="bright", ending="new")
+        self.assertFalse(film_evidence.comparison(base, other, []))
+        for key in ["asset", "facts", "budget", "locked", "copy"]:
+            self.assertTrue(film_evidence.comparison(base, {**other, key:None}, []))
+        self.assertTrue(film_evidence.comparison(base, other, ["price"]))

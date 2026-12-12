@@ -26,10 +26,14 @@ function ReviewResults({ reveal }) {
         ? <>作品 {reveal.firstDraftSlot} 是首稿，你选了<strong>{reveal.firstDraftPublish ? "可以直接发" : "需要修改"}</strong>。</>
         : <>本次比较两个已修改的版本。</>}
     </p>
+    {reveal.endingComparison && <p>{reveal.endingComparison.eligible ?
+      "已核对原图、事实、画面、前段声音和积分，计入片尾读法对照。" :
+      reveal.endingComparison.reason + "，不计入片尾读法对照。"}</p>}
     {reveal.firstDraftReason && <p>首稿退回原因　{reveal.firstDraftReason}</p>}
     <div className="br-result-grid">{Object.entries(reveal.versions).map(([slot, v]) => <article key={slot}>
       <h3>作品 {slot} · {v.role === "first" ? "首稿" : slot === reveal.baseSlot ? "对照版" : "修改稿"} <small>v{v.version}</small></h3>
       <p>{reveal.ratings[slot].publish ? "可以直接发" : "需要修改"} {reveal.ratings[slot].reason}</p>
+      {reveal.ratings[slot].editMinutes != null && <p>这版改稿用时 {reveal.ratings[slot].editMinutes} 分钟</p>}
       <dl><dt>本次制作实际扣分</dt><dd>{v.credits == null ? "暂无流水" : v.credits + " 积分"}</dd>
         {v.visualEngine && <><dt>画面制作方式</dt><dd>{v.visualEngine}</dd></>}
         {v.modelCharge && <><dt>模型实际费用</dt><dd>{v.modelCharge.amount} {v.modelCharge.currency}</dd></>}
@@ -66,7 +70,7 @@ export function ReviewBallot({ review, onAnswer, submitting = false, error = "" 
     e.preventDefault();
     if (!allRated || (pair && !preference) || submitting) return;
     const answers = Object.fromEntries(review.options.map(({ slot }) => [slot,
-      { publish: ratings[slot].publish, reason: ratings[slot].publish ? "" : ratings[slot].reason.trim() }]));
+      { publish: ratings[slot].publish, editMinutes: ratings[slot].minutes ? Number(ratings[slot].minutes) : null, reason: ratings[slot].publish ? "" : ratings[slot].reason.trim() }]));
     onAnswer({ ratings: answers, preference: pair ? preference : null,
       merchantEditMinutes: pair && minutes !== "" ? Number(minutes) : null });
   }
@@ -93,6 +97,9 @@ export function ReviewBallot({ review, onAnswer, submitting = false, error = "" 
               <div className="br-tags">{reasons.map(r => <button type="button" disabled={submitting} key={r}
                 onClick={() => rate(slot, {reason:r})}>{r}</button>)}</div>
             </div>}
+            {pair && <label>这版改稿用时（分钟，可留空）
+              <input type="number" min="0" step="any" value={row.minutes || ""}
+                onChange={e => rate(slot, {minutes:e.target.value})} disabled={submitting} /></label>}
           </fieldset>}
         </section>;
       })}</div>
@@ -171,6 +178,7 @@ function ReviewIndex({preselected, onStart, onUse, submitting}) {
           {candidate.versions.map(n=><option key={n} value={n}>{n===1 ? "只评首稿" : "版本 " + n}</option>)}</select></label>}
         {earlier.length > 0 && <label>对照版本<select value={base} onChange={e=>setChosenBase(Number(e.target.value))}>
           {earlier.map(n=><option key={n} value={n}>{n===1 ? "版本 1（首稿）" : "版本 " + n}</option>)}</select></label>}
+        {candidate?.kind === "video" && earlier.length > 0 && <p>想比较片尾读法，请选择同一原图、台词和预算的两版。提交后会显示是否符合对照条件。</p>}
         <button className="br-primary" disabled={submitting || !brief || !work || !version}
           onClick={()=>onStart({briefId:brief.id,work,baseVersion:base,revisionVersion:version})}><Play size={16}/>进入匿名评审</button></>
           : <p>交付第一份作品后，就可以记录是否愿意直接发布。</p>}
@@ -179,6 +187,8 @@ function ReviewIndex({preselected, onStart, onUse, submitting}) {
         {data.summary && <p>已回应 {data.summary.answered} / {data.summary.issued} 次。符合统计条件的首稿中，{data.summary.firstDraftPublish} / {data.summary.firstDraftResponses} 份可直接发。</p>}
         {data.summary?.issued > 0 && <details><summary>按行业看回应与首稿采纳</summary>
           {Object.entries(data.summary.bySector).map(([key,s])=><p key={key}>{sectors[key]}　回应 {s.answered} / {s.issued} 次，首稿可直接发 {s.firstDraftPublish} / {s.firstDraftResponses} 份。</p>)}
+          <p>已核实的片尾读法对照共 {data.summary.pairedWorks} 组。</p>
+          {data.summary.rejections?.map(r => <p key={r.sector+r.reason}>{sectors[r.sector]} · {r.reason}　{r.count} 版</p>)}
           <p>活动条件变化的回顾评价和演示账户的答卷均单独记录。</p></details>}
         {data.reviews.length ? <ul>{data.reviews.map(r=><li key={r.id}><a href={"#blind-review/"+r.id}>{data.briefs.find(b=>b.id===r.briefId)?.title || r.briefId}
           <span>{r.source === "demo" ? "演示 · " : ""}{r.status==="submitted" ? "查看结果" : "继续盲评"}</span></a></li>)}</ul> : <p>尚无评审记录。</p>}

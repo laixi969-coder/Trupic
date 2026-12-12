@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { api } from "./ui.jsx";
+import { copyContent, saveContent } from "./contentUse.js";
+import { api, copyText } from "./ui.jsx";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -19,34 +20,6 @@ import {
   Sparkles,
   Volume2,
 } from "lucide-react";
-
-function safeCopy(text, tip) {
-  if (!text) return;
-  const fallback = () => {
-    const el = document.createElement("textarea");
-    el.value = text;
-    el.setAttribute("readonly", "");
-    el.style.position = "fixed";
-    el.style.opacity = "0";
-    document.body.appendChild(el);
-    el.select();
-    try {
-      document.execCommand("copy");
-      tip?.("已复制");
-    } catch {
-      tip?.("请长按文字复制");
-    }
-    document.body.removeChild(el);
-  };
-  if (navigator.clipboard?.writeText) {
-    navigator.clipboard
-      .writeText(text)
-      .then(() => tip?.("已复制"))
-      .catch(fallback);
-  } else {
-    fallback();
-  }
-}
 
 function cleanSpokenWeb(raw) {
   return String(raw || "")
@@ -141,15 +114,14 @@ const TWEAK_CHIPS = [
   { kind: "angle", label: "换一个角度", prompt: "换一个完全不同的角度重新给一版" },
 ];
 
-export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen, onSignal, tip, compact }) {
+export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen, tip, compact }) {
   const [copiedId, setCopiedId] = useState("");
   if (!recommendations?.length) return null;
   const [lead, ...rest] = recommendations;
   async function copyLead() {
     try {
-      await navigator.clipboard.writeText(lead.copyText);
+      if (!(await copyContent(lead.copyText, { token: lead.useToken }))) throw new Error();
       setCopiedId(lead.id);
-      onSignal?.("copy", lead.kind || lead.mode || "knowledge");
       tip?.("已复制");
       setTimeout(() => setCopiedId(id => id === lead.id ? "" : id), 1800);
     } catch {
@@ -407,7 +379,7 @@ export function ConsultCard({
   onConvert,
   onConfirmCampaign,
   onTweak,
-  onSignal,
+  seq,
   onSpeak,
   speakingKey,
   tip,
@@ -443,10 +415,7 @@ export function ConsultCard({
             ? "虚构情景示例"
             : "教顾客懂行";
 
-  const copyAndLog = (text, kind) => {
-    safeCopy(text, tip);
-    onSignal?.("copy", kind || mode);
-  };
+  const copyAndLog = text => copyContent(text, { seq }, tip);
 
   const triggerSpeak = (text, key) => {
     if (!text) return;
@@ -501,7 +470,7 @@ export function ConsultCard({
                   <button
                     type="button"
                     className="da-primary-btn da-compact-btn"
-                    onClick={() => copyAndLog(rep.text, "sales_coach")}
+                    onClick={() => copyAndLog(rep.text)}
                   >
                     <Copy size={14} /> 复制这句发微信
                   </button>
@@ -543,7 +512,7 @@ export function ConsultCard({
               <button
                 type="button"
                 className="da-primary-btn da-compact-btn"
-                onClick={() => copyAndLog(card.sayDirectly, "sales_coach")}
+                onClick={() => copyAndLog(card.sayDirectly)}
               >
                 <Copy size={14} /> 复制这句话
               </button>
@@ -614,7 +583,7 @@ export function ConsultCard({
               {(!hasPoints || postOpen) && <p className="da-say-text">{card.socialPost}</p>}
               <div className="da-inline-tools">
                 <button type="button" className="da-primary-btn da-compact-btn"
-                  onClick={() => copyAndLog(card.socialPost, "knowledge")}>
+                  onClick={() => copyAndLog(card.socialPost)}>
                   <Copy size={14} /> 复制配文
                 </button>
                 {hasPoints && <button type="button" className="da-ghost-btn da-compact-btn"
@@ -948,7 +917,7 @@ export function KnowledgeQuote({ turn, latest, busy, run, onResult }) {
   );
 }
 
-export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, onRestyle, onSignal, tip }) {
+export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, onRestyle, seq, tip }) {
   const [pageIdx, setPageIdx] = useState(0);
   if (!knowledgeCard) return null;
   const pages = Array.isArray(knowledgeCard.pages) && knowledgeCard.pages.length > 0 ? knowledgeCard.pages : null;
@@ -1037,19 +1006,18 @@ export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, 
               className="da-primary-btn"
               href={current.imageUrl}
               download
-              onClick={() => onSignal?.("download", "knowledge")}
+              onClick={e => saveContent(e, { seq })}
             >
               <Download size={14} /> {pages ? `保存第 ${current.index || 1} 张` : "保存图片"}
             </a>
-            {current.svgUrl && <a className="da-ghost-btn da-compact-btn" href={current.svgUrl} download>下载 SVG</a>}
-            {current.drawingUrl && <a className="da-ghost-btn da-compact-btn" href={current.drawingUrl} download>下载白板源稿</a>}
+            {current.svgUrl && <a className="da-ghost-btn da-compact-btn" href={current.svgUrl} download onClick={e => saveContent(e, { seq })}>下载 SVG</a>}
+            {current.drawingUrl && <a className="da-ghost-btn da-compact-btn" href={current.drawingUrl} download onClick={e => saveContent(e, { seq })}>下载白板源稿</a>}
             {knowledgeCard.socialPost && (
               <button
                 type="button"
                 className="da-ghost-btn da-compact-btn"
                 onClick={() => {
-                  safeCopy(knowledgeCard.socialPost, tip);
-                  onSignal?.("copy", "knowledge");
+                  copyContent(knowledgeCard.socialPost, { seq }, tip);
                 }}
               >
                 <Copy size={14} /> 复制配文
@@ -1225,7 +1193,7 @@ export function MaterialQuoteCard({ quoteData, busy, onProduce, onRestyle }) {
   );
 }
 
-export function MaterialResultCard({ material, onSignal }) {
+export function MaterialResultCard({ material, seq }) {
   const [showGuide, setShowGuide] = useState(false);
   if (!material) return null;
   const r = material.report || {};
@@ -1278,7 +1246,7 @@ export function MaterialResultCard({ material, onSignal }) {
               className="da-primary-btn"
               href={material.pdfUrl}
               download
-              onClick={() => onSignal?.("download", "material")}
+              onClick={e => saveContent(e, { seq })}
             >
               <Download size={14} /> 下载印刷 PDF
             </a>
@@ -1652,7 +1620,7 @@ export function QaCard({ message, busy, onAction, onOpenMemory, tip }) {
             <button
               type="button"
               className="da-qa-btn ghost"
-              onClick={() => safeCopy(message.text, tip)}
+              onClick={() => copyText(message.text).then(ok => tip?.(ok ? "已复制" : "请长按文字复制"))}
             >
               <Copy size={12} /> 复制
             </button>

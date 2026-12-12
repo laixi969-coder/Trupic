@@ -39,6 +39,46 @@ def agent_metrics(c):
     )
 
 
+def review_breakdown(rows):
+    """One rejection per sector and version. Only fixed categories leave the core."""
+    reasons = {}
+    styles = {}
+    seen = set()
+    pairs = set()
+    categories = ["活动信息不对", "商品看不清", "口播不自然", "卖点没讲清", "不像我们店的口吻"]
+    for row in sorted(rows, key=lambda r: (r["submitted"] or "", r["sequence"])):
+        if not row["submitted"] or "brief" not in row.keys():
+            continue
+        result = json.loads(row["result"])
+        if result.get("factChanges") or result["firstDraftEvidence"] == "changed_facts":
+            continue
+        sector = json.loads(row["brief"])["sector"]
+        comparison = result.get("endingComparison") or {}
+        controlled = comparison.get("eligible") and row["work"] not in pairs
+        if controlled:
+            pairs.add(row["work"])
+        for slot, rating in result.get("ratings", {}).items():
+            version = result["versions"][slot]
+            key = sector, row["work"], version["version"]
+            if key not in seen and not rating["publish"]:
+                reason = next((r for r in categories if r in rating["reason"]), "其他")
+                group = reasons.setdefault((sector, reason), dict(sector=sector, reason=reason, count=0))
+                group["count"] += 1
+            seen.add(key)
+            if not controlled:
+                continue
+            style = comparison["styles"][slot]
+            group = styles.setdefault((sector, style), dict(sector=sector, style=style, count=0,
+                accepted=0, minutes=0, timed=0, credits=0))
+            group["count"] += 1
+            group["accepted"] += int(rating["publish"])
+            group["credits"] += version["credits"]
+            if rating.get("editMinutes") is not None:
+                group["minutes"] += rating["editMinutes"]
+                group["timed"] += 1
+    return dict(rejections=list(reasons.values()), endingStyles=list(styles.values()), pairedWorks=len(pairs))
+
+
 def blind_summary(rows):
     selected = {}
     answered = excluded = 0
@@ -63,6 +103,7 @@ def blind_summary(rows):
             selected[row["work"]] = result
     accepted = sum(r["firstDraftPublish"] for r in selected.values())
     return {
+        **review_breakdown(rows),
         "issued": len(rows),
         "answered": answered,
         "firstDraftResponses": len(selected),

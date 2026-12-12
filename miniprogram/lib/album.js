@@ -19,6 +19,7 @@ async function saveToAlbum(path, video) {
     await call(method, { filePath: path });
     return "已保存到相册";
   } catch (failure) {
+    if (/cancel/i.test(failure?.errMsg || "")) throw new Error("已取消保存");
     if ((await authSetting()).authSetting[scope] !== false) {
       // Not a permission the merchant can grant here: still let the file be kept.
       if (wx.previewMedia && video) wx.previewMedia({ sources: [{ url: path, type: "video" }] });

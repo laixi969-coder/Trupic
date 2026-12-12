@@ -1,3 +1,4 @@
+import { copyContent, saveContent, workTarget } from "./contentUse.js";
 import React, { useState } from "react";
 import {
   BookOpen,
@@ -418,28 +419,28 @@ export default function AgentTask({
               )}
               <div className="agent-delivery-primary">
                 {i.download && (
-                  <a className="primary agent-dl-btn" href={i.download} download>
+                  <a className="primary agent-dl-btn" href={i.download} download onClick={e => saveContent(e, workTarget(i))}>
                     <Download size={16} />
                     {i.modelPoster ? "保存分层交付稿" : "保存成品"}
                   </a>
                 )}
                 {i.subtitles && (
-                  <a className="secondary agent-copy-btn" href={i.subtitles} download>
+                  <a className="secondary agent-copy-btn" href={i.subtitles} download onClick={e => saveContent(e, workTarget(i))}>
                     下载字幕
                   </a>
                 )}
-                {i.offerPoster && <a className="secondary agent-copy-btn" href={i.offerPoster} download>保存活动海报</a>}
-                {i.titleLayer && <a className="secondary agent-copy-btn" href={i.titleLayer} download>保存透明标题 PNG</a>}
+                {i.offerPoster && <a className="secondary agent-copy-btn" href={i.offerPoster} download onClick={e => saveContent(e, workTarget(i))}>保存活动海报</a>}
+                {i.titleLayer && <a className="secondary agent-copy-btn" href={i.titleLayer} download onClick={e => saveContent(e, workTarget(i))}>保存透明标题 PNG</a>}
                 {i.titleArtReview && <p>{i.titleArtReview.reason}</p>}
-                {i.modelPoster && <a className="secondary agent-copy-btn" href={i.modelPoster} download>保存模型创意稿</a>}
-                {i.post && <a className="secondary agent-copy-btn" href={i.post} download>保存发布配文</a>}
+                {i.modelPoster && <a className="secondary agent-copy-btn" href={i.modelPoster} download onClick={e => saveContent(e, workTarget(i))}>保存模型创意稿</a>}
+                {i.post && <a className="secondary agent-copy-btn" href={i.post} download onClick={e => saveContent(e, workTarget(i))}>保存发布配文</a>}
                 {i.text && (
                   <button
                     type="button"
                     className="secondary agent-copy-btn"
                     onClick={async () =>
                       tip(
-                        (await copyText(i.text))
+                        (await copyContent(i.text, workTarget(i)))
                           ? "文案已复制"
                           : "请长按文案复制",
                       )
@@ -513,7 +514,7 @@ export default function AgentTask({
         </div>
       ))}
       {t.download && (
-        <a className="secondary agent-bundle-dl" href={t.download} download>
+        <a className="secondary agent-bundle-dl" href={t.download} download onClick={e => saveContent(e, { batch: t.runId, entry: "creation" })}>
           <Download size={16} />
           打包下载整套成品
         </a>

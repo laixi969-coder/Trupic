@@ -65,6 +65,8 @@ app.start()
   const app = { globalData: {} };
   let pageDefinition;
   let clipboard = "";
+  const uses = [];
+  const toasts = [];
 
   const wx = {
     getAccountInfoSync: () => ({ miniProgram: { envVersion: "develop" } }),
@@ -75,7 +77,7 @@ app.start()
       clipboard = data;
       success && success();
     },
-    showToast: () => {},
+    showToast: ({ title }) => toasts.push(title),
     showModal: ({ success }) => success && success({ confirm: true }),
     navigateTo: () => {},
     switchTab: () => {},
@@ -105,6 +107,7 @@ app.start()
           headers,
           body: options.data && method !== "GET" ? JSON.stringify(options.data) : undefined,
         });
+        if (options.url.endsWith("/content-use")) uses.push({ ...options.data, status: res.status });
         const text = await res.text();
         let data = text;
         try {
@@ -220,7 +223,7 @@ app.start()
   assert.ok(kTurn.card.socialPost.length > 0 && kTurn.card.socialPost.length <= 68, kTurn.card.socialPost);
   agent.togglePost(click({ seq: kTurn.seq }));
   assert.equal(agent.data.openPosts[kTurn.seq], true);
-  agent.copy(click({ text: kTurn.card.socialPost, kind: "knowledge" }));
+  await agent.copy(click({ seq:kTurn.seq, text: kTurn.card.socialPost, kind: "knowledge" }));
   assert.equal(clipboard, kTurn.card.socialPost);
 
   // A quote survives a lost approval response. Replaying that card retrieves the same image.
@@ -239,6 +242,31 @@ app.start()
   await agent.decideKnowledgeImage(approve);
   const drawing = agent.data.turns.at(-1).knowledgeCard;
   assert.equal(drawing.pages.length, 3);
+  const seq = agent.data.turns.at(-1).seq;
+  const oldDownload = api.download;
+  api.download = async () => "/tmp/mock";
+  wx.saveImageToPhotosAlbum = o => o.fail({ errMsg: "deny" });
+  wx.getSetting = o => o.success({ authSetting: { "scope.writePhotosAlbum":false } });
+  wx.showModal = o => o.success({ confirm:false });
+  await agent.saveKnowledgeCard(click({ seq, url:drawing.pages[0].imageUrl }));
+  assert.match(agent.data.error, /未允许保存/);
+  assert.ok(!toasts.some(label => label.includes("已保存到相册")));
+  wx.saveImageToPhotosAlbum = o => o.success();
+  await agent.saveKnowledgeCard(click({ seq, url:drawing.pages[0].imageUrl }));
+  assert.equal(toasts.at(-1), "已保存到相册");
+  wx.shareFileMessage = o => o.fail({ errMsg:"shareFileMessage:fail cancel" });
+  await agent.shareDrawing(click({seq, url:drawing.pages[0].svgUrl, name:"sample.svg"}));
+  api.download = oldDownload;
+  const oldClipboard = wx.setClipboardData;
+  wx.setClipboardData = o => o.fail({errMsg:"failure"});
+  await agent.copy(click({seq:kTurn.seq, text:kTurn.card.socialPost}));
+  wx.setClipboardData = oldClipboard;
+  for (let n=0;n<50 && uses.length<10;n++) await delay(20);
+  assert.deepEqual(uses.filter(u => u.outcome !== "click").map(u=>u.outcome).sort(),
+    ["cancelled","denied","failed","success","success"]);
+  assert.equal(uses.length,10);
+  assert.ok(uses.every(u=>u.status===200 && !u.text && !u.url));
+  assert.equal(new Set(uses.map(u=>u.attempt)).size,5);
   await agent.decideKnowledgeImage(approve);
   assert.equal(agent.data.turns.at(-1).knowledgeCard.id, drawing.id);
   assert.equal((await api.request("state")).credits, balance - 4);
@@ -282,5 +310,37 @@ app.start()
   assert.ok(spoken.includes(pbTurn.card.highlight));
   assert.ok(spoken.includes(pbTurn.card.steps[0]));
 
+  const sales = agent.data.scenarios.find(s => s.id === "sales");
+  await agent.tapScenario(click({item:sales}));
+  await agent.tapConsultPick(click({item:sales.picks.find(p=>p.label==="网上更便宜") || sales.picks[0]}));
+  const reply = agent.data.turns.at(-1);
+  assert.ok(reply.card.sayDirectly);
+  await agent.copy(click({seq:reply.seq,text:reply.card.sayDirectly}));
+  assert.equal(clipboard,reply.card.sayDirectly);
+  assert.equal((await api.request("state")).credits, balance-4);
   agent.onHide();
+
+  // Exercise the native ballot controls separately from the server-side eligibility tests.
+  const ballot = page("blind");
+  ballot.setData({ review:{id:"fixture"}, samples:["A","B"].map(slot=>({slot,reason:""})) });
+  ballot.rate(click({slot:"A",answer:"yes"}));
+  ballot.rate(click({slot:"B",answer:"no"}));
+  assert.equal(ballot.data.readyToSubmit,false);
+  ballot.reason({...click({slot:"B"}),detail:{value:"口播不自然"}});
+  ballot.slotMinutes({...click({slot:"A"}),detail:{value:"0"}});
+  ballot.slotMinutes({...click({slot:"B"}),detail:{value:"2.5"}});
+  ballot.choose(click({key:"A"}));
+  assert.equal(ballot.data.readyToSubmit,true);
+  const request = api.request;
+  api.request = async (path,method,answer) => {
+    assert.equal(path,"agent/blind-reviews/fixture/answer");
+    assert.equal(method,"POST");
+    return {reveal:{...answer, versions:{A:{version:2},B:{version:3}},baseSlot:"A",
+      endingComparison:{eligible:true}}};
+  };
+  await ballot.submit();
+  api.request = request;
+  assert.equal(ballot.data.shown[0].minutes,0);
+  assert.equal(ballot.data.shown[1].minutes,2.5);
+  assert.equal(ballot.data.shown[1].reason,"口播不自然");
 });
