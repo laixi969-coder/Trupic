@@ -1,6 +1,6 @@
 # 响指出片（Trupic）商家日常经营助理｜PRD V5.1 执行版
 
-- **文档定位**：面向产品、运营与 AI Coding Agent 的单一真相源（Single Source of Truth），在当前已验证的 **V4.0 代码基线**之上定义 V5 演进规格。
+- **文档定位**　本文保留基于 V4.0 的 V5 演进规格和 C 系列验收用例。当前产品范围、计费与接口差异、升级建议请先看 [TruPic 产品总 PRD](../PRD.md)。
 - **版本日期**：2026-11-30
 - **适用范围**：手机优先响应式 Web（`src/`）、原生微信小程序（`miniprogram/`）、Flask 后端与后台管理（`server/`）、代理与商业体系、AI 创作与经营引擎。
 - **继承原则**：本项目为存量系统演进，**绝不推倒重建**。现有已通过验收的 V1–V4 核心能力（148 项后端回归、小程序 11 页与语音通话、通用积分账本、代理裂变、模型平台、Skill 灰度与回退、海报/视频成片与局部修改、四层记忆）完整保留，详见 [ARCHITECTURE.md](../ARCHITECTURE.md)、[INVENTORY.md](../INVENTORY.md)、[MIGRATION_MATRIX.md](../MIGRATION_MATRIX.md) 与 [PRD-验收进度.md](../PRD-验收进度.md)。

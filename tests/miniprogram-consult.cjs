@@ -145,7 +145,9 @@ test("小程序「教顾客懂行」配文精简与「门店玩法」大白话�
     return mod.exports;
   }
 
-  storage.set("trupic.base", origin);
+  modules.set(join(root, "miniprogram/config.js"), {
+    exports: { development: origin, production: "" },
+  });
   function page(name) {
     pageDefinition = null;
     const abs = join(root, "miniprogram/pages", name, name + ".js");
