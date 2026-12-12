@@ -97,6 +97,20 @@ quotes = URLSafeTimedSerializer(app.config["SECRET_KEY"], salt="trupic-creative-
 COST = {key: pricing.DEFAULT[key] for key in pricing.KINDS}
 LABEL = {"copy": "推广文案", "poster": "营销海报", "video": "宣传短片"}
 ADMIN = os.getenv("TRUPIC_ADMIN_KEY") or secret("admin.key")
+
+
+def read_admin_email():
+    try:
+        email = (DATA / "admin.email").read_text(encoding="utf-8").strip().lower()
+    except FileNotFoundError:
+        return ""
+    if (len(email) > 254 or email.count("@") != 1 or email.startswith("@")
+            or email.endswith("@") or any(ch.isspace() for ch in email)):
+        raise RuntimeError("admin.email 需要填写一个有效的超级管理员邮箱。")
+    return email
+
+
+ADMIN_EMAIL = read_admin_email()
 init()
 with db(True) as c:
     c.execute("CREATE TABLE IF NOT EXISTS admin_auth (id INTEGER PRIMARY KEY CHECK(id=1), password_hash TEXT NOT NULL)")
@@ -174,7 +188,9 @@ def admin_credential(c):
 
 
 def admin_token(credential):
-    return hmac.new(app.config["SECRET_KEY"].encode(), credential.encode(), hashlib.sha256).hexdigest()
+    # Changing the configured account also revokes previously issued sessions.
+    identity = ADMIN_EMAIL + "\0" + credential if ADMIN_EMAIL else credential
+    return hmac.new(app.config["SECRET_KEY"].encode(), identity.encode(), hashlib.sha256).hexdigest()
 
 
 def admin_matches(password, credential, hashed):
@@ -606,7 +622,8 @@ def staff_session():
     with db() as c:
         superuser = is_admin(c)
         role = "superuser" if superuser else staff.role(c)
-        return jsonify(authenticated=bool(role), superuser=superuser, role=role)
+        return jsonify(authenticated=bool(role), superuser=superuser, role=role,
+                       adminEmailRequired=bool(ADMIN_EMAIL))
 
 
 @app.post("/api/admin/login")
@@ -626,9 +643,11 @@ def staff_login():
             actor, role = row["id"], row["role"]
         else:
             credential, hashed = admin_credential(c)
-            if not admin_matches(password, credential, hashed):
+            email = values.get("email", "")
+            if (not isinstance(email, str) or email.strip().lower() != ADMIN_EMAIL
+                    or not admin_matches(password, credential, hashed)):
                 fail_signin(key)
-                abort(403, description="管理密码不正确。")
+                abort(403, description="管理员邮箱或管理密码不正确。" if ADMIN_EMAIL else "管理密码不正确。")
             actor, role = "superadmin", "superuser"
         audit(c, actor, "管理登录", "")
         SIGNIN_FAILURES.pop(key, None)
@@ -636,7 +655,8 @@ def staff_login():
     session["tenant"] = actor
     if role == "superuser":
         session["admin"] = admin_token(credential)
-    return jsonify(authenticated=True, role=role, superuser=role == "superuser")
+    return jsonify(authenticated=True, role=role, superuser=role == "superuser",
+                   adminEmailRequired=bool(ADMIN_EMAIL))
 
 
 @app.post("/api/admin/logout")

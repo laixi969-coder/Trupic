@@ -50,7 +50,7 @@ function Console() {
     setPending(true);
     try {
       await api("/admin/logout", "POST", {});
-      setSession({ authenticated: false });
+      setSession({ authenticated: false, adminEmailRequired: session.adminEmailRequired });
       setError("");
       setNotice("");
     } catch (e) {
@@ -71,6 +71,9 @@ function Console() {
       }}>{name}</button>)}</div>
     <form key={String(staff)} onSubmit={signIn}>
       {staff && <label className="field">员工账号<input autoComplete="username" name="login" required /></label>}
+      {!staff && session.adminEmailRequired && <label className="field">管理员邮箱
+        <input type="email" autoComplete="username" name="email" maxLength={254} required />
+      </label>}
       <label className="field">{staff ? "账号密码" : "管理密码"}<input name="password" type="password"
         autoComplete="current-password" required /></label>
       {error && <p role="alert" className="error">{error}</p>}

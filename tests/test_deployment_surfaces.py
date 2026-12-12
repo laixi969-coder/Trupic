@@ -88,6 +88,38 @@ class SurfaceTests(TestCase):
             with patch.object(studio.time, "monotonic", return_value=studio.time.monotonic() + 601):
                 self.assertEqual(login(password=studio.ADMIN), 200)
 
+    def test_superuser_email_is_private_and_required_even_for_the_existing_password(self):
+        endpoint = "/api/admin/login"
+        password = {"password": studio.ADMIN}
+        self.assertTrue(self.admin.post(endpoint, json=password).json["superuser"])
+        email = "owner@example.com"
+        merchant = {"login": email, "password": "merchant-password"}
+        self.assertEqual(self.merchant.post("/api/account/register", json=merchant).status_code, 200)
+        with patch.object(studio, "ADMIN_EMAIL", email), patch.dict(studio.SIGNIN_FAILURES, clear=True):
+            session = self.admin.get("/api/admin/session").json
+            self.assertFalse(session["authenticated"])
+            self.assertTrue(session["adminEmailRequired"])
+            self.assertNotIn(email, str(session))
+            for data in (password, dict(password, email="other@example.com"), merchant,
+                         {"email": email, "password": merchant["password"]}):
+                self.assertEqual(self.admin.post(endpoint, json=data).status_code, 403)
+            logged = self.admin.post(endpoint, json=dict(password, email=" Owner@Example.COM "))
+            self.assertTrue(logged.json["superuser"])
+            self.assertTrue(self.admin.get("/api/admin/session").json["superuser"])
+            self.assertFalse(self.merchant.get("/api/state").json["admin"])
+        self.assertFalse(self.admin.get("/api/admin/session").json["authenticated"])
+
+    def test_invalid_email_configuration_does_not_enable_password_only_login(self):
+        with TemporaryDirectory() as tmp, patch.object(studio, "DATA", Path(tmp)):
+            self.assertEqual(studio.read_admin_email(), "")
+            path = Path(tmp, "admin.email")
+            for value in ("", "owner", "a@example.com\nb@example.com"):
+                path.write_text(value)
+                with self.assertRaises(RuntimeError):
+                    studio.read_admin_email()
+            path.write_text("Owner@Example.com\n")
+            self.assertEqual(studio.read_admin_email(), "owner@example.com")
+
     def test_superuser_login_is_independent_and_does_not_create_a_merchant(self):
         self.assertEqual(self.merchant.post("/api/admin/login", json={}).status_code, 404)
         self.assertEqual(self.merchant.post("/api/account/admin", json={}).status_code, 404)
