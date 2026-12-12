@@ -235,6 +235,16 @@ class IllustratedMaterialTests(TestCase):
                 "温度是关键：冰镇到4-6度最佳，太温苦味重，太冰冻牙又麻木。",
             ],
         }
+        def approved(**params):
+            before_quote = self.client.get("/api/state").json["credits"]
+            result = self.call("agent/consult/convert", requestKey=uuid.uuid4().hex, **params)
+            self.assertEqual(result["credits"], before_quote)
+            self.assertNotIn("knowledgeCard", result)
+            q = result["quote"]
+            self.assertEqual(q["cost"], 4)
+            return self.call(f"agent/knowledge-images/{q['id']}/approve", quoteId=q["quoteId"],
+                             requestKey=q["requestKey"], confirmedCost=q["cost"])
+
         with patch.object(knowledge_model_art, "active_image_route", return_value=fake_route):
             actions = daily_assistant.convert_actions_for("knowledge", "store_owner", {"copy": 0, "poster": 4, "video": 12})
             by_kind = {a["kind"]: a for a in actions}
@@ -251,8 +261,7 @@ class IllustratedMaterialTests(TestCase):
 
             before = self.client.get("/api/state").json["credits"]
             with patch.object(model_poster, "render_draft", fake_render_draft):
-                res = self.call(
-                    "agent/consult/convert",
+                res = approved(
                     card=card,
                     targetKind="story_comic",
                     conversation=self.cid,
@@ -276,8 +285,7 @@ class IllustratedMaterialTests(TestCase):
             prompts.clear()
             before_series = self.client.get("/api/state").json["credits"]
             with patch.object(model_poster, "render_draft", fake_render_draft):
-                ser_res = self.call(
-                    "agent/consult/convert",
+                ser_res = approved(
                     card=card,
                     targetKind="story_series",
                     conversation=self.cid,
@@ -297,20 +305,17 @@ class IllustratedMaterialTests(TestCase):
             # and opt-in "photo" (清新生活感) strictly enforces clean/tidy environment rules.
             prompts.clear()
             with patch.object(model_poster, "render_draft", fake_render_draft):
-                con_res = self.call(
-                    "agent/consult/convert",
+                con_res = approved(
                     card=card,
                     targetKind="story_contrast",
                     conversation=self.cid,
                 )
-                dlg_res = self.call(
-                    "agent/consult/convert",
+                dlg_res = approved(
                     card=card,
                     targetKind="story_dialogue",
                     conversation=self.cid,
                 )
-                clean_photo_res = self.call(
-                    "agent/consult/convert",
+                clean_photo_res = approved(
                     card=card,
                     targetKind="story_dialogue",
                     theme="photo",
@@ -327,14 +332,12 @@ class IllustratedMaterialTests(TestCase):
             # Failure must release credit reservation with zero balance loss.
             after_ok = self.client.get("/api/state").json["credits"]
             with patch.object(model_poster, "render_draft", side_effect=ValueError("模拟生图超时")):
-                fail_res = post(
-                    self.client,
-                    "agent/consult/convert",
+                fail_res = approved(
                     card=card,
                     targetKind="story_single",
                     conversation=self.cid,
                 )
-            self.assertEqual(fail_res.status_code, 400)
+            self.assertEqual(fail_res["quote"]["status"], "failed")
             self.assertEqual(self.client.get("/api/state").json["credits"], after_ok)
 
     def test_commercial_poster_prompts_enforce_clean_scene_unless_distressed_requested(self):

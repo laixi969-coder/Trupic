@@ -11,7 +11,7 @@ const { createServer } = require("node:net");
 const { setTimeout: delay } = require("node:timers/promises");
 const vm = require("node:vm");
 
-test("小程序「教顾客懂行」配文精简与「门店玩法」大白话展示", { timeout: 60000 }, async (t) => {
+test("小程序「教顾客懂行」配文、付费科普图确认与「门店玩法」展示", { timeout: 60000 }, async (t) => {
   const root = resolve(__dirname, "..");
   const temp = mkdtempSync(join(tmpdir(), "trupic-wx-consult-"));
   const listener = createServer().listen(0, "127.0.0.1");
@@ -20,7 +20,18 @@ test("小程序「教顾客懂行」配文精简与「门店玩法」大白话�
   await new Promise((done) => listener.close(done));
   const origin = "http://127.0.0.1:" + port;
 
-  const server = spawn(join(root, ".venv/bin/python"), ["-m", "server.app"], {
+  // Use a local renderer behind the paid route. Keep the real quote, wallet and HTTP stack.
+  const fixture = `
+from server import app, knowledge_model_art, knowledge_visuals
+knowledge_model_art.active_image_route = lambda: ("image", {"model": "fixture"})
+def render(tenant, card, kind, profile=None, theme=None, *, cost, route):
+    if kind == "story_dialogue":
+        raise ValueError("模拟服务失败")
+    return knowledge_visuals.render_card(tenant, card, kind, profile, theme)
+knowledge_model_art.render_with_model = render
+app.start()
+`;
+  const server = spawn(join(root, ".venv/bin/python"), ["-c", fixture], {
     cwd: root,
     env: {
       ...process.env,
@@ -212,6 +223,43 @@ test("小程序「教顾客懂行」配文精简与「门店玩法」大白话�
   agent.copy(click({ text: kTurn.card.socialPost, kind: "knowledge" }));
   assert.equal(clipboard, kTurn.card.socialPost);
 
+  // A quote survives a lost approval response. Replaying that card retrieves the same image.
+  for (const action of ["approve", "cancel", "retry"])
+    assert.ok(wxml.includes(`data-action="${action}" bindtap="decideKnowledgeImage"`));
+  const balance = (await api.request("state")).credits;
+  const convert = click({ card: kTurn.card, kind: "story_series" });
+  await Promise.all([agent.convertConsult(convert), agent.convertConsult(convert)]);
+  const quoteTurn = agent.data.turns.at(-1);
+  assert.equal(quoteTurn.kind, "knowledge_quote");
+  assert.equal(quoteTurn.quote.count, 3);
+  assert.equal(quoteTurn.quote.cost, 4);
+  assert.equal(agent.data.turns.filter(t => t.kind === "knowledge_quote").length, 1);
+  assert.equal((await api.request("state")).credits, balance);
+  const approve = click({ quote: quoteTurn.quote, action: "approve" });
+  await agent.decideKnowledgeImage(approve);
+  const drawing = agent.data.turns.at(-1).knowledgeCard;
+  assert.equal(drawing.pages.length, 3);
+  await agent.decideKnowledgeImage(approve);
+  assert.equal(agent.data.turns.at(-1).knowledgeCard.id, drawing.id);
+  assert.equal((await api.request("state")).credits, balance - 4);
+  await agent.restyleKnowledgeCard(click({ card: kTurn.card, format: "story_series", theme: "film" }));
+  const restyle = agent.data.turns.at(-1).quote;
+  assert.equal(restyle.theme, "film");
+  await agent.decideKnowledgeImage(click({ quote: restyle, action: "cancel" }));
+  assert.equal(agent.data.turns.at(-1).quote.status, "cancelled");
+  assert.equal((await api.request("state")).credits, balance - 4);
+
+  await agent.convertConsult(click({ card: kTurn.card, kind: "story_dialogue" }));
+  const first = agent.data.turns.at(-1).quote;
+  await agent.decideKnowledgeImage(click({ quote: first, action: "approve" }));
+  const failed = agent.data.turns.at(-1).quote;
+  assert.equal(failed.status, "failed");
+  await agent.decideKnowledgeImage(click({ quote: failed, action: "retry" }));
+  const renewed = agent.data.turns.at(-1).quote;
+  assert.equal(renewed.status, "quoted");
+  assert.notEqual(renewed.quoteId, first.quoteId);
+  assert.equal((await api.request("state")).credits, balance - 4);
+
   // 4. Playbook scenario: tapping "搞个活动" opens plain picks -> tapping "清库存" returns clear plain playbook
   const playbookSc = agent.data.scenarios.find((s) => s.id === "playbook");
   assert.ok(playbookSc && playbookSc.picks.length >= 4);
@@ -229,6 +277,7 @@ test("小程序「教顾客懂行」配文精简与「门店玩法」大白话�
 
   // 5. Speech readback includes highlight + steps
   const { spokenReply } = load(join(root, "miniprogram/lib/agent-speech.js"));
+  assert.match(spokenReply([quoteTurn]), /4 积分.*确认制作/);
   const spoken = spokenReply([pbTurn]);
   assert.ok(spoken.includes(pbTurn.card.highlight));
   assert.ok(spoken.includes(pbTurn.card.steps[0]));

@@ -32,7 +32,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import analytics_events, creative_display, model, model_poster, moments, providers, personal_agent, merchant_blind
 from .film_edit import downloadable_edit
-from . import montage
+from . import montage, knowledge_orders
 from .copy_choices import apply_choice, choices_for_quote, recipe_option, selected_copy
 from .background import make_scene
 from .creative import (
@@ -2701,6 +2701,7 @@ def start():
             try:
                 event_sources.refresh_due()
                 recover_jobs()
+                knowledge_orders.recover()
                 with db(True) as c:
                     commerce.close_stale(c)
                 cfg = model.settings()

@@ -988,3 +988,10 @@
   justify-content: center;
   flex-shrink: 0;
 }
+
+.knowledge-decisions .primary,
+.knowledge-decisions .link {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}

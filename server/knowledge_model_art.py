@@ -382,9 +382,9 @@ def _render_one_image(tenant, selection, prompt, width=1080, height=1440):
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
-def render_with_model(tenant, card, kind, profile=None, theme=None, *, cost=0):
+def render_with_model(tenant, card, kind, profile=None, theme=None, *, cost=0, route=None):
     """Generate any of the 5 story-driven visual formats using the super-admin configured image model."""
-    route = active_image_route()
+    route = route or active_image_route()
     if route is None:
         return None
     norm_kind = knowledge_visuals.normalize_format(kind)

@@ -35,6 +35,13 @@ def initialize():
             role TEXT NOT NULL, kind TEXT NOT NULL, content TEXT NOT NULL, created TEXT NOT NULL, request_key TEXT,
             UNIQUE(conversation,request_key));
         CREATE INDEX IF NOT EXISTS message_history ON agent_message(conversation,seq);
+        CREATE TABLE IF NOT EXISTS knowledge_order(
+            id TEXT PRIMARY KEY, tenant TEXT NOT NULL, conversation TEXT NOT NULL,
+            request_key TEXT NOT NULL, message_seq INTEGER NOT NULL UNIQUE, spec TEXT NOT NULL,
+            status TEXT NOT NULL, quote_id TEXT NOT NULL, tariff INTEGER NOT NULL,
+            cost INTEGER NOT NULL, expires REAL NOT NULL, UNIQUE(tenant,request_key)
+        );
+        CREATE INDEX IF NOT EXISTS knowledge_running ON knowledge_order(tenant) WHERE status='running';
         CREATE TABLE IF NOT EXISTS agent_consult_request(
             user_seq INTEGER PRIMARY KEY, assistant_seq INTEGER NOT NULL,
             tenant TEXT NOT NULL, conversation TEXT NOT NULL, input TEXT NOT NULL,

@@ -46,6 +46,8 @@ import {
   DailyRecommendations,
   ContentPlanCard,
   KnowledgeCardResult,
+  KnowledgeQuote,
+  useConsultConversion,
   MaterialBuilderForm,
   MaterialQuoteCard,
   MaterialResultCard,
@@ -314,7 +316,7 @@ export default function MiniProgramPreview({
     const tick = async () => {
       try {
         const snap = await api(root + "/" + chatId);
-        if (alive) setChat(snap);
+        if (alive && !actionLock.current) setChat(snap);
         if (
           alive &&
           hasRunning &&
@@ -333,8 +335,10 @@ export default function MiniProgramPreview({
     };
   }, [chatId, screen, hasRunning]);
 
+  const actionLock = useRef(false);
   async function run(label, fn) {
-    if (busy) return;
+    if (actionLock.current || busy) return;
+    actionLock.current = true;
     setBusy(label);
     setError("");
     try {
@@ -342,6 +346,7 @@ export default function MiniProgramPreview({
     } catch (e) {
       if (live.current) setError(e.message);
     } finally {
+      actionLock.current = false;
       if (live.current) setBusy("");
     }
   }
@@ -517,26 +522,15 @@ export default function MiniProgramPreview({
     });
   }
 
+  const requestConversion = useConsultConversion(uid);
   async function convertConsult(card, targetKind, extra = {}) {
-    const storyLabels = {
-      story_single: "剧情科普单图",
-      story_comic: "四格小故事",
-      story_series: "3张连环故事图",
-      story_contrast: "反差对比剧情图",
-      story_dialogue: "门店对话小剧场",
-    };
-    const label = storyLabels[targetKind] || "";
     await run("send", async () => {
-      if (label) {
-        setConvertingLabel(
-          targetKind === "story_series"
-            ? `正在连绘「${label}」（3 张连贯画面，约需 40–90 秒）…`
-            : `正在绘制「${label}」（约需 20–50 秒）…`,
-        );
+      if (targetKind.startsWith("story_")) {
+        setConvertingLabel("正在核对科普图规格和积分…");
         setTimeout(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), 40);
       }
       try {
-        const res = await api("/agent/consult/convert", "POST", {
+        const res = await requestConversion({
           card,
           targetKind,
           ...extra,
@@ -1342,6 +1336,17 @@ export default function MiniProgramPreview({
                           })
                         }
                         tip={tip}
+                      />
+                    );
+                  if (m.kind === "knowledge_quote")
+                    return (
+                      <KnowledgeQuote key={m.seq} turn={m} latest={m === messages.at(-1)} busy={!!busy} run={run}
+                        onResult={async (result) => {
+                          if (!live.current) return;
+                          setChat(result.conversation);
+                          await refresh();
+                          await syncHome();
+                        }}
                       />
                     );
                   if (m.kind === "knowledge_card")

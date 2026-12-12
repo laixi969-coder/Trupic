@@ -14,7 +14,7 @@ or mutating active tasks:
 
 import json
 import re
-from . import commerce, context_memory, daily_assistant, model
+from . import commerce, context_memory, daily_assistant, model, pricing
 from .agent_store import run_status
 from .store import db, dump
 
@@ -76,14 +76,9 @@ def _gather_account_snapshot(c, tenant):
     merchant_row = c.execute(
         "SELECT login, credits, profile FROM merchant WHERE id=?", (tenant,)
     ).fetchone()
-    credits = merchant_row["credits"] if merchant_row else 0
+    credits = pricing.available(c, tenant) if merchant_row else 0
     login = merchant_row["login"] if merchant_row else None
-
-    held = c.execute(
-        """SELECT COALESCE(SUM(h.amount), 0) FROM credit_hold h
-           JOIN job j ON j.id=h.job WHERE j.tenant=?""",
-        (tenant,),
-    ).fetchone()[0]
+    held = merchant_row["credits"] - credits if merchant_row else 0
 
     lots = [
         dict(r)

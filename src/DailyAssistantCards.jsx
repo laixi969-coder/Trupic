@@ -1,4 +1,5 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { api } from "./ui.jsx";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -878,6 +879,75 @@ const KC_THEME_ALIASES = {
   blueprint: "photo",
 };
 
+// Reuse a conversion key if the server finished but its response was lost.
+export function useConsultConversion(makeKey) {
+  const pending = useRef(null);
+  return async (payload) => {
+    const signature = JSON.stringify(payload);
+    if (pending.current?.signature !== signature)
+      pending.current = { signature, requestKey: makeKey() };
+    const { requestKey } = pending.current;
+    const result = await api("/agent/consult/convert", "POST", { ...payload, requestKey });
+    pending.current = null;
+    return result;
+  };
+}
+
+export function KnowledgeQuote({ turn, latest, busy, run, onResult }) {
+  const q = turn.quote;
+  const card = useRef(null);
+  useEffect(() => {
+    if (latest && (q.status === "quoted" || q.status === "failed"))
+      card.current?.scrollIntoView({ block: "nearest" });
+  }, [latest, q.quoteId, q.status]);
+  const [acting, setActing] = useState("");
+  const decide = (action) => run("send", async () => {
+    setActing(action);
+    try {
+      const result = await api(`/agent/knowledge-images/${q.id}/${action}`, "POST", {
+        quoteId: q.quoteId,
+        confirmedCost: q.cost,
+        requestKey: q.requestKey,
+      });
+      await onResult(result);
+    } finally {
+      setActing("");
+    }
+  });
+  const quoted = q.status === "quoted";
+  const price = q.cost ? `${q.cost} 积分` : "免费";
+  return (
+    <article ref={card} className="da-card da-image-quote" aria-live="polite">
+      <header className="da-card-head">
+        <span className="da-badge">{q.formatLabel}</span>
+        <span>{q.styleLabel} · {q.count} 张</span>
+      </header>
+      <h3 className="da-card-title">{q.headline}</h3>
+      {quoted ? (
+        <>
+          {q.notice && <div className="da-caution-box">{q.notice}</div>}
+          <div className="da-card-head">
+            <strong>合计 {price}</strong>
+            <span>交付后结算，失败不扣分</span>
+          </div>
+          <div className="da-inline-tools">
+            <button type="button" className="da-primary-btn" disabled={busy || !!acting} onClick={() => decide("approve")}>
+              {acting === "approve" ? "正在制作…" : `确认制作 · ${price}`}
+            </button>
+            <button type="button" className="da-mini-btn" disabled={busy || !!acting} onClick={() => decide("cancel")}>取消制作</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div>{turn.text}</div>
+          {q.status === "failed" && <button type="button" className="da-mini-btn" disabled={busy || !!acting}
+            onClick={() => decide("retry")}>重新报价</button>}
+        </>
+      )}
+    </article>
+  );
+}
+
 export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, onRestyle, onSignal, tip }) {
   const [pageIdx, setPageIdx] = useState(0);
   if (!knowledgeCard) return null;
@@ -941,6 +1011,7 @@ export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, 
                   );
                 })}
               </div>
+              {modelVisualCost > 0 && <span className="da-box-label">换画风需重新确认 · {modelVisualCost} 积分</span>}
               <div className="da-pill-row" aria-label="切换画风">
                 {KC_THEMES.map((th) => (
                   <button

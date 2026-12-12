@@ -200,6 +200,23 @@
         <button wx:for="{{item.card.convertActions}}" wx:for-item="act" wx:key="kind" class="link" data-card="{{item.card}}" data-kind="{{act.kind}}" bindtap="convertConsult" disabled="{{busy}}">{{act.label}}</button>
       </view>
     </block>
+    <block wx:elif="{{item.kind==='knowledge_quote' && item.quote}}">
+      <view class="between"><view class="card-state">{{item.quote.formatLabel}}</view><text class="sub">{{item.quote.styleLabel}} · {{item.quote.count}} 张</text></view>
+      <view class="request-line">{{item.quote.headline}}</view>
+      <block wx:if="{{item.quote.status==='quoted'}}">
+        <view wx:if="{{item.quote.notice}}" class="caution-box" aria-live="polite">{{item.quote.notice}}</view>
+        <view class="card-state">合计 {{item.quote.cost ? item.quote.cost + ' 积分' : '免费'}}</view>
+        <view class="sub">交付后结算，失败不扣分</view>
+        <view class="quick-row knowledge-decisions">
+          <button class="primary" data-quote="{{item.quote}}" data-action="approve" bindtap="decideKnowledgeImage" disabled="{{busy}}">确认制作 · {{item.quote.cost ? item.quote.cost + ' 积分' : '免费'}}</button>
+          <button class="link" data-quote="{{item.quote}}" data-action="cancel" bindtap="decideKnowledgeImage" disabled="{{busy}}">取消制作</button>
+        </view>
+      </block>
+      <block wx:else>
+        <view class="sub" aria-live="polite">{{item.text}}</view>
+        <button wx:if="{{item.quote.status==='failed'}}" class="secondary" data-quote="{{item.quote}}" data-action="retry" bindtap="decideKnowledgeImage" disabled="{{busy}}">重新报价</button>
+      </block>
+    </block>
     <block wx:elif="{{item.kind==='knowledge_card' && item.knowledgeCard}}">
       <view class="between"><view class="card-state">{{item.knowledgeCard.formatLabel || "剧情科普单图"}} · 3:4 朋友圈图</view><text class="sub">{{item.knowledgeCard.cost > 0 ? item.knowledgeCard.cost + ' 积分' : '免费'}}</text></view>
       <view class="request-line">{{item.knowledgeCard.headline}}</view>
@@ -214,6 +231,7 @@
         <button class="scenario-pill {{item.storyFormat==='story_contrast'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="story_contrast" data-theme="" bindtap="restyleKnowledgeCard" disabled="{{busy}}">反差对比剧情图{{knowledgeVisualCost ? '·' + knowledgeVisualCost + '分' : '·免费'}}</button>
         <button class="scenario-pill {{item.storyFormat==='story_dialogue'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="story_dialogue" data-theme="" bindtap="restyleKnowledgeCard" disabled="{{busy}}">门店对话小剧场{{knowledgeVisualCost ? '·' + knowledgeVisualCost + '分' : '·免费'}}</button>
       </view>
+      <view wx:if="{{knowledgeVisualCost}}" class="sub">换画风需重新确认 · {{knowledgeVisualCost}} 积分</view>
       <view class="quick-row">
         <button class="scenario-pill {{item.storyTheme==='illustration'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.storyFormat}}" data-theme="illustration" bindtap="restyleKnowledgeCard" disabled="{{busy}}">手绘漫画</button>
         <button class="scenario-pill {{item.storyTheme==='photo'?'active':''}}" data-card="{{item.knowledgeCard.sourceCard}}" data-format="{{item.storyFormat}}" data-theme="photo" bindtap="restyleKnowledgeCard" disabled="{{busy}}">清新生活感</button>

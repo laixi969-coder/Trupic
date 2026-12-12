@@ -2945,3 +2945,25 @@ html[data-large-text="1"] .da-role-card b {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.da-image-quote {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.da-image-quote .da-card-head > span:not(.da-badge) {
+  color: #54675b;
+  font-size: 13px;
+}
+.da-image-quote button {
+  min-height: 44px;
+  white-space: normal;
+  justify-content: center;
+}
+.da-image-quote .da-primary-btn {
+  flex: 1 1 auto;
+}
+.da-image-quote .da-mini-btn {
+  padding-inline: 14px;
+  font-size: 14px;
+}

@@ -67,6 +67,8 @@ def available(c, tenant):
     return c.execute(
         """SELECT credits - COALESCE((SELECT SUM(cost) FROM job
         WHERE tenant=merchant.id AND state IN ('queued','running')),0)
+        - COALESCE((SELECT SUM(h.amount) FROM credit_hold h JOIN credit_lot l ON l.id=h.lot
+                    WHERE l.tenant=merchant.id AND h.job LIKE 'kcard:%'),0)
         FROM merchant WHERE id=?""",
         (tenant,),
     ).fetchone()[0]

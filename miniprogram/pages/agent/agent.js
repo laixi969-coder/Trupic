@@ -221,6 +221,8 @@ Page({
       this.setData({ workspaceReady: true }, () => {
         if (scrollTask && this.visible && wx.pageScrollTo)
           wx.pageScrollTo({ selector: "#task-" + scrollTask, duration: 250 });
+        else if (this.visible && this.data.turns[this.data.turns.length - 1]?.kind === "knowledge_quote")
+          this._scrollToBottom();
       });
       return true;
     });
@@ -257,7 +259,7 @@ Page({
     clearTimeout(this._histTimer);
     this.serial++;
     this.switchAudioOff();
-    this.setData({ busy: false });
+    this.setData({ busy: false, generatingTip: "" });
   },
   onUnload() {
     this.onHide();
@@ -281,10 +283,15 @@ Page({
   },
   display(c) {
     this.emptyNew = false;
+    const last = c.messages[c.messages.length - 1];
+    const previous = this.data.turns[this.data.turns.length - 1];
+    const showQuote = last?.kind === "knowledge_quote" && last.quote?.quoteId !== previous?.quote?.quoteId;
     this.setData({
       chat: c,
       turns: turns(c, this.data.seriesPage),
       candidate: (c.candidates || [])[0] || null,
+    }, () => {
+      if (showQuote && this.visible && this.data.workspaceReady) this._scrollToBottom();
     });
     wx.setStorageSync("trupic.agent." + this.workspace, c.id);
     this.loadPreviews(c);
@@ -475,20 +482,6 @@ Page({
         }),
     });
   },
-  _storyTipFor(kind) {
-    const names = {
-      story_single: "剧情科普单图",
-      story_comic: "四格小故事",
-      story_series: "3张连环故事图",
-      story_contrast: "反差对比剧情图",
-      story_dialogue: "门店对话小剧场",
-    };
-    const name = names[kind];
-    if (!name) return "";
-    return kind === "story_series"
-      ? `正在连绘「${name}」（3 张连贯画面，约需 40–90 秒）…`
-      : `正在绘制「${name}」（约需 20–50 秒）…`;
-  },
   _scrollToBottom() {
     if (wx.pageScrollTo) {
       wx.pageScrollTo({ scrollTop: 999999, duration: 240 });
@@ -496,19 +489,28 @@ Page({
   },
   convertConsult(e) {
     const { card, kind } = e.currentTarget.dataset;
-    const tip = this._storyTipFor(kind);
+    return this.requestConversion(card, kind);
+  },
+  restyleKnowledgeCard(e) {
+    const { card, theme, format } = e.currentTarget.dataset;
+    if (card) return this.requestConversion(card, format || "story_single", theme);
+  },
+  requestConversion(card, targetKind, theme) {
     return this.act(async (valid) => {
-      if (tip) {
-        this.setData({ generatingTip: tip });
+      const payload = { card, targetKind, theme, conversation: this.data.chat?.id || null };
+      const signature = JSON.stringify(payload);
+      if (this.pendingConversion?.signature !== signature)
+        this.pendingConversion = { signature, requestKey: key() };
+      if (targetKind.startsWith("story_")) {
+        this.setData({ generatingTip: "正在核对科普图规格和积分…" });
         this._scrollToBottom();
       }
       try {
         const res = await api.request("agent/consult/convert", "POST", {
-          card,
-          targetKind: kind,
-          conversation: this.data.chat?.id || null,
+          ...payload, requestKey: this.pendingConversion.requestKey,
         });
         if (!valid()) return;
+        this.pendingConversion = null;
         this.display(res.conversation);
         if (res.consultQuota) this.setData({ consultQuota: res.consultQuota });
         setTimeout(() => this._scrollToBottom(), 180);
@@ -517,26 +519,18 @@ Page({
       }
     });
   },
-  restyleKnowledgeCard(e) {
-    const { card, theme, format } = e.currentTarget.dataset;
-    if (!card) return;
-    const target = format || "story_single";
-    const tip = this._storyTipFor(target);
+  decideKnowledgeImage(e) {
+    const { quote, action } = e.currentTarget.dataset;
+    if (!quote || !["approve", "cancel", "retry"].includes(action)) return;
     return this.act(async (valid) => {
-      if (tip) {
-        this.setData({ generatingTip: tip });
-        this._scrollToBottom();
-      }
+      if (action === "approve") this.setData({ generatingTip: "正在制作科普图…" });
       try {
-        const res = await api.request("agent/consult/convert", "POST", {
-          card,
-          targetKind: target,
-          theme,
-          conversation: this.data.chat?.id || null,
+        const res = await api.request(`agent/knowledge-images/${quote.id}/${action}`, "POST", {
+          quoteId: quote.quoteId, confirmedCost: quote.cost, requestKey: quote.requestKey,
         });
         if (!valid()) return;
         this.display(res.conversation);
-        setTimeout(() => this._scrollToBottom(), 180);
+        if (res.quote?.status === "quoted") this.setData({ knowledgeVisualCost: res.quote.cost });
       } finally {
         if (valid()) this.setData({ generatingTip: "" });
       }

@@ -47,6 +47,8 @@ import {
   ContentPlanCard,
   ConsultCard,
   KnowledgeCardResult,
+  KnowledgeQuote,
+  useConsultConversion,
   MaterialBuilderForm,
   MaterialQuoteCard,
   MaterialResultCard,
@@ -656,26 +658,15 @@ export default function PersonalAgent({
       openChat: true,
     });
   }
+  const requestConversion = useConsultConversion(choiceKey);
   async function convertConsult(card, targetKind, extra = {}) {
-    const storyLabels = {
-      story_single: "剧情科普单图",
-      story_comic: "四格小故事",
-      story_series: "3张连环故事图",
-      story_contrast: "反差对比剧情图",
-      story_dialogue: "门店对话小剧场",
-    };
-    const label = storyLabels[targetKind] || "";
     await perform("send", async () => {
-      if (label) {
-        setConvertingLabel(
-          targetKind === "story_series"
-            ? `正在连绘「${label}」（3 张连贯画面，约需 40–90 秒）…`
-            : `正在绘制「${label}」（约需 20–50 秒）…`,
-        );
+      if (targetKind.startsWith("story_")) {
+        setConvertingLabel("正在核对科普图规格和积分…");
         scroll();
       }
       try {
-        const res = await api("/agent/consult/convert", "POST", {
+        const res = await requestConversion({
           card,
           targetKind,
           ...extra,
@@ -2188,6 +2179,22 @@ export default function PersonalAgent({
                               })
                             }
                             tip={tip}
+                          />
+                        </div>
+                      </div>
+                    );
+                  if (m.kind === "knowledge_quote")
+                    return (
+                      <div className="pa-turn assistant" key={m.seq}>
+                        <div className="pa-turn-mark"><img src="/favicon.svg" alt="" /></div>
+                        <div className="pa-turn-body">
+                          <KnowledgeQuote turn={m} latest={m === messages.at(-1)} busy={!!busy} run={perform}
+                            onResult={async (result) => {
+                              if (!live.current) return;
+                              if (current.current === result.conversation.id) display(result.conversation);
+                              await refresh();
+                              await syncHome();
+                            }}
                           />
                         </div>
                       </div>
