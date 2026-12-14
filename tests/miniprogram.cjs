@@ -769,6 +769,7 @@ test(
       assert.equal(history.data.posterApprox === null, bind);
     }
     assert.equal(assistantHome.data.homeShowProfile, false);
+    assert.match(assistantHome.data.homeGreeting, /^(早上好|中午好|下午好|晚上好)，.+？$/);
     assert.equal(assistantHome.data.homeScenarios.length, 5);
     assert.ok(assistantHome.data.homeScenarios.every(s => s.shortLabel?.length <= 3));
     const initialQuota = (await api.request("agent")).consultQuota;
@@ -793,6 +794,7 @@ test(
     assert.equal(assistantHome.data.homeDraftIndustry, "社区乐谱修复");
     const previousProfile = (await api.request("state")).profile;
     await assistantHome.homePickRole(click({id: "solo_advisor"}));
+    assert.match(assistantHome.data.homeGreeting, /今天想和客户分享什么？$/);
     assert.equal((await api.request("agent")).industry, "社区乐谱修复");
     const autoProfile = await api.request("agent/profile/quick", "POST", {industry: "汽车维修 / 保养", businessRole: "store_owner"});
     const science = autoProfile.scenarios.find(s => s.id === "knowledge");

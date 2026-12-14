@@ -45,7 +45,9 @@ import {
 } from "lucide-react";
 import {
   api,
+  AssistantIdentity,
   Brand,
+  tagline,
   Modal,
   PageHead,
   Blank,
@@ -497,7 +499,10 @@ function App() {
   if (!data)
     return (
       <div className="boot">
-        <Brand />
+        <div className="boot-brand">
+          <Brand />
+          <p>{tagline}</p>
+        </div>
         {bootError ? (
           <>
             <p>{bootError}</p>
@@ -549,7 +554,7 @@ function App() {
             onClick={() => go("home")}
             aria-label="小行家首页"
           >
-            <Brand />
+            <AssistantIdentity />
           </button>
           <div className="nav-label">工作空间</div>
           <nav>{navs.slice(0, 3).map(navItem)}</nav>

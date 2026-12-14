@@ -30,7 +30,7 @@
       <button class="drawer-nav active" bindtap="homeCloseDrawer">
         <image class="drawer-brand-ico" src="/images/assistant-mark.png" aria-hidden="true"/>
         <view class="drawer-brand-copy">
-          <text class="drawer-brand-title">小行家 Minipro</text>
+          <text class="drawer-brand-title">小行家</text>
           <text class="drawer-brand-sub">懂生意的随身助理</text>
         </view>
       </button>
@@ -88,6 +88,10 @@
 
   <scroll-view scroll-y class="assistant-scroll">
     <view class="assistant-content">
+      <view class="home-greeting">
+        <view class="home-greeting-title">{{homeGreeting}}</view>
+        <view class="home-greeting-sub">我是小行家，懂生意的随身助理。</view>
+      </view>
       <view class="home-subbar">
         <button class="identity-pill home-id-chip" bindtap="homeToggleProfile" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
           <text class="identity-text">{{homeIndustry || '选择行业，推荐更贴合'}}</text>

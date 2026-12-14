@@ -69,6 +69,46 @@ export async function copyText(text) {
 export function Brand() {
   return <img className="brand" src={logo} alt="小行家 Minipro" width="150" height="49" />;
 }
+export const tagline = "懂生意的随身助理";
+
+export function AssistantIdentity() {
+  return (
+    <span className="assistant-identity">
+      <img src="/favicon.svg" alt="" width="36" height="36" />
+      <span>
+        <b>小行家</b>
+        <span>{tagline}</span>
+      </span>
+    </span>
+  );
+}
+
+function greetingText(shopName, role, industry) {
+  const hour = new Date().getHours();
+  const timeWord =
+    hour < 11 ? "早上好" : hour < 14 ? "中午好" : hour < 18 ? "下午好" : "晚上好";
+  if (role === "solo_advisor") {
+    return `${timeWord}，今天想和客户分享什么？`;
+  }
+  if (role === "staff_sales") {
+    return `${timeWord}，接待客户或发圈需要帮手吗？`;
+  }
+  return shopName
+    ? `${timeWord}，今天想为${shopName}做点什么？`
+    : industry
+      ? `${timeWord}，今天「${industry}」想发点什么？`
+      : `${timeWord}，今天想做什么？`;
+}
+
+export function AssistantGreeting({ shopName, role, industry }) {
+  return (
+    <div className="assistant-greeting">
+      <h1>{greetingText(shopName, role, industry)}</h1>
+      <p>我是小行家，{tagline}。</p>
+    </div>
+  );
+}
+
 export function Modal({ title, children, onClose, wide = false }) {
   const ref = useRef(),
     close = useRef(onClose);

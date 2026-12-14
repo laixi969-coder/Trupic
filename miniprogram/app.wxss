@@ -1,25 +1,23 @@
-/* finesse · register=h5+product · morph=A.1-daily-desk · A=snow-white+sunrise-periwinkle+obsidian+vermilion · B=SF-Pro+PingFang-700/400
- * C=small-radius-editorial+frosted-glass+atmospheric-top-wash · D=tabular-ledger · E=editorial-glass-sunrise
- * SOUL=8 SPECTACLE=3 DENSITY=5 */
+/* 小行家 Minipro */
 
 page {
-  --bg: #f7f8fb;
+  --bg: #fcf9f3;
   --surface: #ffffff;
   --surface-glass: rgba(255, 255, 255, 0.78);
   --surface-bar: rgba(255, 255, 255, 0.72);
-  --surface-subtle: #eff1f6;
-  --surface-hover: #e6e9f0;
-  --ink: #141518;
-  --ink-2: #3e424b;
-  --muted: #6b717e;
+  --surface-subtle: #f3eee5;
+  --surface-hover: #ede6dc;
+  --ink: #27211d;
+  --ink-2: #514a43;
+  --muted: #71695f;
   --line: rgba(20, 22, 28, 0.08);
   --line-strong: rgba(20, 22, 28, 0.14);
   --glass-rim: rgba(255, 255, 255, 0.92);
-  --cta: #141518;
-  --cta-hover: #282b33;
+  --cta: #27211d;
+  --cta-hover: #403932;
   --cta-ink: #ffffff;
   --accent: #f05a22;
-  --accent-ink: #c94110;
+  --accent-ink: #bb4115;
   --accent-soft: #fff1eb;
   --accent-glass: rgba(240, 90, 34, 0.08);
   --accent-border: rgba(240, 90, 34, 0.24);
@@ -37,12 +35,9 @@ page {
   --shadow-glass: 0 8rpx 28rpx rgba(18, 22, 34, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.94);
   --shadow-sheet: 0 -10rpx 36rpx rgba(18, 22, 34, 0.085);
 
-  /* Luminous Apricot-Orange <-> Pearl <-> Periwinkle top wash fading cleanly into snow-mist #f7f8fb */
   --sunrise-wash:
-    radial-gradient(92% 540rpx at 2% 2%, rgba(255, 126, 54, 0.42) 0%, rgba(255, 174, 122, 0.19) 42%, rgba(255, 255, 255, 0) 76%),
-    radial-gradient(88% 540rpx at 98% 4%, rgba(110, 139, 255, 0.38) 0%, rgba(168, 186, 255, 0.17) 44%, rgba(255, 255, 255, 0) 78%),
-    radial-gradient(70% 260rpx at 50% 0%, rgba(255, 255, 255, 0.86) 0%, rgba(255, 255, 255, 0) 100%),
-    linear-gradient(180deg, #ffffff 0%, #f7f8fb 580rpx, #f7f8fb 100%);
+    radial-gradient(95% 660rpx at 5% 0%, rgba(243, 179, 109, 0.18), transparent 85%),
+    var(--bg);
 
   background: var(--bg);
   color: var(--ink);

@@ -36,7 +36,7 @@
   background: #f4f5f8;
 }
 .biz-desk-head { display: flex; align-items: center; flex-wrap: wrap; }
-.biz-desk .biz-add { color: #305f58; padding-inline: 12px; }
+.biz-desk .biz-add { color: var(--ink-secondary); padding-inline: 12px; }
 .biz-editor .biz-extra { grid-column: 1/-1; padding: 0; justify-content: flex-start; color: #305f58; }
 .biz-desk button[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
 .biz-desk .biz-heading {

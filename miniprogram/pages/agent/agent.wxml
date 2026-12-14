@@ -31,7 +31,7 @@
       <button class="agent-drawer-nav" bindtap="goHomeToday">
         <image class="agent-drawer-brand" src="/images/assistant-mark.png" aria-hidden="true"/>
         <view class="agent-drawer-brand-copy">
-          <text class="agent-drawer-brand-title">小行家 Minipro</text>
+          <text class="agent-drawer-brand-title">小行家</text>
           <text class="agent-drawer-brand-sub">懂生意的随身助理</text>
         </view>
       </button>
@@ -88,6 +88,7 @@
     <button wx:if="{{foldPicks && !pickGroupName}}" class="scenario-pill" bindtap="toggleMorePicks">{{showMorePicks?'收起':'更多问题'}}</button>
   </view>
   <view wx:for="{{turns}}" wx:key="seq" id="{{item.card && item.card.id ? 'task-' + item.card.id : 'turn-' + item.seq}}" class="turn {{item.role}} {{item.card ? 'task-card' : ''}} {{item.card && item.card.id === focusedTask ? 'focused-card' : ''}}">
+    <image wx:if="{{item.role==='assistant'}}" class="turn-avatar" src="/images/assistant-mark.png" aria-label="小行家"/>
     <block wx:if="{{item.kind==='qa'}}">
       <view class="between">
         <view class="card-state">{{item.badge || '问答'}}</view>
@@ -514,7 +515,10 @@
     </block>
     <block wx:else><text selectable>{{item.text}}</text><view wx:if="{{item.recalledText}}" class="recalled-tag">已参考记忆：{{item.recalledText}}</view></block>
   </view>
-  <view wx:if="{{generatingTip}}" class="turn assistant"><view class="sub">{{generatingTip}}</view></view>
+  <view wx:if="{{generatingTip}}" class="turn assistant">
+    <image class="turn-avatar" src="/images/assistant-mark.png" aria-label="小行家"/>
+    <view class="sub">{{generatingTip}}</view>
+  </view>
   <view wx:if="{{candidate}}" class="candidate-bar">
     <view class="candidate-text">需要长期记住吗？{{candidate.name}}：{{candidate.value}}</view>
     <view class="candidate-actions"><button class="cand-ok" data-accept="1" bindtap="decideMemory" disabled="{{busy}}">记住</button><button class="cand-no" data-accept="0" bindtap="decideMemory" disabled="{{busy}}">不用</button></view>

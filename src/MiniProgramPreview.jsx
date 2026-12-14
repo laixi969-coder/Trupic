@@ -35,7 +35,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { api, Brand, Modal } from "./ui.jsx";
+import { api, AssistantGreeting, AssistantIdentity, Brand, Modal, tagline } from "./ui.jsx";
 import AgentTask, { states } from "./AgentTask.jsx";
 import AgentMemory from "./AgentMemory.jsx";
 import {
@@ -846,6 +846,203 @@ export default function MiniProgramPreview({
   const cards = new Map((chat?.tasks || []).map((t) => [t.id, t]));
   const pendingCand = chat?.candidates?.[0] || null;
 
+  function renderTurn(m) {
+    if (m.kind === "task") {
+      if (latestCard.get(m.task) !== m.seq) return null;
+      const t = cards.get(m.task);
+      return (
+        t && (
+          <AgentTask
+            task={t}
+            busy={!!busy}
+            writing={writing[t.id] === t.revision}
+            writingError={
+              writingErrors[t.id]?.revision === t.revision
+                ? writingErrors[t.id].message
+                : ""
+            }
+            action={action}
+            send={(txt, ex, op) => send(txt, ex, op)}
+            edit={() => {}}
+            tip={tip}
+            onOpenMemory={() => setShowMemory(true)}
+          />
+        )
+      );
+    }
+    if (m.kind === "qa")
+      return (
+        <QaCard
+          message={m}
+          busy={!!busy}
+          onAction={handleQaAction}
+          onOpenMemory={() => setShowMemory(true)}
+          tip={tip}
+        />
+      );
+    if (m.kind === "consult")
+      return (
+        <ConsultCard
+          unlimitedConsults={unlimitedConsults}
+          onBusinessPhoto={handleScreenshotReply}
+          todos={home.businessTodos}
+          workspace={home.workspace}
+          copyAuditEnabled={home.copyAuditEnabled}
+          onQuotaChange={(consultQuota) => setHome(h => h.workspace === home.workspace ? {...h, consultQuota} : h)}
+          onPracticeChange={(card) => setChat(current => current?.id === chat.id
+            ? {...current, messages: current.messages.map(turn => turn.seq === m.seq ? {...turn, card} : turn)}
+            : current)}
+          onTodosChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}
+          card={m.card}
+          busy={!!busy}
+          onConvert={convertConsult}
+          onConfirmCampaign={confirmCampaign}
+          onFollowPick={(pick) =>
+            runConsult({
+              mode: pick.mode || "playbook",
+              query: pick.query,
+            })
+          }
+          seq={m.seq}
+          onSpeak={(text, key) => playVoiceText(text, `${m.seq}:${key}`)}
+          speakingKey={
+            typeof speakingSeq === "string" && speakingSeq.startsWith(`${m.seq}:`)
+              ? speakingSeq.slice(`${m.seq}:`.length)
+              : ""
+          }
+          onTweak={(card, instruction, tweakKind) =>
+            runConsult({
+              mode: card.mode === "screenshot_reply" ? "sales_coach" : card.mode || "knowledge",
+              query: `关于「${card.headline || card.title}」：${instruction}`,
+              previousText: card.sayDirectly || card.socialPost || "",
+              tweakKind: tweakKind || "",
+            })
+          }
+          tip={tip}
+        />
+      );
+    if (m.kind === "knowledge_quote")
+      return (
+        <KnowledgeQuote turn={m} latest={m === messages.at(-1)} busy={!!busy} run={run}
+          onResult={async (result) => {
+            if (!live.current) return;
+            setChat(result.conversation);
+            await refresh();
+            await syncHome();
+          }}
+        />
+      );
+    if (m.kind === "knowledge_card")
+      return (
+        <KnowledgeCardResult
+          knowledgeCard={m.knowledgeCard}
+          busy={!!busy}
+          modelVisualCost={home.creditGuide?.knowledgeVisual || 0}
+          seq={m.seq}
+          onRestyle={(sourceCard, theme, format) =>
+            convertConsult(sourceCard, format, { theme })
+          }
+          tip={tip}
+        />
+      );
+    if (m.kind === "material_quote")
+      return (
+        <MaterialQuoteCard
+          quoteData={m.quote}
+          busy={!!busy}
+          onProduce={produceMaterial}
+          onRestyle={restyleMaterial}
+        />
+      );
+    if (m.kind === "material_result")
+      return (
+        <MaterialResultCard material={m.material} seq={m.seq} />
+      );
+    if (m.kind === "content_plan")
+      return (
+        <ContentPlanCard
+          plan={m.plan}
+          busy={!!busy}
+          creditGuide={home.creditGuide}
+          onItemAction={actPlanItem}
+        />
+      );
+    if (m.kind === "topics")
+      return (
+        <div className="mp-bubble assistant">
+          <b>本周可以做什么</b>
+          {m.items.map((r, i) => (
+            <button
+              key={r.topicId}
+              type="button"
+              className="mp-topic-btn"
+              onClick={() =>
+                send(
+                  r.brief,
+                  { action: "new" },
+                  { topicId: r.topicId },
+                )
+              }
+            >
+              {i + 1}. {r.title} ›
+            </button>
+          ))}
+        </div>
+      );
+    if (m.kind === "switch")
+      return (
+        <div className="mp-bubble assistant">
+          这是新任务，要在哪里继续？
+          <div className="mp-inline-row">
+            <button
+              type="button"
+              className="agent-chip-primary"
+              onClick={() =>
+                send(m.text, { action: "branch" }, m.options)
+              }
+            >
+              另开对话
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                send(m.text, { action: "here" }, m.options)
+              }
+            >
+              留在这里
+            </button>
+          </div>
+        </div>
+      );
+    return (
+      <div className={"mp-bubble " + m.role}>
+        {m.asset && (
+          <img
+            className="mp-msg-img"
+            src={"/api/assets/" + m.asset + "/original"}
+            alt=""
+          />
+        )}
+        <div>{m.text}</div>
+        {m.role === "assistant" && m.text && (
+          <button
+            type="button"
+            className={"mp-speak-btn" + (speakingSeq === m.seq ? " active" : "")}
+            onClick={() => playVoiceText(m.text, m.seq)}
+          >
+            {speakingSeq === m.seq ? <Square size={11} /> : <Volume2 size={12} />}
+            <span>{speakingSeq === m.seq ? "停止" : "听语音"}</span>
+          </button>
+        )}
+        {m.recalled?.length > 0 && (
+          <small className="mp-recalled">
+            已参考记忆：{m.recalled.map((r) => r.name).join("、")}
+          </small>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="mp-stage">
       <div className="mp-desktop-bar">
@@ -899,7 +1096,7 @@ export default function MiniProgramPreview({
             ) : screen === "chat" ? (
               <span className="mp-wx-brand-stack">
                 <b>{chat?.title || "小行家"}</b>
-                <small>懂生意的随身助理</small>
+                <small>{tagline}</small>
               </span>
             ) : (
               <Brand />
@@ -982,13 +1179,7 @@ export default function MiniProgramPreview({
                 setTab("home");
               }}
             >
-              <span className="mp-drawer-brand-ico">
-                <img src="/favicon.svg" alt="" />
-              </span>
-              <span className="mp-drawer-brand-copy">
-                <b>小行家 Minipro</b>
-                <small>懂生意的随身助理</small>
-              </span>
+              <AssistantIdentity />
             </button>
             <button
               type="button"
@@ -1203,6 +1394,7 @@ export default function MiniProgramPreview({
               <div ref={stageScrollRef} className="mp-stage-scroll">
                 {screen === "home" ? (
                   <div className="mp-home">
+                    <AssistantGreeting shopName={data.profile.name} role={home.businessRole} industry={home.industry} />
                     <div className="mp-home-subbar">
                       <button
                         type="button"
@@ -1282,248 +1474,58 @@ export default function MiniProgramPreview({
                   <div className="mp-chat">
                     <div className="mp-turns">
                       {messages.map((m) => {
-                        if (m.kind === "task") {
-                    if (latestCard.get(m.task) !== m.seq) return null;
-                    const t = cards.get(m.task);
-                    return (
-                      t && (
-                        <AgentTask
-                          key={m.seq}
-                          task={t}
-                          busy={!!busy}
-                          writing={writing[t.id] === t.revision}
-                          writingError={
-                            writingErrors[t.id]?.revision === t.revision
-                              ? writingErrors[t.id].message
-                              : ""
-                          }
-                          action={action}
-                          send={(txt, ex, op) => send(txt, ex, op)}
-                          edit={() => {}}
-                          tip={tip}
-                          onOpenMemory={() => setShowMemory(true)}
-                        />
-                      )
-                    );
-                  }
-                  if (m.kind === "qa")
-                    return (
-                      <QaCard
-                        key={m.seq}
-                        message={m}
-                        busy={!!busy}
-                        onAction={handleQaAction}
-                        onOpenMemory={() => setShowMemory(true)}
-                        tip={tip}
-                      />
-                    );
-                  if (m.kind === "consult")
-                    return (
-                      <ConsultCard
-                        unlimitedConsults={unlimitedConsults}
-                        onBusinessPhoto={handleScreenshotReply}
-                        todos={home.businessTodos}
-                        workspace={home.workspace}
-                        copyAuditEnabled={home.copyAuditEnabled}
-                        onQuotaChange={(consultQuota) => setHome(h => h.workspace === home.workspace ? {...h, consultQuota} : h)}
-                        onPracticeChange={(card) => setChat(current => current?.id === chat.id
-                          ? {...current, messages: current.messages.map(turn => turn.seq === m.seq ? {...turn, card} : turn)}
-                          : current)}
-                        onTodosChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}
-                        key={m.seq}
-                        card={m.card}
-                        busy={!!busy}
-                        onConvert={convertConsult}
-                        onConfirmCampaign={confirmCampaign}
-                        onFollowPick={(pick) =>
-                          runConsult({
-                            mode: pick.mode || "playbook",
-                            query: pick.query,
-                          })
-                        }
-                        seq={m.seq}
-                        onSpeak={(text, key) => playVoiceText(text, `${m.seq}:${key}`)}
-                        speakingKey={
-                          typeof speakingSeq === "string" && speakingSeq.startsWith(`${m.seq}:`)
-                            ? speakingSeq.slice(`${m.seq}:`.length)
-                            : ""
-                        }
-                        onTweak={(card, instruction, tweakKind) =>
-                          runConsult({
-                            mode: card.mode === "screenshot_reply" ? "sales_coach" : card.mode || "knowledge",
-                            query: `关于「${card.headline || card.title}」：${instruction}`,
-                            previousText: card.sayDirectly || card.socialPost || "",
-                            tweakKind: tweakKind || "",
-                          })
-                        }
-                        tip={tip}
-                      />
-                    );
-                  if (m.kind === "knowledge_quote")
-                    return (
-                      <KnowledgeQuote key={m.seq} turn={m} latest={m === messages.at(-1)} busy={!!busy} run={run}
-                        onResult={async (result) => {
-                          if (!live.current) return;
-                          setChat(result.conversation);
-                          await refresh();
-                          await syncHome();
-                        }}
-                      />
-                    );
-                  if (m.kind === "knowledge_card")
-                    return (
-                      <KnowledgeCardResult
-                        key={m.seq}
-                        knowledgeCard={m.knowledgeCard}
-                        busy={!!busy}
-                        modelVisualCost={home.creditGuide?.knowledgeVisual || 0}
-                        seq={m.seq}
-                        onRestyle={(sourceCard, theme, format) =>
-                          convertConsult(sourceCard, format, { theme })
-                        }
-                        tip={tip}
-                      />
-                    );
-                  if (m.kind === "material_quote")
-                    return (
-                      <MaterialQuoteCard
-                        key={m.seq}
-                        quoteData={m.quote}
-                        busy={!!busy}
-                        onProduce={produceMaterial}
-                        onRestyle={restyleMaterial}
-                      />
-                    );
-                  if (m.kind === "material_result")
-                    return (
-                      <MaterialResultCard key={m.seq} material={m.material} seq={m.seq} />
-                    );
-                  if (m.kind === "content_plan")
-                    return (
-                      <ContentPlanCard
-                        key={m.seq}
-                        plan={m.plan}
-                        busy={!!busy}
-                        creditGuide={home.creditGuide}
-                        onItemAction={actPlanItem}
-                      />
-                    );
-                  if (m.kind === "topics")
-                    return (
-                      <div className="mp-bubble assistant" key={m.seq}>
-                        <b>本周可以做什么</b>
-                        {m.items.map((r, i) => (
-                          <button
-                            key={r.topicId}
-                            type="button"
-                            className="mp-topic-btn"
-                            onClick={() =>
-                              send(
-                                r.brief,
-                                { action: "new" },
-                                { topicId: r.topicId },
-                              )
-                            }
-                          >
-                            {i + 1}. {r.title} ›
-                          </button>
-                        ))}
+                        const turn = renderTurn(m);
+                        if (!turn) return null;
+                        return m.role === "user" ? (
+                          <React.Fragment key={m.seq}>{turn}</React.Fragment>
+                        ) : (
+                          <div className="mp-assistant-turn" key={m.seq}>
+                            <img src="/favicon.svg" alt="小行家" width="24" height="24" />
+                            {turn}
+                          </div>
+                        );
+                      })}
+                      {convertingLabel && (
+                        <div className="mp-bubble assistant" role="status" aria-live="polite">
+                          <LoaderCircle size={14} className="spin" style={{ verticalAlign: "-2px", marginRight: 6 }} />
+                          {convertingLabel}
+                        </div>
+                      )}
+                      <div ref={endRef} />
+                    </div>
+
+                    {messages.length > 0 && (
+                      <div className="mp-speak-row">
+                        <button type="button" onClick={() => speakLatest(chat)}>
+                          <Volume2 size={14} />
+                          朗读最近回复
+                        </button>
                       </div>
-                    );
-                  if (m.kind === "switch")
-                    return (
-                      <div className="mp-bubble assistant" key={m.seq}>
-                        这是新任务，要在哪里继续？
-                        <div className="mp-inline-row">
+                    )}
+
+                    {pendingCand && (
+                      <div className="mp-cand-card">
+                        <span>
+                          <Sparkles size={13} />
+                          长期记住吗？<b>{pendingCand.name}</b>：{pendingCand.value}
+                        </span>
+                        <div>
                           <button
                             type="button"
                             className="agent-chip-primary"
-                            onClick={() =>
-                              send(m.text, { action: "branch" }, m.options)
-                            }
+                            onClick={() => decideCandidate(pendingCand, true)}
                           >
-                            另开对话
+                            记住
                           </button>
                           <button
                             type="button"
-                            onClick={() =>
-                              send(m.text, { action: "here" }, m.options)
-                            }
+                            onClick={() => decideCandidate(pendingCand, false)}
                           >
-                            留在这里
+                            不用
                           </button>
                         </div>
                       </div>
-                    );
-                  return (
-                    <div className={"mp-bubble " + m.role} key={m.seq}>
-                      {m.asset && (
-                        <img
-                          className="mp-msg-img"
-                          src={"/api/assets/" + m.asset + "/original"}
-                          alt=""
-                        />
-                      )}
-                      <div>{m.text}</div>
-                      {m.role === "assistant" && m.text && (
-                        <button
-                          type="button"
-                          className={"mp-speak-btn" + (speakingSeq === m.seq ? " active" : "")}
-                          onClick={() => playVoiceText(m.text, m.seq)}
-                        >
-                          {speakingSeq === m.seq ? <Square size={11} /> : <Volume2 size={12} />}
-                          <span>{speakingSeq === m.seq ? "停止" : "听语音"}</span>
-                        </button>
-                      )}
-                      {m.recalled?.length > 0 && (
-                        <small className="mp-recalled">
-                          已参考记忆：{m.recalled.map((r) => r.name).join("、")}
-                        </small>
-                      )}
-                    </div>
-                  );
-                })}
-                {convertingLabel && (
-                  <div className="mp-bubble assistant" role="status" aria-live="polite">
-                    <LoaderCircle size={14} className="spin" style={{ verticalAlign: "-2px", marginRight: 6 }} />
-                    {convertingLabel}
-                  </div>
-                )}
-                <div ref={endRef} />
-              </div>
-
-              {messages.length > 0 && (
-                <div className="mp-speak-row">
-                  <button type="button" onClick={() => speakLatest(chat)}>
-                    <Volume2 size={14} />
-                    朗读最近回复
-                  </button>
-                </div>
-              )}
-
-              {pendingCand && (
-                <div className="mp-cand-card">
-                  <span>
-                    <Sparkles size={13} />
-                    长期记住吗？<b>{pendingCand.name}</b>：{pendingCand.value}
-                  </span>
-                  <div>
-                    <button
-                      type="button"
-                      className="agent-chip-primary"
-                      onClick={() => decideCandidate(pendingCand, true)}
-                    >
-                      记住
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => decideCandidate(pendingCand, false)}
-                    >
-                      不用
-                    </button>
-                  </div>
-                </div>
-              )}
+                    )}
 
                     {callMode && (
                       <div className="mp-live-call">

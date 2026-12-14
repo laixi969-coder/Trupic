@@ -35,7 +35,7 @@ button::after {
   flex-wrap: wrap;
 }
 .desk-head { display: flex; flex-wrap: wrap; align-items: center; }
-.add { color: #305f58; padding-inline: 16rpx; }
+.add { color: var(--ink-2, #514a43); padding-inline: 16rpx; }
 .heading {
   font-weight: 600;
   padding: 18rpx 20rpx;

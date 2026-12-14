@@ -31,6 +31,23 @@ const pendingLabels = {
   quoted: ["等待确认", "查看确认"],
 };
 
+function greetingText(shopName, role, industry) {
+  const hour = new Date().getHours();
+  const timeWord =
+    hour < 11 ? "早上好" : hour < 14 ? "中午好" : hour < 18 ? "下午好" : "晚上好";
+  if (role === "solo_advisor") {
+    return `${timeWord}，今天想和客户分享什么？`;
+  }
+  if (role === "staff_sales") {
+    return `${timeWord}，接待客户或发圈需要帮手吗？`;
+  }
+  return shopName
+    ? `${timeWord}，今天想为${shopName}做点什么？`
+    : industry
+      ? `${timeWord}，今天「${industry}」想发点什么？`
+      : `${timeWord}，今天想做什么？`;
+}
+
 const roleLabels = {
   store_owner: "门店老板",
   staff_sales: "店长/销售",
@@ -95,6 +112,7 @@ module.exports = {
     homeVoiceState: "idle",
     homeVoiceLabel: voiceLabels.idle,
     homeNavigating: false,
+    homeGreeting: greetingText(),
     homeIndustry: "",
     homeRole: "store_owner",
     homeRoleLabel: roleLabels.store_owner,
@@ -148,7 +166,7 @@ module.exports = {
       this.homePhotoVersion = (this.homePhotoVersion || 0) + 1;
       this.homeSummaryVersion = (this.homeSummaryVersion || 0) + 1;
       this.setData({ ...emptyDraft, ...industryList([]), homeShowProfile: false, homeNeedsOnboarding: false,
-        homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
+        homeGreeting: greetingText(), homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
         businessTodos:null, homePending: null, homePendingState: "loading", legacyMoment: false });
     },
     startHomeVoiceController() {
@@ -248,6 +266,7 @@ module.exports = {
           businessTodos:result.businessTodos || null,
           homePendingState: "ready",
           homeLargeText: !!wx.getStorageSync("trupic.largeText"),
+          homeGreeting: greetingText(result.shopName, role, industry),
           homeIndustry: industry,
           homeRole: role,
           homeRoleLabel: roleLabels[role] || roleLabels.store_owner,
@@ -420,6 +439,7 @@ module.exports = {
         const recs = res.recommendations || [];
         const role = res.businessRole || "store_owner";
         this.setData({
+          homeGreeting: greetingText(res.profile?.name, role, res.industry || industry),
           homeIndustry: res.industry || industry,
           homeRole: role,
           homeRoleLabel: roleLabels[role] || roleLabels.store_owner,

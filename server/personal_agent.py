@@ -696,6 +696,7 @@ def register(app, services):
                     "subscribeTemplateIds": subscribe_tpls,
                 },
                 candidateCount=cand_count,
+                shopName=profile.get("name") or "",
                 businessRole=role,
                 industry=industry,
                 product=product,

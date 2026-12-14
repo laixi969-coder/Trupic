@@ -37,7 +37,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { api, Brand, Modal } from "./ui.jsx";
+import { api, AssistantGreeting, AssistantIdentity, Brand, Modal, tagline } from "./ui.jsx";
 import { RatioPicker, shapes } from "./CreationSpecs.jsx";
 import ProductRegion from "./ProductRegion.jsx";
 import AgentTask, { kinds, states } from "./AgentTask.jsx";
@@ -85,23 +85,6 @@ const roleLabels = {
   staff_sales: "店长 / 销售",
   solo_advisor: "个人顾问",
 };
-
-function greetingText(shopName, role, industry) {
-  const hour = new Date().getHours();
-  const timeWord =
-    hour < 11 ? "早上好" : hour < 14 ? "中午好" : hour < 18 ? "下午好" : "晚上好";
-  if (role === "solo_advisor") {
-    return `${timeWord}，今天想和客户分享什么？`;
-  }
-  if (role === "staff_sales") {
-    return `${timeWord}，接待客户或发圈需要帮手吗？`;
-  }
-  return shopName
-    ? `${timeWord}，今天想为${shopName}做点什么？`
-    : industry
-      ? `${timeWord}，今天「${industry}」想发点什么？`
-      : `${timeWord}，今天想做点什么？`;
-}
 
 export default function PersonalAgent({
   data,
@@ -1581,13 +1564,7 @@ export default function PersonalAgent({
               setRailOpen(false);
             }}
           >
-            <span className="pa-drawer-brand-icon">
-              <img src="/favicon.svg" alt="" />
-            </span>
-            <span className="pa-drawer-brand-copy">
-              <b>小行家 Minipro</b>
-              <small>懂生意的随身助理</small>
-            </span>
+            <AssistantIdentity />
           </button>
           <button
             type="button"
@@ -1961,7 +1938,7 @@ export default function PersonalAgent({
               <span className="pa-topbar-disclaimer">
                 {unlimitedConsults && <span className="mobile-only">每日咨询不限量</span>}
                 <span className={unlimitedConsults ? "desktop-only" : undefined}>
-                  小行家 · 懂生意的随身助理
+                  小行家 · {tagline}
                 </span>
               </span>
             )}
@@ -2004,13 +1981,7 @@ export default function PersonalAgent({
           <div className="pa-welcome-wrap pa-doubao-canvas">
             <div className="pa-welcome-inner">
               <div className="min-hero-head">
-                <h1>
-                  {greetingText(
-                    data.profile.name,
-                    home.businessRole,
-                    home.industry,
-                  )}
-                </h1>
+                <AssistantGreeting shopName={data.profile.name} role={home.businessRole} industry={home.industry} />
                 <div className="da-identity-strip">
                   <button
                     type="button"

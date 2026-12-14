@@ -106,19 +106,29 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
       await page.reload();
       await page.waitForSelector(".da-rec-copy");
       const logo = await page.$("header .brand");
-      for (const width of [320, 390]) {
-        await page.setViewport({ width, height: 844 });
+      for (const [width, height] of [[320, 650], [390, 844]]) {
+        await page.setViewport({ width, height });
         const layout = await logo.evaluate(async (img) => {
           await img.decode();
           const bar = img.closest("header").getBoundingClientRect();
           const box = img.getBoundingClientRect();
+          const heading = document.querySelector(".assistant-greeting h1");
+          const tagline = document.querySelector(".assistant-greeting p");
           return {
             alt: img.alt,
             offset: Math.abs(box.left + box.width / 2 - innerWidth / 2),
             padding: Math.min(box.top - bar.top, bar.bottom - box.bottom),
+            headerText: img.closest("header").innerText,
+            tagline: tagline.innerText,
+            greetingFits: heading.offsetHeight > 0 && heading.scrollWidth <= heading.clientWidth &&
+              tagline.getBoundingClientRect().top >= heading.getBoundingClientRect().bottom &&
+              tagline.getBoundingClientRect().bottom < innerHeight,
           };
         });
         assert.equal(layout.alt, "小行家 Minipro");
+        assert.equal(layout.tagline, "我是小行家，懂生意的随身助理。");
+        assert.doesNotMatch(layout.headerText, /懂生意的随身助理/);
+        assert.ok(layout.greetingFits, JSON.stringify({ path, width, layout }));
         assert.ok(layout.offset < 1 && layout.padding >= 8, JSON.stringify({ path, width, layout }));
       }
       assert.equal(await page.$(".da-onboard"), null);

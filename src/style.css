@@ -1620,13 +1620,28 @@ button {
 }
 .boot {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 24px;
-  flex-direction: column;
-  color: #596e51;
+  gap: 32px;
+  padding: 24px;
+  text-align: center;
+  background: var(--assistant-canvas);
+  color: var(--muted);
   font-size: 13px;
+}
+.boot-brand .brand {
+  display: block;
+  width: min(216px, 56vw);
+  margin: auto;
+}
+.boot-brand p {
+  margin: 16px 0 0;
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  color: var(--ink-secondary);
 }
 @keyframes appear {
   from {
