@@ -1395,11 +1395,12 @@
 }
 
 .mp-scenario-pill {
+  min-height: 44px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 11px;
+  padding: 6px 8px;
   border-radius: 11px;
   background: #ffffff;
   border: 1px solid rgba(20, 22, 28, 0.09);

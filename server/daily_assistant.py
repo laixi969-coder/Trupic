@@ -19,6 +19,7 @@ from flask import abort
 from . import (
     business_actions,
     business_playbooks,
+    business_practice,
     business_skills,
     commerce,
     humanizer,
@@ -209,7 +210,6 @@ PLAYBOOK_PICKS = [
     ("生意诊断", "最近生意一般，帮我诊断卡在哪一环该先做什么"),
     ("先算账再搞", "想做个门店优惠活动，先帮我算清保本账不亏本"),
     ("搭赚钱套餐", "不想硬打折，帮我搭一套引流款+利润款+连带款的组合套餐"),
-    ("生意日历", "结合接下来两周节点，帮我做一份提前蓄水的生意日历"),
     ("微信群活跃", "老客微信群发完没人说话，推荐一周活跃和群接龙玩法"),
     ("异业互推", "想找周边三公里互补门店做异业联盟互推，怎么谈怎么落地"),
     ("活动复盘", "活动刚跑完，帮我做个 5 分钟复盘，算清划不划算和下次怎么改"),
@@ -222,7 +222,6 @@ PLAYBOOK_PICKS = [
 ADVISOR_PLAYBOOK_PICKS = [
     ("生意诊断", "最近咨询和成单一般，帮我诊断卡在哪一环该先做什么"),
     ("搭服务组合", "不想乱降价，帮我搭一套轻体验+主力服务+续约的服务组合"),
-    ("生意日历", "结合接下来两周节点，帮我做一份提前蓄水的生意日历"),
     ("客户群活跃", "客户微信群发完容易冷场，推荐一周自然活跃和接龙做法"),
     ("渠道搭档互推", "想找互补行业的个人或渠道搭档做资源互推，怎么自然开口合作"),
     ("活动复盘", "刚跑完一场分享或推广，帮我做个 5 分钟复盘和下轮优化"),
@@ -260,7 +259,6 @@ def build_scenarios(profile, specs=None, knowledge=(), overrides=None):
             ("自然邀转介绍", "老客户刚夸过满意，怎么自然不尴尬地请他介绍朋友？"),
             ("群接龙怎么发", "想在客户微信群发一条不招烦的接龙或实用互动消息，怎么写？"),
             ("谈渠道互推", "想找互补领域的个人或渠道搭档聊资源互推，第一句怎么开口？"),
-            ("高难模拟练", "帮我出几道难缠客户模拟题，做一次 3 分钟高难对练"),
         ]
         if role == "solo_advisor"
         else [
@@ -271,7 +269,6 @@ def build_scenarios(profile, specs=None, knowledge=(), overrides=None):
             ("唤醒老客", "老顾客很久没来了，怎么按消费周期自然唤醒回来复购？"),
             ("群接龙怎么发", "想在老客微信群发一条不招烦的接龙或群福利消息，怎么写？"),
             ("谈异业合作", "想找周边互补门店老板聊异业互推合作，第一句怎么开口不尴尬？"),
-            ("模拟对练", "帮我出几道难缠顾客模拟题，带新人练对客话术"),
         ]
     )
     sales = [
@@ -291,6 +288,11 @@ def build_scenarios(profile, specs=None, knowledge=(), overrides=None):
         "sales": [{"label": label, "query": q} for label, q in sales],
         "playbook": [{"label": label, "query": q} for label, q in playbook],
     }
+    if (overrides or {}).get(business_practice.CALENDAR, {}).get("enabled") is not False:
+        picks["playbook"].insert(0, dict(label="生意日历", query="帮我排一份未来两周的生意日历"))
+    if (overrides or {}).get(business_practice.DRILL, {}).get("enabled") is not False:
+        label = "高难模拟练" if role == "solo_advisor" else "模拟对练"
+        picks["sales"].insert(0, dict(label=label, query="模拟顾客对练，练练怎么回答顾客的问题"))
     for sid, mode, label, query in reversed(business_actions.PICKS):
         if (overrides or {}).get(sid, {}).get("enabled") is False:
             continue
@@ -2301,7 +2303,7 @@ def run_consult(
     tone_flags = tone_pref.get("flags") or {}
     inferred_tweak = _infer_tweak_kind(tweak_kind, query)
     recent_turns = (history or {}).get("recent") or []
-    if not previous_text and inferred_tweak and recent_turns:
+    if not previous_text and inferred_tweak and recent_turns and not business_practice.intent(query):
         for turn in reversed(recent_turns):
             if turn.get("role") == "assistant" and turn.get("text"):
                 previous_text = turn["text"]
@@ -2339,7 +2341,7 @@ def run_consult(
         mode = active_business_skill["preferredMode"]
         chosen_asset = None
     # Calculations, private commitments and refusal handling must not be delegated to a model.
-    local_action = action in business_playbooks.CASES or action in ("todo", "review", "stop", "slots") or (
+    local_action = action in business_playbooks.CASES or action in ("todo", "review", "stop", "slots", "calendar", "drill") or (
         action == "second" and business_actions.UNUSED.search(query)
     )
     # Try connected text model first; fall back cleanly to local rewrite, business skill, matched seed asset, or cold-start synthesizer
@@ -2386,8 +2388,11 @@ def run_consult(
             and not chosen_asset.get("sourceUrl", "").startswith(("seed://", "auto://"))
         ):
             fallback_query = query or (chosen_asset or {}).get("title", "")
+            skill_profile = profile
+            if action in ("calendar", "drill"):
+                skill_profile = dict(profile or {}, product=sanitize_efficacy(product), industry=sanitize_efficacy(industry))
             card = business_skills.synthesize_card(
-                active_business_skill, mode, fallback_query, profile, role, risk
+                active_business_skill, mode, fallback_query, skill_profile, role, risk
             )
             source = "business_skill"
         elif chosen_asset and not (
@@ -2455,9 +2460,15 @@ def run_consult(
         card["historyTurnsUsed"] = len(recent_turns)
     if tone_pref.get("hint") and mode in ("sales_coach", "knowledge"):
         card["learnedHabitHint"] = tone_pref["hint"]
-    if not action:
+    if card.get("businessDiagnosis"):
+        diagnosis = card["businessDiagnosis"]
+        diagnosis["nextPicks"] = [pick for pick in diagnosis["nextPicks"]
+            if not ((route := business_practice.intent(pick["query"])) and overrides.get(route[1], {}).get("enabled") is False)]
+    if action not in ("calendar", "drill"):
+        card.pop("practice", None)
+    if not action or action in ("calendar", "drill"):
         card.pop("businessAction", None)
-    if action:
+    else:
         if action == "todo":
             for draft in card["businessAction"]["drafts"]:
                 draft["requestKey"] = ident()
@@ -2480,7 +2491,7 @@ def run_consult(
         # No conversion of internal sales records, balances, draft commitments or unconfirmed offers.
         card["convertActions"] = []
         return card
-    if action in ("todo", "stop", "review") or (action == "slots" and not card["businessAction"]["scripts"]):
+    if action in ("todo", "stop", "review", "drill") or (action == "slots" and not card["businessAction"]["scripts"]):
         card["convertActions"] = []
         return card
     if mode == "playbook":

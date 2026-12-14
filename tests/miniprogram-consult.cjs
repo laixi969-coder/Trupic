@@ -419,6 +419,22 @@ app.start()
       this.entry = entry;
     },
   };
+  const practiceWxml = readFileSync(join(root, "miniprogram/pages/agent/practice.wxml"), "utf8");
+  for (const m of practiceWxml.matchAll(/bind(?:tap|input|change)="(\w+)"/g)) {
+    assert.equal(typeof agent[m[1]], "function", m[1]);
+  }
+  assert.equal(spokenReply([drillTurn]), drillTurn.card.drillPack.customerLine);
+  assert.equal(spokenReply([calTurn]), calTurn.card.highlight);
+  for (const [sc, label] of [[playbookSc, "生意日历"], [sales, "模拟对练"]]) {
+    home.homeTapScenario(click({item: sc}));
+    assert.ok(home.data.homeFoldPicks && !home.data.homeMorePicks);
+    const pick = home.data.homeActivePicks.slice(0, 6).find(p => p.label === label);
+    assert.ok(pick);
+    home.homeToggleMorePicks();
+    assert.equal(home.data.homeMorePicks, true);
+    home.homeTapPick(click({item: pick}));
+    assert.equal(home.entry.consult.query, pick.query);
+  }
   const groupCases = require("./business-picks.json");
   assert.ok(wxml.includes('bindtap="pickGroup"') && wxml.includes("data-photo-kind"));
   assert.ok(
@@ -524,6 +540,34 @@ app.start()
   assert.equal(desk.data.rows[0].outcome,"已发报价");
   assert.equal(desk.data.rows[0].status,"已完成");
   assert.equal((await api.request("agent")).businessTodos.dueCount,0);
+
+  const practice = seq => agent.data.turns.find(t => t.seq === seq).card.practice;
+  const update = (seq, field, value) =>
+    agent.practiceInput({...click({seq, field}), detail:{value}});
+  const cal = calTurn.seq, drill = drillTurn.seq;
+  const quota = agent.data.consultQuota;
+  agent.practiceToggle(click({seq:cal, field:"edit"}));
+  update(cal, "day", "8");
+  update(cal, "goal", "1");
+  await agent.practiceSubmit(click({seq:cal, op:"plan"}));
+  assert.equal(practice(cal).goal, "复购");
+  assert.equal(practice(cal).date, practice(cal).dates[8].date);
+  assert.equal((await api.request("agent/business-todos")).items.length, 0);
+  await agent.practiceSubmit(click({seq:cal, op:"save"}));
+  assert.ok(practice(cal).saved);
+  assert.equal((await api.request("agent/business-todos")).items.length, 3);
+  agent.practiceToggle(click({seq:drill, field:"demo"}));
+  assert.ok(agent.data.practiceDrafts["s"+drill].demo);
+  update(drill, "answer", "别想了，网上都是假货");
+  await agent.practiceSubmit(click({seq:drill, op:"answer"}));
+  assert.match(practice(drill).feedback.warning, /贬低/);
+  update(drill, "answer", "理解，方便一起看看规格吗？");
+  await agent.practiceSubmit(click({seq:drill, op:"answer"}));
+  assert.equal(practice(drill).revision, 2);
+  assert.equal(practice(drill).feedback.score, 3);
+  assert.deepEqual((await api.request("agent")).consultQuota, quota);
+  await agent.tapNextPick(click({item:drillTurn.card.drillPack.drillQuestions[0]}));
+  assert.equal(agent.data.turns.at(-1).card.practice.scenario,"pressure");
 
   assert.equal((await api.request("state")).credits, balance-4);
   agent.onHide();

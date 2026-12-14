@@ -78,6 +78,15 @@ TruPic 帮助门店老板、店长、销售和个人顾问，把一句经营问�
 - 门头与团购页只接受当前工作空间已上传的图片。读图按指定字段返回「清晰」「未见」「看不清」，未返回的字段标待核实。无法读图时提示补充文字，照片不用于认人、估算客流或确认价格。
 - 统计依据为商家本次提供的记录。匿名丢单、分组或渠道数据每条一行，支持分号分隔。金额可写千分位，未知数不按零计算。预约、核销、库存和到账均不回写第三方系统。
 
+#### P2 两周生意日历与模拟对练（TP-02、TP-04、TP-06、TP-07）
+
+沿用两项现有技能。销售和经营的常用问题各先显示 6 个，其他问题从「更多问题」打开。选分组、展开示范和文案不扣次数。原有历史卡片仍能阅读。
+
+- 「搞个活动 → 生意日历」按北京时间显示今天起 14 天内的活动日。默认留足一周准备，支持拉新、复购、上新和补空档。三项任务依次为准备、预热和接待。明确指定了过期、无效或范围外日期时需先重新选日。
+- 「把这 3 项加入待办」一次确认三项。改日期或目标先更新卡片与配文，再确认更新原待办。任一待办被单独修改、完成或删除时，整批停止更新。已有物料不随改期变动。不会自动发消息。
+- 「顾客这么问 → 模拟对练」支持比价、拒绝办卡、考虑中、退款和效果保证。先看题，可选看示范、朗读和复制。答题后按关键词检查回应顾虑、核对事实和下一步，优先提示不当承诺或催促。保留最近点评、上次命中数与次数，作答原文不写对话或记忆。个人顾问用「高难模拟练」，班前会沿用同一技能开关。
+- 生成日历或开启新题各计一次咨询。调整排期、确认待办、同题练习不另占咨询或制作积分。物料制作继续核对活动规则，付费制作需要另行报价和确认。
+
 ### 创作与交付
 
 | ID | 商家要做的事 | 验收标准 |
@@ -160,6 +169,7 @@ quoted → 商家确认 → queued → running → reviewing（如需审核）�
 | AC-11 · TP-19/20 | 分别访问商家、员工与报表入口，撤销角色，模拟缺失部分模型账单 | 商家域名访问管理会话、后台域名访问商家状态均返回 404。撤权生效，报表不写业务库。缺账单不计作零成本，不混算币种 | [入口隔离](tests/test_deployment_surfaces.py)、[费用核对](tests/test_provider_billing.py)、[报表](tests/test_admin_analytics.py) |
 | AC-12 · TP-02/04/06/07 | 网页录入待办，预览端回填，原生端改期，另一个工作空间尝试读取。三端各试六项咨询，补报咨询 40、预约 15、到店 10、成交 6 单、花费 300 元 | 同一工作空间可续办，旧版本无法覆盖更新，其他商家无法读取。复盘分段为 37.5%、66.7%、60%，每单分摊 50 元投入。无制作扣分 | [后端](tests/test_business_actions.py)、[原生](tests/miniprogram-consult.cjs)、[网页与预览](scripts/proof-business-actions.cjs) |
 | AC-13 · TP-02/04/06/07 | 三端从六个分组进入全部 18 个场景，试用自然问法、上传门头与团购页、补充经营数据并复查历史。切换工作空间或关闭对应技能 | 售出 100 张、退款 5 张、核销 20 张得 21.05%，不报退款先核对。到期应收 8,000、到账 3,000 得未收 5,000。拒绝营销时不再建议邀约。越权传图被拒绝，查询无制作扣分 | [经营场景](tests/test_business_playbooks.py)、[网页及预览](scripts/proof-business-actions.cjs)、[原生](tests/miniprogram-consult.cjs) |
+| AC-14 · TP-02/04/06/07 | 三端改期、确认待办、试答与重练。切换题目，重开对话，模拟跨商家和并发修改 | 改期不重复建待办。答题后仅显示规则点评和练习进度。换题仍在对练。同题不扣次数。网页与预览在 390 px 大字模式主按钮至少 44 px，页面无横向溢出 | [后端](tests/test_business_practice.py)、[网页与预览](scripts/proof-business-actions.cjs)、[小程序](tests/miniprogram-consult.cjs) |
 
 ### 质量与上线边界
 
@@ -217,6 +227,7 @@ P0 已完成本地实现与验证。P1 已提供观察工具、取用周报和�
 | 咨询、计划、活动、记忆 | [助理接口](server/personal_agent.py)、[问答](server/agent_qa.py) | [日常经营](server/daily_assistant.py)、[经营 Skill](server/business_skills.py)、[任务状态](server/agent_store.py)、[上下文](server/context_memory.py) |
 | 六项日常经营动作 | [目录](.agents/skills/trupic-business-library/references/business_catalog.json)、[场景识别与行动建议](server/business_actions.py)、[待办](server/business_todos.py) | [网页与预览共用组件](src/BusinessDesk.jsx)、[原生组件](miniprogram/components/business-desk/business-desk.js)。先更新服务端，启动时创建 `business_todo` 表。首页返回摘要，`GET/POST /api/agent/business-todos` 读写详情，受经营待办技能开关控制 |
 | P1 经营场景 | [场景与分组](server/business_playbooks.py)、[计算和分类](server/business_metrics.py)、[图像检查](server/daily_assistant.py) | 先更新服务端和技能目录。沿用咨询接口，图片检查通过 `/api/agent/consult/screenshot` 的 `photoKind` 区分门头与团购页。无此字段仍走聊天截图回复。无需新表 |
+| P2 经营实操 | [日历、对练与保存](server/business_practice.py)、[网页与预览](src/BusinessPractice.jsx)、[原生交互](miniprogram/pages/agent/practice.js) | 原咨询返回 `practice`。通过 `POST /api/agent/business-practice` 操作当前商家的原回复，携带 `workspace`、`seq`、`revision` 和 `op`。支持 `plan`、`save` 和 `answer`。沿用对话与待办表 |
 | 生产、审核、交付 | [策划](server/agent_planner.py)、[一键制作](server/auto_creation.py)、[生产与作品](server/app.py) | [视觉复核](server/visual_review.py)、[科普图报价](server/knowledge_orders.py)、[剧情图](server/knowledge_model_art.py)、[印刷](server/print_material.py)、[实拍](server/montage.py)、[活动事实](server/merchant_offer.py) |
 | 钱包、支付、渠道 | [计价](server/pricing.py)、[积分批次与预占](server/wallet.py) | [交易](server/commerce.py)、[渠道](server/growth.py)、[员工权限](server/staff.py) |
 | 运营、模型、发布 | [后台入口](admin/main.jsx)、[后台工具](src/Admin.jsx)、[报表](server/reports.py) | [会话隔离](server/surfaces.py)、[模型准入](server/model_admission.py)、[供应商账单](server/provider_billing.py)、[技能](server/skill_library.py) |
@@ -279,3 +290,4 @@ PYTHONPATH=tests .venv/bin/python -m unittest test_v5_daily_assistant test_sales
 | 2026-12-13 | 补齐 2 项 P2 经营 Skill（行业生意日历与提前蓄水、新人带教与模拟顾客对练）及总路由「一句话生意诊断（四环找卡点）」，支持卡片内一键直达对症动作，三端覆盖且零制作积分 | [生意诊断](.agents/skills/trupic-business-diagnosis/SKILL.md)、[生意日历](.agents/skills/trupic-seasonal-calendar/SKILL.md)、[模拟对练](.agents/skills/trupic-staff-drill/SKILL.md) |
 | 2026-12-13 | 新增今日待办、内容获客、空档补位，升级顾客决策、首购到二购、分段复盘。同步三端并新增 AC-12 | [经营方法库](.agents/skills/trupic-business-library/SKILL.md)、[回归用例](tests/test_business_actions.py) |
 | 2026-12-13 | P1 新增 10 个经营技能，扩展 8 个场景。同步三端问题分组、图片检查和经营计算，增加 AC-13 | [经营目录](.agents/skills/trupic-business-library/references/business_catalog.json)、[后端用例](tests/test_business_playbooks.py)、[三端入口清单](tests/business-picks.json) |
+| 2026-12-13 | P2 生意日历支持调整和批量确认待办，模拟对练支持作答、点评和重练。三端收起低频操作，增加 AC-14 | [日历](.agents/skills/trupic-seasonal-calendar/SKILL.md)、[对练](.agents/skills/trupic-staff-drill/SKILL.md)、[验收](tests/test_business_practice.py) |

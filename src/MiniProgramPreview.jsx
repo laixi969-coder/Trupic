@@ -15,16 +15,12 @@ import {
   ChevronRight,
   Clock3,
   Compass,
-  Gift,
   Home,
   ImagePlus,
   Images,
   LayoutTemplate,
-  Lightbulb,
   LoaderCircle,
-  Megaphone,
   Menu,
-  MessageCircleQuestion,
   MessageSquare,
   Mic,
   MoreHorizontal,
@@ -70,14 +66,6 @@ const roleLabels = {
   store_owner: "门店老板",
   staff_sales: "店长/销售",
   solo_advisor: "个人顾问",
-};
-
-const scenarioIcons = {
-  today: Megaphone,
-  knowledge: Lightbulb,
-  sales: MessageCircleQuestion,
-  playbook: Gift,
-  material: LayoutTemplate,
 };
 
 export default function MiniProgramPreview({
@@ -307,6 +295,15 @@ export default function MiniProgramPreview({
       stageScrollRef.current.scrollTop = 0;
     }
   }, [screen, tab]);
+
+  const latestTurn = chat?.messages?.at(-1);
+  useEffect(() => {
+    if (screen !== "chat" || !latestTurn?.card?.practice) return;
+    const frame = requestAnimationFrame(() => {
+      endRef.current?.previousElementSibling?.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [screen, latestTurn?.seq]);
 
   const chatId = chat?.id;
   const hasRunning = (chat?.tasks || []).some((t) =>
@@ -737,11 +734,13 @@ export default function MiniProgramPreview({
       .find(
         (m) =>
           m.role === "assistant" &&
-          (m.text || m.card?.sayDirectly || m.card?.socialPost || m.card?.steps?.length || m.card?.headline),
+          (m.text || m.card?.practice || m.card?.sayDirectly || m.card?.socialPost || m.card?.steps?.length || m.card?.headline),
       );
     const card = last?.card;
     const spoken =
       last?.text ||
+      (card?.practice?.kind === "drill" && card.drillPack.customerLine) ||
+      (card?.practice?.kind === "calendar" && card.highlight) ||
       card?.sayDirectly ||
       card?.socialPost ||
       (card?.steps?.length
@@ -1323,6 +1322,10 @@ export default function MiniProgramPreview({
                       <ConsultCard
                         onBusinessPhoto={handleScreenshotReply}
                         todos={home.businessTodos}
+                        workspace={home.workspace}
+                        onPracticeChange={(card) => setChat(current => current?.id === chat.id
+                          ? {...current, messages: current.messages.map(turn => turn.seq === m.seq ? {...turn, card} : turn)}
+                          : current)}
                         onTodosChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}
                         key={m.seq}
                         card={m.card}
@@ -1721,7 +1724,6 @@ export default function MiniProgramPreview({
                 {home.scenarios?.length > 0 && (
                   <div className="mp-scenario-strip" aria-label="快捷经营场景">
                     {home.scenarios.map((sc) => {
-                      const Icon = scenarioIcons[sc.id] || Sparkles;
                       return (
                         <button
                           key={sc.id}
@@ -1737,7 +1739,6 @@ export default function MiniProgramPreview({
                             setActiveScenario((cur) => (cur === sc.id ? "" : sc.id));
                           }}
                         >
-                          <Icon size={13} />
                           <span>{sc.label}</span>
                         </button>
                       );

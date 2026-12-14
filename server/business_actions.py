@@ -2,7 +2,7 @@
 
 import re
 
-from . import business_playbooks, business_todos
+from . import business_playbooks, business_practice, business_todos
 
 LEADS = "business_content_leads"
 FILL = "business_slot_fill"
@@ -57,6 +57,8 @@ def intent(query):
     if not selected and TODO.search(text) and not re.search("不用提醒我|不要提醒我|投诉|差评|客诉|退卡|不满意", text):
         return "todo", business_todos.SKILL, "playbook"
     eligible = re.sub(r"(?:不要|避免|别用|不想|不用|不需要|不谈)[^，,。；;！？\n]*", "", text)
+    if not selected and (practice := business_practice.intent(eligible)):
+        return practice
     if selected or not re.match(r"(?:分段复盘|帮顾客选|空档补位|内容获客)[，,]", text):
         if scenario := business_playbooks.match(text if selected else eligible, UNUSED.search(text)):
             return scenario

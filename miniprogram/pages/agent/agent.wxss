@@ -1124,3 +1124,20 @@
 .biz-cell { flex: 1 1 220rpx; min-width: 0; background: #edf6f1; border-radius: 16rpx; padding: 16rpx; word-break: break-all; }
 .biz-number { color: #173528; font-size: 30rpx; font-weight: 600; margin-top: 6rpx; }
 .biz-check { background: #fff5e9; color: #78411f; font-size: 26rpx; padding: 16rpx; border-radius: 14rpx; margin: 12rpx 0; }
+
+.practice { line-height:1.6; font-size:29rpx; overflow-wrap:anywhere; }
+.practice .practice-bold { font-weight:600; color:#161a1d; }
+.practice .practice-step { border-left:4rpx solid #bfd6d0; margin:18rpx 0; padding-left:18rpx; font-size:28rpx; }
+.practice .practice-done { color:#216250; font-weight:600; }
+.practice .practice-fields { display:flex; gap:14rpx; }
+.practice .practice-fields picker { flex:1; min-width:0; }
+.practice .practice-fields picker:first-child { flex:1.8; }
+.practice textarea, .practice picker view { box-sizing:border-box; width:100%; padding:16rpx; font-size:30rpx; border:2rpx solid #bdc6ca; border-radius:14rpx; margin:12rpx 0; }
+.practice textarea { height:166rpx; }
+.practice .practice-note { margin:12rpx 0; padding:20rpx; background:#f2f6f5; border-radius:16rpx; font-size:28rpx; }
+.practice .practice-warning { color:#9c3926; }
+.practice .sub { color:#525f67; margin-top:10rpx; }
+.practice .link, .practice .quick-row .link { color:#305f58; min-height:80rpx; text-decoration:underline; }
+.practice button, .practice .quick-row button, .practice picker view { min-height:44px; }
+.large-text .practice, .large-text .practice .practice-step, .large-text .practice .practice-note,
+.large-text .practice .quick-row button, .large-text .practice textarea { font-size:32rpx; }

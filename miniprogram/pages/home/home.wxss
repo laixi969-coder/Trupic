@@ -1429,7 +1429,7 @@
 .scenario-pill-btn {
   flex-shrink: 0;
   margin: 0;
-  padding: 12rpx 24rpx;
+  padding: 16rpx 16rpx;
   border-radius: 20rpx;
   background: #ffffff;
   border: 1px solid rgba(20, 22, 28, 0.09);
@@ -1921,3 +1921,5 @@
   background: rgba(240, 90, 34, 0.14);
   color: #c94110;
 }
+
+.dock-tray .pick-chip, .scenario-strip .scenario-pill-btn { min-height:44px; }

@@ -120,6 +120,7 @@ function groupHistory(list = [], query = "", onlyWork = false) {
 }
 
 Page({
+  ...require("./practice"),
   ...audio.methods,
   ...style.methods,
   data: {
@@ -149,6 +150,7 @@ Page({
     scenarios: [],
     consultQuota: null,
     businessTodos: null,
+    practiceDrafts: {},
     businessInputs: {},
     knowledgeVisualCost: 0,
     generatingTip: "",
@@ -195,7 +197,7 @@ Page({
         this.ref = null;
         this.workspace = home.workspace;
         this.previewRequests = new Set();
-        this.setData({ chat: null, turns: [], asset: null, assetPhoto: "", shotClips: [], showShotClips: false, clipBusy: false, styleWorkspace: this.workspace, styleReference: null, styleBusy: false, blindBriefId: "", text: "", focusedTask: "", showHistory: false, previewFiles: {}, materialGuides: {} });
+        this.setData({ chat: null, turns: [], practiceDrafts: {}, asset: null, assetPhoto: "", shotClips: [], showShotClips: false, clipBusy: false, styleWorkspace: this.workspace, styleReference: null, styleBusy: false, blindBriefId: "", text: "", focusedTask: "", showHistory: false, previewFiles: {}, materialGuides: {} });
       }
       const convs = home.conversations || [];
       this.setData({
@@ -297,6 +299,8 @@ Page({
       candidate: (c.candidates || [])[0] || null,
     }, () => {
       if (showQuote && this.visible && this.data.workspaceReady) this._scrollToBottom();
+      if (last?.card?.practice && last.seq !== previous?.seq && this.visible && wx.pageScrollTo)
+        wx.pageScrollTo({ selector: "#turn-" + last.seq, duration: 200 });
     });
     wx.setStorageSync("trupic.agent." + this.workspace, c.id);
     this.loadPreviews(c);
@@ -374,7 +378,10 @@ Page({
     return this.runConsult(rec.mode || "knowledge", rec.query || rec.title, rec.assetId || "");
   },
   pickGroup(e) {
-    this.setData({ pickGroupName: e.currentTarget.dataset.group || "" });
+    this.setData({ pickGroupName: e.currentTarget.dataset.group || "", showMorePicks:false });
+  },
+  toggleMorePicks() {
+    this.setData({ showMorePicks:!this.data.showMorePicks });
   },
   tapScenario(e) {
     const sc = e.currentTarget.dataset.item;
@@ -385,7 +392,8 @@ Page({
       return this.runConsult("playbook", "最近店里客人少，推荐一个花钱少、好上手的门店小活动", "");
     }
     if (sc.action === "consult") {
-      this.setData({ consultMode: sc.mode || "sales_coach", consultPicks: sc.picks || [], pickGroups: sc.pickGroups || [], pickGroupName: "", error: "" });
+      this.setData({ consultMode: sc.mode || "sales_coach", consultPicks: sc.picks || [], pickGroups: sc.pickGroups || [], pickGroupName: "", error: "",
+        showMorePicks:false, foldPicks:["sales","playbook"].includes(sc.id) && (sc.picks || []).filter(p=>!p.group).length>6 });
       return;
     }
     this.setData({ consultMode: "", error: "" });

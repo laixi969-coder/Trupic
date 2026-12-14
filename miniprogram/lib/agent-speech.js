@@ -23,6 +23,8 @@ function spokenReply(turns) {
   }
   if (last.kind === "consult" && last.card) {
     const c = last.card;
+    if (c.practice?.kind === "drill") return c.drillPack.customerLine;
+    if (c.practice?.kind === "calendar") return c.highlight;
     if (c.sayDirectly) return c.sayDirectly + (c.followUp ? "。可以顺势追问：" + c.followUp : "");
     if (c.socialPost) return (c.headline || c.title || "") + "。" + c.socialPost;
     if (c.steps && c.steps.length) return (c.title || "") + "。" + (c.highlight ? c.highlight + "。" : "") + c.steps.join("。");

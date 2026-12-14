@@ -2151,7 +2151,11 @@ export default function PersonalAgent({
                         <div className="pa-turn-body">
                           <ConsultCard
                             onBusinessPhoto={handleScreenshotReply}
-                        todos={home.businessTodos}
+                            todos={home.businessTodos}
+                            workspace={home.workspace}
+                            onPracticeChange={(card) => setChat(current => current?.id === chat.id
+                              ? {...current, messages: current.messages.map(turn => turn.seq === m.seq ? {...turn, card} : turn)}
+                              : current)}
                             onTodosChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}
                             card={m.card}
                             busy={!!busy}

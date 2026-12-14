@@ -238,7 +238,8 @@
             <button wx:for="{{homePickGroups}}" wx:key="*this" class="{{homePickGroupName===item?'chosen':''}}" data-group="{{item}}" bindtap="homePickGroup">{{item}}</button>
           </view>
           <button wx:if="{{homeActiveScenario==='sales' && !homePickGroupName}}" class="pick-chip active" bindtap="homeScreenshotReply" disabled="{{homeNavigating}}">上传顾客截图</button>
-          <button wx:for="{{homeActivePicks}}" wx:key="label" wx:if="{{(item.group || '')===homePickGroupName}}" class="pick-chip" data-item="{{item}}" bindtap="homeTapPick">{{item.label}}</button>
+          <button wx:for="{{homeActivePicks}}" wx:key="label" wx:if="{{(item.group || '')===homePickGroupName && (homePickGroupName || !homeFoldPicks || homeMorePicks || index<6)}}" class="pick-chip" data-item="{{item}}" bindtap="homeTapPick">{{item.label}}</button>
+          <button wx:if="{{homeFoldPicks && !homePickGroupName}}" class="pick-chip" bindtap="homeToggleMorePicks">{{homeMorePicks?'收起':'更多问题'}}</button>
         </view>
       </scroll-view>
     </view>

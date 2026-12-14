@@ -1,0 +1,72 @@
+<template name="practice">
+  <view class="practice">
+    <block wx:if="{{p.kind==='calendar'}}">
+      <view class="quick-row">
+        <text class="practice-bold">{{p.dayLabel}} · {{p.goal}}</text>
+        <button wx:if="{{!draft.edit}}" class="link" data-seq="{{seq}}" data-field="edit" bindtap="practiceToggle" disabled="{{busy}}">改日期或目标</button>
+      </view>
+      <block wx:if="{{draft.edit}}">
+        <view class="practice-fields">
+          <picker range="{{p.dates}}" range-key="label" value="{{draft.day}}" data-seq="{{seq}}" data-field="day" bindchange="practiceInput">活动日<view>{{p.dates[draft.day].label}} ▾</view></picker>
+          <picker range="{{p.goals}}" value="{{draft.goal}}" data-seq="{{seq}}" data-field="goal" bindchange="practiceInput">想做什么<view>{{p.goals[draft.goal]}} ▾</view></picker>
+        </view>
+        <view class="quick-row">
+          <button class="primary" data-seq="{{seq}}" data-op="plan" bindtap="practiceSubmit" disabled="{{busy}}">更新排期</button>
+          <button class="link" data-seq="{{seq}}" data-field="edit" bindtap="practiceToggle" disabled="{{busy}}">取消</button>
+        </view>
+        <view class="sub">更新后先看安排，确认后才会写入待办。</view>
+      </block>
+      <block wx:else>
+        <view wx:if="{{p.warning}}" class="practice-warning">{{p.warning}}</view>
+        <view wx:for="{{card.calendarPlan}}" wx:for-item="step" wx:key="window" class="practice-step">
+          <view class="practice-bold">{{step.window}}</view>
+          <view>{{step.text}}</view>
+        </view>
+        <view wx:if="{{p.saved}}" class="practice-done" aria-live="polite">✓ 已保存 3 项，可在经营待办里查看</view>
+        <block wx:elif="{{todos && !p.warning}}">
+          <button class="primary" data-seq="{{seq}}" data-op="save" bindtap="practiceSubmit" disabled="{{busy}}">{{p.refs?'确认更新原来的 3 项待办':'把这 3 项加入待办'}}</button>
+          <view class="sub">{{p.refs?'确认前仍按 '+p.savedDate+' 的原排期执行。':'按北京时间安排，不会自动发消息。'}}</view>
+        </block>
+        <button wx:if="{{!p.warning}}" class="link" data-seq="{{seq}}" data-field="more" bindtap="practiceToggle">{{draft.more?'收起预告和物料':'查看预热文案和物料'}}</button>
+        <view wx:if="{{draft.more && !p.warning}}" id="practice-more-{{seq}}" class="practice-note">
+          <view class="practice-bold">{{card.shareTemplateLabel}}</view>
+          <text selectable>{{card.shareTemplate}}</text>
+          <button class="small-action" data-seq="{{seq}}" data-text="{{card.shareTemplate}}" data-kind="playbook" bindtap="copy">复制预告</button>
+          <view class="sub">{{card.safetyAndCompliance}}</view>
+        </view>
+      </block>
+    </block>
+    <block wx:else>
+      <view class="practice-bold">“{{card.drillPack.customerLine}}”</view>
+      <textarea maxlength="300" placeholder="换作你，会怎么回？" value="{{draft.answer || ''}}" disabled="{{busy}}" data-seq="{{seq}}" data-field="answer" bindinput="practiceInput"/>
+      <view class="quick-row">
+        <button class="primary" data-seq="{{seq}}" data-op="answer" bindtap="practiceSubmit" disabled="{{busy || !draft.answer || draft.answer.length<2}}">{{f?'再练一次':'看看怎么改'}}</button>
+        <button class="link" data-seq="{{seq}}" data-field="demo" bindtap="practiceToggle">{{draft.demo?'收起示范':'看示范'}}</button>
+      </view>
+      <view wx:if="{{f}}" id="practice-feedback-{{seq}}" class="practice-note" aria-live="polite">
+        <view class="practice-bold">第 {{p.revision}} 次 · 提到 {{f.score}}/3 个要点<text wx:if="{{p.revision>1}}">（上次 {{f.previous}}/3）</text></view>
+        <view class="{{f.warning?'practice-warning':''}}">{{f.tip}}</view>
+        <view class="sub">按关键词检查，仅供练习。可直接修改上面的回答。</view>
+      </view>
+      <view wx:else class="sub">同题重练不扣咨询次数，回答原文不保存。</view>
+      <view wx:if="{{draft.demo}}" id="practice-demo-{{seq}}" class="practice-note">
+        <view class="practice-bold">可以这样说</view>
+        <text selectable>{{card.sayDirectly}}</text>
+        <view class="quick-row">
+          <button class="small-action" data-seq="{{seq}}" data-text="{{card.sayDirectly}}" bindtap="readText" disabled="{{voiceBusy}}">{{speaking?'停止':'读给我听'}}</button>
+          <button class="link" data-seq="{{seq}}" data-text="{{card.sayDirectly}}" data-kind="sales_coach" bindtap="copy">复制示范</button>
+        </view>
+        <view>容易说错的地方：{{card.drillPack.wrongReply}}</view>
+        <view wx:for="{{card.drillPack.drillChecklist}}" wx:key="*this">{{f?(f.checks[index].ok?'✓ ':'待练 · '):'· '}}{{item}}</view>
+      </view>
+      <button class="link" data-seq="{{seq}}" data-field="more" bindtap="practiceToggle">{{draft.more?'收起题目':'换个场景练'}}</button>
+      <block wx:if="{{draft.more}}">
+        <view class="sub" id="practice-more-{{seq}}">每道新题用 1 次咨询</view>
+        <view class="quick-row">
+          <button wx:for="{{card.drillPack.drillQuestions}}" wx:key="label" class="scenario-pill" data-item="{{item}}" bindtap="tapNextPick" disabled="{{busy}}">{{item.label}}</button>
+        </view>
+      </block>
+    </block>
+    <view wx:if="{{draft.error}}" class="practice-warning" aria-live="polite">{{draft.error}}</view>
+  </view>
+</template>

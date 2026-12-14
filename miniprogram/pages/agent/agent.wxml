@@ -1,3 +1,4 @@
+<import src="./practice.wxml"/>
 <view wx:if="{{!workspaceReady}}" class="page">
   <view class="heading">营销助理</view><view class="note" aria-live="polite">{{error || '正在打开对话…'}}</view>
   <button wx:if="{{error}}" class="secondary" bindtap="onShow">重试</button>
@@ -83,9 +84,10 @@
       <button class="{{!pickGroupName?'chosen':''}}" bindtap="pickGroup">常用</button>
       <button wx:for="{{pickGroups}}" wx:key="*this" class="{{pickGroupName===item?'chosen':''}}" data-group="{{item}}" bindtap="pickGroup">{{item}}</button>
     </view>
-    <button wx:for="{{consultPicks}}" wx:key="label" wx:if="{{(item.group || '')===pickGroupName}}" class="scenario-pill" data-item="{{item}}" bindtap="tapConsultPick" disabled="{{busy}}">{{item.label}}</button>
+    <button wx:for="{{consultPicks}}" wx:key="label" wx:if="{{(item.group || '')===pickGroupName && (pickGroupName || !foldPicks || showMorePicks || index<6)}}" class="scenario-pill" data-item="{{item}}" bindtap="tapConsultPick" disabled="{{busy}}">{{item.label}}</button>
+    <button wx:if="{{foldPicks && !pickGroupName}}" class="scenario-pill" bindtap="toggleMorePicks">{{showMorePicks?'收起':'更多问题'}}</button>
   </view>
-  <view wx:for="{{turns}}" wx:key="seq" id="{{item.card ? 'task-' + item.card.id : 'turn-' + item.seq}}" class="turn {{item.role}} {{item.card ? 'task-card' : ''}} {{item.card && item.card.id === focusedTask ? 'focused-card' : ''}}">
+  <view wx:for="{{turns}}" wx:key="seq" id="{{item.card && item.card.id ? 'task-' + item.card.id : 'turn-' + item.seq}}" class="turn {{item.role}} {{item.card ? 'task-card' : ''}} {{item.card && item.card.id === focusedTask ? 'focused-card' : ''}}">
     <block wx:if="{{item.kind==='qa'}}">
       <view class="between">
         <view class="card-state">{{item.badge || '问答'}}</view>
@@ -102,14 +104,16 @@
       </view>
     </block>
     <block wx:elif="{{item.kind==='consult' && item.card}}">
-      <view class="between">
+      <view wx:if="{{!item.card.practice}}" class="between">
         <view class="card-state">{{item.card.mode==='screenshot_reply' ? '看截图回复' : item.card.mode==='sales_coach' ? '对客话术' : item.card.mode==='playbook' ? (item.card.businessAction?'经营建议':'门店玩法') : item.card.isFictionalCase ? '虚构情景示例' : '教顾客懂行'}}</view>
         <text class="sub">{{item.card.businessAction?'咨询 · 0 制作积分':'免费'}}</text>
       </view>
-      <view wx:if="{{item.card.businessSkill && item.card.businessSkill.badge}}" class="biz-skill-tag">{{item.card.businessSkill.badge}}</view>
-      <view wx:if="{{item.card.learnedHabitHint}}" class="habit-tag">✨ {{item.card.learnedHabitHint}}</view>
+      <view wx:if="{{!item.card.practice && item.card.businessSkill && item.card.businessSkill.badge}}" class="biz-skill-tag">{{item.card.businessSkill.badge}}</view>
+      <view wx:if="{{!item.card.practice && item.card.learnedHabitHint}}" class="habit-tag">✨ {{item.card.learnedHabitHint}}</view>
       <view class="request-line">{{item.card.headline || item.card.title}}</view>
 
+      <template wx:if="{{item.card.practice}}" is="practice" data="{{p:item.card.practice, card:item.card, seq:item.seq, draft:practiceDrafts['s'+item.seq], f:item.card.practice.feedback, busy:busy, speaking:speaking, voiceBusy:busy || callActive || voiceState!=='idle', todos:businessTodos}}"/>
+      <block wx:else>
       <view wx:for="{{item.card.keyPoints}}" wx:for-item="pt" wx:key="*this" class="sub">· {{pt}}</view>
 
       <block wx:if="{{item.card.mode==='screenshot_reply'}}">
@@ -320,6 +324,7 @@
         <view wx:if="{{item.card.caution}}" class="caution-box">{{item.card.caution}}</view>
       </block>
 
+      </block>
       <block wx:if="{{item.card.businessAction}}">
         <view class="biz-results" wx:if="{{item.card.businessAction.metrics.length}}">
           <view class="biz-cell" wx:for="{{item.card.businessAction.metrics}}" wx:for-item="metric" wx:key="index">
@@ -352,8 +357,8 @@
       </view>
       <view wx:if="{{item.card.riskLevel && item.card.riskLevel !== 'L1' && item.card.complianceNotice}}" class="sub">{{item.card.complianceNotice}}</view>
 
-      <block wx:if="{{item.card.mode==='playbook' && item.card.selectableMaterials && item.card.selectableMaterials.length}}">
-        <button wx:if="{{campaignSeq !== item.seq}}" class="primary" data-seq="{{item.seq}}" data-card="{{item.card}}" bindtap="openCampaignForm" disabled="{{busy}}">选规则和物料</button>
+      <block wx:if="{{item.card.mode==='playbook' && item.card.selectableMaterials && item.card.selectableMaterials.length && (!item.card.practice || (practiceDrafts['s'+item.seq].more && !practiceDrafts['s'+item.seq].edit && !item.card.practice.warning))}}">
+        <button wx:if="{{campaignSeq !== item.seq}}" class="{{item.card.practice?'link':'primary'}}" data-seq="{{item.seq}}" data-card="{{item.card}}" bindtap="openCampaignForm" disabled="{{busy}}">{{item.card.practice?'做活动物料':'选规则和物料'}}</button>
         <view wx:else class="campaign-form">
           <view class="card-state">活动规则</view>
           <input class="mp-field" placeholder="{{item.card.ruleDefaults.discountCap || '最多优惠多少（必填）'}}" value="{{campaignDraft.discountCap}}" data-key="discountCap" bindinput="campaignInput"/>
@@ -373,13 +378,13 @@
         </view>
       </block>
 
-      <view wx:if="{{!item.card.businessAction.internal && (!item.card.businessAction || item.card.businessAction.kind!=='stop') && (item.card.mode==='sales_coach' || item.card.mode==='knowledge')}}" class="quick-row tweak-row">
+      <view wx:if="{{!item.card.practice && !item.card.businessAction.internal && (!item.card.businessAction || item.card.businessAction.kind!=='stop') && (item.card.mode==='sales_coach' || item.card.mode==='knowledge')}}" class="quick-row tweak-row">
         <button class="scenario-pill" data-card="{{item.card}}" data-tweak-kind="softer" data-prompt="改得更温和、客气一点，不要像推销" bindtap="tweakConsult" disabled="{{busy}}">说软一点</button>
         <button class="scenario-pill" data-card="{{item.card}}" data-tweak-kind="shorter" data-prompt="改得更简短，两三句话说完" bindtap="tweakConsult" disabled="{{busy}}">说短一点</button>
         <button class="scenario-pill" data-card="{{item.card}}" data-tweak-kind="casual" data-prompt="改得更口语、更像熟人聊天" bindtap="tweakConsult" disabled="{{busy}}">更口语</button>
         <button class="scenario-pill" data-card="{{item.card}}" data-tweak-kind="angle" data-prompt="换一个完全不同的角度重新给一版" bindtap="tweakConsult" disabled="{{busy}}">换一个</button>
       </view>
-      <view wx:if="{{item.card.convertActions && item.card.convertActions.length}}" class="quick-row">
+      <view wx:if="{{!item.card.practice && item.card.convertActions && item.card.convertActions.length}}" class="quick-row">
         <button wx:for="{{item.card.convertActions}}" wx:for-item="act" wx:key="kind" class="link" data-card="{{item.card}}" data-kind="{{act.kind}}" bindtap="convertConsult" disabled="{{busy}}">{{act.label}}</button>
       </view>
     </block>

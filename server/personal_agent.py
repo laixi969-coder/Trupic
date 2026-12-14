@@ -17,6 +17,7 @@ from . import (
     agent_qa,
     business_actions,
     business_playbooks,
+    business_practice,
     business_todos,
     context_memory,
     content_use,
@@ -320,8 +321,10 @@ def register(app, services):
             card = turn.get("card") or {}
             if turn["kind"] != "consult":
                 continue
+            if (card.get("practice") or {}).get("kind") == "calendar":
+                card["practice"]["dates"] = business_practice.date_choices()
             kind = (card.get("businessAction") or {}).get("kind")
-            if card.get("mode") in ("knowledge", "sales_coach") and kind != "stop" and kind not in business_playbooks.CASES:
+            if card.get("mode") in ("knowledge", "sales_coach") and not card.get("practice") and kind != "stop" and kind not in business_playbooks.CASES:
                 rates = rates or daily_assistant.credit_guide(c)
                 card["convertActions"] = daily_assistant.convert_actions_for(card.get("mode"), card.get("businessRole"), rates)
             if card.get("mode") == "playbook" and card.get("campaignId"):
@@ -496,6 +499,12 @@ def register(app, services):
             if pending_visual and not pending_visual[1]:
                 knowledge_orders.decide(t, pending_visual[0], "free", {})
             return card
+
+    @app.post("/api/agent/business-practice")
+    def merchant_practice():
+        t = tenant()
+        with db(True) as c:
+            return jsonify(business_practice.update(c, t, body(), skill_library.effective_versions(c, t)))
 
     @app.route("/api/agent/business-todos", methods=["GET", "POST"])
     def merchant_todos():

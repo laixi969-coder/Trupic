@@ -246,22 +246,24 @@ export function BusinessDesk({ summary, action, onChange }) {
 
 export function BusinessPicks({ scenario, busy, onPick, children }) {
   const [group, setGroup] = useState("");
+  const [expanded, setExpanded] = useState(false);
   const groups = scenario.pickGroups || [];
   const selected = groups.includes(group) ? group : "";
+  const picks = (scenario.picks || []).filter((p) => (p.group || "") === selected);
+  const collapsible = !selected && ["sales", "playbook"].includes(scenario.id) && picks.length > 6;
   return (
     <>
       {groups.length > 0 && (
         <div className="biz-groups" role="group" aria-label="按经营问题选择">
           {["", ...groups].map((g) => (
-            <button key={g} type="button" aria-pressed={selected === g} onClick={() => setGroup(g)}>
+            <button key={g} type="button" aria-pressed={selected === g} onClick={() => { setGroup(g); setExpanded(false); }}>
               {g || "常用"}
             </button>
           ))}
         </div>
       )}
       {!selected && children}
-      {(scenario.picks || [])
-        .filter((p) => (p.group || "") === selected)
+      {(collapsible && !expanded ? picks.slice(0, 6) : picks)
         .map((p) => (
           <button
             key={p.label}
@@ -273,6 +275,8 @@ export function BusinessPicks({ scenario, busy, onPick, children }) {
             {p.label}
           </button>
         ))}
+      {collapsible && <button type="button" className="da-pick-chip" aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}>{expanded ? "收起" : "更多问题"}</button>}
     </>
   );
 }

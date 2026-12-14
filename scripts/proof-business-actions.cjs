@@ -59,7 +59,7 @@ app.start()
   throw new Error("Flask failed to start");
 }
 
-test("跨端待办、24 个经营入口、图片检查和复盘", { timeout: 60000 }, async (t) => {
+test("跨端待办、24 个经营入口、图片检查、复盘、排期和对练", { timeout: 90000 }, async (t) => {
   const origin = await startServer(t);
   const browser = await puppeteer.launch({
     executablePath:
@@ -201,6 +201,114 @@ test("跨端待办、24 个经营入口、图片检查和复盘", { timeout: 600
         n,
       );
       assert.match(await page.evaluate(() => document.body.innerText), /66.7%/);
+
+      // Keep the first step visible, even in a long thread on a narrow screen.
+      const latest = async () => (await page.$$(".biz-practice")).at(-1);
+      const practiceClick = async (text) => {
+        const buttons = await (await latest()).$$("button");
+        const labels = await Promise.all(buttons.map((b) => b.evaluate((el) => el.textContent)));
+        assert.ok(labels.includes(text), labels.join(", "));
+        await buttons[labels.indexOf(text)].click();
+      };
+      const change = async (label) => {
+        const result = page.waitForResponse((r) => r.url().endsWith("/api/agent/business-practice"));
+        await practiceClick(label);
+        const response = await result;
+        assert.ok(response.ok(), String(response.status()));
+        const { card } = await response.json();
+        await page.waitForFunction(
+          (rev) => [...document.querySelectorAll(".biz-practice")].at(-1)?.dataset.revision === String(rev),
+          {},
+          card.practice.revision,
+        );
+        return card;
+      };
+      const next = async (pick) => {
+        const count = (await page.$$(".biz-practice")).length;
+        await pick();
+        await page.waitForFunction((n) => document.querySelectorAll(".biz-practice").length > n, {}, count);
+        await page.waitForFunction(() => {
+          const node = [...document.querySelectorAll(".biz-practice")].at(-1);
+          const box = node.querySelector("textarea, .practice-save")?.getBoundingClientRect();
+          const dock = document
+            .querySelector(".mp-scenario-strip, .pa-scenario-strip")
+            ?.getBoundingClientRect();
+          return (
+            box &&
+            box.top > 0 &&
+            box.bottom <= (dock?.top || innerHeight) &&
+            node.scrollWidth <= node.clientWidth + 1
+          );
+        });
+      };
+      await click("搞个活动");
+      await click("更多问题", ".da-pick-chip");
+      await page.waitForSelector(".da-pick-chip[aria-expanded=true]");
+      await click("收起", ".da-pick-chip");
+      await next(() => click("生意日历", ".da-pick-chip"));
+      assert.equal(await (await latest()).$("select"), null);
+      await practiceClick("改日期或目标");
+      const [day, goal] = await (await latest()).$$("select");
+      const date = await day.evaluate((e) => e.options[8].value);
+      await day.select(date);
+      await goal.select("复购");
+      const updated = await change("更新排期");
+      assert.equal(updated.practice.date, date);
+      assert.equal(updated.practice.goal, "复购");
+      assert.ok((await change("把这 3 项加入待办")).practice.saved);
+      await practiceClick("查看预热文案和物料");
+      assert.ok((await (await latest()).evaluate((e) => e.innerText)).includes("复制预告"));
+      await click("顾客这么问");
+      await next(() => click("模拟对练", ".da-pick-chip"));
+      assert.equal(await (await latest()).$(".practice-note"), null);
+      await practiceClick("看示范");
+      assert.match(await (await latest()).evaluate((e) => e.innerText), /读给我听/);
+      await practiceClick("收起示范");
+      const field = await (await latest()).$("textarea");
+      await field.type("网上都是假货");
+      assert.ok((await change("看看怎么改")).practice.feedback.warning);
+      await field.evaluate((el) => el.select());
+      await page.keyboard.type("理解您想比较，方便一起看看规格和费用吗？");
+      assert.equal((await change("再练一次")).practice.feedback.score, 3);
+      await practiceClick("换个场景练");
+      await next(() => practiceClick("生气要退款"));
+      assert.match(await (await latest()).evaluate((e) => e.innerText), /全额退/);
+    }
+    // Check primary targets and page overflow in large text on a phone-sized screen.
+    await page.evaluate(() => localStorage.setItem("trupic.largeText", "1"));
+    for (const path of ["/#mp", "/"]) {
+      await page.goto(origin + path);
+      await page.reload();
+      await page.waitForSelector(path === "/" ? 'html[data-large-text="1"]' : ".mp-large-text");
+      for (const [entry, pick, target] of [
+        ["搞个活动", "生意日历", ".practice-save"],
+        ["顾客这么问", "模拟对练", "textarea"],
+      ]) {
+        await click(entry);
+        const beforeCount = (await page.$$(".biz-practice")).length;
+        await click(pick, ".da-pick-chip");
+        await page.waitForFunction(
+          (n, selector) => {
+            const cards = document.querySelectorAll(".biz-practice");
+            return cards.length > n && cards[cards.length - 1].querySelector(selector);
+          },
+          {},
+          beforeCount,
+          target,
+        );
+        const metrics = await page.evaluate(() => {
+          const card = [...document.querySelectorAll(".biz-practice")].at(-1);
+          return {
+            height: card.querySelector(".da-primary-btn").getBoundingClientRect().height,
+            page: document.documentElement.scrollWidth,
+            overflow: card.scrollWidth - card.clientWidth,
+          };
+        });
+        assert.ok(
+          metrics.height >= 44 && metrics.page <= 390 && metrics.overflow <= 1,
+          JSON.stringify({ path, pick, metrics }),
+        );
+      }
     }
     assert.equal(await credits(), before);
     assert.deepEqual(errors, []);

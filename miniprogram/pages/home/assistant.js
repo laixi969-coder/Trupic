@@ -506,7 +506,10 @@ module.exports = {
       });
     },
     homePickGroup(e) {
-      this.setData({ homePickGroupName: e.currentTarget.dataset.group || "" });
+      this.setData({ homePickGroupName: e.currentTarget.dataset.group || "", homeMorePicks:false });
+    },
+    homeToggleMorePicks() {
+      this.setData({ homeMorePicks:!this.data.homeMorePicks });
     },
     homeTapScenario(e) {
       const sc = e.currentTarget.dataset.item;
@@ -518,6 +521,8 @@ module.exports = {
         homeActiveScenario: next,
         homeActivePicks: next ? sc.picks || [] : [],
         homePickGroups: sc.pickGroups || [],
+        homeMorePicks:false,
+        homeFoldPicks:["sales","playbook"].includes(sc.id) && (sc.picks || []).filter(p=>!p.group).length>6,
         homePickGroupName: "",
         homeMaterialPlaces: next ? sc.placements || [] : [],
         homeActiveMode: next ? sc.mode || "" : "",

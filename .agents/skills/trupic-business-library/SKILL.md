@@ -34,7 +34,7 @@ description: 为 TruPic 商家经营助理路由和执行“懂生意”的商�
 - **P0 · 咨询至二购分段复盘与候选记忆沉淀**（[trupic-campaign-postmortem](../trupic-campaign-postmortem/SKILL.md)）
 - **P1 · 本地三公里与异业联盟引流**（[trupic-local-alliance](../trupic-local-alliance/SKILL.md)）
 - **P2 · 行业生意日历与提前蓄水**（[trupic-seasonal-calendar](../trupic-seasonal-calendar/SKILL.md)）
-- **P1 · 新人带教与班前会**（[trupic-staff-drill](../trupic-staff-drill/SKILL.md)）
+- **P1 班前会与 P2 模拟顾客对练**（[trupic-staff-drill](../trupic-staff-drill/SKILL.md)）
 
 ## 第二批经营场景
 

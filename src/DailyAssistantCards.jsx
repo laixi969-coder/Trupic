@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { BusinessPractice } from "./BusinessPractice.jsx";
 import { BusinessAction } from "./BusinessDesk.jsx";
 export { BusinessDesk, BusinessPicks } from "./BusinessDesk.jsx";
 import { copyContent, saveContent } from "./contentUse.js";
@@ -385,6 +386,8 @@ export function ConsultCard({
   onBusinessPhoto,
   todos,
   onTodosChange,
+  workspace,
+  onPracticeChange,
   seq,
   onSpeak,
   speakingKey,
@@ -400,6 +403,7 @@ export function ConsultCard({
   const [safetyConfirmed, setSafetyConfirmed] = useState(!card.requiresSafetyCheck);
   const [selectedMats, setSelectedMats] = useState([]);
   const [campaignOpen, setCampaignOpen] = useState(false);
+  const [showMaterials, setShowMaterials] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [postOpen, setPostOpen] = useState(false);
   const [pairingOpen, setPairingOpen] = useState(false);
@@ -435,7 +439,7 @@ export function ConsultCard({
 
   return (
     <article className={"da-card da-mode-" + mode}>
-      <header className="da-card-head">
+      {!card.practice && <header className="da-card-head">
         <div className="da-badges">
           <span className={"da-badge" + (isFictional ? " warn" : "")}>
             {badgeText}
@@ -458,10 +462,23 @@ export function ConsultCard({
           )}
         </div>
         <span className="da-free-tag">{card.businessAction ? "咨询 · 0 制作积分" : "免费"}</span>
-      </header>
-
+      </header>}
       <h3 className="da-card-title">{card.headline || card.title}</h3>
 
+      {card.practice && (
+        <BusinessPractice card={card} seq={seq} busy={busy} workspace={workspace} todos={todos}
+          onTodosChange={onTodosChange} onFollowPick={onFollowPick} copy={copyAndLog}
+          speak={triggerSpeak} speaking={speakingKey === "practice"} onMaterials={setShowMaterials}
+          onUpdate={(next, op) => {
+            if (op === "plan") {
+              setCampaignOpen(false);
+              setTimeWindow("");
+              setSafetyConfirmed(!next.requiresSafetyCheck);
+            }
+            onPracticeChange(next);
+          }}
+        />
+      )}
       {mode === "screenshot_reply" && (
         <div className="da-sales-body">
           {card.customerConcern && (
@@ -522,7 +539,7 @@ export function ConsultCard({
         </div>
       )}
 
-      {mode === "sales_coach" && (
+      {mode === "sales_coach" && !card.practice && (
         <div className="da-sales-body">
           <div className="da-say-box">
             <div className="da-box-label">
@@ -811,6 +828,7 @@ export function ConsultCard({
 
       {mode === "playbook" && (
         <div className="da-playbook-body">
+          {!card.practice && <>
           {card.highlight && (
             <div className="da-playbook-lead">
               <b>{card.businessAction ? "先做什么" : "怎么玩"}</b>
@@ -999,16 +1017,17 @@ export function ConsultCard({
             </div>
           )}
 
-          {onConfirmCampaign && Array.isArray(card.selectableMaterials) && (
+          </>}
+          {onConfirmCampaign && (!card.practice || showMaterials) && Array.isArray(card.selectableMaterials) && (
             <div className="da-campaign-box">
               {!campaignOpen ? (
                 <button
                   type="button"
-                  className="da-primary-btn"
+                  className={card.practice ? "practice-link" : "da-primary-btn"}
                   disabled={busy}
                   onClick={() => setCampaignOpen(true)}
                 >
-                  <Check size={14} /> 选规则和物料
+                  {card.practice ? "做活动物料" : <><Check size={14} /> 选规则和物料</>}
                 </button>
               ) : (
                 <div className="da-campaign-form">
@@ -1119,7 +1138,7 @@ export function ConsultCard({
         <footer className="da-card-note">{card.complianceNotice}</footer>
       )}
 
-      {onTweak && !card.businessAction?.internal && card.businessAction?.kind !== "stop" && (mode === "sales_coach" || mode === "knowledge") && (
+      {onTweak && !card.practice && !card.businessAction?.internal && card.businessAction?.kind !== "stop" && (mode === "sales_coach" || mode === "knowledge") && (
         <div className="da-tweak-bar">
           <span>改写</span>
           <div className="da-tweak-chips">
@@ -1138,7 +1157,7 @@ export function ConsultCard({
         </div>
       )}
 
-      {Array.isArray(card.convertActions) && card.convertActions.length > 0 && (
+      {!card.practice && Array.isArray(card.convertActions) && card.convertActions.length > 0 && (
         <div className="da-convert-bar">
           <span>转成</span>
           <div className="da-convert-btns">

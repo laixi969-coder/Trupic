@@ -49,6 +49,9 @@ def message_history_text(kind, payload, limit=240):
         head = str(card.get("headline") or card.get("title") or "").strip()
         if head:
             parts.append(head)
+        if (card.get("practice") or {}).get("kind") == "drill":
+            # A training scenario is neither an actual customer's concern nor a merchant commitment.
+            return head[:limit]
         if card.get("sayDirectly"):
             parts.append(str(card["sayDirectly"]).strip())
         elif card.get("socialPost"):
