@@ -20,7 +20,7 @@ description: 为 TruPic 商家经营助理路由和执行“懂生意”的商�
 3. **L3 视觉与物料衔接（独立报价确认，积分结算）**：
    - 经营方法卡完成后，按商家勾选或点击的转制动作（海报、朋友圈配文、口播短片、桌牌、优惠券、X 展架等），自动带入已确认事实进入报价与制作流。
 
-## 已接入的经营方法（13 项）
+## 已接入的经营方法（23 项）
 
 - **P0 · 今日经营待办与客户跟进**（[trupic-daily-todos](../trupic-daily-todos/SKILL.md)）
 - **P0 · 内容获客与咨询承接**（[trupic-content-leads](../trupic-content-leads/SKILL.md)）
@@ -34,7 +34,22 @@ description: 为 TruPic 商家经营助理路由和执行“懂生意”的商�
 - **P0 · 咨询至二购分段复盘与候选记忆沉淀**（[trupic-campaign-postmortem](../trupic-campaign-postmortem/SKILL.md)）
 - **P1 · 本地三公里与异业联盟引流**（[trupic-local-alliance](../trupic-local-alliance/SKILL.md)）
 - **P2 · 行业生意日历与提前蓄水**（[trupic-seasonal-calendar](../trupic-seasonal-calendar/SKILL.md)）
-- **P2 · 新人带教与模拟顾客对练**（[trupic-staff-drill](../trupic-staff-drill/SKILL.md)）
+- **P1 · 新人带教与班前会**（[trupic-staff-drill](../trupic-staff-drill/SKILL.md)）
+
+## 第二批经营场景
+
+新增十项方法。丢单分析和报价跟进沿用销售跟进，首用指导和老客分组沿用留存，班前会、找准客源、客诉回访和渠道算账分别沿用员工对练、异业联盟、口碑与活动复盘。各场景使用所属方法的运营开关。
+
+- **P1 · 周目标与服务容量拆解**（[trupic-weekly-goal](../trupic-weekly-goal/SKILL.md)）
+- **P1 · 门头实拍与进店检查**（[trupic-storefront](../trupic-storefront/SKILL.md)）
+- **P1 · 团购页面检查与转化**（[trupic-deal-page](../trupic-deal-page/SKILL.md)）
+- **P1 · 意向转预约与改期**（[trupic-appointment](../trupic-appointment/SKILL.md)）
+- **P1 · 多人决策与试用计划**（[trupic-buying-group](../trupic-buying-group/SKILL.md)）
+- **P1 · 按目标选活动与预算核对**（[trupic-campaign-choice](../trupic-campaign-choice/SKILL.md)）
+- **P1 · 新品小批试卖**（[trupic-pilot](../trupic-pilot/SKILL.md)）
+- **P1 · 团购券核销与履约**（[trupic-redemption](../trupic-redemption/SKILL.md)）
+- **P1 · 尾货清理与正价保护**（[trupic-stock](../trupic-stock/SKILL.md)）
+- **P1 · 交付验收与回款核对**（[trupic-collection](../trupic-collection/SKILL.md)）
 
 ## 储备中的 P3 方法（`reserve`）
 

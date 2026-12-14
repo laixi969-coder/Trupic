@@ -58,12 +58,12 @@
       "category": "经营增长",
       "priority": "P0",
       "status": "integrated",
-      "version": "2.0.0",
-      "modes": ["sales_coach", "screenshot_reply"],
+      "version": "2.1.0",
+      "modes": ["sales_coach", "screenshot_reply", "playbook"],
       "roles": ["store_owner", "staff_sales", "solo_advisor"],
       "skillDoc": ".agents/skills/trupic-sales-followup/SKILL.md",
       "inputs": ["顾客原话或聊天截图", "当前沟通阶段（犹豫/已读不回/体验后升单）", "商家已确认的商品与条件"],
-      "output": "顾客决策、成交推进与多轮跟进。立即可发的下一句话、客户卡点诊断（预算/信任/决策权/时机），以及当天/第3天/第7天分节奏跟进建议",
+      "output": "支持丢单分析、报价跟进。顾客决策、成交推进与多轮跟进。立即可发的下一句话、客户卡点诊断（预算/信任/决策权/时机），以及当天/第3天/第7天分节奏跟进建议",
       "match": [
         "跟进", "没下文", "已读不回", "不回消息", "再想想", "考虑考虑", "回去商量", "没回音",
         "升单", "办卡", "转正价", "体验券", "团购转正", "连带", "加购", "推高价", "成交推进", "逼单", "收口"
@@ -74,7 +74,35 @@
         "video": "",
         "qa": "核对回复是否自然不油腻、是否尊重客户拒绝或暂停，且不含有未经商家确认的价格、折扣、限时名额或效果承诺。"
       },
-      "limits": "走每日咨询额度（零制作积分）；用于对客沟通辅助，不替商家承诺优惠或成交结果。"
+      "limits": "走每日咨询额度（零制作积分）；用于对客沟通辅助，不替商家承诺优惠或成交结果。",
+      "scenarios": [
+        {
+          "number": 7,
+          "kind": "lost_orders",
+          "group": "带团队",
+          "label": "丢单分析",
+          "mode": "playbook",
+          "question": "这周连续丢单，大家都说是价格问题。",
+          "hint": "匿名逐笔填，例「丢单 原话：太贵；丢单 未回复；成交 按时交付」。渠道和客单相近再比较",
+          "stage": "经营复盘",
+          "todo": "抽查匿名丢单原话，挑一处改接待",
+          "watch": "分开统计有直接依据、未回复及原因未知的丢单，拿同类成交样本作对照。",
+          "guard": "顾客沉默和店员推测都不算价格异议。去掉姓名和联系方式，只留原话和结果。"
+        },
+        {
+          "number": 14,
+          "kind": "quote_scope",
+          "group": "促成交",
+          "label": "报价跟进",
+          "mode": "sales_coach",
+          "question": "报价发过去一周了，客户说贵，降多少合适？",
+          "hint": "按已核实范围填写，例「必选 测量，可选 加急，交付 电子稿，售后 待确认」",
+          "stage": "报价成交",
+          "todo": "区分必选和可选，确认报价范围",
+          "watch": "记录收到明确反馈的有效报价数、签约数和履约后贡献。",
+          "guard": "价格、权限、工期和售后都要重新确认，不替商家承诺折扣。"
+        }
+      ]
     },
     {
       "id": "business_reputation_rescue",
@@ -83,12 +111,12 @@
       "category": "经营增长",
       "priority": "P0",
       "status": "integrated",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "modes": ["sales_coach", "playbook"],
       "roles": ["store_owner", "staff_sales", "solo_advisor"],
       "skillDoc": ".agents/skills/trupic-reputation-rescue/SKILL.md",
       "inputs": ["客诉/差评具体情况或邀好评场景", "已核实的事实与可提供补救范围"],
-      "output": "按「稳情绪→核事实→给补救→留体面」生成的回复与 3 步处理清单，或结账/服务后的自然邀好评话术",
+      "output": "支持客诉回访。按「稳情绪→核事实→给补救→留体面」生成的回复与 3 步处理清单，或结账/服务后的自然邀好评话术",
       "match": [
         "差评", "客诉", "投诉", "退卡", "退款", "不满意", "发火", "生气", "维权", "闹事",
         "上菜慢", "菜上慢", "太慢", "态度不好", "好评", "点评", "打卡", "美团评价", "大众点评", "口碑", "晒单"
@@ -99,7 +127,22 @@
         "video": "",
         "qa": "核对是否避免攻击客户或泄露隐私、是否未编造免单/赔付承诺，且符合 L1/L2/L3 行业合规底线。"
       },
-      "limits": "走每日咨询额度（零制作积分）；涉及法律纠纷、医疗事故或监管投诉时应以专业法律/合规意见为准。"
+      "limits": "走每日咨询额度（零制作积分）；涉及法律纠纷、医疗事故或监管投诉时应以专业法律/合规意见为准。",
+      "scenarios": [
+        {
+          "number": 18,
+          "kind": "recovery",
+          "group": "留客户",
+          "label": "客诉回访",
+          "mode": "sales_coach",
+          "question": "上次等位太久的客人，后来还该联系吗？",
+          "hint": "填原承诺、负责人、进度、对方是否愿意接收进度以及是否确认解决",
+          "stage": "售后服务",
+          "todo": "核实承诺兑现和顾客确认结果",
+          "watch": "顾客确认解决的件数、重复投诉数、超期未完成的承诺分别记录。",
+          "guard": "只说已落实的改动。未解决先处理问题，不换好评、不要求删评。"
+        }
+      ]
     },
     {
       "id": "business_retention_referral",
@@ -108,12 +151,12 @@
       "category": "经营增长",
       "priority": "P0",
       "status": "integrated",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "modes": ["sales_coach", "playbook"],
       "roles": ["store_owner", "staff_sales", "solo_advisor"],
       "skillDoc": ".agents/skills/trupic-retention-referral/SKILL.md",
       "inputs": ["行业消耗周期与老客关系", "目标（沉睡唤醒/周期复购/峰值老带新）", "商家已确认的老客福利（可选）"],
-      "output": "首购到二购、复购唤醒与老带新。低打扰唤醒话术与周期回访节奏，或峰值时刻老带新玩法 + 替老客写好的转发推荐语",
+      "output": "支持首用指导、老客分组。首购到二购、复购唤醒与老带新。低打扰唤醒话术与周期回访节奏，或峰值时刻老带新玩法 + 替老客写好的转发推荐语",
       "match": [
         "复购", "回头客", "老客回头", "唤醒", "沉睡", "很久没来", "很久没联系", "激活",
         "老带新", "转介绍", "介绍朋友", "带朋友", "续卡", "续单", "裂变", "留存"
@@ -124,7 +167,35 @@
         "video": "",
         "qa": "核对文案是否像熟人自然聊天而非群发促销，老带新机制是否写清参与边界且无虚假承诺。"
       },
-      "limits": "走每日咨询额度（零制作积分）；可一键衔接活动规则确认与海报/桌牌/配文制作。"
+      "limits": "走每日咨询额度（零制作积分）；可一键衔接活动规则确认与海报/桌牌/配文制作。",
+      "scenarios": [
+        {
+          "number": 16,
+          "kind": "activation",
+          "group": "留客户",
+          "label": "首用指导",
+          "mode": "sales_coach",
+          "question": "办卡后一次都没来，怎么办？",
+          "hint": "填不会约、时间不合或体验顾虑，可补「观察期已满30人，首次使用12人」",
+          "stage": "首次使用",
+          "todo": "确认首用障碍，按意愿协助首次预约",
+          "watch": "实际首用人数除以同批观察期已满的购卡人数，单列改期与退卡。",
+          "guard": "先核实使用记录与联系许可，争议优先处理，已购未用不推荐续卡或升单。"
+        },
+        {
+          "number": 17,
+          "kind": "segments",
+          "group": "留客户",
+          "label": "老客分组",
+          "mode": "sales_coach",
+          "question": "有几百个老客，今天应该找谁？",
+          "hint": "按代号分行填写状态与许可，例「甲 同意联系 询问到货；乙 拒绝联系；丙 刚联系过」",
+          "stage": "二次购买",
+          "todo": "先查许可和售后，核对主动需求",
+          "watch": "分组记录有效回复、实际补购、明确拒绝和重复联系。",
+          "guard": "拒绝、近期联系过及服务问题未结者暂停营销。未确认许可先不主动发。"
+        }
+      ]
     },
     {
       "id": "business_private_group_ops",
@@ -158,12 +229,12 @@
       "category": "经营增长",
       "priority": "P0",
       "status": "integrated",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "modes": ["playbook"],
       "roles": ["store_owner", "staff_sales", "solo_advisor"],
       "skillDoc": ".agents/skills/trupic-campaign-postmortem/SKILL.md",
       "inputs": ["咨询、预约、到店和二购人数（按实提供）", "成交单数", "实际花费或送出赠品数"],
-      "output": "咨询到成交与二购分段复盘。实数转化率与单客成本测算、卡点诊断、下轮保留/调整清单及待确认的候选长期记忆",
+      "output": "支持渠道算账。咨询到成交与二购分段复盘。实数转化率与单客成本测算、卡点诊断、下轮保留/调整清单及待确认的候选长期记忆",
       "match": [
         "复盘", "活动复盘", "总结一下", "效果怎么样", "划不划算", "来了几", "成交了", "办了几张卡",
         "发了多少份", "转化率", "单客成本", "活动结束", "跑完活动", "周末活动"
@@ -174,7 +245,22 @@
         "video": "",
         "qa": "核对所有转化与成本数字完全来源于商家实数运算，复盘经验仅写入候选记忆等待商家确认，不含临时活动价。"
       },
-      "limits": "走每日咨询额度（零制作积分）；辅助快速经营复盘，不替代财务做账或自动归因。"
+      "limits": "走每日咨询额度（零制作积分）；辅助快速经营复盘，不替代财务做账或自动归因。",
+      "scenarios": [
+        {
+          "number": 22,
+          "kind": "channels",
+          "group": "算收益",
+          "label": "渠道算账",
+          "mode": "playbook",
+          "question": "短视频订单多，熟客介绍订单少，钱该投哪？",
+          "hint": "每渠道一行，例「短视频 新付费10人 实收800 退款50 商品成本200 履约成本80 平台费20 获客投入100 二购2人 观察期已满」。实收填未扣退款数",
+          "stage": "经营复盘",
+          "todo": "核对同批新客来源、退款和各项变动成本",
+          "watch": "同一获客周期和后续观察期，分渠道比较获客成本、新客贡献与再次购买。来源未知单列。",
+          "guard": "成本只扣一次。贡献未扣固定开支，不等于净利润或因果增量。观察期未满不参与比较。"
+        }
+      ]
     },
     {
       "id": "business_local_alliance",
@@ -183,12 +269,12 @@
       "category": "经营增长",
       "priority": "P1",
       "status": "integrated",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "modes": ["playbook", "sales_coach"],
       "roles": ["store_owner", "staff_sales", "solo_advisor"],
       "skillDoc": ".agents/skills/trupic-local-alliance/SKILL.md",
       "inputs": ["所在行业与客群", "周边门店或互补搭档类型"],
-      "output": "3 类互补搭档推荐、老板/顾问谈合作现成开场白与联名互推执行步骤",
+      "output": "支持找准客源。3 类互补搭档推荐、老板/顾问谈合作现成开场白与联名互推执行步骤",
       "match": [
         "异业", "异业联盟", "三公里", "周边门店", "隔壁店", "互推", "联名券", "互放券",
         "谈合作", "商家合作", "社区团长", "物业合作", "渠道搭档", "资源互换"
@@ -199,7 +285,22 @@
         "video": "",
         "qa": "核对联名券有效期、核销方式和各自成本边界交代清楚，谈合作话术自然得体不画大饼。"
       },
-      "limits": "走每日咨询额度（零制作积分）；可一键衔接联名优惠券、店内桌牌与合作海报。"
+      "limits": "走每日咨询额度（零制作积分）；可一键衔接联名优惠券、店内桌牌与合作海报。",
+      "scenarios": [
+        {
+          "number": 12,
+          "kind": "prospecting",
+          "group": "获客",
+          "label": "找准客源",
+          "mode": "playbook",
+          "question": "我没有门店，除了发圈还能去哪找客户？",
+          "hint": "填目标客户、最常解决的问题和已有合作场景，例「客户是准备上新的小团队，缺商品图」",
+          "stage": "咨询邀约",
+          "todo": "选一个合作场景，准备自查清单",
+          "watch": "按来源去重记录愿意继续了解的人数、预约人数和实际面谈人数。",
+          "guard": "不索要客户名单，不推断个人需求，只走自愿参与的渠道。"
+        }
+      ]
     },
     {
       "id": "business_seasonal_calendar",
@@ -231,14 +332,14 @@
       "name": "新人带教与模拟顾客对练",
       "badge": "新人带教 · 模拟对练",
       "category": "经营增长",
-      "priority": "P2",
+      "priority": "P1",
       "status": "integrated",
-      "version": "1.0.0",
-      "modes": ["sales_coach"],
+      "version": "1.1.0",
+      "modes": ["sales_coach", "playbook"],
       "roles": ["store_owner", "staff_sales", "solo_advisor"],
       "skillDoc": ".agents/skills/trupic-staff-drill/SKILL.md",
       "inputs": ["店铺主打卖点", "想演练的难缠顾客场景"],
-      "output": "模拟顾客原话、新人最易踩坑反例、销冠示范话术、3 条通关自检清单与可点选的下一道模拟题",
+      "output": "支持班前会。模拟顾客原话、新人最易踩坑反例、销冠示范话术、3 条通关自检清单与可点选的下一道模拟题",
       "match": [
         "对练", "模拟", "带教", "新人", "培训", "店员不会卖", "考考", "演练", "上手卡", "难缠顾客", "高难模拟"
       ],
@@ -248,7 +349,22 @@
         "video": "",
         "qa": "核对示范回复自然不推销、无未确认价格或承诺，并符合 L1/L2/L3 行业合规底线。"
       },
-      "limits": "走每日咨询额度（零制作积分）；配合语音「读给我听」即可现场 3 分钟带教演练。"
+      "limits": "走每日咨询额度（零制作积分）；配合语音「读给我听」即可现场 3 分钟带教演练。",
+      "scenarios": [
+        {
+          "number": 8,
+          "kind": "shift",
+          "group": "带团队",
+          "label": "班前会",
+          "mode": "playbook",
+          "question": "今天两个新人当班，怎么交代主推菜？",
+          "hint": "主推品、可售数量、备选品、前台与核对人，例「主推 菌汤锅，可售12份，替代 番茄锅」",
+          "stage": "到期承诺",
+          "todo": "闭店交接售罄、顾客问题和未办承诺",
+          "watch": "闭店记录错误承诺、交接遗漏和已解决的问题。",
+          "guard": "库存、替代品和活动权限未核实前，不承诺有货或优惠。"
+        }
+      ]
     },
     {
       "id": "business_daily_todos",
@@ -359,6 +475,476 @@
         "qa": "仅使用已确认的事实。拒绝联系时停止邀约，不编造金额、效果或未核实的名额。"
       },
       "limits": "商家手动确认，不代发、不代约。"
+    },
+    {
+      "id": "business_weekly_goal",
+      "name": "周目标与服务容量拆解",
+      "badge": "周目标拆解",
+      "category": "经营增长",
+      "priority": "P1",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": [
+        "playbook"
+      ],
+      "roles": [
+        "store_owner",
+        "staff_sales",
+        "solo_advisor"
+      ],
+      "skillDoc": ".agents/skills/trupic-weekly-goal/SKILL.md",
+      "inputs": [
+        "填剩余总时长（含已约），例「目标8次，已完成3次，可用4小时，每次60分钟，已约2次，待确认3次」"
+      ],
+      "output": "根据目标、已完成、剩余总时长、每次用时与已约量核对容量，列出缺口和今天的动作。",
+      "match": [
+        "周目标拆解"
+      ],
+      "instructions": {
+        "copy": "根据目标、已完成、剩余总时长、每次用时与已约量核对容量，列出缺口和今天的动作。",
+        "image": "",
+        "video": "",
+        "qa": "时长包括准备和转场，待确认不占已约名额。没有本店历史数据不倒推拨打量。"
+      },
+      "limits": "只统计实际完成的面谈或服务，收工后更新剩余时间和目标。",
+      "scenarios": [
+        {
+          "number": 9,
+          "kind": "weekly_goal",
+          "group": "带团队",
+          "label": "周目标拆解",
+          "mode": "playbook",
+          "question": "本周面谈目标还没达成，接下来两天怎么排？",
+          "hint": "填剩余总时长（含已约），例「目标8次，已完成3次，可用4小时，每次60分钟，已约2次，待确认3次」",
+          "stage": "到期承诺",
+          "todo": "核实已约时间，更新有效完成次数",
+          "watch": "只统计实际完成的面谈或服务，收工后更新剩余时间和目标。",
+          "guard": "时长包括准备和转场，待确认不占已约名额。没有本店历史数据不倒推拨打量。"
+        }
+      ]
+    },
+    {
+      "id": "business_storefront",
+      "name": "门头实拍与进店检查",
+      "badge": "门头检查",
+      "category": "经营增长",
+      "priority": "P1",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": [
+        "playbook"
+      ],
+      "roles": [
+        "store_owner",
+        "staff_sales",
+        "solo_advisor"
+      ],
+      "skillDoc": ".agents/skills/trupic-storefront/SKILL.md",
+      "inputs": [
+        "传行人视角门头照，或写「招牌写着…，路过100人，驻足20人，进店8人」"
+      ],
+      "output": "检查门头实拍中品类、适用对象和入口提示的清晰度，给一个改动和人工复测办法。",
+      "match": [
+        "门头检查"
+      ],
+      "instructions": {
+        "copy": "检查门头实拍中品类、适用对象和入口提示的清晰度，给一个改动和人工复测办法。",
+        "image": "",
+        "video": "",
+        "qa": "只用获授权且隐去人脸的画面。照片能检查信息是否清晰，不能推断实际客流或身份。"
+      },
+      "limits": "相近时段人工计数，记录天气、施工及位置变化，再比进店人数占路过人数的比例。",
+      "scenarios": [
+        {
+          "number": 10,
+          "kind": "storefront",
+          "group": "获客",
+          "label": "门头检查",
+          "mode": "playbook",
+          "question": "门口人很多，进来的人很少。",
+          "hint": "传行人视角门头照，或写「招牌写着…，路过100人，驻足20人，进店8人」",
+          "stage": "内容获客",
+          "todo": "同一时段复测路过、驻足和进店人数",
+          "watch": "相近时段人工计数，记录天气、施工及位置变化，再比进店人数占路过人数的比例。",
+          "guard": "只用获授权且隐去人脸的画面。照片能检查信息是否清晰，不能推断实际客流或身份。"
+        }
+      ]
+    },
+    {
+      "id": "business_deal_page",
+      "name": "团购页面检查与转化",
+      "badge": "团购页检查",
+      "category": "经营增长",
+      "priority": "P1",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": [
+        "playbook"
+      ],
+      "roles": [
+        "store_owner",
+        "staff_sales",
+        "solo_advisor"
+      ],
+      "skillDoc": ".agents/skills/trupic-deal-page/SKILL.md",
+      "inputs": [
+        "传商品页截图，或填套餐人数、包含项、另收费、时段、预约方式、访客数与下单人数"
+      ],
+      "output": "按截图或已核实规则检查团购页首图、人数、内容、额外收费和预约限制，计算访客下单率。",
+      "match": [
+        "团购页检查"
+      ],
+      "instructions": {
+        "copy": "按截图或已核实规则检查团购页首图、人数、内容、额外收费和预约限制，计算访客下单率。",
+        "image": "",
+        "video": "",
+        "qa": "只使用已确认的商品规则。看不清的字段留待核实，不推测平台分流或添加权益。"
+      },
+      "limits": "按同一时段去重下单人数和页面访客数，另看退款原因及核销。",
+      "scenarios": [
+        {
+          "number": 11,
+          "kind": "deal_page",
+          "group": "获客",
+          "label": "团购页检查",
+          "mode": "playbook",
+          "question": "团购页点开的人多，为什么没人买？",
+          "hint": "传商品页截图，或填套餐人数、包含项、另收费、时段、预约方式、访客数与下单人数",
+          "stage": "内容获客",
+          "todo": "核对团购首屏和顾客最常问的限制",
+          "watch": "按同一时段去重下单人数和页面访客数，另看退款原因及核销。",
+          "guard": "只使用已确认的商品规则。看不清的字段留待核实，不推测平台分流或添加权益。"
+        }
+      ]
+    },
+    {
+      "id": "business_appointment",
+      "name": "意向转预约与改期",
+      "badge": "意向转预约",
+      "category": "经营增长",
+      "priority": "P1",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": [
+        "sales_coach"
+      ],
+      "roles": [
+        "store_owner",
+        "staff_sales",
+        "solo_advisor"
+      ],
+      "skillDoc": ".agents/skills/trupic-appointment/SKILL.md",
+      "inputs": [
+        "填项目、时长、已核实的两个可约时间或当前进度，例「可约 周三下午或周五上午」"
+      ],
+      "output": "区分意向、双方确认、到店和改期，核对时长与可用选项，按许可安排提醒。",
+      "match": [
+        "意向转预约"
+      ],
+      "instructions": {
+        "copy": "区分意向、双方确认、到店和改期，核对时长与可用选项，按许可安排提醒。",
+        "image": "",
+        "video": "",
+        "qa": "双方确认后才记为已约，不锁定真实名额。只按约提醒一次，未同意就不追问。"
+      },
+      "limits": "预约人数除以有效咨询人数。到店率只用已到约定日的预约人数作分母。",
+      "scenarios": [
+        {
+          "number": 13,
+          "kind": "appointment",
+          "group": "促成交",
+          "label": "意向转预约",
+          "mode": "sales_coach",
+          "question": "顾客说有空过来，怎么往下接？",
+          "hint": "填项目、时长、已核实的两个可约时间或当前进度，例「可约 周三下午或周五上午」",
+          "stage": "咨询邀约",
+          "todo": "核实项目时间和双方确认状态",
+          "watch": "预约人数除以有效咨询人数。到店率只用已到约定日的预约人数作分母。",
+          "guard": "双方确认后才记为已约，不锁定真实名额。只按约提醒一次，未同意就不追问。"
+        }
+      ]
+    },
+    {
+      "id": "business_buying_group",
+      "name": "多人决策与试用计划",
+      "badge": "多人决策",
+      "category": "经营增长",
+      "priority": "P1",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": [
+        "sales_coach"
+      ],
+      "roles": [
+        "store_owner",
+        "staff_sales",
+        "solo_advisor"
+      ],
+      "skillDoc": ".agents/skills/trupic-buying-group/SKILL.md",
+      "inputs": [
+        "按对接人给的信息填「使用方…，验收方…，预算方…，试用范围…，成本…，反馈日…」"
+      ],
+      "output": "梳理使用、验收与预算三方，输出可内部讨论的试用计划和反馈节点。",
+      "match": [
+        "多人决策"
+      ],
+      "instructions": {
+        "copy": "梳理使用、验收与预算三方，输出可内部讨论的试用计划和反馈节点。",
+        "image": "",
+        "video": "",
+        "qa": "只通过认可的渠道沟通，不绕过对接人，也不默认采购批准。"
+      },
+      "limits": "观察试用是否按约完成、是否进入下一采购阶段和停滞原因。",
+      "scenarios": [
+        {
+          "number": 15,
+          "kind": "buying_group",
+          "group": "促成交",
+          "label": "多人决策",
+          "mode": "sales_coach",
+          "question": "使用部门喜欢，采购还没点头，怎么往前走？",
+          "hint": "按对接人给的信息填「使用方…，验收方…，预算方…，试用范围…，成本…，反馈日…」",
+          "stage": "报价成交",
+          "todo": "与对接人核实试用范围和验收节点",
+          "watch": "观察试用是否按约完成、是否进入下一采购阶段和停滞原因。",
+          "guard": "只通过认可的渠道沟通，不绕过对接人，也不默认采购批准。"
+        }
+      ]
+    },
+    {
+      "id": "business_campaign_choice",
+      "name": "按目标选活动与预算核对",
+      "badge": "选活动",
+      "category": "经营增长",
+      "priority": "P1",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": [
+        "playbook"
+      ],
+      "roles": [
+        "store_owner",
+        "staff_sales",
+        "solo_advisor"
+      ],
+      "skillDoc": ".agents/skills/trupic-campaign-choice/SKILL.md",
+      "inputs": [
+        "填拉新、补位、加购或二访目标，例「二访，预算300元，每份成本10元，限量40份，可接25人」"
+      ],
+      "output": "按目标和最紧资源给出一个首选和一个备选，用预算、单位成本和接待容量计算执行上限。",
+      "match": [
+        "选活动"
+      ],
+      "instructions": {
+        "copy": "按目标和最紧资源给出一个首选和一个备选，用预算、单位成本和接待容量计算执行上限。",
+        "image": "",
+        "video": "",
+        "qa": "先确认预算与人员，名额或预算任一到限就停。已满时段不再加客。"
+      },
+      "limits": "分开记录领券、实际履约、二访和同期支出，按最初目标比较。",
+      "scenarios": [
+        {
+          "number": 19,
+          "kind": "campaign_choice",
+          "group": "做活动",
+          "label": "选活动",
+          "mode": "playbook",
+          "question": "周末想做活动，试吃、拼团、送券选哪个？",
+          "hint": "填拉新、补位、加购或二访目标，例「二访，预算300元，每份成本10元，限量40份，可接25人」",
+          "stage": "经营复盘",
+          "todo": "核对活动支出上限和人员容量",
+          "watch": "分开记录领券、实际履约、二访和同期支出，按最初目标比较。",
+          "guard": "先确认预算与人员，名额或预算任一到限就停。已满时段不再加客。"
+        }
+      ]
+    },
+    {
+      "id": "business_pilot",
+      "name": "新品小批试卖",
+      "badge": "新品试卖",
+      "category": "经营增长",
+      "priority": "P1",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": [
+        "playbook"
+      ],
+      "roles": [
+        "store_owner",
+        "staff_sales",
+        "solo_advisor"
+      ],
+      "skillDoc": ".agents/skills/trupic-pilot/SKILL.md",
+      "inputs": [
+        "填产能、已确认订单、可承受剩余量，例「产能40件，确认预订15件，容许剩余3件，实做18件，实售16件」"
+      ],
+      "output": "从确认需求、产能和可接受损耗推算小批试卖上限，分开投票、实售和未售。",
+      "match": [
+        "新品试卖"
+      ],
+      "instructions": {
+        "copy": "从确认需求、产能和可接受损耗推算小批试卖上限，分开投票、实售和未售。",
+        "image": "",
+        "video": "",
+        "qa": "先确认保存条件、价格和取货方式。口头兴趣和投票都不算订单，由商家决定备货。"
+      },
+      "limits": "分批记录实售、未售、扣除当批变动成本后的贡献和后续再次购买。",
+      "scenarios": [
+        {
+          "number": 20,
+          "kind": "pilot",
+          "group": "做活动",
+          "label": "新品试卖",
+          "mode": "playbook",
+          "question": "新口味怎么上，怕做多了卖不掉。",
+          "hint": "填产能、已确认订单、可承受剩余量，例「产能40件，确认预订15件，容许剩余3件，实做18件，实售16件」",
+          "stage": "经营复盘",
+          "todo": "核实预订、当批实售和未售数量",
+          "watch": "分批记录实售、未售、扣除当批变动成本后的贡献和后续再次购买。",
+          "guard": "先确认保存条件、价格和取货方式。口头兴趣和投票都不算订单，由商家决定备货。"
+        }
+      ]
+    },
+    {
+      "id": "business_redemption",
+      "name": "团购券核销与履约",
+      "badge": "团购核销",
+      "category": "经营增长",
+      "priority": "P1",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": [
+        "playbook"
+      ],
+      "roles": [
+        "store_owner",
+        "staff_sales",
+        "solo_advisor"
+      ],
+      "skillDoc": ".agents/skills/trupic-redemption/SKILL.md",
+      "inputs": [
+        "按同批券填「售出100张，退款5张，已核销20张，未到期30张，预约失败4张」"
+      ],
+      "output": "核对同批团购券实际履约、退款与预约障碍。按未退款券数计算核销率，给出预约说明。",
+      "match": [
+        "团购核销"
+      ],
+      "instructions": {
+        "copy": "核对同批团购券实际履约、退款与预约障碍。按未退款券数计算核销率，给出预约说明。",
+        "image": "",
+        "video": "",
+        "qa": "未核销不等于流失。张数不当人数，不制造过期压力，只走授权渠道。"
+      },
+      "limits": "核销张数除以同批售出且未退款的券数，未到期、改期、退款和预约失败分别列示。",
+      "scenarios": [
+        {
+          "number": 21,
+          "kind": "redemption",
+          "group": "做活动",
+          "label": "团购核销",
+          "mode": "playbook",
+          "question": "团购券卖出后，没来核销怎么办？",
+          "hint": "按同批券填「售出100张，退款5张，已核销20张，未到期30张，预约失败4张」",
+          "stage": "咨询邀约",
+          "todo": "检查券的适用期、预约入口和可约时段",
+          "watch": "核销张数除以同批售出且未退款的券数，未到期、改期、退款和预约失败分别列示。",
+          "guard": "未核销不等于流失。张数不当人数，不制造过期压力，只走授权渠道。"
+        }
+      ]
+    },
+    {
+      "id": "business_stock",
+      "name": "尾货清理与正价保护",
+      "badge": "尾货处理",
+      "category": "经营增长",
+      "priority": "P1",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": [
+        "playbook"
+      ],
+      "roles": [
+        "store_owner",
+        "staff_sales",
+        "solo_advisor"
+      ],
+      "skillDoc": ".agents/skills/trupic-stock/SKILL.md",
+      "inputs": [
+        "填可售尺码、库龄、期初目标库存、底价，例「期初20件，售出8件，退货1件，售价80元，成本50元，底价70元」"
+      ],
+      "output": "区分正价、尾货和不可售品，核算净售出、回收与底价，保护正常销售。",
+      "match": [
+        "尾货处理"
+      ],
+      "instructions": {
+        "copy": "区分正价、尾货和不可售品，核算净售出、回收与底价，保护正常销售。",
+        "image": "",
+        "video": "",
+        "qa": "先分出不可售品，库存和尺码须核实，到库存目标或底价即停，只联系同意接收信息的人。"
+      },
+      "limits": "看净售出件数、实收、退货和同期正价销售变化。",
+      "scenarios": [
+        {
+          "number": 23,
+          "kind": "stock",
+          "group": "算收益",
+          "label": "尾货处理",
+          "mode": "playbook",
+          "question": "换季剩了不少尾码，怎么出掉又不影响新款？",
+          "hint": "填可售尺码、库龄、期初目标库存、底价，例「期初20件，售出8件，退货1件，售价80元，成本50元，底价70元」",
+          "stage": "经营复盘",
+          "todo": "核实尾货可售库存、尺码与底价",
+          "watch": "看净售出件数、实收、退货和同期正价销售变化。",
+          "guard": "先分出不可售品，库存和尺码须核实，到库存目标或底价即停，只联系同意接收信息的人。"
+        }
+      ]
+    },
+    {
+      "id": "business_collection",
+      "name": "交付验收与回款核对",
+      "badge": "验收回款",
+      "category": "经营增长",
+      "priority": "P1",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": [
+        "playbook"
+      ],
+      "roles": [
+        "store_owner",
+        "staff_sales",
+        "solo_advisor"
+      ],
+      "skillDoc": ".agents/skills/trupic-collection/SKILL.md",
+      "inputs": [
+        "填验收、缺件、争议或暂缓状态，例「已验收，到期应收8000元，已到账3000元，下周三核对」"
+      ],
+      "output": "分清未验收、缺资料、争议、暂缓与已收，核对同一节点到期应收和到账，整理对账摘要。",
+      "match": [
+        "验收回款"
+      ],
+      "instructions": {
+        "copy": "分清未验收、缺资料、争议、暂缓与已收，核对同一节点到期应收和到账，整理对账摘要。",
+        "image": "",
+        "video": "",
+        "qa": "仅以双方确认的付款节点和到账凭据为准，不猜逾期或责任。已收、争议、暂缓不催款。"
+      },
+      "limits": "分开登记到期应收、已核实到账、未收余额与待补资料处理时间。",
+      "scenarios": [
+        {
+          "number": 24,
+          "kind": "collection",
+          "group": "算收益",
+          "label": "验收回款",
+          "mode": "playbook",
+          "question": "项目交了，尾款还没收到，怎么开口？",
+          "hint": "填验收、缺件、争议或暂缓状态，例「已验收，到期应收8000元，已到账3000元，下周三核对」",
+          "stage": "到期承诺",
+          "todo": "核对交付清单、验收状态和到账凭据",
+          "watch": "分开登记到期应收、已核实到账、未收余额与待补资料处理时间。",
+          "guard": "仅以双方确认的付款节点和到账凭据为准，不猜逾期或责任。已收、争议、暂缓不催款。"
+        }
+      ]
     },
     {
       "id": "business_compliance_audit",

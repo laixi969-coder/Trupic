@@ -8,18 +8,12 @@ handling, and retention/referral workflows. They honor Admin toggles/versions fr
 
 import copy
 import datetime as dt
-import json
 import math
 import re
-from pathlib import Path
 
-from . import business_actions, business_todos
+from . import business_actions, business_playbooks, business_todos
+from .business_playbooks import RAW_SKILLS
 
-BUSINESS_CATALOG_PATH = (
-    Path(__file__).resolve().parents[1]
-    / ".agents/skills/trupic-business-library/references/business_catalog.json"
-)
-RAW_SKILLS = json.loads(BUSINESS_CATALOG_PATH.read_text(encoding="utf-8"))["skills"]
 BY_ID = {item["id"]: item for item in RAW_SKILLS}
 
 INDUSTRY_CYCLES = {
@@ -133,7 +127,7 @@ def select_skill(mode, query, role="store_owner", overrides=None):
     rejected = _NEGATION_CLAUSE.findall(text)
     best, best_score = None, (0, 0, 0)
     for raw in RAW_SKILLS:
-        if raw["id"] in (business_actions.LEADS, business_actions.FILL, business_todos.SKILL):
+        if raw["id"] in business_playbooks.DEDICATED or raw["id"] in (business_actions.LEADS, business_actions.FILL, business_todos.SKILL):
             continue  # These require a specific intent and cannot fall back to a keyword alone.
         if raw.get("status") != "integrated":
             continue
@@ -738,6 +732,8 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
     is_solo = role == "solo_advisor"
     sid = skill["id"]
 
+    if skill.get("action") in business_playbooks.CASES:
+        return business_playbooks.card_for(skill["action"], query, subj, role)
     if skill.get("action") and skill["action"] != "review":
         return business_actions.card_for(skill["action"], skill["preferredMode"], query, profile, role, subj)
     if sid == "business_offer_economics" and mode == "playbook":
@@ -1166,6 +1162,9 @@ def enrich_card(card, skill, mode, query, profile, role, ground_fn=None):
         "version": skill["version"],
     }
     sid = skill["id"]
+    if scenario := business_playbooks.CASES.get(skill.get("action")):
+        out["businessSkill"]["badge"] = scenario["group"]
+        return out
 
     if sid == "business_offer_economics" and mode == "playbook":
         if not out.get("economicsCheck"):

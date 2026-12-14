@@ -336,3 +336,24 @@ input.field {
   border: 2rpx solid currentColor;
   border-radius: 4rpx;
 }
+
+/* Shared quick-pick categories on the home and consultation pages. */
+.biz-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6rpx;
+  width: 100%;
+  padding-bottom: 12rpx;
+  border-bottom: 1rpx solid #dde0e3;
+}
+.biz-groups button {
+  margin: 0;
+  border-radius: 14rpx;
+  color: #454850;
+  background: transparent;
+  font-size: 26rpx;
+  padding: 0 14rpx;
+  line-height: 70rpx;
+}
+.biz-groups button::after { border: 0; }
+.biz-groups button.chosen { background: #202125; color: #fff; }

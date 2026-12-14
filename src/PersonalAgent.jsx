@@ -47,6 +47,7 @@ import {
   ContentPlanCard,
   ConsultCard,
   BusinessDesk,
+  BusinessPicks,
   KnowledgeCardResult,
   KnowledgeQuote,
   useConsultConversion,
@@ -610,7 +611,7 @@ export default function PersonalAgent({
       scroll();
     });
   }
-  async function handleScreenshotReply(e) {
+  async function handleScreenshotReply(e, photoKind = "", details = "") {
     const f = e.target.files?.[0];
     e.target.value = "";
     if (!f) return;
@@ -620,13 +621,14 @@ export default function PersonalAgent({
       const uploaded = await api("/assets", "POST", fd);
       const res = await api("/agent/consult/screenshot", "POST", {
         asset: uploaded.id,
-        note: input.trim(),
+        photoKind,
+        note: photoKind ? details : input.trim(),
         conversation: chat?.id || null,
         project: chat?.project || project || null,
         requestKey: choiceKey(),
       });
       if (!live.current) return;
-      setInput("");
+      if (!photoKind) setInput("");
       setActiveScenario("");
       setConsultMode("");
       display(res.conversation);
@@ -1179,7 +1181,7 @@ export default function PersonalAgent({
                 {selectedScenario.id === "sales"
                   ? "顾客怎么问？"
                   : selectedScenario.id === "playbook"
-                    ? "活动目标"
+                    ? "经营问题"
                     : "顾客常问"}
               </span>
               <div className="da-quick-head-tools">
@@ -1221,24 +1223,11 @@ export default function PersonalAgent({
               </div>
             </div>
             <div className="da-quick-chips">
-              {selectedScenario.picks.map((pick) => (
-                <button
-                  key={pick.label}
-                  type="button"
-                  className="da-pick-chip"
-                  disabled={!!busy || !ready}
-                  onClick={() => {
-                    setActiveScenario("");
-                    runConsult({
-                      mode: selectedScenario.mode,
-                      query: pick.query,
-                      assetId: pick.assetId,
-                    });
-                  }}
-                >
-                  {pick.label}
-                </button>
-              ))}
+              <BusinessPicks key={selectedScenario.id} scenario={selectedScenario} busy={!!busy || !ready}
+                onPick={(pick) => {
+                  setActiveScenario("");
+                  runConsult({mode:selectedScenario.mode, query:pick.query, assetId:pick.assetId});
+                }} />
             </div>
           </div>
         )}
@@ -2161,7 +2150,8 @@ export default function PersonalAgent({
                         </div>
                         <div className="pa-turn-body">
                           <ConsultCard
-                            todos={home.businessTodos}
+                            onBusinessPhoto={handleScreenshotReply}
+                        todos={home.businessTodos}
                             onTodosChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}
                             card={m.card}
                             busy={!!busy}

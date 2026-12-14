@@ -1,0 +1,20 @@
+[
+  ["丢单分析", "lost_orders", "带团队"],
+  ["班前会", "shift", "带团队"],
+  ["周目标拆解", "weekly_goal", "带团队"],
+  ["门头检查", "storefront", "获客"],
+  ["团购页检查", "deal_page", "获客"],
+  ["找准客源", "prospecting", "获客"],
+  ["意向转预约", "appointment", "促成交"],
+  ["报价跟进", "quote_scope", "促成交"],
+  ["多人决策", "buying_group", "促成交"],
+  ["首用指导", "activation", "留客户"],
+  ["老客分组", "segments", "留客户"],
+  ["客诉回访", "recovery", "留客户"],
+  ["选活动", "campaign_choice", "做活动"],
+  ["新品试卖", "pilot", "做活动"],
+  ["团购核销", "redemption", "做活动"],
+  ["渠道算账", "channels", "算收益"],
+  ["尾货处理", "stock", "算收益"],
+  ["验收回款", "collection", "算收益"]
+]

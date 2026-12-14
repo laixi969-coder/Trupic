@@ -26,6 +26,7 @@ async function startServer(t) {
       `
 from server import app, daily_assistant
 daily_assistant._try_model_consult = lambda *a, **k: None
+daily_assistant.model.route = lambda *a, **k: None
 app.start()
 `,
     ],
@@ -35,7 +36,7 @@ app.start()
         ...process.env,
         PORT: String(port),
         TRUPIC_STAFF_PORT: "0",
-        TRUPIC_CONSULT_FREE_DAILY: "50",
+        TRUPIC_CONSULT_FREE_DAILY: "80",
         TRUPIC_DATA: temp,
       },
       stdio: "ignore",
@@ -58,7 +59,7 @@ app.start()
   throw new Error("Flask failed to start");
 }
 
-test("经营待办跨端完成，网页与小程序预览分别验证六个入口和补充复盘", { timeout: 60000 }, async (t) => {
+test("跨端待办、24 个经营入口、图片检查和复盘", { timeout: 60000 }, async (t) => {
   const origin = await startServer(t);
   const browser = await puppeteer.launch({
     executablePath:
@@ -115,7 +116,8 @@ test("经营待办跨端完成，网页与小程序预览分别验证六个入�
       }
       await click("经营待办", ".biz-heading");
       await page.waitForSelector(".biz-body", { hidden: true });
-      for (const [label, kind] of [
+      for (const [label, kind, group] of [
+        ...require("../tests/business-picks.json"),
         ["今日待办", "todo"],
         ["内容获客", "leads"],
         ["帮顾客选", "decision"],
@@ -124,7 +126,9 @@ test("经营待办跨端完成，网页与小程序预览分别验证六个入�
         ["分段复盘", "review"],
       ]) {
         const n = await page.$$eval(".biz-follow", (els) => els.length);
-        await click(["decision", "second"].includes(kind) ? "顾客这么问" : "搞个活动");
+        const isSales = ["decision", "second"].includes(kind) || ["促成交", "留客户"].includes(group);
+        await click(isSales ? "顾客这么问" : "搞个活动");
+        if (group) await click(group, ".biz-groups button");
         const response = page.waitForResponse(
           (r) => r.url().endsWith("/api/agent/consult") && r.request().method() === "POST",
         );
@@ -141,6 +145,46 @@ test("经营待办跨端完成，网页与小程序预览分别验证六个入�
           ),
         );
         assert.ok(overflow < 3, label + " overflow");
+        if (kind === "storefront" || kind === "deal_page") {
+          const photoResp = page.waitForResponse(
+            (r) => r.url().endsWith("/api/agent/consult/screenshot") && r.request().method() === "POST",
+          );
+          const file = (await page.$$('.biz-follow input[type="file"]')).at(-1);
+          await file.uploadFile(resolve(__dirname, "../miniprogram/images/assistant-mark.png"));
+          const imageCard = (await (await photoResp).json()).card.businessAction;
+          assert.equal(imageCard.kind, kind);
+          assert.ok(imageCard.checks[0].includes("未能读清"));
+          await page.waitForFunction(
+            (k) => document.querySelectorAll(".biz-follow").length === k,
+            {},
+            n + 2,
+          );
+        }
+        if (kind === "shift") {
+          const title = res.card.businessAction.drafts[0].title;
+          const idea = (await page.$$(".biz-follow .biz-idea")).at(-1);
+          await idea.click();
+          await page.waitForSelector(".biz-editor input");
+          assert.equal(await page.$eval(".biz-editor input", (el) => el.value), title);
+          const saved = page.waitForResponse(
+            (r) => r.url().endsWith("/api/agent/business-todos") && r.request().method() === "POST",
+          );
+          await click("确认保存", ".biz-editor button");
+          const board = await (await saved).json();
+          assert.equal(board.items.filter((item) => item.title === title).length, mp ? 2 : 1);
+          await page.waitForSelector(".biz-editor", { hidden: true });
+        }
+        if (kind === "redemption") {
+          await (await page.$$(".biz-follow textarea")).at(-1).type("售出100张，已核销20张，退款5张");
+          await (await page.$$(".biz-follow>button")).at(-1).click();
+          await page.waitForFunction(
+            (k) =>
+              document.querySelectorAll(".biz-follow").length === k &&
+              [...document.querySelectorAll(".biz-results")].at(-1).innerText.includes("21.05%"),
+            {},
+            n + 2,
+          );
+        }
       }
       await (
         await page.$$(".biz-follow textarea")

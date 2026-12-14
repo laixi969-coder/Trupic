@@ -2,7 +2,7 @@
 
 import re
 
-from . import business_todos
+from . import business_playbooks, business_todos
 
 LEADS = "business_content_leads"
 FILL = "business_slot_fill"
@@ -20,7 +20,7 @@ PICKS = (
     (REVIEW, "playbook", "分段复盘", "帮我分段复盘咨询、预约、到店和成交"),
 )
 STOP = re.compile(
-    r"拒绝联系|(?:不(?:要|用)再?|不想再)(?:联系|跟进|打扰)|别再?(?:联系|跟进|打扰)|停止联系|不愿(?:被)?联系"
+    r"拒绝(?:再)?联系|勿扰|退订|(?:别|不要|不用)再?发(?:消息|信息|短信)|(?:不(?:要|用)再?|不想再)(?:联系|跟进|打扰)|别再?(?:联系|跟进|打扰)|停止联系|不愿(?:被)?联系"
 )
 TODO = re.compile(
     r"经营待办|今日待办|今天的待办|今日经营|待办[：:]|今天.{0,8}(?:跟谁|先联系谁|先办哪|跟进谁|先做哪)|提醒我.{0,24}(?:联系|跟进|报价|发|回访|补货|确认|打电话|回电|致电|回复|见面|联系|预约)|(?:明天|周[一二三四五六日]|后天).{0,12}(?:再联系|提醒我|给.+报价)|(?:记|加).{0,4}待办|(?:帮我记|记一下).{0,22}(?:回访|再联系|跟进|补货|发报价)"
@@ -48,19 +48,27 @@ REVIEW_QUERY = re.compile(r"复盘|转化漏斗|各环节转化|分段转化|转
 
 def intent(query):
     text = (query or "").strip()
-    if STOP.search(text) and re.search(r"顾客|客户|对方|客人|回访|营销|跟进|老客|别再联系|拒绝联系", text):
+    selected = business_playbooks.explicit(text)
+    # A segmented list can contain both opt-ins and refusals. Classify each row separately.
+    if selected == "segments":
+        return business_playbooks.match(text)
+    if STOP.search(text) and (selected or re.search(r"顾客|客户|对方|客人|回访|营销|跟进|老客|别再联系|拒绝再?联系|退订|勿扰", text)):
         return "stop", DECIDE, "sales_coach"
+    if not selected and TODO.search(text) and not re.search("不用提醒我|不要提醒我|投诉|差评|客诉|退卡|不满意", text):
+        return "todo", business_todos.SKILL, "playbook"
+    eligible = re.sub(r"(?:不要|避免|别用|不想|不用|不需要|不谈)[^，,。；;！？\n]*", "", text)
+    if selected or not re.match(r"(?:分段复盘|帮顾客选|空档补位|内容获客)[，,]", text):
+        if scenario := business_playbooks.match(text if selected else eligible, UNUSED.search(text)):
+            return scenario
     if re.search("投诉|差评|客诉|退卡|退款|不满意", text):
         return None
-    if TODO.search(text) and not re.search("不用提醒我|不要提醒我", text):
-        return "todo", business_todos.SKILL, "playbook"
     if re.search(r"不要复盘|不想复盘|不用复盘", text):
         text = text.replace("复盘", "")
     if REVIEW_QUERY.search(text) or (
         len(STAGE_INPUT.findall(text)) >= 2 and re.search("预约|咨询|到店|成交|首购", text)
     ):
         return "review", REVIEW, "playbook"
-    text = re.sub(r"(?:不要|避免|别用|不想|不用|不需要|不谈)[^，,。；;！？\n]*", "", text)
+    text = eligible
     if UNUSED.search(text) or SECOND.search(text):
         return "second", RETURN, "sales_coach"
     if SLOT.search(text):

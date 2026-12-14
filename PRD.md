@@ -59,6 +59,25 @@ TruPic 帮助门店老板、店长、销售和个人顾问，把一句经营问�
 
 个人顾问的「搞个活动」显示为「找客户」。待办按北京时间在助理内提示，首页打开时定期刷新。商家可用代号，保存前确认内容和时间。系统不代发消息、不改真实排班、不自动认定成交。跨端以同一工作空间为准，冲突时刷新再操作。「全部及近期结果」展示未结束事项和最近 30 条已完成或已结束的记录。
 
+#### P1 经营场景（TP-02、TP-04、TP-06、TP-07）
+
+继续覆盖经营技能地图第 07–24 项。入口的「常用」保留原有问题，切换分组本身不计咨询。商家也可以直接描述情况。三端按同一份[经营目录](.agents/skills/trupic-business-library/references/business_catalog.json)显示可用项。
+
+| 入口与分组 | 三个场景 | 结果和边界 |
+| --- | --- | --- |
+| 搞个活动 · 带团队 | 07 丢单分析、08 班前会、09 周目标拆解 | 匿名逐笔区分顾客原话、未回复与未知。安排当班核对人、接待演练与交接。已约优先，按剩余总时长和每次用时核对是否有时间完成目标 |
+| 搞个活动 · 获客 | 10 门头检查、11 团购页检查、12 找准客源 | 按实拍可见信息列出待查项，分别核算人工记录的进店率和访客下单率。可用公开活动、自愿领取的工具与预约替代索要客户名单 |
+| 顾客这么问 · 促成交 | 13 意向转预约、14 报价跟进、15 多人决策 | 区分已约、到店与改期。分列必选、可选、交付和售后，给出使用、采购及验收各方的试用核对稿。不自行锁定时间、降价或越过对接人 |
+| 顾客这么问 · 留客户 | 16 首用指导、17 老客分组、18 客诉回访 | 单列首用障碍，按观察期已满的同批人数计算首用率。拒绝、许可未明、刚联系或售后未结时暂停营销。客诉以顾客确认解决为准 |
+| 搞个活动 · 做活动 | 19 选活动、20 新品试卖、21 团购核销 | 给出首选和备选，按预算、限量和容量取最小值。试卖按确认需求、产能和可接受余量核对。券按售出减退款后的张数作分母，不拿未核销推断流失 |
+| 搞个活动 · 算收益 | 22 渠道算账、23 尾货处理、24 验收回款 | 分渠道列获客成本和贡献，缺成本不补零，贡献未扣固定开支。按净售件数核对回收金额，底价触及时停止。只按同一付款节点的到期应收和实际到账算余额 |
+
+个人顾问的活动入口为「找客户」。本批新增 10 个独立技能，另 8 个场景复用销售跟进、员工对练、异业联盟、留存、口碑和活动复盘 6 个技能。停用某个技能后，下次拉取入口会一起隐藏该技能下的场景。共接入 23 个经营技能，储备项不参与路由。
+
+- 快捷问题、补充完整信息重新分析、上传一张图检查各按一次咨询计，重试沿用同一请求编号。卡片内的经营建议和原始数字不自动转制作。待办由商家自行确认保存。
+- 门头与团购页只接受当前工作空间已上传的图片。读图按指定字段返回「清晰」「未见」「看不清」，未返回的字段标待核实。无法读图时提示补充文字，照片不用于认人、估算客流或确认价格。
+- 统计依据为商家本次提供的记录。匿名丢单、分组或渠道数据每条一行，支持分号分隔。金额可写千分位，未知数不按零计算。预约、核销、库存和到账均不回写第三方系统。
+
 ### 创作与交付
 
 | ID | 商家要做的事 | 验收标准 |
@@ -140,6 +159,7 @@ quoted → 商家确认 → queued → running → reviewing（如需审核）�
 | AC-10 · TP-16/17/18 | 模拟联合推广、支付通知重放、全额退款。切换商家查看上一家订单和文件 | 权益不重复发放，归属可查，佣金按结算状态处理，净收按退款日冲回。另一商家取不到私有数据 | [交易与渠道](tests/test_workflows.py)、[经营报表](tests/test_admin_analytics.py) |
 | AC-11 · TP-19/20 | 分别访问商家、员工与报表入口，撤销角色，模拟缺失部分模型账单 | 商家域名访问管理会话、后台域名访问商家状态均返回 404。撤权生效，报表不写业务库。缺账单不计作零成本，不混算币种 | [入口隔离](tests/test_deployment_surfaces.py)、[费用核对](tests/test_provider_billing.py)、[报表](tests/test_admin_analytics.py) |
 | AC-12 · TP-02/04/06/07 | 网页录入待办，预览端回填，原生端改期，另一个工作空间尝试读取。三端各试六项咨询，补报咨询 40、预约 15、到店 10、成交 6 单、花费 300 元 | 同一工作空间可续办，旧版本无法覆盖更新，其他商家无法读取。复盘分段为 37.5%、66.7%、60%，每单分摊 50 元投入。无制作扣分 | [后端](tests/test_business_actions.py)、[原生](tests/miniprogram-consult.cjs)、[网页与预览](scripts/proof-business-actions.cjs) |
+| AC-13 · TP-02/04/06/07 | 三端从六个分组进入全部 18 个场景，试用自然问法、上传门头与团购页、补充经营数据并复查历史。切换工作空间或关闭对应技能 | 售出 100 张、退款 5 张、核销 20 张得 21.05%，不报退款先核对。到期应收 8,000、到账 3,000 得未收 5,000。拒绝营销时不再建议邀约。越权传图被拒绝，查询无制作扣分 | [经营场景](tests/test_business_playbooks.py)、[网页及预览](scripts/proof-business-actions.cjs)、[原生](tests/miniprogram-consult.cjs) |
 
 ### 质量与上线边界
 
@@ -196,6 +216,7 @@ P0 已完成本地实现与验证。P1 已提供观察工具、取用周报和�
 | 小程序网页预览 | 同一商家域名下 `/#mp`，见[预览组件](src/MiniProgramPreview.jsx) | 独立 React 入口，与网页共享部分卡片。原生页面需另测，尤其录音、相册、下载与授权 |
 | 咨询、计划、活动、记忆 | [助理接口](server/personal_agent.py)、[问答](server/agent_qa.py) | [日常经营](server/daily_assistant.py)、[经营 Skill](server/business_skills.py)、[任务状态](server/agent_store.py)、[上下文](server/context_memory.py) |
 | 六项日常经营动作 | [目录](.agents/skills/trupic-business-library/references/business_catalog.json)、[场景识别与行动建议](server/business_actions.py)、[待办](server/business_todos.py) | [网页与预览共用组件](src/BusinessDesk.jsx)、[原生组件](miniprogram/components/business-desk/business-desk.js)。先更新服务端，启动时创建 `business_todo` 表。首页返回摘要，`GET/POST /api/agent/business-todos` 读写详情，受经营待办技能开关控制 |
+| P1 经营场景 | [场景与分组](server/business_playbooks.py)、[计算和分类](server/business_metrics.py)、[图像检查](server/daily_assistant.py) | 先更新服务端和技能目录。沿用咨询接口，图片检查通过 `/api/agent/consult/screenshot` 的 `photoKind` 区分门头与团购页。无此字段仍走聊天截图回复。无需新表 |
 | 生产、审核、交付 | [策划](server/agent_planner.py)、[一键制作](server/auto_creation.py)、[生产与作品](server/app.py) | [视觉复核](server/visual_review.py)、[科普图报价](server/knowledge_orders.py)、[剧情图](server/knowledge_model_art.py)、[印刷](server/print_material.py)、[实拍](server/montage.py)、[活动事实](server/merchant_offer.py) |
 | 钱包、支付、渠道 | [计价](server/pricing.py)、[积分批次与预占](server/wallet.py) | [交易](server/commerce.py)、[渠道](server/growth.py)、[员工权限](server/staff.py) |
 | 运营、模型、发布 | [后台入口](admin/main.jsx)、[后台工具](src/Admin.jsx)、[报表](server/reports.py) | [会话隔离](server/surfaces.py)、[模型准入](server/model_admission.py)、[供应商账单](server/provider_billing.py)、[技能](server/skill_library.py) |
@@ -206,7 +227,7 @@ P0 已完成本地实现与验证。P1 已提供观察工具、取用周报和�
 
 ```sh
 # 经营助理、原生咨询和语音的快速回归
-PYTHONPATH=tests .venv/bin/python -m unittest test_business_actions test_business_skills test_v5_daily_assistant test_sales_coach test_personal_agent test_knowledge_orders test_illustrated_materials
+PYTHONPATH=tests .venv/bin/python -m unittest test_business_playbooks test_business_actions test_business_skills test_v5_daily_assistant test_sales_coach test_personal_agent test_knowledge_orders test_illustrated_materials
 NO_PROXY=127.0.0.1,localhost node --test tests/miniprogram-consult.cjs tests/miniprogram-voice.cjs
 
 # 更完整的回归与构建
@@ -257,3 +278,4 @@ PYTHONPATH=tests .venv/bin/python -m unittest test_v5_daily_assistant test_sales
 | 2026-12-13 | 扩展 3 项 P1 经营 Skill（客户微信群日常活跃与接龙、5 分钟活动实数复盘与候选记忆沉淀、本地三公里与异业联盟引流），覆盖网页、/#mp 与原生小程序；复盘经验遵循 TP-07 写入待确认候选记忆 | [微信群活跃](.agents/skills/trupic-private-group-ops/SKILL.md)、[活动复盘](.agents/skills/trupic-campaign-postmortem/SKILL.md)、[异业联盟](.agents/skills/trupic-local-alliance/SKILL.md)、[候选记忆](server/context_memory.py) |
 | 2026-12-13 | 补齐 2 项 P2 经营 Skill（行业生意日历与提前蓄水、新人带教与模拟顾客对练）及总路由「一句话生意诊断（四环找卡点）」，支持卡片内一键直达对症动作，三端覆盖且零制作积分 | [生意诊断](.agents/skills/trupic-business-diagnosis/SKILL.md)、[生意日历](.agents/skills/trupic-seasonal-calendar/SKILL.md)、[模拟对练](.agents/skills/trupic-staff-drill/SKILL.md) |
 | 2026-12-13 | 新增今日待办、内容获客、空档补位，升级顾客决策、首购到二购、分段复盘。同步三端并新增 AC-12 | [经营方法库](.agents/skills/trupic-business-library/SKILL.md)、[回归用例](tests/test_business_actions.py) |
+| 2026-12-13 | P1 新增 10 个经营技能，扩展 8 个场景。同步三端问题分组、图片检查和经营计算，增加 AC-13 | [经营目录](.agents/skills/trupic-business-library/references/business_catalog.json)、[后端用例](tests/test_business_playbooks.py)、[三端入口清单](tests/business-picks.json) |

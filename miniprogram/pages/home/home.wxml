@@ -228,13 +228,17 @@
     </view>
     <view wx:elif="{{!homeCameraMenu && !homePlusMenu && homeActivePicks.length}}" class="quick-panel dock-tray">
       <view class="quick-head-row">
-        <text class="quick-head">{{homeActiveScenario==='sales'?'顾客怎么问？':homeActiveScenario==='playbook'?'活动目标':'顾客常问'}}</text>
+        <text class="quick-head">{{homeActiveScenario==='sales'?'顾客怎么问？':homeActiveScenario==='playbook'?'经营问题':'顾客常问'}}</text>
         <button class="tray-close-btn" bindtap="homeCloseDockMenus">×</button>
       </view>
       <scroll-view scroll-y class="dock-tray-scroll">
         <view class="chip-wrap">
-          <button wx:if="{{homeActiveScenario==='sales'}}" class="pick-chip active" bindtap="homeScreenshotReply" disabled="{{homeNavigating}}">上传顾客截图</button>
-          <button wx:for="{{homeActivePicks}}" wx:key="label" class="pick-chip" data-item="{{item}}" bindtap="homeTapPick">{{item.label}}</button>
+          <view class="biz-groups" wx:if="{{homePickGroups.length}}">
+            <button class="{{!homePickGroupName?'chosen':''}}" bindtap="homePickGroup">常用</button>
+            <button wx:for="{{homePickGroups}}" wx:key="*this" class="{{homePickGroupName===item?'chosen':''}}" data-group="{{item}}" bindtap="homePickGroup">{{item}}</button>
+          </view>
+          <button wx:if="{{homeActiveScenario==='sales' && !homePickGroupName}}" class="pick-chip active" bindtap="homeScreenshotReply" disabled="{{homeNavigating}}">上传顾客截图</button>
+          <button wx:for="{{homeActivePicks}}" wx:key="label" wx:if="{{(item.group || '')===homePickGroupName}}" class="pick-chip" data-item="{{item}}" bindtap="homeTapPick">{{item.label}}</button>
         </view>
       </scroll-view>
     </view>

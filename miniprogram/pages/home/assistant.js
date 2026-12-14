@@ -505,6 +505,9 @@ module.exports = {
         },
       });
     },
+    homePickGroup(e) {
+      this.setData({ homePickGroupName: e.currentTarget.dataset.group || "" });
+    },
     homeTapScenario(e) {
       const sc = e.currentTarget.dataset.item;
       if (!sc) return;
@@ -514,6 +517,8 @@ module.exports = {
         homePlusMenu: false,
         homeActiveScenario: next,
         homeActivePicks: next ? sc.picks || [] : [],
+        homePickGroups: sc.pickGroups || [],
+        homePickGroupName: "",
         homeMaterialPlaces: next ? sc.placements || [] : [],
         homeActiveMode: next ? sc.mode || "" : "",
       });

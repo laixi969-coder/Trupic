@@ -16,6 +16,7 @@ from . import (
     agent_planner as planner,
     agent_qa,
     business_actions,
+    business_playbooks,
     business_todos,
     context_memory,
     content_use,
@@ -319,7 +320,8 @@ def register(app, services):
             card = turn.get("card") or {}
             if turn["kind"] != "consult":
                 continue
-            if card.get("mode") in ("knowledge", "sales_coach") and (card.get("businessAction") or {}).get("kind") != "stop":
+            kind = (card.get("businessAction") or {}).get("kind")
+            if card.get("mode") in ("knowledge", "sales_coach") and kind != "stop" and kind not in business_playbooks.CASES:
                 rates = rates or daily_assistant.credit_guide(c)
                 card["convertActions"] = daily_assistant.convert_actions_for(card.get("mode"), card.get("businessRole"), rates)
             if card.get("mode") == "playbook" and card.get("campaignId"):
@@ -421,10 +423,15 @@ def register(app, services):
                 if mode == "screenshot_reply":
                     asset = owner(c, "asset", values["assetId"], t)
                     image_path = str(DATA / t / "assets" / asset["id"] / "original.png")
-                    card = daily_assistant.reply_to_screenshot(
-                        c, t, values["profile"], image_path,
-                        note=values.get("note", ""), recalled=recalled,
-                    )
+                    if values.get("photoKind"):
+                        card = daily_assistant.inspect_business_photo(
+                            c, t, values["profile"], values["photoKind"], image_path, values.get("note", "")
+                        )
+                    else:
+                        card = daily_assistant.reply_to_screenshot(
+                            c, t, values["profile"], image_path,
+                            note=values.get("note", ""), recalled=recalled,
+                        )
                 else:
                     card = daily_assistant.run_consult(
                         c, t, values["profile"], mode=mode, query=values["query"],
@@ -458,7 +465,7 @@ def register(app, services):
                     "UPDATE agent_consult_request SET result=?,input='{}' WHERE user_seq=? AND tenant=?",
                     (dump(card), user_seq, t),
                 )
-                title = "看截图回复顾客" if mode == "screenshot_reply" else card.get("title") or values["query"]
+                title = "看截图回复顾客" if mode == "screenshot_reply" and not values.get("photoKind") else card.get("title") or values["query"]
                 c.execute(
                     "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
                     (title[:28], cid),
@@ -782,10 +789,17 @@ def register(app, services):
         asset_id = (v.get("asset") or "").strip()
         if not asset_id:
             raise ValueError("请先上传一张顾客微信聊天或比价截图。")
-        note = (v.get("note") or "").strip()[:300]
+        photo = v.get("photoKind") or ""
+        if photo and (not isinstance(photo, str) or photo not in business_playbooks.PHOTOS):
+            raise ValueError("不支持此类图片检查。")
+        note = (v.get("note") or "").strip()[:1100 if photo else 300]
         key = v.get("requestKey")
         with db(True) as c:
             owner(c, "asset", asset_id, t)
+            if photo:
+                case = business_playbooks.CASES[photo]
+                if skill_library.effective_versions(c, t).get(case["skill"], {}).get("enabled") is False:
+                    abort(403, description="该图片检查已暂停。")
             cid = consult_conversation(c, t, v, key)
             conv = conversation(c, cid, t)
             old = c.execute(
@@ -801,14 +815,18 @@ def register(app, services):
             else:
                 daily_assistant.consume_consult(c, t)
                 profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
-                _, recalled = context_memory.select_memories(c, t, conv["project"], note or "顾客聊天截图回复", limit=5)
-                daily_assistant.record_signal(c, t, "screenshot_reply", kind="sales_coach")
-                user_text = note or "发来一张顾客聊天/比价截图，帮我看看怎么回"
+                if photo:
+                    recalled = []
+                    user_text = (case["label"] + " " + note).strip()
+                else:
+                    _, recalled = context_memory.select_memories(c, t, conv["project"], note or "顾客聊天截图回复", limit=5)
+                    daily_assistant.record_signal(c, t, "screenshot_reply", kind="sales_coach")
+                    user_text = note or "发来一张顾客聊天/比价截图，帮我看看怎么回"
                 message(c, cid, "user", "text", {"text": user_text, "asset": asset_id}, key=key)
                 user_seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
                 queue_consult(c, t, cid, user_seq, {
                     "mode": "screenshot_reply", "query": user_text, "profile": profile,
-                    "recalled": recalled, "assetId": asset_id, "note": note,
+                    "recalled": recalled, "assetId": asset_id, "note": note, "photoKind": photo,
                 })
         card = finish_consult(t, cid, user_seq)
         with db() as c:
@@ -2102,7 +2120,10 @@ def register(app, services):
                 )
                 context_memory.touch_memories(c, [r["id"] for r in recalled])
                 user_seq = record()
-                if not business_actions.TODO.search(text):
+                merchant_action = business_actions.intent(text)
+                if not business_actions.TODO.search(text) and not (
+                    merchant_action and merchant_action[0] in business_playbooks.CASES
+                ):
                     context_memory.propose_candidates(
                         c, t, conv["project"], text, source_seq=user_seq
                     )

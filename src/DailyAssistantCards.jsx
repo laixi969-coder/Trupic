@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { BusinessAction } from "./BusinessDesk.jsx";
-export { BusinessDesk } from "./BusinessDesk.jsx";
+export { BusinessDesk, BusinessPicks } from "./BusinessDesk.jsx";
 import { copyContent, saveContent } from "./contentUse.js";
 import { api, copyText } from "./ui.jsx";
 import {
@@ -382,6 +382,7 @@ export function ConsultCard({
   onConfirmCampaign,
   onTweak,
   onFollowPick,
+  onBusinessPhoto,
   todos,
   onTodosChange,
   seq,
@@ -526,10 +527,10 @@ export function ConsultCard({
           <div className="da-say-box">
             <div className="da-box-label">
               <MessageCircle size={13} />
-              可以这样说
+              {card.businessAction?.internal ? "处理建议" : "可以这样说"}
             </div>
             <p className="da-say-text">{card.sayDirectly}</p>
-            <div className="da-inline-tools">
+            {!card.businessAction?.internal && <div className="da-inline-tools">
               <button
                 type="button"
                 className="da-primary-btn da-compact-btn"
@@ -544,7 +545,7 @@ export function ConsultCard({
               >
                 <Volume2 size={14} /> {speakingKey === `card-say-${card.title || ""}` ? "停止" : "读给我听"}
               </button>
-            </div>
+            </div>}
           </div>
 
           {card.drillPack && (
@@ -812,7 +813,7 @@ export function ConsultCard({
         <div className="da-playbook-body">
           {card.highlight && (
             <div className="da-playbook-lead">
-              <b>怎么玩</b>
+              <b>{card.businessAction ? "先做什么" : "怎么玩"}</b>
               <p>{card.highlight}</p>
             </div>
           )}
@@ -1111,14 +1112,14 @@ export function ConsultCard({
 
       {card.businessAction && (
         <BusinessAction card={card} busy={busy} onFollowPick={onFollowPick}
-          copy={copyAndLog} todos={todos} onChange={onTodosChange} />
+          onPhoto={onBusinessPhoto} copy={copyAndLog} todos={todos} onChange={onTodosChange} />
       )}
 
       {risk !== "L1" && card.complianceNotice && (
         <footer className="da-card-note">{card.complianceNotice}</footer>
       )}
 
-      {onTweak && card.businessAction?.kind !== "stop" && (mode === "sales_coach" || mode === "knowledge") && (
+      {onTweak && !card.businessAction?.internal && card.businessAction?.kind !== "stop" && (mode === "sales_coach" || mode === "knowledge") && (
         <div className="da-tweak-bar">
           <span>改写</span>
           <div className="da-tweak-chips">

@@ -373,6 +373,9 @@ Page({
     if (!rec) return;
     return this.runConsult(rec.mode || "knowledge", rec.query || rec.title, rec.assetId || "");
   },
+  pickGroup(e) {
+    this.setData({ pickGroupName: e.currentTarget.dataset.group || "" });
+  },
   tapScenario(e) {
     const sc = e.currentTarget.dataset.item;
     if (!sc) return;
@@ -382,7 +385,7 @@ Page({
       return this.runConsult("playbook", "最近店里客人少，推荐一个花钱少、好上手的门店小活动", "");
     }
     if (sc.action === "consult") {
-      this.setData({ consultMode: sc.mode || "sales_coach", consultPicks: sc.picks || [], error: "" });
+      this.setData({ consultMode: sc.mode || "sales_coach", consultPicks: sc.picks || [], pickGroups: sc.pickGroups || [], pickGroupName: "", error: "" });
       return;
     }
     this.setData({ consultMode: "", error: "" });
@@ -478,7 +481,9 @@ Page({
       this.setData({ text: "", consultQuota: res.consultQuota || this.data.consultQuota });
     });
   },
-  uploadScreenshotReply() {
+  uploadScreenshotReply(e) {
+    const { photoKind, seq } = e?.currentTarget?.dataset || {};
+    const note = photoKind ? (this.data.businessInputs["s" + seq] || "").trim() : this.data.text.trim();
     this.switchAudioOff();
     wx.chooseMedia({
       count: 1,
@@ -493,13 +498,14 @@ Page({
           if (!valid()) return;
           const res = await api.request("agent/consult/screenshot", "POST", {
             asset: uploaded.id,
-            note: this.data.text.trim(),
+            photoKind: photoKind || "",
+            note,
             conversation: this.data.chat?.id || null,
             requestKey: key(),
           });
           if (!valid()) return;
           this.display(res.conversation);
-          this.setData({ text: "", consultQuota: res.consultQuota || this.data.consultQuota });
+          this.setData({ text: photoKind ? this.data.text : "", consultQuota: res.consultQuota || this.data.consultQuota });
         }),
     });
   },

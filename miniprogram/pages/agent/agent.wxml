@@ -79,7 +79,11 @@
     </view>
   </view>
   <view wx:if="{{!turns.length && consultMode && consultPicks.length}}" class="quick-row">
-    <button wx:for="{{consultPicks}}" wx:key="label" class="scenario-pill" data-item="{{item}}" bindtap="tapConsultPick" disabled="{{busy}}">{{item.label}}</button>
+    <view wx:if="{{pickGroups.length}}" class="biz-groups">
+      <button class="{{!pickGroupName?'chosen':''}}" bindtap="pickGroup">常用</button>
+      <button wx:for="{{pickGroups}}" wx:key="*this" class="{{pickGroupName===item?'chosen':''}}" data-group="{{item}}" bindtap="pickGroup">{{item}}</button>
+    </view>
+    <button wx:for="{{consultPicks}}" wx:key="label" wx:if="{{(item.group || '')===pickGroupName}}" class="scenario-pill" data-item="{{item}}" bindtap="tapConsultPick" disabled="{{busy}}">{{item.label}}</button>
   </view>
   <view wx:for="{{turns}}" wx:key="seq" id="{{item.card ? 'task-' + item.card.id : 'turn-' + item.seq}}" class="turn {{item.role}} {{item.card ? 'task-card' : ''}} {{item.card && item.card.id === focusedTask ? 'focused-card' : ''}}">
     <block wx:if="{{item.kind==='qa'}}">
@@ -132,7 +136,7 @@
       <block wx:else>
         <view wx:if="{{item.card.sayDirectly}}" class="locked-copy"><text selectable>{{item.card.sayDirectly}}</text></view>
         <view wx:if="{{!item.card.businessAction && item.card.socialPost && (item.card.mode!=='knowledge' || !item.card.keyPoints || !item.card.keyPoints.length || openPosts[item.seq])}}" class="locked-copy"><text selectable>{{item.card.socialPost}}</text></view>
-        <view wx:if="{{item.card.sayDirectly || (!item.card.businessAction && item.card.socialPost)}}" class="quick-row">
+        <view wx:if="{{!item.card.businessAction.internal && (item.card.sayDirectly || (!item.card.businessAction && item.card.socialPost))}}" class="quick-row">
           <button class="primary" data-seq="{{item.seq}}" data-text="{{item.card.sayDirectly || item.card.socialPost}}" data-kind="{{item.card.mode}}" bindtap="copy">{{item.card.mode==='knowledge'?'复制配文':'复制这句话'}}</button>
           <button wx:if="{{item.card.mode==='sales_coach' && item.card.sayDirectly}}" class="small-action" data-seq="{{item.seq}}" data-text="{{item.card.sayDirectly}}" bindtap="readText" disabled="{{busy || callActive || voiceState !== 'idle'}}">{{speaking ? '停止' : '读给我听'}}</button>
           <button wx:if="{{item.card.mode==='knowledge' && item.card.socialPost && item.card.keyPoints.length}}" class="small-action" data-seq="{{item.seq}}" bindtap="togglePost" aria-expanded="{{!!openPosts[item.seq]}}">{{openPosts[item.seq]?'收起配文':'查看配文'}}</button>
@@ -215,7 +219,7 @@
 
       <block wx:if="{{item.card.mode==='playbook'}}">
         <view wx:if="{{item.card.highlight}}" class="playbook-lead">
-          <view class="playbook-label">怎么玩</view>
+          <view class="playbook-label">{{item.card.businessAction?'先做什么':'怎么玩'}}</view>
           <view class="playbook-text"><text selectable>{{item.card.highlight}}</text></view>
         </view>
         <view wx:if="{{item.card.steps && item.card.steps.length}}" class="playbook-block">
@@ -317,6 +321,12 @@
       </block>
 
       <block wx:if="{{item.card.businessAction}}">
+        <view class="biz-results" wx:if="{{item.card.businessAction.metrics.length}}">
+          <view class="biz-cell" wx:for="{{item.card.businessAction.metrics}}" wx:for-item="metric" wx:key="index">
+            <view class="sub">{{metric.label}}</view><view class="biz-number">{{metric.value}}</view>
+          </view>
+        </view>
+        <view wx:for="{{item.card.businessAction.checks}}" wx:for-item="notice" wx:key="index" class="biz-check">{{notice}}</view>
         <view wx:for="{{item.card.businessAction.scripts}}" wx:for-item="script" wx:key="label" class="locked-copy">
           <view class="playbook-label">{{script.label}}</view>
           <text selectable>{{script.text}}</text>
@@ -326,6 +336,10 @@
         <view wx:if="{{item.card.businessAction.hint}}" class="biz-box">
           <view class="playbook-label">{{item.card.businessAction.hint}}</view>
           <textarea class="biz-input" maxlength="1100" auto-height data-seq="{{item.seq}}" placeholder="填写本次完整情况，重新分析" value="{{businessInputs['s'+item.seq] || ''}}" bindinput="businessInput"/>
+          <block wx:if="{{item.card.businessAction.photo}}">
+            <button class="primary" bindtap="uploadScreenshotReply" data-photo-kind="{{item.card.businessAction.kind}}" data-seq="{{item.seq}}" disabled="{{busy}}">上传{{item.card.businessAction.photo}} · 1 次咨询</button>
+            <view class="sub">请用已获授权的图片，遮住人脸和联系方式。</view>
+          </block>
           <button class="small-action" bindtap="businessRefine" disabled="{{busy || !businessInputs['s'+item.seq]}}" data-seq="{{item.seq}}" data-mode="{{item.card.mode}}" data-prefix="{{item.card.businessAction.prefix}}">按补充信息分析 · 1 次咨询</button>
         </view>
         <business-desk wx:if="{{item.card.businessAction.canSave && businessTodos}}" action="{{item.card.businessAction}}" summary="{{businessTodos}}" bind:changed="updateBusinessTodos"/>
@@ -359,7 +373,7 @@
         </view>
       </block>
 
-      <view wx:if="{{(!item.card.businessAction || item.card.businessAction.kind!=='stop') && (item.card.mode==='sales_coach' || item.card.mode==='knowledge')}}" class="quick-row tweak-row">
+      <view wx:if="{{!item.card.businessAction.internal && (!item.card.businessAction || item.card.businessAction.kind!=='stop') && (item.card.mode==='sales_coach' || item.card.mode==='knowledge')}}" class="quick-row tweak-row">
         <button class="scenario-pill" data-card="{{item.card}}" data-tweak-kind="softer" data-prompt="改得更温和、客气一点，不要像推销" bindtap="tweakConsult" disabled="{{busy}}">说软一点</button>
         <button class="scenario-pill" data-card="{{item.card}}" data-tweak-kind="shorter" data-prompt="改得更简短，两三句话说完" bindtap="tweakConsult" disabled="{{busy}}">说短一点</button>
         <button class="scenario-pill" data-card="{{item.card}}" data-tweak-kind="casual" data-prompt="改得更口语、更像熟人聊天" bindtap="tweakConsult" disabled="{{busy}}">更口语</button>

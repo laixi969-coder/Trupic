@@ -11,7 +11,7 @@ const { createServer } = require("node:net");
 const { setTimeout: delay } = require("node:timers/promises");
 const vm = require("node:vm");
 
-test("小程序「教顾客懂行」配文、付费科普图确认与「门店玩法」展示", { timeout: 60000 }, async (t) => {
+test("小程序科普图确认、经营场景、图片检查、分组咨询及待办", { timeout: 60000 }, async (t) => {
   const root = resolve(__dirname, "..");
   const temp = mkdtempSync(join(tmpdir(), "trupic-wx-consult-"));
   const listener = createServer().listen(0, "127.0.0.1");
@@ -35,7 +35,7 @@ app.start()
     cwd: root,
     env: {
       ...process.env,
-      PORT: String(port), TRUPIC_STAFF_PORT: "0", TRUPIC_CONSULT_FREE_DAILY:"50",
+      PORT: String(port), TRUPIC_STAFF_PORT: "0", TRUPIC_CONSULT_FREE_DAILY:"80",
       TRUPIC_DATA: temp,
       NO_PROXY: "127.0.0.1,localhost",
       no_proxy: "127.0.0.1,localhost",
@@ -68,7 +68,17 @@ app.start()
   const uses = [];
   const toasts = [];
 
+  let imageUpload;
   const wx = {
+    chooseMedia({success}) {
+      imageUpload=success({ tempFiles:[{tempFilePath: join(root,"miniprogram/images/assistant-mark.png")}] });
+    },
+    async uploadFile(options) {
+      const form=new FormData();
+      form.append(options.name,new Blob([readFileSync(options.filePath)],{type:"image/png"}),"view.png");
+      const response=await fetch(options.url,{method:"POST",headers:options.header,body:form});
+      options.success({statusCode:response.status,data:await response.text()});
+    },
     getAccountInfoSync: () => ({ miniProgram: { envVersion: "develop" } }),
     getStorageSync: (k) => (storage.has(k) ? storage.get(k) : ""),
     setStorageSync: (k, v) => storage.set(k, v),
@@ -302,6 +312,7 @@ app.start()
   assert.ok(pbTurn.card.highlight && pbTurn.card.highlight.length >= 22);
   assert.equal(pbTurn.card.steps.length, 3);
   assert.ok(pbTurn.card.costEstimate && pbTurn.card.safetyAndCompliance);
+  assert.ok(pbTurn.card.campaignId && pbTurn.card.selectableMaterials.length);
 
   // 5. Speech readback includes highlight + steps
   const { spokenReply } = load(join(root, "miniprogram/lib/agent-speech.js"));
@@ -398,6 +409,66 @@ app.start()
   assert.equal(drillTurn.card.drillPack.drillQuestions.length, 3);
 
   // Native entry and follow-up form use the real API and the page's workspace.
+  const helper = load(join(root, "miniprogram/pages/home/assistant.js"));
+  const home = {
+    ...helper.methods,
+    data: structuredClone(helper.data),
+    setData: agent.setData,
+    workspace: agent.workspace,
+    openHomeAgent(route, entry) {
+      this.entry = entry;
+    },
+  };
+  const groupCases = require("./business-picks.json");
+  assert.ok(wxml.includes('bindtap="pickGroup"') && wxml.includes("data-photo-kind"));
+  assert.ok(
+    readFileSync(join(root, "miniprogram/pages/home/home.wxml"), "utf8").includes(
+      'bindtap="homePickGroup"',
+    ),
+  );
+  for (const [label, kind, group] of groupCases) {
+    const scenario = ["促成交", "留客户"].includes(group) ? sales : playbookSc;
+    home.homeTapScenario(click({ item: scenario }));
+    home.homePickGroup(click({ group }));
+    assert.ok(home.data.homePickGroups.includes(group));
+    const item = home.data.homeActivePicks.find(
+      (p) => p.group === home.data.homePickGroupName && p.label === label,
+    );
+    assert.ok(item, label);
+    home.homeTapPick(click({ item }));
+    assert.equal(home.entry.consult.mode, scenario.mode);
+    assert.equal(home.entry.consult.query, item.query);
+    await agent.tapScenario(click({ item: scenario }));
+    agent.pickGroup(click({ group }));
+    assert.ok(agent.data.pickGroups.includes(group));
+    const pick = agent.data.consultPicks.find(
+      (p) => p.group === agent.data.pickGroupName && p.label === label,
+    );
+    await agent.tapConsultPick(click({ item: pick }));
+    const turn = agent.data.turns.at(-1);
+    assert.equal(turn.card.businessAction.kind, kind);
+    assert.deepEqual([...turn.card.convertActions], []);
+    if (kind === "storefront" || kind === "deal_page") {
+      agent.uploadScreenshotReply(click({ photoKind: kind, seq: turn.seq }));
+      await imageUpload;
+      const photo = agent.data.turns.at(-1);
+      assert.notEqual(photo.seq, turn.seq);
+      assert.equal(photo.card.businessAction.kind, kind);
+      assert.ok(photo.card.businessAction.checks[0].includes("未能读清"));
+    }
+    if (kind === "redemption") {
+      const refine = click({
+        seq: turn.seq,
+        mode: turn.card.mode,
+        prefix: turn.card.businessAction.prefix,
+      });
+      refine.detail.value = "售出100张，退款5张，核销20张";
+      agent.businessInput(refine);
+      await agent.businessRefine(refine);
+      const output = agent.data.turns.at(-1).card.businessAction.metrics;
+      assert.equal(output.find((m) => m.label === "核销率").value, "21.05%");
+    }
+  }
   for (const [scenario, label, kind] of [
     [playbookSc,"今日待办","todo"], [playbookSc,"内容获客","leads"],
     [sales,"帮顾客选","decision"], [sales,"首购到二购","second"],

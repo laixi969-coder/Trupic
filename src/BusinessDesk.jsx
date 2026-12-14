@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { CalendarCheck, ChevronDown, Plus, Copy, RefreshCw } from "lucide-react";
+import { Camera, CalendarCheck, ChevronDown, Plus, Copy, RefreshCw } from "lucide-react";
 import { api } from "./ui.jsx";
 import "./business-desk.css";
 
@@ -244,11 +244,60 @@ export function BusinessDesk({ summary, action, onChange }) {
   );
 }
 
-export function BusinessAction({ card, busy, onFollowPick, copy, todos, onChange }) {
+export function BusinessPicks({ scenario, busy, onPick, children }) {
+  const [group, setGroup] = useState("");
+  const groups = scenario.pickGroups || [];
+  const selected = groups.includes(group) ? group : "";
+  return (
+    <>
+      {groups.length > 0 && (
+        <div className="biz-groups" role="group" aria-label="按经营问题选择">
+          {["", ...groups].map((g) => (
+            <button key={g} type="button" aria-pressed={selected === g} onClick={() => setGroup(g)}>
+              {g || "常用"}
+            </button>
+          ))}
+        </div>
+      )}
+      {!selected && children}
+      {(scenario.picks || [])
+        .filter((p) => (p.group || "") === selected)
+        .map((p) => (
+          <button
+            key={p.label}
+            type="button"
+            className="da-pick-chip"
+            disabled={busy}
+            onClick={() => onPick(p)}
+          >
+            {p.label}
+          </button>
+        ))}
+    </>
+  );
+}
+
+export function BusinessAction({ card, busy, onFollowPick, onPhoto, copy, todos, onChange }) {
+  const photo = useRef(null);
   const action = card.businessAction;
   const [text, setText] = useState("");
   return (
     <div className="biz-follow">
+      {action.metrics?.length > 0 && (
+        <dl className="biz-results">
+          {action.metrics.map((metric, i) => (
+            <div key={i}>
+              <dt>{metric.label}</dt>
+              <dd>{metric.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {action.checks?.map((check, i) => (
+        <p className="biz-check" key={i}>
+          {check}
+        </p>
+      ))}
       {action.scripts.map((s) => (
         <div className="biz-script" key={s.label}>
           <b>{s.label}</b>
@@ -271,6 +320,27 @@ export function BusinessAction({ card, busy, onFollowPick, copy, todos, onChange
               placeholder="填写本次完整情况，重新分析"
             />
           </label>
+          {action.photo && onPhoto && (
+            <>
+              <input
+                ref={photo}
+                hidden
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => onPhoto(e, action.kind, text.trim())}
+              />
+              <button
+                type="button"
+                className="biz-upload"
+                disabled={busy}
+                onClick={() => photo.current?.click()}
+              >
+                <Camera size={16} />
+                上传{action.photo} · 1 次咨询
+              </button>
+              <small>请用已获授权的图片，遮住人脸和联系方式。</small>
+            </>
+          )}
           <button
             type="button"
             disabled={busy || !text.trim()}

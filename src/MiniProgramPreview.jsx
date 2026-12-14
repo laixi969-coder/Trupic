@@ -45,6 +45,7 @@ import AgentMemory from "./AgentMemory.jsx";
 import {
   ConsultCard,
   BusinessDesk,
+  BusinessPicks,
   DailyRecommendations,
   ContentPlanCard,
   KnowledgeCardResult,
@@ -448,7 +449,7 @@ export default function MiniProgramPreview({
     });
   }
 
-  async function handleScreenshotReply(e) {
+  async function handleScreenshotReply(e, photoKind = "", details = "") {
     const f = e.target.files?.[0];
     e.target.value = "";
     if (!f) return;
@@ -458,11 +459,12 @@ export default function MiniProgramPreview({
       const uploaded = await api("/assets", "POST", fd);
       const res = await api("/agent/consult/screenshot", "POST", {
         asset: uploaded.id,
-        note: text.trim(),
+        photoKind,
+        note: photoKind ? details : text.trim(),
         conversation: screen === "chat" ? chat?.id || null : null,
         requestKey: uid(),
       });
-      setText("");
+      if (!photoKind) setText("");
       setActiveScenario("");
       setChat(res.conversation);
       if (res.consultQuota) setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
@@ -1319,6 +1321,7 @@ export default function MiniProgramPreview({
                   if (m.kind === "consult")
                     return (
                       <ConsultCard
+                        onBusinessPhoto={handleScreenshotReply}
                         todos={home.businessTodos}
                         onTodosChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}
                         key={m.seq}
@@ -1644,7 +1647,7 @@ export default function MiniProgramPreview({
                               : selected.id === "sales"
                                 ? "顾客怎么问？"
                                 : selected.id === "playbook"
-                                  ? "活动目标"
+                                  ? "经营问题"
                                   : "顾客常问"}
                         </span>
                         <button
@@ -1691,6 +1694,11 @@ export default function MiniProgramPreview({
                               {pl.label} · {pl.desc}
                             </button>
                           ))}
+                        <BusinessPicks key={selected.id} scenario={selected} busy={!!busy}
+                          onPick={(pick) => {
+                            setActiveScenario("");
+                            runConsult({mode:selected.mode, query:pick.query, assetId:pick.assetId});
+                          }}>
                         {selected.id === "sales" && (
                           <button
                             type="button"
@@ -1704,24 +1712,7 @@ export default function MiniProgramPreview({
                             上传顾客截图
                           </button>
                         )}
-                        {(selected.picks || []).map((pick) => (
-                          <button
-                            key={pick.label}
-                            type="button"
-                            className="da-pick-chip"
-                            disabled={!!busy}
-                            onClick={() => {
-                              setActiveScenario("");
-                              runConsult({
-                                mode: selected.mode,
-                                query: pick.query,
-                                assetId: pick.assetId,
-                              });
-                            }}
-                          >
-                            {pick.label}
-                          </button>
-                        ))}
+                        </BusinessPicks>
                       </div>
                     </div>
                   );

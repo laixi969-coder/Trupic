@@ -155,3 +155,76 @@
 .biz-body [role="alert"] {
   color: #a43121;
 }
+
+.biz-groups {
+  display: flex;
+  flex: 1 0 100%;
+  min-width: 0;
+  gap: 3px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line-strong, #ddd);
+  padding: 0 0 7px;
+  margin-bottom: 3px;
+}
+.biz-groups button {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: 0;
+  border: 0;
+  border-radius: 8px;
+  color: #474950;
+  background: transparent;
+  min-height: 36px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+.biz-groups button[aria-pressed="true"] {
+  color: #fff;
+  background: #202125;
+}
+.biz-groups button:hover:not([aria-pressed="true"]) {
+  background: #f1f2f4;
+}
+.mp-dock-tray .biz-groups button {
+  padding: 5px 7px;
+}
+.biz-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 1fr));
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.biz-results div {
+  padding: 10px 12px;
+  background: #f1f6f4;
+  border-radius: 9px;
+}
+.biz-results dt {
+  color: #455950;
+  font-size: 13px;
+}
+.biz-results dd {
+  margin: 3px 0 0;
+  font-size: 16px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: #173528;
+}
+.biz-check {
+  color: #78411f;
+  background: #fff5e9;
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+.biz-follow button.biz-upload {
+  background: #202125;
+  color: white;
+  border-radius: 8px;
+  margin-top: 6px;
+}
+.biz-follow small {
+  display: block;
+  font-size: 13px;
+  color: #555d69;
+}
