@@ -114,12 +114,15 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
           const box = img.getBoundingClientRect();
           const heading = document.querySelector(".assistant-greeting h1");
           const tagline = document.querySelector(".assistant-greeting p");
+          const canvas = getComputedStyle(heading.closest(".mp-phone, .pa-stage"));
           return {
             alt: img.alt,
             offset: Math.abs(box.left + box.width / 2 - innerWidth / 2),
             padding: Math.min(box.top - bar.top, bar.bottom - box.bottom),
             headerText: img.closest("header").innerText,
             tagline: tagline.innerText,
+            backgroundColor: canvas.backgroundColor,
+            backgroundImage: canvas.backgroundImage,
             greetingFits: heading.offsetHeight > 0 && heading.scrollWidth <= heading.clientWidth &&
               tagline.getBoundingClientRect().top >= heading.getBoundingClientRect().bottom &&
               tagline.getBoundingClientRect().bottom < innerHeight,
@@ -127,6 +130,8 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
         });
         assert.equal(layout.alt, "小行家 Minipro");
         assert.equal(layout.tagline, "我是小行家，懂生意的随身助理。");
+        assert.equal(layout.backgroundColor, "rgb(255, 255, 255)");
+        assert.equal(layout.backgroundImage, "none");
         assert.doesNotMatch(layout.headerText, /懂生意的随身助理/);
         assert.ok(layout.greetingFits, JSON.stringify({ path, width, layout }));
         assert.ok(layout.offset < 1 && layout.padding >= 8, JSON.stringify({ path, width, layout }));

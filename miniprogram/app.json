@@ -16,9 +16,9 @@
   ],
   "window": {
     "navigationBarTitleText": "小行家",
-    "navigationBarBackgroundColor": "#fcf9f3",
+    "navigationBarBackgroundColor": "#ffffff",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#fcf9f3"
+    "backgroundColor": "#ffffff"
   },
   "tabBar": {
     "color": "#71695f",

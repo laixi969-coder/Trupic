@@ -748,7 +748,7 @@
   min-width: 0;
   height: 68rpx;
   border-radius: 999rpx;
-  background: #f4f0e8;
+  background: var(--surface-subtle);
   padding: 0 22rpx;
   display: flex;
   align-items: center;

@@ -1628,7 +1628,7 @@ button {
   gap: 32px;
   padding: 24px;
   text-align: center;
-  background: var(--assistant-canvas);
+  background: var(--bg);
   color: var(--muted);
   font-size: 13px;
 }

@@ -6,12 +6,12 @@
     "Hiragino Sans GB", "Helvetica Neue", "Microsoft YaHei", sans-serif;
   --mono: "SF Mono", "Geist Mono", "JetBrains Mono", ui-monospace, monospace;
 
-  --bg: #fcf9f3;
+  --bg: #ffffff;
   --panel: #ffffff;
   --surface-glass: rgba(255, 255, 255, 0.78);
   --surface-bar: rgba(255, 255, 255, 0.72);
-  --surface-subtle: #f3eee5;
-  --surface-hover: #ede6dc;
+  --surface-subtle: #f5f5f6;
+  --surface-hover: #ececee;
   --ink: #27211d;
   --ink-secondary: #514a43;
   --muted: #71695f;
@@ -22,7 +22,7 @@
   /* Brand & Semantic Accents */
   --green: var(--ink);
   --green-hover: #403932;
-  --accent: #f05a22; /* Sunrise Vermilion Coral */
+  --accent: #f05a22;
   --accent-ink: #bb4115;
   --accent-soft: rgba(240, 90, 34, 0.085);
   --accent-border: rgba(240, 90, 34, 0.24);
@@ -48,10 +48,6 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.96);
   --shadow-modal: 0 16px 40px rgba(18, 22, 34, 0.1);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-
-  --assistant-canvas:
-    radial-gradient(85% 360px at 5% 0%, rgba(243, 179, 109, 0.18), transparent 85%),
-    var(--bg);
 }
 
 /* ==========================================================================
@@ -153,7 +149,7 @@ button:not(:disabled):active {
 }
 
 /* ==========================================================================
-   2. Personal Agent Workspace (#home) — Sunrise Atmospheric Wash + Glass
+   2. Personal Agent Workspace (#home)
    ========================================================================== */
 
 .shell-agent,
@@ -164,19 +160,7 @@ button:not(:disabled):active {
 
 .pa-stage {
   position: relative;
-  background: var(--assistant-canvas);
-}
-
-/* Whisper-fine film grain on top atmospheric band only */
-.pa-stage::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 460px;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.036;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background: var(--bg);
 }
 
 .pa-stage > * {
@@ -190,7 +174,7 @@ button:not(:disabled):active {
   margin: 0;
   height: 100dvh;
   border-radius: 0;
-  background: #f4f0e8;
+  background: var(--bg);
   border-right: 1px solid var(--line);
   box-shadow: none;
   padding: 16px 12px 12px;
@@ -916,7 +900,7 @@ html[data-large-text="1"] .assistant-greeting p {
 .pa-resume-card {
   border-radius: var(--r-card);
   background: var(--ink);
-  color: #fcf9f3;
+  color: #ffffff;
   border: 1px solid var(--ink);
   box-shadow: none;
   margin-top: 16px;
@@ -940,12 +924,7 @@ html[data-large-text="1"] .assistant-greeting p {
 }
 
 .pa-dock {
-  background: linear-gradient(
-    to bottom,
-    rgba(252, 249, 243, 0) 0%,
-    rgba(252, 249, 243, 0.94) 28%,
-    #fcf9f3 100%
-  );
+  background: var(--bg);
 }
 
 .agent-steps li.done {
@@ -966,7 +945,7 @@ html[data-large-text="1"] .assistant-greeting p {
   inset: 0 auto 0 0;
   width: var(--side);
   border-radius: 0;
-  background: #f4f0e8;
+  background: var(--bg);
   border-right: 1px solid var(--line);
   box-shadow: none;
 }
@@ -1393,8 +1372,7 @@ html[data-large-text="1"] .assistant-greeting p {
 }
 
 .pa-drawer-nav-item.active {
-  background: #ffffff;
-  box-shadow: var(--shadow-subtle);
+  background: var(--surface-subtle);
 }
 
 .pa-drawer-ico {
@@ -1632,7 +1610,7 @@ html[data-large-text="1"] .assistant-greeting p {
 .pa-doubao-dock {
   flex-shrink: 0;
   padding: 8px 18px 16px;
-  background: linear-gradient(180deg, rgba(252, 249, 243, 0) 0%, rgba(252, 249, 243, 0.92) 28%, #fcf9f3 100%);
+  background: var(--bg);
 }
 
 .pa-doubao-dock .pa-dock-inner {
@@ -1914,7 +1892,6 @@ html[data-large-text="1"] .assistant-greeting p {
 @media (max-width: 700px) {
   .sidebar {
     width: min(230px, 90vw);
-    background: #f4f0e8;
   }
 }
 

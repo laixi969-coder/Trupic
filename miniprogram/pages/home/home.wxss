@@ -261,7 +261,7 @@
 
 .assistant-home {
   min-height: 100vh;
-  background: var(--sunrise-wash);
+  background: var(--bg);
   color: var(--ink);
 }
 
@@ -1297,7 +1297,7 @@
   position: relative;
   flex-shrink: 0;
   padding: 12rpx 24rpx calc(16rpx + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(252, 249, 243, 0) 0%, rgba(252, 249, 243, 0.96) 24%, var(--bg) 100%);
+  background: var(--bg);
   display: flex;
   flex-direction: column;
   gap: 14rpx;
@@ -1592,7 +1592,7 @@
   min-width: 0;
   height: 70rpx;
   border-radius: 999rpx;
-  background: #f4f0e8;
+  background: var(--surface-subtle);
   padding: 0 22rpx;
   display: flex;
   align-items: center;
@@ -1658,7 +1658,7 @@
 }
 
 .drawer-nav.active {
-  background: #f4f0e8;
+  background: var(--surface-subtle);
 }
 
 .drawer-brand-ico {
@@ -1771,7 +1771,7 @@
   margin: 0;
   padding: 6rpx 16rpx;
   border-radius: 999rpx;
-  background: #f4f0e8;
+  background: var(--surface-subtle);
   color: var(--muted);
   font-size: 21rpx;
   line-height: 1.3;
@@ -1941,7 +1941,7 @@
   padding: 0;
   margin: 0;
   border-radius: 14rpx;
-  background: #f4f0e8;
+  background: var(--surface-subtle);
   color: var(--ink-2);
   font-size: 24rpx;
   font-weight: 640;

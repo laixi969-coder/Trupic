@@ -1,12 +1,12 @@
 /* 小行家 Minipro */
 
 page {
-  --bg: #fcf9f3;
+  --bg: #ffffff;
   --surface: #ffffff;
   --surface-glass: rgba(255, 255, 255, 0.78);
   --surface-bar: rgba(255, 255, 255, 0.72);
-  --surface-subtle: #f3eee5;
-  --surface-hover: #ede6dc;
+  --surface-subtle: #f5f5f6;
+  --surface-hover: #ececee;
   --ink: #27211d;
   --ink-2: #514a43;
   --muted: #71695f;
@@ -35,10 +35,6 @@ page {
   --shadow-glass: 0 8rpx 28rpx rgba(18, 22, 34, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.94);
   --shadow-sheet: 0 -10rpx 36rpx rgba(18, 22, 34, 0.085);
 
-  --sunrise-wash:
-    radial-gradient(95% 660rpx at 5% 0%, rgba(243, 179, 109, 0.18), transparent 85%),
-    var(--bg);
-
   background: var(--bg);
   color: var(--ink);
   font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
@@ -51,7 +47,7 @@ page {
 .page {
   min-height: 100vh;
   box-sizing: border-box;
-  background: var(--sunrise-wash);
+  background: var(--bg);
   padding: 28rpx 32rpx calc(68rpx + env(safe-area-inset-bottom));
 }
 
