@@ -2162,6 +2162,12 @@ export default function PersonalAgent({
                             busy={!!busy}
                             onConvert={convertConsult}
                             onConfirmCampaign={confirmCampaign}
+                            onFollowPick={(pick) =>
+                              runConsult({
+                                mode: pick.mode || "playbook",
+                                query: pick.query,
+                              })
+                            }
                             seq={m.seq}
                             onSpeak={(text, key) => playVoiceReply(text, `${m.seq}:${key}`)}
                             speakingKey={

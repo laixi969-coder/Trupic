@@ -379,6 +379,7 @@ export function ConsultCard({
   onConvert,
   onConfirmCampaign,
   onTweak,
+  onFollowPick,
   seq,
   onSpeak,
   speakingKey,
@@ -540,6 +541,77 @@ export function ConsultCard({
               </button>
             </div>
           </div>
+
+          {card.drillPack && (
+            <div className="da-biz-box">
+              <div className="da-biz-head">
+                <b>模拟顾客提问</b>
+                <span>3 分钟对练</span>
+              </div>
+              {card.drillPack.customerLine && (
+                <p className="da-drill-quote">“{card.drillPack.customerLine}”</p>
+              )}
+              {card.drillPack.wrongReply && (
+                <p className="da-drill-wrong"><b>最容易说错：</b>{card.drillPack.wrongReply}</p>
+              )}
+              {Array.isArray(card.drillPack.drillChecklist) && card.drillPack.drillChecklist.length > 0 && (
+                <div className="da-pm-list">
+                  <b>通关 3 条标准：</b>
+                  <ul>
+                    {card.drillPack.drillChecklist.map((c, i) => <li key={i}>{c}</li>)}
+                  </ul>
+                </div>
+              )}
+              {onFollowPick && Array.isArray(card.drillPack.drillQuestions) && card.drillPack.drillQuestions.length > 0 && (
+                <div className="da-next-picks">
+                  {card.drillPack.drillQuestions.map((q, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      className="da-ghost-btn da-compact-btn"
+                      disabled={busy}
+                      onClick={() => onFollowPick(q)}
+                    >
+                      {q.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {card.businessDiagnosis && (
+            <div className="da-biz-box">
+              <div className="da-biz-head">
+                <b>四环找卡点</b>
+                <span>{card.businessDiagnosis.ringLabel}</span>
+              </div>
+              <p>{card.businessDiagnosis.summary}</p>
+              {Array.isArray(card.businessDiagnosis.checkQuestions) && card.businessDiagnosis.checkQuestions.length > 0 && (
+                <div className="da-pm-list">
+                  <b>先自查 2 个小问题：</b>
+                  <ul>
+                    {card.businessDiagnosis.checkQuestions.map((q, i) => <li key={i}>{q}</li>)}
+                  </ul>
+                </div>
+              )}
+              {onFollowPick && Array.isArray(card.businessDiagnosis.nextPicks) && card.businessDiagnosis.nextPicks.length > 0 && (
+                <div className="da-next-picks">
+                  {card.businessDiagnosis.nextPicks.map((p, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      className="da-primary-btn da-compact-btn"
+                      disabled={busy}
+                      onClick={() => onFollowPick(p)}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {card.diagnosis && (card.diagnosis.bottleneck || card.diagnosis.nextMove) && (
             <div className="da-biz-box">
@@ -771,6 +843,49 @@ export function ConsultCard({
                   补报这些实数可算得更准：{card.economicsCheck.missingInputs.join("、")}
                 </p>
               )}
+            </div>
+          )}
+          {card.businessDiagnosis && (
+            <div className="da-biz-box">
+              <div className="da-biz-head">
+                <b>四环找卡点</b>
+                <span>{card.businessDiagnosis.ringLabel}</span>
+              </div>
+              <p>{card.businessDiagnosis.summary}</p>
+              {Array.isArray(card.businessDiagnosis.checkQuestions) && card.businessDiagnosis.checkQuestions.length > 0 && (
+                <div className="da-pm-list">
+                  <b>先自查 2 个小问题：</b>
+                  <ul>
+                    {card.businessDiagnosis.checkQuestions.map((q, i) => <li key={i}>{q}</li>)}
+                  </ul>
+                </div>
+              )}
+              {onFollowPick && Array.isArray(card.businessDiagnosis.nextPicks) && card.businessDiagnosis.nextPicks.length > 0 && (
+                <div className="da-next-picks">
+                  {card.businessDiagnosis.nextPicks.map((p, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      className="da-primary-btn da-compact-btn"
+                      disabled={busy}
+                      onClick={() => onFollowPick(p)}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {Array.isArray(card.calendarPlan) && card.calendarPlan.length > 0 && (
+            <div className="da-cadence-box">
+              <div className="da-box-label">未来两周蓄水排期</div>
+              {card.calendarPlan.map((step, idx) => (
+                <div key={idx} className="da-cadence-row">
+                  <div className="da-cadence-time">{step.window}</div>
+                  <p className="da-cadence-text">{step.text}</p>
+                </div>
+              ))}
             </div>
           )}
           {card.postmortem && (

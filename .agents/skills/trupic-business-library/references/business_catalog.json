@@ -2,6 +2,31 @@
   "schemaVersion": 1,
   "skills": [
     {
+      "id": "business_diagnosis",
+      "name": "一句话生意诊断（四环找卡点）",
+      "badge": "生意诊断 · 找卡点",
+      "category": "经营增长",
+      "priority": "P0",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": ["playbook", "sales_coach"],
+      "roles": ["store_owner", "staff_sales", "solo_advisor"],
+      "skillDoc": ".agents/skills/trupic-business-diagnosis/SKILL.md",
+      "inputs": ["商家当前经营困扰或泛泛提问", "所在行业与角色"],
+      "output": "四环（流量/转化/复购/利润）卡点判断、2 个轻量自查问题与 3 个一键直达的对症经营动作",
+      "match": [
+        "生意不好", "生意一般", "生意差", "没生意", "没客流", "没人来", "没单子", "不出单",
+        "生意诊断", "诊断一下", "找卡点", "卡在哪", "不知道做啥", "不知道干嘛", "业绩下滑", "业绩不好", "怎么提升业绩"
+      ],
+      "instructions": {
+        "copy": "不急着盲目推海报或打折，先按「进店人少（流量）→ 进店不买（转化）→ 买一次不来（复购）→ 卖得多不赚钱（利润）」帮商家定位最可能卡在哪一环，给出 2 个 10 秒能自查的问题和 3 个立即可执行的对症动作。",
+        "image": "",
+        "video": "",
+        "qa": "核对是否避免空泛理论、是否给出明确可执行下一步，且不编造商家未提供的营业额或转化数据。"
+      },
+      "limits": "走每日咨询额度（零制作积分）；用于快速找经营卡点并路由至对应经营方法。"
+    },
+    {
       "id": "business_offer_economics",
       "name": "活动算账与货盘组合",
       "badge": "活动算账 · 货盘组合",
@@ -179,46 +204,73 @@
     {
       "id": "business_seasonal_calendar",
       "name": "行业生意日历与提前蓄水",
-      "badge": "生意日历",
+      "badge": "生意日历 · 提前蓄水",
       "category": "经营增长",
       "priority": "P2",
-      "status": "reserve",
-      "version": "0.1.0",
+      "status": "integrated",
+      "version": "1.0.0",
       "modes": ["playbook"],
-      "roles": ["store_owner", "solo_advisor"],
-      "skillDoc": "",
-      "inputs": ["行业与所在城市季节特征", "未来 30 天节点"],
-      "output": "提前 2 周蓄水清单、节气/换季/发薪日节点排期与物料准备提醒",
-      "match": [],
+      "roles": ["store_owner", "staff_sales", "solo_advisor"],
+      "skillDoc": ".agents/skills/trupic-seasonal-calendar/SKILL.md",
+      "inputs": ["行业与主打商品", "未来 2 周节点目标（周末/发薪/换季）"],
+      "output": "结合当下真实日期与季节的三步提前蓄水排期，附提前 3 天可直接发圈/发群的预热配文",
+      "match": [
+        "生意日历", "营销日历", "节点", "蓄水", "提前预热", "排期", "接下来两周", "下周做啥",
+        "下个月", "换季", "发薪日", "淡旺季", "节气排期", "早做准备"
+      ],
       "instructions": {
-        "copy": "结合节气、换季、发薪日和淡旺季提前 1–2 周规划备货、内容预热与轻活动。",
+        "copy": "结合当前真实日期、季节特征、下个周末与月初/发薪节点，按「提前 7–10 天备货准备 → 提前 3 天预热蓄水 → 节点当天承接留微」给出可照着做的排期，并附带一条提前 3 天可直接发圈/发群的预热配文。不编造未确认的折扣或日期。",
         "image": "",
         "video": "",
-        "qa": "核对活动时间节点准确、提醒节奏不密集打扰。"
+        "qa": "核对节点日期与当下真实月份一致，提醒节奏克制可执行，未替商家虚构具体特价。"
       },
-      "limits": "P2 方法储备，尚未接入自动执行路由。"
+      "limits": "走每日咨询额度（零制作积分）；可一键衔接节点海报、桌牌与朋友圈配文。"
     },
     {
       "id": "business_staff_drill",
       "name": "新人带教与模拟顾客对练",
-      "badge": "新人对练",
+      "badge": "新人带教 · 模拟对练",
       "category": "经营增长",
       "priority": "P2",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": ["sales_coach"],
+      "roles": ["store_owner", "staff_sales", "solo_advisor"],
+      "skillDoc": ".agents/skills/trupic-staff-drill/SKILL.md",
+      "inputs": ["店铺主打卖点", "想演练的难缠顾客场景"],
+      "output": "模拟顾客原话、新人最易踩坑反例、销冠示范话术、3 条通关自检清单与可点选的下一道模拟题",
+      "match": [
+        "对练", "模拟", "带教", "新人", "培训", "店员不会卖", "考考", "演练", "上手卡", "难缠顾客", "高难模拟"
+      ],
+      "instructions": {
+        "copy": "还原一句真实难缠顾客原话，先点出新人最容易说错的踩坑句，再给一句销冠大白话示范和 3 条通关检查点；严格基于本店已确认事实，绝不教新人编造折扣、包退换或医疗/理赔保证。",
+        "image": "",
+        "video": "",
+        "qa": "核对示范回复自然不推销、无未确认价格或承诺，并符合 L1/L2/L3 行业合规底线。"
+      },
+      "limits": "走每日咨询额度（零制作积分）；配合语音「读给我听」即可现场 3 分钟带教演练。"
+    },
+    {
+      "id": "business_compliance_audit",
+      "name": "跨平台营销与广告极限词深度体检",
+      "badge": "营销合规体检",
+      "category": "经营增长",
+      "priority": "P3",
       "status": "reserve",
       "version": "0.1.0",
       "modes": ["sales_coach"],
-      "roles": ["store_owner", "staff_sales"],
+      "roles": ["store_owner", "staff_sales", "solo_advisor"],
       "skillDoc": "",
-      "inputs": ["店铺主打卖点", "高频难缠顾客场景"],
-      "output": "新人 3 天上手卡与多轮模拟顾客语音/文字对练点评",
+      "inputs": ["待发布全平台文案与活动规则"],
+      "output": "《广告法》极限词、各平台限流词与促销规则漏洞逐条标红及改写建议",
       "match": [],
       "instructions": {
-        "copy": "模拟真实顾客提问与异议，逐轮给出简短点评和更自然的话术示范。",
+        "copy": "逐句排查极限词、平台违禁词和促销规则漏项，给出合规替代句。",
         "image": "",
         "video": "",
-        "qa": "核对对练内容严格基于本店已确认的商品和售后边界。"
+        "qa": "核对不遗漏明显极限词且不替代正式法律审核。"
       },
-      "limits": "P2 方法储备，尚未接入自动执行路由。"
+      "limits": "P3 方法储备，尚未接入自动执行路由。"
     }
   ]
 }

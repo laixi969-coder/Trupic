@@ -137,6 +137,32 @@
           <button wx:if="{{item.card.mode==='sales_coach' && item.card.sayDirectly}}" class="small-action" data-seq="{{item.seq}}" data-text="{{item.card.sayDirectly}}" bindtap="readText" disabled="{{busy || callActive || voiceState !== 'idle'}}">{{speaking ? '停止' : '读给我听'}}</button>
           <button wx:if="{{item.card.mode==='knowledge' && item.card.socialPost && item.card.keyPoints.length}}" class="small-action" data-seq="{{item.seq}}" bindtap="togglePost" aria-expanded="{{!!openPosts[item.seq]}}">{{openPosts[item.seq]?'收起配文':'查看配文'}}</button>
         </view>
+        <view wx:if="{{item.card.drillPack}}" class="biz-box">
+          <view class="biz-head">
+            <text class="playbook-label">模拟顾客提问</text>
+            <text class="biz-pill">3 分钟对练</text>
+          </view>
+          <view wx:if="{{item.card.drillPack.customerLine}}" class="drill-quote">“{{item.card.drillPack.customerLine}}”</view>
+          <view wx:if="{{item.card.drillPack.wrongReply}}" class="drill-wrong">最容易说错：{{item.card.drillPack.wrongReply}}</view>
+          <view wx:if="{{item.card.drillPack.drillChecklist && item.card.drillPack.drillChecklist.length}}" class="playbook-block">
+            <view class="playbook-label">通关 3 条标准</view>
+            <view wx:for="{{item.card.drillPack.drillChecklist}}" wx:for-item="dc" wx:key="*this" class="playbook-step">· {{dc}}</view>
+          </view>
+          <view wx:if="{{item.card.drillPack.drillQuestions && item.card.drillPack.drillQuestions.length}}" class="quick-row">
+            <button wx:for="{{item.card.drillPack.drillQuestions}}" wx:for-item="dq" wx:key="label" class="scenario-pill" data-item="{{dq}}" bindtap="tapNextPick" disabled="{{busy}}">{{dq.label}}</button>
+          </view>
+        </view>
+        <view wx:if="{{item.card.mode!=='playbook' && item.card.businessDiagnosis}}" class="biz-box">
+          <view class="biz-head">
+            <text class="playbook-label">四环找卡点</text>
+            <text class="biz-pill">{{item.card.businessDiagnosis.ringLabel}}</text>
+          </view>
+          <view class="playbook-text">{{item.card.businessDiagnosis.summary}}</view>
+          <view wx:for="{{item.card.businessDiagnosis.checkQuestions}}" wx:for-item="cq" wx:key="*this" class="playbook-step">· {{cq}}</view>
+          <view wx:if="{{item.card.businessDiagnosis.nextPicks && item.card.businessDiagnosis.nextPicks.length}}" class="quick-row">
+            <button wx:for="{{item.card.businessDiagnosis.nextPicks}}" wx:for-item="np" wx:key="label" class="primary" data-item="{{np}}" bindtap="tapNextPick" disabled="{{busy}}">{{np.label}}</button>
+          </view>
+        </view>
         <view wx:if="{{item.card.diagnosis && (item.card.diagnosis.bottleneck || item.card.diagnosis.nextMove)}}" class="biz-box">
           <view class="biz-head">
             <text class="playbook-label">生意卡点判断</text>
@@ -209,6 +235,27 @@
           </view>
           <view class="playbook-text">{{item.card.economicsCheck.summary}}</view>
           <view wx:if="{{item.card.economicsCheck.missingInputsText}}" class="sub">补报这些实数可算得更准：{{item.card.economicsCheck.missingInputsText}}</view>
+        </view>
+        <view wx:if="{{item.card.businessDiagnosis}}" class="biz-box">
+          <view class="biz-head">
+            <text class="playbook-label">四环找卡点</text>
+            <text class="biz-pill">{{item.card.businessDiagnosis.ringLabel}}</text>
+          </view>
+          <view class="playbook-text">{{item.card.businessDiagnosis.summary}}</view>
+          <view wx:if="{{item.card.businessDiagnosis.checkQuestions && item.card.businessDiagnosis.checkQuestions.length}}" class="playbook-block">
+            <view class="playbook-label">先自查 2 个小问题</view>
+            <view wx:for="{{item.card.businessDiagnosis.checkQuestions}}" wx:for-item="cq" wx:key="*this" class="playbook-step">· {{cq}}</view>
+          </view>
+          <view wx:if="{{item.card.businessDiagnosis.nextPicks && item.card.businessDiagnosis.nextPicks.length}}" class="quick-row">
+            <button wx:for="{{item.card.businessDiagnosis.nextPicks}}" wx:for-item="np" wx:key="label" class="primary" data-item="{{np}}" bindtap="tapNextPick" disabled="{{busy}}">{{np.label}}</button>
+          </view>
+        </view>
+        <view wx:if="{{item.card.calendarPlan && item.card.calendarPlan.length}}" class="biz-box">
+          <view class="playbook-label">未来两周蓄水排期</view>
+          <view wx:for="{{item.card.calendarPlan}}" wx:for-item="cp" wx:key="window" class="cadence-item">
+            <view class="cadence-time">{{cp.window}}</view>
+            <view class="playbook-text">{{cp.text}}</view>
+          </view>
         </view>
         <view wx:if="{{item.card.postmortem}}" class="biz-box biz-econ-{{item.card.postmortem.verdict || 'need_inputs'}}">
           <view class="biz-head">

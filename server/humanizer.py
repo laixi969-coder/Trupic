@@ -174,7 +174,7 @@ def humanize_card(card):
                 humanize_text(item) if isinstance(item, str) else item
                 for item in card[list_key]
             ]
-    for cadence_k in ("followUpCadence", "groupSchedule"):
+    for cadence_k in ("followUpCadence", "groupSchedule", "calendarPlan"):
         if isinstance(card.get(cadence_k), list):
             card[cadence_k] = [
                 {

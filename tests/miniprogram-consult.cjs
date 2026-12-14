@@ -376,6 +376,27 @@ app.start()
     "postmortem candidate memory surfaced for 1-tap confirmation",
   );
 
+  // 8. P2 Business Skills + Diagnosis Router on Native MiniProgram: diagnosis -> tapNextPick, calendar & drill
+  const diagPick = playbookSc.picks.find((p) => p.label === "生意诊断");
+  assert.ok(diagPick, "business diagnosis pick present");
+  await agent.tapConsultPick(click({ item: diagPick }));
+  const diagTurn = agent.data.turns.at(-1);
+  assert.equal(diagTurn.card.businessSkill.id, "business_diagnosis");
+  assert.equal(diagTurn.card.businessDiagnosis.nextPicks.length, 3);
+  await agent.tapNextPick(click({ item: diagTurn.card.businessDiagnosis.nextPicks[1] }));
+  const calTurn = agent.data.turns.at(-1);
+  assert.equal(calTurn.card.businessSkill.id, "business_seasonal_calendar");
+  assert.equal(calTurn.card.calendarPlan.length, 3);
+  assert.ok(calTurn.card.shareTemplate);
+
+  const drillPick = sales.picks.find((p) => p.label === "模拟对练");
+  assert.ok(drillPick, "staff drill pick present");
+  await agent.tapScenario(click({ item: sales }));
+  await agent.tapConsultPick(click({ item: drillPick }));
+  const drillTurn = agent.data.turns.at(-1);
+  assert.equal(drillTurn.card.businessSkill.id, "business_staff_drill");
+  assert.equal(drillTurn.card.drillPack.drillQuestions.length, 3);
+
   assert.equal((await api.request("state")).credits, balance-4);
   agent.onHide();
 

@@ -7,6 +7,7 @@ handling, and retention/referral workflows. They honor Admin toggles/versions fr
 """
 
 import copy
+import datetime as dt
 import json
 import math
 import re
@@ -127,7 +128,7 @@ def select_skill(mode, query, role="store_owner", overrides=None):
         return None
 
     rejected = _NEGATION_CLAUSE.findall(text)
-    best, best_score = None, (0, 0)
+    best, best_score = None, (0, 0, 0)
     for raw in RAW_SKILLS:
         if raw.get("status") != "integrated":
             continue
@@ -146,8 +147,9 @@ def select_skill(mode, query, role="store_owner", overrides=None):
         ]
         if not hits:
             continue
-        # Prefer explicit reputation/retention/economics matches cleanly by hit count & specificity.
-        score = (len(hits), sum(len(h) for h in hits))
+        # Specialized skills win ties over the broad diagnosis router.
+        specificity = 0 if raw["id"] == "business_diagnosis" else 1
+        score = (len(hits), sum(len(h) for h in hits), specificity)
         if score > best_score:
             best, best_score = skill, score
     return best
@@ -420,6 +422,215 @@ def _alliance_partners(profile, role):
     return INDUSTRY_ALLIANCES.get(industry, GENERIC_STORE_ALLIANCES)
 
 
+def compute_seasonal_plan(profile=None, role="store_owner", today=None):
+    """Build a real-date 14-day business calendar & pre-warming schedule."""
+    now_d = today or dt.date.today()
+    month = now_d.month
+    if month in (3, 4, 5):
+        season_theme = "春季焕新与周末踏青节点"
+    elif month in (6, 7, 8):
+        season_theme = "夏季清凉与晚间休闲节点"
+    elif month in (9, 10, 11):
+        season_theme = "秋季换季养护与礼赠节点"
+    else:
+        season_theme = "冬季暖身与年底囤货送礼节点"
+
+    days_to_sat = (5 - now_d.weekday()) % 7
+    if days_to_sat < 2:
+        days_to_sat += 7
+    next_sat = now_d + dt.timedelta(days=days_to_sat)
+    preheat_d = next_sat - dt.timedelta(days=3)
+    sat_label = f"{next_sat.month}月{next_sat.day}日（周六）"
+    preheat_label = f"{preheat_d.month}月{preheat_d.day}日"
+
+    if now_d.day <= 10:
+        payday_label = "本月中旬发薪后周末"
+    elif now_d.day <= 22:
+        payday_label = "月底发薪与跨月窗口"
+    else:
+        payday_label = "下月初 1–5 号焕新窗口"
+
+    subj = _subject(profile, role)
+    is_solo = role == "solo_advisor"
+    items = [
+        {
+            "window": f"今天至 {preheat_label} · 备货与定门槛",
+            "text": (
+                f"围绕{season_theme}，选 1 个大家最关心的{subj}具体话题，准备好 10 分钟体验清单和每日名额上限。"
+                if is_solo
+                else f"围绕{season_theme}，定好 1 款低成本{subj}体验款和每日限量份数，先算清保本线再印物料。"
+            ),
+        },
+        {
+            "window": f"{preheat_label} · 提前 3 天蓄水预热",
+            "text": (
+                f"在朋友圈和老客微信群发一条实在预告，说明 {sat_label} 开放的体验/答疑名额，先接住熟客预约。"
+                if is_solo
+                else f"在朋友圈和熟客群发一条实拍预告，提前说明 {sat_label} 的到店小体验与限量规则，先蓄一波到店人流。"
+            ),
+        },
+        {
+            "window": f"{sat_label} 及 {payday_label} · 当天承接与复购",
+            "text": (
+                f"活动当天专注体验和答疑，聊完顺手约好下次回访；趁{payday_label}把老客转介绍接上。"
+                if is_solo
+                else f"周末当天把进店客人顺手加到门店微信，紧接着借{payday_label}发一次老客回馈，把新客留成回头客。"
+            ),
+        },
+    ]
+    preheat_copy = (
+        f"最近正赶上{season_theme}，很多朋友在问{subj}怎么挑不踩坑。这周 {sat_label} 我空出几个名额免费帮大家把把关，不强推成交，有需要的直接私我留位置。"
+        if is_solo
+        else f"赶上{season_theme}，店里刚备好这一批{subj}，{sat_label} 准备了免费小体验和熟客福利（每天限量，先到先得）。周末顺路欢迎来坐坐试试看。"
+    )
+    return {
+        "seasonTheme": season_theme,
+        "weekendLabel": sat_label,
+        "paydayLabel": payday_label,
+        "items": items,
+        "preheatCopy": preheat_copy,
+    }
+
+
+def build_business_diagnosis(query, profile=None, role="store_owner"):
+    """Diagnose which of the 4 business rings (traffic / conversion / retention / profit) is stuck."""
+    text = (query or "").strip()
+    is_solo = role == "solo_advisor"
+    subj = _subject(profile, role)
+
+    if re.search(r"不赚钱|亏|毛利|打折|利润|没钱赚", text):
+        ring_id = "profit"
+        ring_label = "优先排查：利润与定价环"
+        summary = f"卖得动却留不下钱，多半是只会硬打折或赠品没设上限。先把{subj}的单单毛利和三层货盘理清，再谈做活动。"
+        questions = [
+            "最近成交最多的单子，扣掉进价和赠品后每单实际剩多少毛利？",
+            "是不是每次做活动都在给主力款直接打折，缺少高毛利连带项？",
+        ]
+        next_picks = [
+            {"label": "先算清保本账", "mode": "playbook", "query": "想做个优惠活动，先帮我算清保本账不亏本"},
+            {"label": "搭三层赚钱货盘", "mode": "playbook", "query": "不想硬打折，帮我搭一套引流款+利润款+连带款的组合套餐"},
+            {"label": "5 分钟复盘上轮活动", "mode": "playbook", "query": "活动刚跑完，帮我做个 5 分钟复盘"},
+        ]
+    elif re.search(r"回头|复购|老客|死群|留不住|来一次", text):
+        ring_id = "retention"
+        ring_label = "优先排查：复购与老客留存环"
+        summary = f"只靠拉新越做越累。把买过{subj}的熟客按消费周期唤醒、把微信群暖起来，稳住基本盘最省钱。"
+        questions = [
+            "上个月成交的客人里，有多少人加上了微信并被一对一跟进过？",
+            "最近 30 天内，有没有给老客发过不带硬广的实用提醒或老带新推荐语？",
+        ]
+        next_picks = [
+            {"label": "按周期唤醒老客", "mode": "sales_coach", "query": "老顾客很久没来了，怎么按消费周期自然唤醒回来复购？"},
+            {"label": "暖活老客微信群", "mode": "playbook", "query": "老客微信群发完没人说话，推荐一周活跃和群接龙玩法"},
+            {"label": "做低尴尬老带新", "mode": "playbook", "query": "想让老客带朋友来做老带新，推荐一个自然不尴尬的活动"},
+        ]
+    elif re.search(r"不买|成交|签单|转化|问完就走|没下文|嫌贵", text):
+        ring_id = "conversion"
+        ring_label = "优先排查：进店/咨询转化环"
+        summary = f"有人问、有人进店却不下单，关键不在再花钱买流量，而在把{subj}的顾虑接住、把“再想想”跟住。"
+        questions = [
+            "最近 10 个问过价或体验过的客人里，卡在“嫌贵”还是“回去想想没下文”的多？",
+            "店员或自己被问到比价/犹豫时，有没有留好第 3 天自然回访的由头？",
+        ]
+        next_picks = [
+            {"label": "学“再想想”3 步跟进", "mode": "sales_coach", "query": "顾客说再想想、回去商量没下文，怎么分节奏跟进不打扰？"},
+            {"label": "做 3 分钟模拟对练", "mode": "sales_coach", "query": "帮我出几道难缠顾客模拟题，带新人练对客话术"},
+            {"label": "练体验自然转正价", "mode": "sales_coach", "query": "顾客买完体验团购觉得不错，怎么自然升单转正价或连带加购？"},
+        ]
+    else:
+        ring_id = "traffic"
+        ring_label = "优先排查：流量与触达环（含四环自查）"
+        summary = (
+            f"觉得生意平淡时，先别急着盲目降价！90% 的小生意卡在「进店/咨询人太少」「问完没跟住」「老客没唤醒」三件事之一。"
+            if not is_solo
+            else f"觉得咨询少、没单子时，先别急着盲目降价！个人顾问通常卡在「新熟人认识太少」「聊完没跟住」「老客户没触发转介绍」三件事之一。"
+        )
+        questions = (
+            [
+                "本周主动加你微信或向你咨询的人数，有没有超过 5 个？",
+                "聊过但没马上定的人里，3 天内有没有自然跟进过第二次？",
+            ]
+            if is_solo
+            else [
+                "这周进店或加微信的新客少，还是人进来了但问完就走不买单？",
+                "之前买过的老客，最近一个月有没有主动联系过唤醒复购？",
+            ]
+        )
+        next_picks = (
+            [
+                {"label": "找互补搭档互推", "mode": "playbook", "query": "想找互补行业的个人或渠道搭档做资源互推，怎么自然开口合作"},
+                {"label": "做下周蓄水生意日历", "mode": "playbook", "query": "结合接下来两周节点，帮我做一份提前蓄水的生意日历"},
+                {"label": "学“再想想”3 步跟进", "mode": "sales_coach", "query": "客户聊完说再想想、已读不回，怎么分节奏跟进不打扰？"},
+            ]
+            if is_solo
+            else [
+                {"label": "做三公里异业互推", "mode": "playbook", "query": "想找周边三公里互补门店做异业联盟互推，怎么谈怎么落地"},
+                {"label": "做下周蓄水生意日历", "mode": "playbook", "query": "结合接下来两周节点，帮我做一份提前蓄水的生意日历"},
+                {"label": "先算账搭赚钱套餐", "mode": "playbook", "query": "不想硬打折，帮我搭一套引流款+利润款+连带款的组合套餐"},
+            ]
+        )
+    return {
+        "ring": ring_id,
+        "ringLabel": ring_label,
+        "summary": summary,
+        "checkQuestions": questions,
+        "nextPicks": next_picks,
+    }
+
+
+def _build_drill_pack(query, profile, role):
+    subj = _subject(profile, role)
+    text = (query or "").strip()
+    is_solo = role == "solo_advisor"
+
+    if re.search(r"退卡|退款|差评|投诉|不满", text):
+        scenario = "高难对练 · 顾客生气要求退卡/退款"
+        customer = "你们这太坑了，我体验完觉得不值，现在就要全额退！"
+        wrong = "「买的时候都写清楚不退的，你自己没看清！」（直接顶撞立刻升级投诉）"
+        demo = "先消消气，让您心里不舒服确实是我们没照顾到位。咱们先坐下把刚才哪一步让您不满意核对清楚，我马上按店里流程认真给您处理妥当。"
+        follow = "您方便跟我说说具体是哪一环没达到您的预期吗？"
+    elif re.search(r"推销|办卡|体验", text):
+        scenario = "高频对练 · 顾客一进门就说“别推销办卡”"
+        customer = "我今天就只想试这一次，你们别跟我推销办卡啊！"
+        wrong = "「放心绝对不推，不过我们办卡真的很划算你听我说完……」"
+        demo = "放心，今天绝不给您推任何卡，您就舒舒服服体验这一次。体验完觉得顺手以后再来，拿不准也随时问我就行。"
+        follow = "您今天主要是想先解决哪一块的不舒服，还是先随便感受一下？"
+    elif re.search(r"再想想|考虑|商量", text):
+        scenario = "高频对练 · 顾客聊完说“我回去再想想”"
+        customer = "行，我了解差不多了，回去再想想吧。"
+        wrong = "「别想了今天最后一天优惠，明天就恢复原价了！」（编造紧迫感招反感）"
+        demo = "好，您慢慢考虑完全不着急。我先把您刚才最在意的两点差别整理成短消息发您，回头方便时随时翻看。"
+        follow = "您现在最拿不准的，主要是预算、细节还是想和家里商量一下？"
+    else:
+        scenario = "必考对练 · 顾客拿手机比价说“网上便宜一半”"
+        customer = f"你这{subj}看着和网上差不多，人家网上便宜一半呢！"
+        wrong = "「网上全是假货劣质品，贪便宜肯定上当！」（贬低顾客眼光和网购）"
+        demo = f"您买{subj}多比比价很正常。光看图片确实像，咱们这边能当面看细节、试感受，您把最关心的条件核对清楚，觉得踏实再定。"
+        follow = "您方便给我看看您看中的那款吗？我帮您把规格和售后逐项对一对。"
+
+    questions = [
+        {"label": "练：网上便宜一半", "mode": "sales_coach", "query": "模拟顾客对练：顾客拿手机比价说网上便宜一半怎么接？"},
+        {"label": "练：别推销办卡", "mode": "sales_coach", "query": "模拟顾客对练：顾客说只体验一次别推销办卡怎么接？"},
+        {"label": "练：生气要退卡/差评", "mode": "sales_coach", "query": "模拟顾客对练：顾客体验不满意生气要退卡怎么安抚？"},
+    ]
+    if is_solo:
+        questions[1] = {"label": "练：回去再想想", "mode": "sales_coach", "query": "模拟客户对练：客户聊完说回去再想想怎么自然接？"}
+
+    return {
+        "scenarioTitle": scenario,
+        "customerLine": customer,
+        "wrongReply": wrong,
+        "sayDirectly": demo,
+        "followUp": follow,
+        "drillChecklist": [
+            "第 1 句先接住情绪或肯定顾客做法，绝不反驳顶嘴。",
+            "只讲本店已核实的商品、体验与服务细节，不贬低同行。",
+            "结尾问 1 个帮顾客做决定的轻量问题，不硬逼单、不乱承诺。",
+        ],
+        "drillQuestions": questions,
+    }
+
+
 def prompt_guidance(skill, mode, query="", profile=None, role="store_owner"):
     """Return extra system prompt guidance for the selected Business Skill."""
     if not skill:
@@ -469,6 +680,19 @@ def prompt_guidance(skill, mode, query="", profile=None, role="store_owner"):
         partners = "、".join(_alliance_partners(profile, role))
         extra.append(
             f"优先结合以下互补搭档给出落地步骤：{partners}；并在 JSON 中额外包含 shareTemplate(35-65字发给对方老板/搭档的先利他谈合作开场白)。"
+        )
+    elif skill["id"] == "business_seasonal_calendar":
+        plan = compute_seasonal_plan(profile, role)
+        extra.append(
+            f"结合当下真实日期节点（{plan['seasonTheme']}，最近周末 {plan['weekendLabel']}），按提前备货、提前3天蓄水与当天承接给出排期，不编造未确认价格。"
+        )
+    elif skill["id"] == "business_staff_drill":
+        extra.append(
+            "按新人模拟对练方式输出：sayDirectly 为销冠自然示范回复，caution 点出新人最容易说错的坑与合规边界，绝不教新人编造折扣或疗效承诺。"
+        )
+    elif skill["id"] == "business_diagnosis":
+        extra.append(
+            "按「进店人少（流量）→ 进店不买（转化）→ 买一次不来（复购）→ 卖得多不赚钱（利润）」四环定位当前卡点，用大白话给 2 个自查问题和 3 个立即可做动作。"
         )
     if qa:
         extra.append(f"核对要求：{qa}")
@@ -874,6 +1098,70 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
             "evidenceNote": "基于本地三公里异业联盟引流方法生成。",
         }
 
+    if sid == "business_seasonal_calendar" and mode == "playbook":
+        plan = compute_seasonal_plan(profile, role)
+        return {
+            "title": f"{subj}未来两周蓄水日历（{plan['weekendLabel']}）",
+            "highlight": f"赶上{plan['seasonTheme']}，按备货、提前 3 天预热和周末承接三步走，不临时抱佛脚。",
+            "steps": [
+                f"今天先定好 1 款围绕{plan['seasonTheme']}的体验钩子和每天限量。",
+                f"提前 3 天发下面预热配文到朋友圈和老客群，先把预约蓄起来。",
+                f"{plan['weekendLabel']}承接到店并留微，紧接{plan['paydayLabel']}做复购。",
+            ],
+            "costEstimate": "提前蓄水靠老客群和朋友圈几乎零广告费；小体验物料按每天限量控成本。",
+            "safetyAndCompliance": "预热配文写清活动具体日期、每天限量和适用条件，不虚构临时特价。",
+            "optionalMaterials": ["提前 3 天预热配文", "节点活动海报", "店内台卡", "15 秒预热短片"],
+            "calendarPlan": plan["items"],
+            "shareTemplateLabel": "提前 3 天发圈/发群预热配文",
+            "shareTemplate": plan["preheatCopy"],
+            "evidenceNote": f"基于当前真实日期与{plan['seasonTheme']}节奏生成。",
+        }
+
+    if sid == "business_staff_drill" and mode == "sales_coach":
+        drill = _build_drill_pack(query, profile, role)
+        return {
+            "title": drill["scenarioTitle"],
+            "sayDirectly": drill["sayDirectly"],
+            "whyExplain": "先接住顾客真实顾虑再拉回已核实的体验与事实，新人照着练 3 遍就能稳住场子。",
+            "followUp": drill["followUp"],
+            "caution": f"最易踩坑：{drill['wrongReply']}。带教时强调不擅自承诺折扣、退换或疗效。",
+            "drillPack": {
+                "scenarioTitle": drill["scenarioTitle"],
+                "customerLine": drill["customerLine"],
+                "wrongReply": drill["wrongReply"],
+                "drillChecklist": drill["drillChecklist"],
+                "drillQuestions": drill["drillQuestions"],
+            },
+            "evidenceNote": "基于一线新人 3 分钟通关模拟对练方法生成。",
+        }
+
+    if sid == "business_diagnosis":
+        diag = build_business_diagnosis(query, profile, role)
+        if mode == "sales_coach":
+            return {
+                "title": f"一句话生意诊断 · {diag['ringLabel']}",
+                "sayDirectly": diag["summary"],
+                "whyExplain": "先分清卡在流量、转化、复购还是利润，再挑 1 个最值动作下手，比盲目打折更省钱。",
+                "followUp": diag["checkQuestions"][0],
+                "caution": "诊断仅作经营梳理，实际动作请结合本店成本、毛利和人力实情确认。",
+                "businessDiagnosis": diag,
+                "evidenceNote": "基于「流量→转化→复购→利润」四环诊断方法生成。",
+            }
+        return {
+            "title": f"生意四环诊断 · {diag['ringLabel']}",
+            "highlight": "先别急着盲目降价印海报！用 2 个问题锁定卡在流量、转化、复购还是利润，对症下手。",
+            "steps": [
+                "先花 10 秒回答下面 2 个自查问题，确认眼下最痛的一环。",
+                "只从下面 3 个对症动作里挑 1 个先跑 3 天，别同时开太多活动分散精力。",
+                "跑完后花 5 分钟报实数做复盘，跑通了再固定成每月常备玩法。",
+            ],
+            "costEstimate": "先诊断再动手，省下盲目印传单和硬打折的冤枉钱，零额外门槛。",
+            "safetyAndCompliance": "涉及优惠、赠品或行业宣传前，仍须按本店实际毛利与合规要求核对条件。",
+            "optionalMaterials": ["对症话术", "活动海报", "店内桌牌"],
+            "businessDiagnosis": diag,
+            "evidenceNote": "基于「流量→转化→复购→利润」四环诊断方法生成。",
+        }
+
     return None
 
 
@@ -926,6 +1214,28 @@ def enrich_card(card, skill, mode, query, profile, role, ground_fn=None):
 
     if sid == "business_private_group_ops" and out.get("shareTemplate"):
         out.setdefault("shareTemplateLabel", "可直接发进群的接龙模板")
+
+    if sid == "business_seasonal_calendar" and mode == "playbook":
+        if not out.get("calendarPlan"):
+            plan = compute_seasonal_plan(profile, role)
+            out["calendarPlan"] = plan["items"]
+            if not out.get("shareTemplate"):
+                out["shareTemplate"] = plan["preheatCopy"]
+            out.setdefault("shareTemplateLabel", "提前 3 天发圈/发群预热配文")
+
+    if sid == "business_staff_drill" and mode == "sales_coach":
+        if not out.get("drillPack"):
+            drill = _build_drill_pack(query, profile, role)
+            out["drillPack"] = {
+                "scenarioTitle": drill["scenarioTitle"],
+                "customerLine": drill["customerLine"],
+                "wrongReply": drill["wrongReply"],
+                "drillChecklist": drill["drillChecklist"],
+                "drillQuestions": drill["drillQuestions"],
+            }
+
+    if sid == "business_diagnosis" and not out.get("businessDiagnosis"):
+        out["businessDiagnosis"] = build_business_diagnosis(query, profile, role)
 
     if ground_fn and mode in ("sales_coach", "screenshot_reply"):
         if isinstance(out.get("followUpCadence"), list):

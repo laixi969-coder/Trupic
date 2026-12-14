@@ -3119,6 +3119,29 @@ html[data-large-text="1"] .da-role-card b {
   padding: 6px 10px;
   border-radius: 8px;
 }
+.da-drill-quote {
+  font-weight: 700;
+  color: #153523;
+  background: #fff;
+  border-left: 3px solid #1a5837;
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+.da-drill-wrong {
+  color: #8c3518;
+  background: #fff5f1;
+  padding: 7px 10px;
+  border-radius: 8px;
+}
+.da-next-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.da-next-picks button {
+  min-height: 44px;
+}
 html[data-large-text="1"] .da-biz-box p,
 html[data-large-text="1"] .da-cadence-text,
 html[data-large-text="1"] .da-pm-list {

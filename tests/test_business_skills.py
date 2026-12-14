@@ -27,6 +27,7 @@ class BusinessSkillsTests(TestCase):
     def test_business_skills_registered_in_admin_catalog_without_polluting_creative_attach(self):
         by_id = {item["id"]: item for item in skill_library.catalog()}
         for sid in (
+            "business_diagnosis",
             "business_offer_economics",
             "business_sales_followup",
             "business_reputation_rescue",
@@ -34,14 +35,13 @@ class BusinessSkillsTests(TestCase):
             "business_private_group_ops",
             "business_campaign_postmortem",
             "business_local_alliance",
+            "business_seasonal_calendar",
+            "business_staff_drill",
         ):
             self.assertIn(sid, by_id)
             self.assertEqual(by_id[sid]["status"], "integrated")
             self.assertEqual(by_id[sid]["category"], "经营增长")
-        for rid in (
-            "business_seasonal_calendar",
-            "business_staff_drill",
-        ):
+        for rid in ("business_compliance_audit",):
             self.assertIn(rid, by_id)
             self.assertEqual(by_id[rid]["status"], "reserve")
             with self.assertRaises(ValueError):
@@ -334,3 +334,59 @@ class BusinessSkillsTests(TestCase):
         self.assertEqual(row_after["status"], "confirmed")
         self.assertTrue(row_after["active"])
         self.assertEqual(self.client.get("/api/state").json["credits"], before_credits)
+
+    def test_seasonal_calendar_staff_drill_and_diagnosis_router(self):
+        # 1. Seasonal calendar uses real dates and produces 3-step prep + preheat copy.
+        cal = post(
+            self.client,
+            "agent/consult",
+            mode="playbook",
+            query="结合接下来两周节点，帮我做一份提前蓄水的生意日历",
+            requestKey=uuid.uuid4().hex,
+        )
+        self.assertEqual(cal.status_code, 200, cal.json)
+        ccard = cal.json["card"]
+        self.assertEqual(ccard["businessSkill"]["id"], "business_seasonal_calendar")
+        self.assertEqual(len(ccard.get("calendarPlan") or []), 3)
+        self.assertTrue(ccard.get("shareTemplate"))
+        self.assertEqual(ccard.get("shareTemplateLabel"), "提前 3 天发圈/发群预热配文")
+
+        # 2. Staff drill returns customer quote, wrong reply, checklist, and 3 next drill questions.
+        drill = post(
+            self.client,
+            "agent/consult",
+            mode="sales_coach",
+            query="帮我出几道难缠顾客模拟题，带新人练对客话术",
+            requestKey=uuid.uuid4().hex,
+        )
+        self.assertEqual(drill.status_code, 200, drill.json)
+        dcard = drill.json["card"]
+        self.assertEqual(dcard["businessSkill"]["id"], "business_staff_drill")
+        pack = dcard.get("drillPack") or {}
+        self.assertTrue(pack.get("customerLine"))
+        self.assertTrue(pack.get("wrongReply"))
+        self.assertEqual(len(pack.get("drillChecklist") or []), 3)
+        self.assertEqual(len(pack.get("drillQuestions") or []), 3)
+
+        # 3. One-sentence business diagnosis routes broad symptom -> 4-ring check + 1-tap nextPicks,
+        #    while specialized query still beats broad diagnosis.
+        diag = post(
+            self.client,
+            "agent/consult",
+            mode="playbook",
+            query="最近生意一般，帮我诊断卡在哪一环该先做什么",
+            requestKey=uuid.uuid4().hex,
+        )
+        self.assertEqual(diag.status_code, 200, diag.json)
+        bcard = diag.json["card"]
+        self.assertEqual(bcard["businessSkill"]["id"], "business_diagnosis")
+        bd = bcard.get("businessDiagnosis") or {}
+        self.assertEqual(len(bd.get("checkQuestions") or []), 2)
+        self.assertEqual(len(bd.get("nextPicks") or []), 3)
+
+        profit_diag = business_skills.build_business_diagnosis("卖得多但不赚钱，毛利都被打折吃光了")
+        self.assertEqual(profit_diag["ring"], "profit")
+
+        # Specialized skill wins when both broad symptom and explicit skill keyword appear.
+        specific = business_skills.select_skill("playbook", "最近生意不好，帮我算账保本吗")
+        self.assertEqual(specific["id"], "business_offer_economics")

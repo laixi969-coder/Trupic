@@ -387,6 +387,11 @@ Page({
     const pick = e.currentTarget.dataset.item;
     return this.runConsult(this.data.consultMode, pick.query, pick.assetId || "");
   },
+  tapNextPick(e) {
+    const pick = e.currentTarget.dataset.item;
+    if (!pick || !pick.query) return;
+    return this.runConsult(pick.mode || "playbook", pick.query, pick.assetId || "");
+  },
   exitConsultMode() {
     this.setData({ consultMode: "" });
   },

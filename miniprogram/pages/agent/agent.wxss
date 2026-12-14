@@ -1097,3 +1097,24 @@
   font-size: 23rpx;
   font-weight: 600;
 }
+
+.drill-quote {
+  margin: 8rpx 0;
+  padding: 12rpx 14rpx;
+  border-radius: 10rpx;
+  background: #ffffff;
+  border-left: 6rpx solid #1a5837;
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #153523;
+}
+
+.drill-wrong {
+  margin: 8rpx 0;
+  padding: 10rpx 14rpx;
+  border-radius: 10rpx;
+  background: #fff5f1;
+  color: #8c3518;
+  font-size: 24rpx;
+  line-height: 1.5;
+}
