@@ -154,15 +154,36 @@ def humanize_card(card):
     """Apply Humanizer-zh cleanup to user-facing consult card fields while preserving compliance."""
     if not isinstance(card, dict):
         return card
-    for key in ("title", "headline", "sayDirectly", "whyExplain", "followUp", "socialPost", "highlight", "painPoint", "audienceAngle"):
+    for key in (
+        "title",
+        "headline",
+        "sayDirectly",
+        "whyExplain",
+        "followUp",
+        "socialPost",
+        "highlight",
+        "painPoint",
+        "audienceAngle",
+        "shareTemplate",
+    ):
         if isinstance(card.get(key), str) and card[key].strip():
             card[key] = humanize_text(card[key])
-    for list_key in ("keyPoints", "steps"):
+    for list_key in ("keyPoints", "steps", "actionChecklist"):
         if isinstance(card.get(list_key), list):
             card[list_key] = [
                 humanize_text(item) if isinstance(item, str) else item
                 for item in card[list_key]
             ]
+    if isinstance(card.get("followUpCadence"), list):
+        card["followUpCadence"] = [
+            {
+                **step,
+                "text": humanize_text(step["text"]) if isinstance(step.get("text"), str) else step.get("text", ""),
+            }
+            if isinstance(step, dict)
+            else step
+            for step in card["followUpCadence"]
+        ]
     return card
 
 

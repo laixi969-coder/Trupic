@@ -317,6 +317,35 @@ app.start()
   assert.ok(reply.card.sayDirectly);
   await agent.copy(click({seq:reply.seq,text:reply.card.sayDirectly}));
   assert.equal(clipboard,reply.card.sayDirectly);
+
+  // 6. P0 Business Skills on Native MiniProgram: economics check, referral shareTemplate, and follow-up cadence
+  const econPick = playbookSc.picks.find((p) => p.label === "先算账再搞");
+  assert.ok(econPick, "economics quick pick present");
+  await agent.tapScenario(click({ item: playbookSc }));
+  await agent.tapConsultPick(click({ item: econPick }));
+  const econTurn = agent.data.turns.at(-1);
+  assert.equal(econTurn.card.businessSkill.id, "business_offer_economics");
+  assert.ok(econTurn.card.economicsCheck && econTurn.card.economicsCheck.summary);
+
+  const refPick = playbookSc.picks.find((p) => p.label === "老带新");
+  assert.ok(refPick);
+  await agent.tapConsultPick(click({ item: refPick }));
+  const refTurn = agent.data.turns.at(-1);
+  assert.equal(refTurn.card.businessSkill.id, "business_retention_referral");
+  assert.ok(refTurn.card.shareTemplate);
+  await agent.copy(click({ seq: refTurn.seq, text: refTurn.card.shareTemplate, kind: "playbook" }));
+  assert.equal(clipboard, refTurn.card.shareTemplate);
+
+  const followupPick = sales.picks.find((p) => p.label === "聊完没下文");
+  assert.ok(followupPick, "follow-up quick pick present");
+  await agent.tapScenario(click({ item: sales }));
+  await agent.tapConsultPick(click({ item: followupPick }));
+  const fuTurn = agent.data.turns.at(-1);
+  assert.equal(fuTurn.card.businessSkill.id, "business_sales_followup");
+  assert.equal(fuTurn.card.followUpCadence.length, 3);
+  await agent.copy(click({ seq: fuTurn.seq, text: fuTurn.card.followUpCadence[0].text, kind: "sales_coach" }));
+  assert.equal(clipboard, fuTurn.card.followUpCadence[0].text);
+
   assert.equal((await api.request("state")).credits, balance-4);
   agent.onHide();
 

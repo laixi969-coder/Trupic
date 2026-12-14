@@ -102,6 +102,7 @@
         <view class="card-state">{{item.card.mode==='screenshot_reply' ? '看截图回复' : item.card.mode==='sales_coach' ? '对客话术' : item.card.mode==='playbook' ? '门店玩法' : item.card.isFictionalCase ? '虚构情景示例' : '教顾客懂行'}}</view>
         <text class="sub">免费</text>
       </view>
+      <view wx:if="{{item.card.businessSkill && item.card.businessSkill.badge}}" class="biz-skill-tag">{{item.card.businessSkill.badge}}</view>
       <view wx:if="{{item.card.learnedHabitHint}}" class="habit-tag">✨ {{item.card.learnedHabitHint}}</view>
       <view class="request-line">{{item.card.headline || item.card.title}}</view>
 
@@ -109,6 +110,14 @@
 
       <block wx:if="{{item.card.mode==='screenshot_reply'}}">
         <view wx:if="{{item.card.customerConcern}}" class="sub">顾客顾虑：{{item.card.customerConcern}}</view>
+        <view wx:if="{{item.card.diagnosis && (item.card.diagnosis.bottleneck || item.card.diagnosis.nextMove)}}" class="biz-box">
+          <view class="biz-head">
+            <text class="playbook-label">卡点判断</text>
+            <text wx:if="{{item.card.diagnosis.stage}}" class="biz-pill">{{item.card.diagnosis.stage}}</text>
+          </view>
+          <view wx:if="{{item.card.diagnosis.bottleneck}}" class="playbook-text">卡在哪：{{item.card.diagnosis.bottleneck}}</view>
+          <view wx:if="{{item.card.diagnosis.nextMove}}" class="playbook-text">下一步：{{item.card.diagnosis.nextMove}}</view>
+        </view>
         <view wx:for="{{item.card.replies}}" wx:for-item="rep" wx:key="style" class="locked-copy">
           <view class="card-state">{{rep.label}}</view>
           <text selectable>{{rep.text}}</text>
@@ -128,6 +137,33 @@
           <button wx:if="{{item.card.mode==='sales_coach' && item.card.sayDirectly}}" class="small-action" data-seq="{{item.seq}}" data-text="{{item.card.sayDirectly}}" bindtap="readText" disabled="{{busy || callActive || voiceState !== 'idle'}}">{{speaking ? '停止' : '读给我听'}}</button>
           <button wx:if="{{item.card.mode==='knowledge' && item.card.socialPost && item.card.keyPoints.length}}" class="small-action" data-seq="{{item.seq}}" bindtap="togglePost" aria-expanded="{{!!openPosts[item.seq]}}">{{openPosts[item.seq]?'收起配文':'查看配文'}}</button>
         </view>
+        <view wx:if="{{item.card.diagnosis && (item.card.diagnosis.bottleneck || item.card.diagnosis.nextMove)}}" class="biz-box">
+          <view class="biz-head">
+            <text class="playbook-label">生意卡点判断</text>
+            <text wx:if="{{item.card.diagnosis.stage}}" class="biz-pill">{{item.card.diagnosis.stage}}</text>
+          </view>
+          <view wx:if="{{item.card.diagnosis.bottleneck}}" class="playbook-text">卡在哪：{{item.card.diagnosis.bottleneck}}</view>
+          <view wx:if="{{item.card.diagnosis.nextMove}}" class="playbook-text">下一步：{{item.card.diagnosis.nextMove}}</view>
+        </view>
+        <view wx:if="{{item.card.actionChecklist && item.card.actionChecklist.length}}" class="playbook-block">
+          <view class="playbook-label">处理 3 步走</view>
+          <view wx:for="{{item.card.actionChecklist}}" wx:for-item="chk" wx:key="*this" class="playbook-step">{{index + 1}}. {{chk}}</view>
+        </view>
+        <view wx:if="{{item.card.followUpCadence && item.card.followUpCadence.length}}" class="biz-box">
+          <view class="playbook-label">分节奏跟进建议</view>
+          <view wx:for="{{item.card.followUpCadence}}" wx:for-item="cad" wx:key="timing" class="cadence-item">
+            <view class="cadence-time">{{cad.timing}}</view>
+            <view class="playbook-text"><text selectable>{{cad.text}}</text></view>
+            <button class="small-action" data-seq="{{item.seq}}" data-text="{{cad.text}}" data-kind="{{item.card.mode}}" bindtap="copy">复制这句</button>
+          </view>
+        </view>
+        <view wx:if="{{item.card.mode!=='playbook' && item.card.shareTemplate}}" class="locked-copy">
+          <view class="playbook-label">替老客写好的转发推荐语</view>
+          <text selectable>{{item.card.shareTemplate}}</text>
+          <view class="quick-row">
+            <button class="small-action" data-seq="{{item.seq}}" data-text="{{item.card.shareTemplate}}" data-kind="{{item.card.mode}}" bindtap="copy">复制推荐语</button>
+          </view>
+        </view>
         <block wx:if="{{item.card.whyExplain || item.card.followUp}}">
           <button class="link" data-seq="{{item.seq}}" bindtap="toggleCardDetails">{{expandedSeqs[item.seq] ? '收起回复思路 ▴' : '回复思路与追问 ▾'}}</button>
           <block wx:if="{{expandedSeqs[item.seq]}}">
@@ -145,6 +181,27 @@
         <view wx:if="{{item.card.steps && item.card.steps.length}}" class="playbook-block">
           <view class="playbook-label">具体怎么做</view>
           <view wx:for="{{item.card.steps}}" wx:for-item="st" wx:key="*this" class="playbook-step">{{index + 1}}. {{st}}</view>
+        </view>
+        <view wx:if="{{item.card.economicsCheck}}" class="biz-box biz-econ-{{item.card.economicsCheck.verdict || 'need_inputs'}}">
+          <view class="biz-head">
+            <text class="playbook-label">盈亏底线算账</text>
+            <text class="biz-pill">{{item.card.economicsCheck.verdictLabel}}</text>
+          </view>
+          <view wx:if="{{item.card.economicsCheck.metrics && item.card.economicsCheck.metrics.length}}" class="econ-metrics">
+            <view wx:for="{{item.card.economicsCheck.metrics}}" wx:for-item="met" wx:key="label" class="econ-chip">
+              <text class="sub">{{met.label}}</text>
+              <text class="econ-val">{{met.value}}</text>
+            </view>
+          </view>
+          <view class="playbook-text">{{item.card.economicsCheck.summary}}</view>
+          <view wx:if="{{item.card.economicsCheck.missingInputsText}}" class="sub">补报这些实数可算得更准：{{item.card.economicsCheck.missingInputsText}}</view>
+        </view>
+        <view wx:if="{{item.card.shareTemplate}}" class="locked-copy">
+          <view class="playbook-label">替老客写好的转发推荐语</view>
+          <text selectable>{{item.card.shareTemplate}}</text>
+          <view class="quick-row">
+            <button class="small-action" data-seq="{{item.seq}}" data-text="{{item.card.shareTemplate}}" data-kind="playbook" bindtap="copy">复制推荐语</button>
+          </view>
         </view>
         <view wx:if="{{item.card.costEstimate}}" class="playbook-block">
           <view class="playbook-label">大概花多少钱</view>

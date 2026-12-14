@@ -1,0 +1,632 @@
+"""Runtime router and deterministic helpers for TruPic's Business Skills library.
+
+Business Skills run on Track A (daily consult allowance, zero production credits) and cover
+commercial strategy, unit-economics checks, multi-round sales follow-up, reputation/complaint
+handling, and retention/referral workflows. They honor Admin toggles/versions from
+`server/skill_library.py` and strictly preserve fact-grounding and L1/L2/L3 compliance.
+"""
+
+import copy
+import json
+import math
+import re
+from pathlib import Path
+
+BUSINESS_CATALOG_PATH = (
+    Path(__file__).resolve().parents[1]
+    / ".agents/skills/trupic-business-library/references/business_catalog.json"
+)
+RAW_SKILLS = json.loads(BUSINESS_CATALOG_PATH.read_text(encoding="utf-8"))["skills"]
+BY_ID = {item["id"]: item for item in RAW_SKILLS}
+
+INDUSTRY_CYCLES = {
+    "茶叶 / 普洱": ("30–60 天", "口粮喝完或换季存茶时"),
+    "按摩 / 针灸 / 养生": ("7–14 天", "加班久坐或换季肩颈发紧时"),
+    "火锅 / 餐饮": ("14–30 天", "降温、周末聚餐或上新菜时"),
+    "保险经纪人": ("季度/年度检视", "家庭成员变动、续保前或政策变化时"),
+}
+
+_NEGATION_CLAUSE = re.compile(
+    r"(?:不要|避免|禁止|不用|别用|不想|不需要|不谈|不聊)([^，,。；;！？\n]*)"
+)
+
+_NUM_PRICE = re.compile(
+    r"(?:客单价|售价|卖价|单价|套餐价|正价|原价|标价|卖)\s*(?:约|大概|是|为|在)?\s*(\d+(?:\.\d+)?)\s*(?:元|块)"
+)
+_NUM_COST = re.compile(
+    r"(?:单件成本|进货价|进价|食材成本|原料成本|产品成本|成本价|成本)\s*(?:约|大概|是|为|在)?\s*(\d+(?:\.\d+)?)\s*(?:元|块)"
+)
+_NUM_MARGIN = re.compile(
+    r"(?:毛利率|利润率|毛利)\s*(?:约|大概|是|为|在)?\s*(\d+(?:\.\d+)?)\s*[%％]"
+)
+_NUM_GIFT = re.compile(
+    r"(?:赠品成本|每份成本|小样成本|体验成本|赠品|立减|减免|满减|抵扣|优惠券|送)\s*(?:约|大概|是|为|在|最高|最多)?\s*(\d+(?:\.\d+)?)\s*(?:元|块)"
+)
+_NUM_CAP = re.compile(
+    r"(?:每天限|每日限|限量|每天发|限送|限领|最多送|上限)\s*(?:送|领|发)?\s*(\d+)\s*(?:份|名|位|个|单|桌|次)"
+)
+
+
+def catalog_entries():
+    """Return Business Skills normalized for `server/skill_library.py` Admin visibility.
+
+    `match` is kept empty here so creative poster/video/copy `attach()` never routes them.
+    """
+    entries = []
+    for item in RAW_SKILLS:
+        entries.append(
+            {
+                "id": item["id"],
+                "name": item["name"],
+                "category": item.get("category", "经营增长"),
+                "status": item["status"],
+                "version": item["version"],
+                "source": {
+                    "title": f"TruPic 经营方法库 · {item.get('priority', 'P0')}",
+                    "kind": "项目内经营 Skill",
+                    "definitionAvailable": item["status"] == "integrated",
+                    "observed": "2026-12-13",
+                },
+                "inputs": list(item.get("inputs") or []),
+                "output": item.get("output", ""),
+                "instructions": dict(item.get("instructions") or {}),
+                "limits": item.get("limits", ""),
+                "match": [],
+                "workflow": None,
+            }
+        )
+    return entries
+
+
+def _effective_skill(skill_id, overrides=None):
+    base = BY_ID.get(skill_id)
+    if not base or base.get("status") != "integrated":
+        return None
+    override = (overrides or {}).get(skill_id)
+    if override and override.get("enabled") is False:
+        return None
+    skill = copy.deepcopy(base)
+    if override and isinstance(override.get("instructions"), dict):
+        skill["instructions"] = dict(override["instructions"])
+    if override and override.get("version"):
+        skill["version"] = override["version"]
+    return skill
+
+
+def select_skill(mode, query, role="store_owner", overrides=None):
+    """Select the single best integrated Business Skill for the given consult context."""
+    text = (query or "").strip()
+    if mode == "screenshot_reply":
+        return _effective_skill("business_sales_followup", overrides)
+    if mode not in ("sales_coach", "playbook") or not text:
+        return None
+
+    rejected = _NEGATION_CLAUSE.findall(text)
+    best, best_score = None, (0, 0)
+    for raw in RAW_SKILLS:
+        if raw.get("status") != "integrated":
+            continue
+        if mode not in (raw.get("modes") or ()):
+            continue
+        if role and role not in (raw.get("roles") or ()):
+            continue
+        skill = _effective_skill(raw["id"], overrides)
+        if not skill:
+            continue
+        terms = [t for t in (skill.get("match") or ()) if t]
+        hits = [
+            term
+            for term in terms
+            if term in text and not any(term in clause for clause in rejected)
+        ]
+        if not hits:
+            continue
+        # Prefer explicit reputation/retention/economics matches cleanly by hit count & specificity.
+        score = (len(hits), sum(len(h) for h in hits))
+        if score > best_score:
+            best, best_score = skill, score
+    return best
+
+
+def _fmt_yuan(value):
+    val = round(float(value), 2)
+    return str(int(val)) if val.is_integer() else f"{val:.2f}".rstrip("0").rstrip(".")
+
+
+def compute_economics(query, profile=None):
+    """Compute fact-grounded unit economics strictly from numbers stated by the merchant."""
+    text = " ".join(
+        filter(
+            None,
+            [
+                query or "",
+                (profile or {}).get("price", ""),
+                (profile or {}).get("offer", ""),
+            ],
+        )
+    )
+    m_price = _NUM_PRICE.search(text)
+    m_cost = _NUM_COST.search(text)
+    m_margin = _NUM_MARGIN.search(text)
+    m_gift = _NUM_GIFT.search(text)
+    m_cap = _NUM_CAP.search(text)
+
+    price = float(m_price.group(1)) if m_price else None
+    cost = float(m_cost.group(1)) if m_cost else None
+    margin_pct = float(m_margin.group(1)) if m_margin else None
+    gift_cost = float(m_gift.group(1)) if m_gift else None
+    daily_cap = int(m_cap.group(1)) if m_cap else None
+
+    if gift_cost is not None and cost is not None and m_gift and m_cost and m_gift.span() == m_cost.span():
+        cost = None
+
+    unit_profit = None
+    if price is not None and cost is not None:
+        unit_profit = price - cost
+    elif price is not None and margin_pct is not None and 0 < margin_pct <= 100:
+        unit_profit = price * margin_pct / 100.0
+
+    metrics = []
+    if price is not None:
+        metrics.append({"label": "客单/售价", "value": f"{_fmt_yuan(price)} 元"})
+    if unit_profit is not None:
+        metrics.append({"label": "单单毛利", "value": f"{_fmt_yuan(unit_profit)} 元"})
+    if gift_cost is not None:
+        metrics.append({"label": "单份赠品/立减", "value": f"{_fmt_yuan(gift_cost)} 元"})
+    max_spend = None
+    if gift_cost is not None and daily_cap is not None:
+        max_spend = gift_cost * daily_cap
+        metrics.append({"label": "每日最多投入", "value": f"{_fmt_yuan(max_spend)} 元（限 {daily_cap} 份）"})
+
+    missing = []
+    if price is None:
+        missing.append("主力品客单价/售价")
+    if unit_profit is None:
+        missing.append("单件进价/成本（或大致毛利率）")
+    if gift_cost is None:
+        missing.append("单份赠品成本或立减金额")
+    if daily_cap is None:
+        missing.append("每天限量份数")
+
+    if unit_profit is not None and gift_cost is not None:
+        net_after = unit_profit - gift_cost
+        if unit_profit <= 0 or net_after <= 0:
+            return {
+                "verdict": "warning",
+                "verdictLabel": "注意：容易倒贴",
+                "summary": (
+                    f"按您给的数，单单毛利约 {_fmt_yuan(unit_profit)} 元，单份优惠/赠品就要 {_fmt_yuan(gift_cost)} 元，"
+                    "这笔让利几乎吃光毛利。建议设最低消费门槛，或换成成本更低的自家招牌小样。"
+                ),
+                "metrics": metrics,
+                "missingInputs": missing,
+                "missingInputsText": "、".join(missing),
+            }
+        if max_spend is not None:
+            breakeven = max(1, math.ceil(max_spend / unit_profit))
+            metrics.append({"label": "保本需成交", "value": f"至少 {breakeven} 单"})
+            if breakeven <= 5:
+                verdict, label = "healthy", "账面稳健"
+                summary = (
+                    f"每天最多投入 {_fmt_yuan(max_spend)} 元，单单毛利约 {_fmt_yuan(unit_profit)} 元，"
+                    f"每天多成交 {breakeven} 单就能把活动投入赚回来，风险可控。"
+                )
+            else:
+                verdict, label = "caution", "需控转化与限量"
+                summary = (
+                    f"每天最多投入 {_fmt_yuan(max_spend)} 元，大约需要多成交 {breakeven} 单才保本。"
+                    "建议先从每天小限量试跑两天，或把赠品改成消费满额再送。"
+                )
+            return {
+                "verdict": verdict,
+                "verdictLabel": label,
+                "summary": summary,
+                "metrics": metrics,
+                "missingInputs": missing,
+                "missingInputsText": "、".join(missing),
+            }
+        metrics.append({"label": "减后单单余利", "value": f"{_fmt_yuan(net_after)} 元"})
+        return {
+            "verdict": "healthy" if net_after >= unit_profit * 0.4 else "caution",
+            "verdictLabel": "单单有余利，补上每天限量更稳" if net_after >= unit_profit * 0.4 else "让利偏高，建议加满额门槛",
+            "summary": (
+                f"扣掉单份 {_fmt_yuan(gift_cost)} 元让利后，每单还有约 {_fmt_yuan(net_after)} 元毛利空间。"
+                "再定一个每天限量份数，就能彻底锁死最高花费。"
+            ),
+            "metrics": metrics,
+            "missingInputs": missing,
+            "missingInputsText": "、".join(missing),
+        }
+
+    return {
+        "verdict": "need_inputs",
+        "verdictLabel": "补 2–3 个实数即可算清保本线",
+        "summary": (
+            "还没看到您店里的实数，我不替您瞎猜毛利。记住一条底线公式："
+            "「每天最多花费 = 单份赠品/立减 × 每天限量」，只要不超过「每天预计多卖的单数 × 单单毛利」就不亏。"
+        ),
+        "metrics": metrics,
+        "missingInputs": missing,
+        "missingInputsText": "、".join(missing),
+    }
+
+
+def prompt_guidance(skill, mode, query="", profile=None, role="store_owner"):
+    """Return extra system prompt guidance for the selected Business Skill."""
+    if not skill:
+        return ""
+    inst = (skill.get("instructions") or {}).get("copy", "").strip()
+    qa = (skill.get("instructions") or {}).get("qa", "").strip()
+    extra = [f"\n【当前经营方法：{skill['name']}】"]
+    if inst:
+        extra.append(inst)
+    if skill["id"] == "business_offer_economics" and mode == "playbook":
+        econ = compute_economics(query, profile)
+        if econ.get("metrics"):
+            summary_bits = "，".join(f"{m['label']}{m['value']}" for m in econ["metrics"])
+            extra.append(f"商家已提供数字测算结果（必须严格沿用，不得改动数字）：{summary_bits}。结论：{econ['summary']}")
+        else:
+            extra.append("商家尚未提供具体售价或成本，严禁编造毛利率或固定金额，直接给出通俗算账方法并提示补数。")
+    elif skill["id"] == "business_sales_followup" and mode == "sales_coach":
+        extra.append(
+            "可在 JSON 中额外包含可选字段：diagnosis(对象：stage阶段/bottleneck客户真卡点/nextMove下一步方向)，"
+            "followUpCadence(最多3条数组，每条含 timing时间点 和 text20-40字可直接发的自然短句)。"
+        )
+    elif skill["id"] == "business_sales_followup" and mode == "screenshot_reply":
+        extra.append(
+            "在原有 JSON 字段外，额外包含 diagnosis 对象：{\"stage\":\"当前阶段\",\"bottleneck\":\"客户真实卡点(预算/信任/决策权/时机)\",\"nextMove\":\"下一轮自然引导方向(20字内)\"}。"
+        )
+    elif skill["id"] == "business_reputation_rescue":
+        extra.append(
+            "如为差评或客诉处理，按「稳情绪→核事实→转私下处理→留体面公开回复」给出话术，严禁未经核实承诺免单、全额退卡或现金赔偿。"
+        )
+    elif skill["id"] == "business_retention_referral":
+        extra.append(
+            "如涉及老带新或转介绍，在 JSON 中额外包含 shareTemplate(30-55字替老客写好、可直接转发给朋友的不尴尬推荐语)。"
+        )
+    if qa:
+        extra.append(f"核对要求：{qa}")
+    return "\n".join(extra)
+
+
+def _is_package_query(query):
+    return bool(re.search(r"货盘|套餐|组合|钩子品|引流款|利润款|连带|储值|次卡|定价格|定价", query or ""))
+
+
+def _is_upsell_query(query):
+    return bool(re.search(r"升单|办卡|转正价|体验券|团购转正|连带|加购|推高价", query or ""))
+
+
+def _is_praise_query(query):
+    return bool(re.search(r"好评|点评|打卡|美团评价|大众点评|晒单", query or "")) and not re.search(
+        r"差评|投诉|客诉|退卡|退款|不满意|发火|生气|上菜慢|菜上慢", query or ""
+    )
+
+
+def _is_referral_query(query):
+    return bool(re.search(r"老带新|转介绍|介绍朋友|带朋友|裂变", query or ""))
+
+
+def _subject(profile, role):
+    product = ((profile or {}).get("product") or "").strip()
+    if product:
+        return product
+    industry = ((profile or {}).get("industry") or "").strip()
+    for key, label in (
+        ("茶叶 / 普洱", "普洱茶"),
+        ("按摩 / 针灸 / 养生", "调理项目"),
+        ("火锅 / 餐饮", "招牌菜品"),
+        ("保险经纪人", "保障方案"),
+    ):
+        if key == industry:
+            return label
+    return industry or ("专业服务" if role == "solo_advisor" else "主力产品")
+
+
+def _cycle_hint(profile):
+    industry = ((profile or {}).get("industry") or "").strip()
+    return INDUSTRY_CYCLES.get(industry, ("30 天左右", "上次消费用完或换季时"))
+
+
+def synthesize_card(skill, mode, query, profile, role, risk_level):
+    """Deterministic, zero-hallucination Business Skill card for offline or fallback paths."""
+    if not skill:
+        return None
+    subj = _subject(profile, role)
+    is_solo = role == "solo_advisor"
+    sid = skill["id"]
+
+    if sid == "business_offer_economics" and mode == "playbook":
+        econ = compute_economics(query, profile)
+        if _is_package_query(query):
+            if is_solo:
+                card = {
+                    "title": f"{subj}三层服务组合：先轻体验再深服务",
+                    "highlight": f"把{subj}拆成轻体验、主力正价和周期回访三层，客户更好下决心，也不用乱降价。",
+                    "steps": [
+                        f"做一项 10 分钟{subj}免费小诊断，只解决客户眼下最急的一个疑问。",
+                        "主力服务保持透明正价不乱降价，用清晰交付清单把价值讲明白。",
+                        "服务完成后约好周期回访，让老客户自然续单并愿意介绍朋友。",
+                    ],
+                    "costEstimate": econ["summary"],
+                    "safetyAndCompliance": "提前说清免费体验与正式收费服务的边界，所有价格和交付范围书面确认，不做夸大保证。",
+                    "optionalMaterials": ["三层服务介绍话术", "朋友圈说明配文", "服务价目表", "个人名片"],
+                    "economicsCheck": econ,
+                    "evidenceNote": "基于「体验款 + 主力款 + 续约款」服务货盘通用方法生成。",
+                }
+            else:
+                card = {
+                    "title": f"不硬打折的{subj}三层货盘组合",
+                    "highlight": f"把货拆成引流体验款、主力利润款和收银台连带款，既能请人进门又能守住毛利。",
+                    "steps": [
+                        f"挑 1 款成本低的{subj}体验装摆在门口或团购首页，专门请新客进门。",
+                        "主力利润款不硬打折，改用买主力送小件或体验满意后推荐，守住毛利。",
+                        "收银台放 1–2 款低门槛小件或抵用券，结账顺口提醒一句拉高客单。",
+                    ],
+                    "costEstimate": econ["summary"],
+                    "safetyAndCompliance": "套餐组合和加购门槛提前标清原价、组合价、有效期和每日限量，避免现场说不清。",
+                    "optionalMaterials": ["店员推荐组合话术", "套餐海报", "店内价签/台卡", "朋友圈配文"],
+                    "economicsCheck": econ,
+                    "evidenceNote": "基于实体门店「引流款+利润款+连带款」货盘结构方法生成。",
+                }
+            return card
+
+        return {
+            "title": f"{subj}活动先算清底线账，稳赚再发券",
+            "highlight": f"做{subj}活动前先锁死每天限量和单份成本，算清保本单数再发券，避免人多了反而亏本。",
+            "steps": [
+                "先写下主力品售价和成本，确保单份赠品或立减明显低于单单毛利。",
+                f"把优惠改成满额享福利或限量送{subj}小样，设好每天限量锁死支出。",
+                "先按小限量试跑 2 天，打烊记下送出几份、多卖几单，划算再加量。",
+            ],
+            "costEstimate": econ["summary"],
+            "safetyAndCompliance": "海报和店内台卡必须写明每天限量、适用时段、最低消费门槛和不可与其他优惠同享。",
+            "optionalMaterials": ["员工引导话术", "活动海报", "收银台桌牌", "朋友圈预告配文"],
+            "economicsCheck": econ,
+            "evidenceNote": "基于门店活动盈亏测算方法生成，未编造商家售价与毛利。",
+        }
+
+    if sid == "business_sales_followup" and mode == "sales_coach":
+        if _is_upsell_query(query):
+            return {
+                "title": f"{subj}体验后自然升单话术",
+                "sayDirectly": f"您刚才体验下来觉得还顺手吗？如果平时用得上，正价组合算下来更省心，今天不急着定，我先把两款差别帮您比清楚。",
+                "whyExplain": "先确认顾客当下满意的感受，再把选择权交给对方，不像硬推办卡。",
+                "followUp": "您平时大概隔多久会用一次，还是更想先单次试试？",
+                "caution": "绝不在顾客刚进店或还没体验完时硬推高价/办卡；具体折扣或权益须按本店实际核实。",
+                "diagnosis": {
+                    "stage": "体验后升单/连带窗口",
+                    "bottleneck": "怕被强行推销、拿不准正价是否真适合自己",
+                    "nextMove": "先问体验感受，再按使用频率对比单次与组合",
+                },
+                "followUpCadence": [
+                    {"timing": "体验刚结束（最佳时机）", "text": f"您今天觉得哪块最合心意？如果常需要，我把正价或组合的条件给您看一眼，合适再说。"},
+                    {"timing": "结账顺口连带", "text": f"顺便提一句，搭配平时常配的小件一起带回去会省事不少，需要我给您拿一份看看吗？"},
+                    {"timing": "第 3 天回访", "text": f"上次体验完回去感觉怎么样？有啥拿不准的细节随时问我，不用客气。"},
+                ],
+                "evidenceNote": "基于低压力升单与连带沟通方法生成。",
+            }
+        return {
+            "title": "顾客说再想想 · 分节奏自然跟进",
+            "sayDirectly": "好，您慢慢看完全不着急。我先把您刚才最关心的几点理成短消息发您，回头方便时随时问我。",
+            "whyExplain": "先撤掉压迫感，留一个“发参考信息”的正当理由，后面跟进才不尴尬。",
+            "followUp": "您现在最拿不准的，主要是预算、细节还是想和家里商量一下？",
+            "caution": "不要连环追问“考虑好了吗”，也不要编造“只剩最后一个名额”等虚假紧迫感。",
+            "diagnosis": {
+                "stage": "犹豫观望 / 已读不回",
+                "bottleneck": "常见卡在预算比较、信任未建立或需要家人/同事决策",
+                "nextMove": "每次跟进都带一条有用信息，帮对方降低决策成本",
+            },
+            "followUpCadence": [
+                {"timing": "当天（发完即止）", "text": f"刚把您问的{subj}核心区别整理好了，放微信里您有空翻一下就行，不打扰您忙。"},
+                {"timing": "第 3 天（借实用提醒）", "text": f"顺手提醒一句，选{subj}最容易忽略的其实是日常使用和售后这块，您对比别家时也可以顺便问清楚。"},
+                {"timing": "第 7 天（轻松收口）", "text": f"这周刚好整理了一批新的{subj}实拍/参考，如果您还在挑我可以发您看看；要是已经定好了也祝您顺心。"},
+            ],
+            "evidenceNote": "基于跨行业多轮跟进节奏方法生成。",
+        }
+
+    if sid == "business_reputation_rescue":
+        if _is_praise_query(query):
+            if mode == "playbook":
+                return {
+                    "title": f"结账满意瞬间 · 顺手邀真实好评",
+                    "highlight": f"不在刚进门就求好评，只在客人夸{subj}不错时顺口提一句，把口碑攒成活招牌。",
+                    "steps": [
+                        "收银台摆一张清爽小桌牌，只写一句话和二维码，不放花哨返现标语。",
+                        "顾客主动夸满意时顺口笑问：方便在点评帮咱留句真实感受吗？",
+                        "每晚花 3 分钟认真回复当天每条评价，带细节致谢给新客看。",
+                    ],
+                    "costEstimate": "只需印几张收银台桌牌或小卡片（约 10–30 元），几乎零持续成本。",
+                    "safetyAndCompliance": "严禁刷单或强迫顾客给五星，遵守各平台评价规范；若设打卡小礼须如实写明规则。",
+                    "optionalMaterials": ["结账邀好评话术", "收银台桌牌", "朋友圈晒好评配文"],
+                    "evidenceNote": "基于门店自然口碑积累方法生成。",
+                }
+            return {
+                "title": "结账/满意后自然邀好评话术",
+                "sayDirectly": "听您说满意我特别开心！要是方便的话，能不能在平台上帮咱们留一句真实体验？小店靠口碑吃饭，您的实在话特别帮得上忙。",
+                "whyExplain": "抓住顾客刚夸完的瞬间，把“求好评”变成“请老客帮个顺手小忙”，自然不讨厌。",
+                "followUp": "另外今天还有哪一点您觉得咱们能做得更好，直接跟我说就行。",
+                "caution": "不要强硬要求必须给五星，不要在顾客赶时间或有不满时硬邀好评。",
+                "diagnosis": {
+                    "stage": "消费满意峰值",
+                    "bottleneck": "顾客满意但懒得动手指，需要一个轻松体面的触发理由",
+                    "nextMove": "顺手递上二维码/桌牌，同时虚心听一句改进建议",
+                },
+                "evidenceNote": "基于门店自然邀好评沟通方法生成。",
+            }
+
+        if mode == "playbook":
+            return {
+                "title": "差评与客诉 4 步体面灭火流程",
+                "highlight": "遇到差评先稳住情绪、核事实转私聊妥善处理，再留一条体面公开回复给新客看。",
+                "steps": [
+                    "看到差评 10 分钟内先接情绪致歉，绝不在评论区和顾客争辩或甩锅。",
+                    "核对订单与服务记录，邀顾客私聊或电话沟通，按授权给合理补救。",
+                    "处理妥当后在评论区留一条真诚改进说明，不泄露顾客隐私，给新客看。",
+                ],
+                "costEstimate": "关键在响应速度和沟通态度，补救方案严格按门店实情和老板授权控制，不盲目承诺。",
+                "safetyAndCompliance": "未经核实绝不公开承诺免单、全额退卡或医疗/理赔赔付；严禁泄露顾客姓名、手机号等隐私。",
+                "optionalMaterials": ["员工客诉安抚话术", "公开回复参考模板"],
+                "evidenceNote": "基于门店口碑维护与客诉处理通用方法生成。",
+            }
+
+        return {
+            "title": "差评 / 客诉先稳情绪再核事实",
+            "sayDirectly": "实在抱歉让这次体验没让您满意，这事换谁心里都会不舒服。我马上帮您核对一下具体情况，您方便留个联系或私聊我吗？咱们一定认真给您处理妥当。",
+            "whyExplain": "先认体验不好、不争对错，把情绪冲突从公开场合转到一对一核实，最容易降温。",
+            "followUp": "您方便告诉我大概是哪一单或哪一步让您不顺心吗？我立刻查清楚。",
+            "caution": "未与老板核实前，不要擅自承诺免单、全额退卡或现金赔偿；公开回复切勿泄露顾客隐私。",
+            "diagnosis": {
+                "stage": "客诉 / 差评灭火",
+                "bottleneck": "顾客情绪在气头上，同时潜在新客也在围观店家的处理态度",
+                "nextMove": "先降温转私下核实，再按本店实际权限给替代方案",
+            },
+            "actionChecklist": [
+                "先接住情绪致歉，绝不反驳、讽刺或指责顾客。",
+                "核对具体订单与事实细节，把沟通转到私聊/电话处理。",
+                "按本店确认的方案妥善收尾，公开区留一句真诚改进说明给新客看。",
+            ],
+            "evidenceNote": "基于客诉 4 步降温与公开口碑保护方法生成。",
+        }
+
+    if sid == "business_retention_referral":
+        cycle_days, cycle_moment = _cycle_hint(profile)
+        if _is_referral_query(query):
+            share_tpl = (
+                f"我平时常找这位做{subj}的顾问/老板，讲得实在不硬推，你要是最近正好在了解，可以顺便找他先帮你把把关、避避坑。"
+                if is_solo
+                else f"这家做{subj}的店我常去，东西实在也不乱推销，你路过或正好需要可以去试试看，报我名字就行。"
+            )
+            if mode == "sales_coach":
+                return {
+                    "title": "峰值时刻低尴尬开口邀转介绍",
+                    "sayDirectly": f"您觉得合心意我就踏实了！以后身边要是有朋友正好想挑{subj}、拿不准怕踩坑，随时让他来找我，我先免费帮他讲清楚，不买也没关系。",
+                    "whyExplain": "把“帮我拉客”变成“帮你朋友省心避坑”，老客开口既有面子又不尴尬。",
+                    "followUp": "顺手给您留了一段短推荐语，以后有朋友问起您直接转发省得自己打字。",
+                    "caution": "不要在服务还没让老客满意前开口要转介绍，未确认前不擅自承诺返现或具体立减。",
+                    "shareTemplate": share_tpl,
+                    "diagnosis": {
+                        "stage": "老客满意峰值 · 转介绍触发",
+                        "bottleneck": "老客愿意帮忙，但不知道怎么开口、怕显得像拉人头",
+                        "nextMove": "强调“先帮朋友避坑不硬推”，并递上现成转发语",
+                    },
+                    "evidenceNote": "基于峰值时刻低尴尬转介绍方法生成。",
+                }
+            return {
+                "title": f"峰值时刻老带新：帮朋友挑{subj}少踩坑",
+                "highlight": f"趁老客刚夸完{subj}满意，递上替他写好的推荐语，轻松带回新朋友不尴尬。",
+                "steps": [
+                    "只对已经复购或明确夸过满意的老客开口，不搞群发拉人广告。",
+                    f"跟老客说清：朋友来了解{subj}先免费帮看、不硬推，给老客留足面子。",
+                    "把下面现成推荐语发给老客方便转发，新客到店按规则兑现感谢礼。",
+                ],
+                "costEstimate": "主要花在老客感谢小礼或新客体验上，先定好每人上限和有效期，成本远低于盲目投广。",
+                "safetyAndCompliance": "提前写清参与时段、有效期限和老客感谢礼上限，不搞多级返佣或夸大宣传。",
+                "optionalMaterials": ["老客私发话术", "朋友圈预告配文", "活动海报", "优惠券"],
+                "shareTemplate": share_tpl,
+                "evidenceNote": "基于老客口碑转介绍方法生成。",
+            }
+
+        # Retention / sleeping customer wake-up
+        if mode == "playbook":
+            return {
+                "title": f"按{cycle_days}消费周期唤醒沉睡老客",
+                "highlight": f"别群发硬广！按{cycle_days}周期给老客发一条实用提醒，像熟人打招呼，顺手请老客回头。",
+                "steps": [
+                    f"从微信挑 10 位超 {cycle_days} 没来的老客，回忆上次买过啥，逐个私聊不群发。",
+                    f"发一条简短实用提醒或新货实拍，像老朋友打招呼，先别急着催单。",
+                    "对方回复后再顺着聊需求，邀约来喝杯茶或领份小体验，接上复购。",
+                ],
+                "costEstimate": "每天花 15 分钟一对一发 5–10 位老客，几乎零物料花费；若配老客到店小礼，设好上限即可。",
+                "safetyAndCompliance": "绝不频繁打扰或群发广告，对方回复没需求时礼貌收尾，保持长期好感。",
+                "optionalMaterials": ["一对一老客唤醒话术", "朋友圈预告配文", "老客回馈优惠券"],
+                "evidenceNote": f"结合{subj}常见复购周期（{cycle_days}）生成。",
+            }
+
+        return {
+            "title": f"沉睡老客自然唤醒（约 {cycle_days} 周期）",
+            "sayDirectly": f"好久没聊啦，最近刚好到{cycle_moment}，顺手发您一条关于{subj}的实用小提醒。您上次那款用着还顺手吗？有空随时聊聊。",
+            "whyExplain": "用符合行业周期的实用提醒当开场白，不带硬广味，老客更愿意回消息。",
+            "followUp": "要是最近正好快用完了或想换换口味，随时跟我说一声我提前给您留意。",
+            "caution": "一对一按老客实际情况发，别用群发助手带称呼错误；未确认前不擅自承诺老客折扣。",
+            "diagnosis": {
+                "stage": f"老客复购唤醒（建议节奏：{cycle_days}）",
+                "bottleneck": "老客不是不满意，只是平时忙忘了，或怕回复被推销",
+                "nextMove": "先送一条当下用得上的提醒，建立对话后再看需求",
+            },
+            "followUpCadence": [
+                {"timing": "第 1 次 · 自然问候", "text": f"好久没联系啦，趁{cycle_moment}问候一下，上次的{subj}用着还合心意吗？"},
+                {"timing": "第 5 天 · 实用小贴士", "text": f"刚整理了两条关于{subj}平时容易忽略的小细节，发您留着参考，不用回没关系。"},
+                {"timing": "第 14 天 · 轻量到店/上新邀约", "text": f"这周刚到了点新的{subj}，路过或有空欢迎来看看聊聊，不买也欢迎来坐坐。"},
+            ],
+            "evidenceNote": f"基于{subj}周期复购唤醒方法生成。",
+        }
+
+    return None
+
+
+def enrich_card(card, skill, mode, query, profile, role, ground_fn=None):
+    """Attach Business Skill metadata and deterministic structured aids onto a consult card."""
+    if not skill or not isinstance(card, dict):
+        return card
+    out = dict(card)
+    out["businessSkill"] = {
+        "id": skill["id"],
+        "name": skill["name"],
+        "badge": skill.get("badge") or skill["name"],
+    }
+    sid = skill["id"]
+
+    if sid == "business_offer_economics" and mode == "playbook":
+        if not out.get("economicsCheck"):
+            out["economicsCheck"] = compute_economics(query, profile)
+
+    if sid == "business_sales_followup" and mode == "screenshot_reply":
+        if not isinstance(out.get("diagnosis"), dict) or not out["diagnosis"].get("bottleneck"):
+            out["diagnosis"] = {
+                "stage": "微信沟通推进",
+                "bottleneck": out.get("customerConcern") or "客户还在对比核实细节",
+                "nextMove": out.get("followUp") or "先确认最在意的一项条件，再给下一步选项",
+            }
+
+    if sid == "business_retention_referral" and _is_referral_query(query) and not out.get("shareTemplate"):
+        subj = _subject(profile, role)
+        out["shareTemplate"] = (
+            f"我平时常找这位做{subj}的顾问，讲得实在不硬推，你要是最近在了解，可以顺便找他先帮你把把关。"
+            if role == "solo_advisor"
+            else f"这家做{subj}的店我常去，东西实在也不乱推销，你正好需要的话可以去看看，报我名字就行。"
+        )
+
+    if ground_fn and mode in ("sales_coach", "screenshot_reply"):
+        if isinstance(out.get("followUpCadence"), list):
+            cleaned = []
+            for step in out["followUpCadence"][:3]:
+                if not isinstance(step, dict) or not step.get("text"):
+                    continue
+                txt = ground_fn(step["text"])
+                if txt:
+                    cleaned.append({"timing": str(step.get("timing") or "下一步")[:24], "text": txt})
+            if cleaned:
+                out["followUpCadence"] = cleaned
+            else:
+                out.pop("followUpCadence", None)
+        if isinstance(out.get("shareTemplate"), str) and out["shareTemplate"]:
+            grounded = ground_fn(out["shareTemplate"])
+            if grounded:
+                out["shareTemplate"] = grounded
+            else:
+                out.pop("shareTemplate", None)
+        if isinstance(out.get("diagnosis"), dict):
+            diag = {}
+            for k in ("stage", "bottleneck", "nextMove"):
+                val = out["diagnosis"].get(k)
+                if isinstance(val, str) and val.strip():
+                    g = ground_fn(val.strip()) if k == "nextMove" else val.strip()
+                    if g:
+                        diag[k] = g[:60]
+            if diag:
+                out["diagnosis"] = diag
+            else:
+                out.pop("diagnosis", None)
+
+    return out

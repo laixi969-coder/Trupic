@@ -995,3 +995,88 @@
   max-width: 100%;
   white-space: normal;
 }
+
+.biz-skill-tag {
+  display: inline-block;
+  margin: 6rpx 0 8rpx;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: #eaf4ee;
+  border: 1px solid #c4decb;
+  color: #165634;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+.biz-box {
+  margin: 14rpx 0;
+  padding: 16rpx 18rpx;
+  border-radius: var(--r-input);
+  background: #f5f9f6;
+  border: 1px solid #d5e5d8;
+}
+
+.biz-box.biz-econ-warning {
+  background: #fff7f4;
+  border-color: #f2c4b4;
+}
+
+.biz-box.biz-econ-caution {
+  background: #fffaf0;
+  border-color: #edd7a6;
+}
+
+.biz-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+  margin-bottom: 8rpx;
+}
+
+.biz-pill {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #e2f1e6;
+  color: #1b603b;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+.econ-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin: 8rpx 0 10rpx;
+}
+
+.econ-chip {
+  flex: 1 1 180rpx;
+  padding: 10rpx 12rpx;
+  border-radius: 12rpx;
+  background: #ffffff;
+  border: 1px solid #dce8de;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.econ-val {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #143623;
+}
+
+.cadence-item {
+  margin-top: 12rpx;
+  padding-top: 12rpx;
+  border-top: 1px dashed #dce5dd;
+}
+
+.cadence-time {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #1a5837;
+  margin-bottom: 4rpx;
+}

@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "skills": [
+    {
+      "id": "business_offer_economics",
+      "name": "活动算账与货盘组合",
+      "badge": "活动算账 · 货盘组合",
+      "category": "经营增长",
+      "priority": "P0",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": ["playbook"],
+      "roles": ["store_owner", "staff_sales", "solo_advisor"],
+      "skillDoc": ".agents/skills/trupic-offer-economics/SKILL.md",
+      "inputs": ["商家行业与主打商品", "活动目标（算账/套餐/毛利/清货）", "商家提供的客单价、成本、赠品成本或上限（可选）"],
+      "output": "盈亏底线算账结论或「引流款+利润款+连带款」货盘方案，附可执行步骤与配套物料入口",
+      "match": [
+        "算账", "算一笔账", "盈亏", "保本", "回本", "亏不亏", "划算", "毛利", "成本",
+        "货盘", "套餐", "组合", "钩子品", "引流款", "利润款", "连带", "储值", "次卡", "定价格", "定价", "满减"
+      ],
+      "instructions": {
+        "copy": "用大白话算清这笔账：优先按商家实际给出的售价、成本、赠品花费和每日上限计算保本单数与最大支出；缺少数字时绝不编造，明确指出只需补充哪两个数即可算出保本线。搭套餐时拆成「引流体验款 + 主力利润款 + 顺手连带款」，不靠硬打折伤毛利。",
+        "image": "",
+        "video": "",
+        "qa": "逐项核对出现的金额、折扣与上限是否全部来自商家输入或由其明确四则运算得出，严禁替商家虚构毛利率、打折承诺或回本保证。"
+      },
+      "limits": "走每日咨询额度（零制作积分）；仅按商家提供的数字做辅助测算，不替代财务核算。"
+    },
+    {
+      "id": "business_sales_followup",
+      "name": "多轮跟进、自然升单与聊天诊断",
+      "badge": "多轮跟进 · 升单诊断",
+      "category": "经营增长",
+      "priority": "P0",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": ["sales_coach", "screenshot_reply"],
+      "roles": ["store_owner", "staff_sales", "solo_advisor"],
+      "skillDoc": ".agents/skills/trupic-sales-followup/SKILL.md",
+      "inputs": ["顾客原话或聊天截图", "当前沟通阶段（犹豫/已读不回/体验后升单）", "商家已确认的商品与条件"],
+      "output": "立即可发的下一句话、客户卡点诊断（预算/信任/决策权/时机），以及当天/第3天/第7天分节奏跟进建议",
+      "match": [
+        "跟进", "没下文", "已读不回", "不回消息", "再想想", "考虑考虑", "回去商量", "没回音",
+        "升单", "办卡", "转正价", "体验券", "团购转正", "连带", "加购", "推高价", "成交推进", "逼单", "收口"
+      ],
+      "instructions": {
+        "copy": "先判断客户卡在预算、信任、决策权还是时机，再给 1 句今天就能发、没有压迫感的大白话回复，并给出第 1 天/第 3 天/第 7 天有由头的跟进节奏或自然升单开口时机。只用商家确认过的事实，绝不编造优惠、名额紧缺或售后承诺。",
+        "image": "",
+        "video": "",
+        "qa": "核对回复是否自然不油腻、是否尊重客户拒绝或暂停，且不含有未经商家确认的价格、折扣、限时名额或效果承诺。"
+      },
+      "limits": "走每日咨询额度（零制作积分）；用于对客沟通辅助，不替商家承诺优惠或成交结果。"
+    },
+    {
+      "id": "business_reputation_rescue",
+      "name": "好评引导与差评/客诉灭火",
+      "badge": "口碑维护 · 客诉灭火",
+      "category": "经营增长",
+      "priority": "P0",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": ["sales_coach", "playbook"],
+      "roles": ["store_owner", "staff_sales", "solo_advisor"],
+      "skillDoc": ".agents/skills/trupic-reputation-rescue/SKILL.md",
+      "inputs": ["客诉/差评具体情况或邀好评场景", "已核实的事实与可提供补救范围"],
+      "output": "按「稳情绪→核事实→给补救→留体面」生成的回复与 3 步处理清单，或结账/服务后的自然邀好评话术",
+      "match": [
+        "差评", "客诉", "投诉", "退卡", "退款", "不满意", "发火", "生气", "维权", "闹事",
+        "上菜慢", "菜上慢", "太慢", "态度不好", "好评", "点评", "打卡", "美团评价", "大众点评", "口碑", "晒单"
+      ],
+      "instructions": {
+        "copy": "处理差评与客诉时先接住情绪、不争辩甩锅，再核对事实并邀请线下/私下妥善处理；公开回复同时写给潜在新客看，展现靠谱态度。未经商家确认，严禁擅自承诺免单、全额退卡、现金赔偿或医疗赔付。邀好评时抓住客户刚夸完的瞬间顺口提一句，不硬求刷单。",
+        "image": "",
+        "video": "",
+        "qa": "核对是否避免攻击客户或泄露隐私、是否未编造免单/赔付承诺，且符合 L1/L2/L3 行业合规底线。"
+      },
+      "limits": "走每日咨询额度（零制作积分）；涉及法律纠纷、医疗事故或监管投诉时应以专业法律/合规意见为准。"
+    },
+    {
+      "id": "business_retention_referral",
+      "name": "复购周期唤醒与低尴尬老带新",
+      "badge": "复购唤醒 · 老带新",
+      "category": "经营增长",
+      "priority": "P0",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": ["sales_coach", "playbook"],
+      "roles": ["store_owner", "staff_sales", "solo_advisor"],
+      "skillDoc": ".agents/skills/trupic-retention-referral/SKILL.md",
+      "inputs": ["行业消耗周期与老客关系", "目标（沉睡唤醒/周期复购/峰值老带新）", "商家已确认的老客福利（可选）"],
+      "output": "低打扰唤醒话术与周期回访节奏，或峰值时刻老带新玩法 + 替老客写好的转发推荐语",
+      "match": [
+        "复购", "回头客", "老客回头", "唤醒", "沉睡", "很久没来", "很久没联系", "激活",
+        "老带新", "转介绍", "介绍朋友", "带朋友", "续卡", "续单", "裂变", "留存"
+      ],
+      "instructions": {
+        "copy": "结合行业消耗周期给老客一个自然联系的理由（实用提醒、换季养护、上新试尝），绝不群发硬广。做老带新时抓住顾客刚夸完的峰值时刻，同时提供一段替老客写好、转发给朋友不尴尬的推荐语。未确认具体立减/赠品前不擅自替商家承诺金额。",
+        "image": "",
+        "video": "",
+        "qa": "核对文案是否像熟人自然聊天而非群发促销，老带新机制是否写清参与边界且无虚假承诺。"
+      },
+      "limits": "走每日咨询额度（零制作积分）；可一键衔接活动规则确认与海报/桌牌/配文制作。"
+    },
+    {
+      "id": "business_private_group_ops",
+      "name": "客户微信群日常活跃与接龙变现",
+      "badge": "微信群运营",
+      "category": "经营增长",
+      "priority": "P1",
+      "status": "reserve",
+      "version": "0.1.0",
+      "modes": ["playbook"],
+      "roles": ["store_owner", "solo_advisor"],
+      "skillDoc": "",
+      "inputs": ["群人数与行业", "本周主推品与群福利"],
+      "output": "一周微信群节奏、接龙文案与群内防冷场互动模板",
+      "match": [],
+      "instructions": {
+        "copy": "按一周三节奏安排群内实拍、限时接龙与老客晒单互动，避免刷屏硬广。",
+        "image": "",
+        "video": "",
+        "qa": "核对群福利限量与截止时间明确。"
+      },
+      "limits": "P1 方法储备，尚未接入自动执行路由。"
+    },
+    {
+      "id": "business_local_alliance",
+      "name": "本地三公里与异业联盟引流",
+      "badge": "异业引流",
+      "category": "经营增长",
+      "priority": "P2",
+      "status": "reserve",
+      "version": "0.1.0",
+      "modes": ["playbook"],
+      "roles": ["store_owner"],
+      "skillDoc": "",
+      "inputs": ["门店商圈类型", "周边互补业态"],
+      "output": "异业合作选店清单、老板谈合作开场白与联名券核销规则",
+      "match": [],
+      "instructions": {
+        "copy": "选择客群重叠但不竞争的周边门店互放体验券，给出老板对谈话术与互惠结算方式。",
+        "image": "",
+        "video": "",
+        "qa": "核对联名券有效期、核销门店与费用分摊清晰。"
+      },
+      "limits": "P2 方法储备，尚未接入自动执行路由。"
+    },
+    {
+      "id": "business_campaign_postmortem",
+      "name": "5 分钟语音活动复盘与记忆沉淀",
+      "badge": "轻量复盘",
+      "category": "经营增长",
+      "priority": "P1",
+      "status": "reserve",
+      "version": "0.1.0",
+      "modes": ["playbook"],
+      "roles": ["store_owner", "staff_sales", "solo_advisor"],
+      "skillDoc": "",
+      "inputs": ["到店/咨询人数", "成交单数", "实际送出赠品或花费"],
+      "output": "单客获客成本测算、卡点诊断与下轮保留/修改清单",
+      "match": [],
+      "instructions": {
+        "copy": "按商家口述结果算出单客投入和转化环节卡点，把有效做法沉淀为门店长期记忆。",
+        "image": "",
+        "video": "",
+        "qa": "仅依据商家口述实数核算，不编造行业转化率基准。"
+      },
+      "limits": "P1 方法储备，尚未接入自动执行路由。"
+    }
+  ]
+}

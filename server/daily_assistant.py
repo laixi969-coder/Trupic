@@ -16,7 +16,17 @@ from pathlib import Path
 
 from flask import abort
 
-from . import commerce, humanizer, knowledge_visuals, material_formats, model, pricing, print_material
+from . import (
+    business_skills,
+    commerce,
+    humanizer,
+    knowledge_visuals,
+    material_formats,
+    model,
+    pricing,
+    print_material,
+    skill_library,
+)
 from .industries import INDUSTRY_PRESETS, find_industry
 from .store import dump, ident, now
 
@@ -194,16 +204,19 @@ KNOWLEDGE_PICKS = [
     ("新手入门", "第一次接触{s}的人需要知道什么，写一条科普"),
 ]
 PLAYBOOK_PICKS = [
+    ("先算账再搞", "想做个门店优惠活动，先帮我算清保本账不亏本"),
+    ("搭赚钱套餐", "不想硬打折，帮我搭一套引流款+利润款+连带款的组合套餐"),
     ("拉新客", "最近店里新客少，推荐一个花钱少、好上手的拉新小活动"),
-    ("老客回头", "想让老顾客常回来，推荐一个花钱少、好执行的回头客活动"),
-    ("老带新", "想让老客带朋友来店里，推荐一个自然不尴尬的老带新活动"),
+    ("老客回头", "想让老顾客常回来，推荐一个按消费周期唤醒复购的活动"),
+    ("老带新", "想让老客带朋友来店里，推荐一个自然不尴尬、带转发推荐语的老带新活动"),
     ("清库存", "有些货想尽快卖掉，推荐一个不硬打折的清库存小活动"),
     ("过节做活动", "最近要过节，推荐一个应景又好办的门店小活动"),
 ]
 ADVISOR_PLAYBOOK_PICKS = [
+    ("搭服务组合", "不想乱降价，帮我搭一套轻体验+主力服务+续约的服务组合"),
     ("找新客户", "推荐一个自然不尴尬的个人找新客户办法"),
-    ("老客户转介绍", "想让老客户帮忙介绍朋友，推荐一个自然不尴尬的做法"),
-    ("激活沉默客户", "很久没联系的老客户，怎么自然重新联系上"),
+    ("老客户转介绍", "想让老客户帮忙介绍朋友，推荐一个自然不尴尬、带转发推荐语的做法"),
+    ("激活沉默客户", "很久没联系的老客户，怎么按周期自然唤醒重新联系上"),
     ("办个小讲座", "想办一场小型线下或线上分享会，推荐一个简单好办的方案"),
 ]
 
@@ -227,10 +240,27 @@ def build_scenarios(profile, specs=None, knowledge=()):
     subject = subject_phrase(industry, profile.get("product") or "", role) or (
         "我们的服务" if role == "solo_advisor" else "我们家的东西"
     )
+    role_sales_extra = (
+        [
+            ("聊完没下文", "客户聊完说再想想、已读不回，怎么分节奏跟进不打扰？"),
+            ("客诉安抚", "客户对服务细节不满意有情绪，怎么体面安抚并核实处理？"),
+            ("唤醒老客", "很久没联系的老客户，怎么按周期自然唤醒不突兀？"),
+            ("自然邀转介绍", "老客户刚夸过满意，怎么自然不尴尬地请他介绍朋友？"),
+        ]
+        if role == "solo_advisor"
+        else [
+            ("聊完没下文", "顾客说再想想、回去商量没下文，怎么分节奏跟进不打扰？"),
+            ("体验转正价", "顾客买完体验团购觉得不错，怎么自然升单转正价或连带加购？"),
+            ("差评/客诉", "遇到顾客差评、投诉或不满意，怎么体面灭火并写公开回复？"),
+            ("自然邀好评", "顾客刚夸完挺满意，怎么顺口自然地邀请留个真实好评？"),
+            ("唤醒老客", "老顾客很久没来了，怎么按消费周期自然唤醒回来复购？"),
+        ]
+    )
     sales = [
         *SALES_PICKS.get(canonical, GENERIC_SALES_PICKS),
         ("顾客要商量", "顾客说需要再商量，怎么帮他确认下一步？"),
         ("准备下单", "顾客已确认商品或方案和价格合适，怎么自然询问是否下单？"),
+        *role_sales_extra,
     ]
     playbook = ADVISOR_PLAYBOOK_PICKS if role == "solo_advisor" else PLAYBOOK_PICKS
     picks = {
@@ -720,13 +750,17 @@ def apply_compliance(card, risk_level, industry="", query="", mode=""):
     med = is_medical_context(industry, query)
 
     if risk_level in ("L2", "L3"):
-        for k in ("title", "headline", "sayDirectly", "whyExplain", "followUp", "socialPost", "highlight"):
+        for k in ("title", "headline", "sayDirectly", "whyExplain", "followUp", "socialPost", "highlight", "shareTemplate"):
             if isinstance(card.get(k), str):
                 card[k] = sanitize_efficacy(card[k])
-        if isinstance(card.get("keyPoints"), list):
-            card["keyPoints"] = [sanitize_efficacy(p) for p in card["keyPoints"]]
-        if isinstance(card.get("steps"), list):
-            card["steps"] = [sanitize_efficacy(s) for s in card["steps"]]
+        for list_k in ("keyPoints", "steps", "actionChecklist"):
+            if isinstance(card.get(list_k), list):
+                card[list_k] = [sanitize_efficacy(p) if isinstance(p, str) else p for p in card[list_k]]
+        if isinstance(card.get("followUpCadence"), list):
+            card["followUpCadence"] = [
+                {**step, "text": sanitize_efficacy(step["text"])} if isinstance(step, dict) and isinstance(step.get("text"), str) else step
+                for step in card["followUpCadence"]
+            ]
 
     if risk_level == "L3":
         if ins:
@@ -1538,6 +1572,7 @@ def _try_model_consult(
     tweak_kind="",
     tone_flags=None,
     history=None,
+    business_skill=None,
 ):
     """Use configured external/local text model if explicitly connected; otherwise raise to fallback."""
     cfg = model.route("text")
@@ -1588,6 +1623,8 @@ def _try_model_consult(
     compacted = (history or {}).get("compacted")
     if recent_turns or compacted:
         rules += "\n如商家在本轮追问上文（如「刚才那个」「再详细点」「换个说法」），请结合 recentConversation 和 conversationSummary 承接回答，不要答非所问。"
+    if business_skill:
+        rules += business_skills.prompt_guidance(business_skill, mode, query, profile, role)
     rules = rules + "\n" + humanizer.PROMPT_GUIDANCE
     payload = {
         "industry": profile.get("industry", ""),
@@ -2259,7 +2296,14 @@ def run_consult(
     elif chosen_asset and chosen_asset["riskLevel"] == "L2" and risk == "L1":
         risk = "L2"
 
-    # Try connected text model first; fall back cleanly to local rewrite, matched seed asset, or cold-start synthesizer
+    overrides = skill_library.effective_versions(c, tenant) if c is not None else {}
+    active_business_skill = (
+        None
+        if previous_text or asset_id
+        else business_skills.select_skill(mode, query, role=role, overrides=overrides)
+    )
+
+    # Try connected text model first; fall back cleanly to local rewrite, business skill, matched seed asset, or cold-start synthesizer
     supplied = knowledge_visuals.supplied_card(query) if mode == "knowledge" and knowledge_visuals.requested_format(query) else None
     direct = mode == "knowledge" and chosen_asset and chosen_asset["kind"] == "science" and (
         asset_id == chosen_asset["id"] or chosen_asset["id"].startswith("topic-")
@@ -2276,6 +2320,7 @@ def run_consult(
         tweak_kind=inferred_tweak,
         tone_flags=tone_flags,
         history=history,
+        business_skill=active_business_skill,
     ))
     source = "merchant" if supplied else "model"
     if card and mode == "sales_coach":
@@ -2297,6 +2342,15 @@ def run_consult(
             base["title"] = (query[:20] if query else "微调后的表达")
             card = base
             source = "tweak_rewrite"
+        elif active_business_skill and not (
+            chosen_asset
+            and not chosen_asset.get("sourceUrl", "").startswith(("seed://", "auto://"))
+        ):
+            fallback_query = query or (chosen_asset or {}).get("title", "")
+            card = business_skills.synthesize_card(
+                active_business_skill, mode, fallback_query, profile, role, risk
+            )
+            source = "business_skill"
         elif chosen_asset and not (
             mode == "sales_coach"
             and chosen_asset.get("sourceUrl", "").startswith(("seed://", "auto://"))
@@ -2310,12 +2364,22 @@ def run_consult(
                 **chosen_asset["payload"],
             }
             source = "knowledge_asset"
-        else:
+        if not card:
             fallback_query = query or (chosen_asset or {}).get("title", "")
             card = _synthesize_cold_consult(mode, fallback_query, profile, role, risk)
             source = "cold_start"
         if not previous_text and tone_flags:
             card = _apply_tone_habit(card, mode, tone_flags)
+
+    if active_business_skill:
+        ground_fn = (
+            (lambda text: _ground_sales_text(text, query, profile, recalled))
+            if mode == "sales_coach"
+            else None
+        )
+        card = business_skills.enrich_card(
+            card, active_business_skill, mode, query, profile, role, ground_fn=ground_fn
+        )
 
     if card.get("sourceCaption") and str(card.get("sourceUrl") or "").startswith("https://"):
         card["sourceLink"] = card["sourceUrl"]
@@ -2369,6 +2433,10 @@ def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None):
     subject = subject_phrase(industry, product, role) or ("我们的服务" if role == "solo_advisor" else "店里的产品")
     risk = detect_risk_level(industry, f"{product} {note}")
     tone_pref = infer_tone_preferences(c, tenant)
+    overrides = skill_library.effective_versions(c, tenant) if c is not None else {}
+    active_business_skill = business_skills.select_skill(
+        "screenshot_reply", note, role=role, overrides=overrides
+    )
     parsed = None
     source = "fallback"
 
@@ -2398,6 +2466,7 @@ def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None):
                 '],"followUp":"1句20字内顺势追问顾客的话","caution":"1句25字内避坑或合规提醒"}。\n'
                 "严禁 AI 腔、严禁虚构理赔或医疗疗效承诺。\n"
                 + SALES_COACH_GUIDANCE
+                + business_skills.prompt_guidance(active_business_skill, "screenshot_reply", note, profile, role)
                 + humanizer.PROMPT_GUIDANCE
             )
             user_text = f"商家行业：{industry or '普通零售'}；主打：{subject}；角色：{role}。"
@@ -2480,6 +2549,18 @@ def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None):
         "note": note,
         "convertActions": convert_actions_for("sales_coach", role, credit_guide(c)),
     }
+    if isinstance(parsed.get("diagnosis"), dict):
+        card["diagnosis"] = parsed["diagnosis"]
+    if active_business_skill:
+        card = business_skills.enrich_card(
+            card,
+            active_business_skill,
+            "screenshot_reply",
+            note,
+            profile,
+            role,
+            ground_fn=lambda text: _ground_sales_text(text, note, profile, recalled),
+        )
     if tone_pref.get("hint"):
         card["learnedHabitHint"] = tone_pref["hint"]
     return apply_compliance(card, risk, industry=industry, query=f"{note} {card['customerConcern']}", mode="sales_coach")

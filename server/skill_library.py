@@ -5,14 +5,17 @@ import json
 import re
 from pathlib import Path
 
-from . import haibao
+from . import business_skills, haibao
 from .design import KEEP_SOURCE_LIGHT, direction, visual_requests
 
 CATALOG_PATH = (
     Path(__file__).resolve().parents[1]
     / ".agents/skills/trupic-creative-library/references/catalog.json"
 )
-CATALOG = json.loads(CATALOG_PATH.read_text())["skills"]
+CATALOG = (
+    json.loads(CATALOG_PATH.read_text())["skills"]
+    + business_skills.catalog_entries()
+)
 BY_ID = {item["id"]: item for item in CATALOG}
 COMMERCIAL_SKILL = "trupic-commercial-visuals"
 COMMERCIAL_REFS = CATALOG_PATH.parents[2] / COMMERCIAL_SKILL / "references"

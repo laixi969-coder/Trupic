@@ -38,9 +38,9 @@ TruPic 帮助门店老板、店长、销售和个人顾问，把一句经营问�
 | TP-01 | 首次进入就能开始 | 可跳过建档，或搜索、点选、自填行业，拍照识别结果可纠正。选身份后更新推荐。个人顾问无需店址，自定义行业不套用无关样板 |
 | TP-02 | 不会写提示词也能找到事情做 | 首页有今日推荐、换一批、五个场景及文字、语音、传图入口。点推荐能看到具体内容。支持大字、回到待办、调整提醒，拒绝提醒不妨碍创作 |
 | TP-03 | 「今天发啥」 | 可生成 3、7、30 天计划，逐条替换、跳过或转文案、海报、视频。生成计划不批量制作。选第 3 天转制作不改变其余选题 |
-| TP-04 | 「顾客这么问」 | 文字或语音提问后给出可直接说的话、解释、追问、提醒。截图可辅助拟回复。可复制、朗读及追问，不凭空承诺退换、疗效或价格 |
+| TP-04 | 「顾客这么问」 | 文字或语音提问后给出可直接说的话、解释、追问、提醒；匹配多轮跟进、自然升单、差评/客诉灭火或复购唤醒时补充卡点判断、分节奏跟进建议或处理清单。截图可辅助拟回复并给卡点判断。可复制、朗读及追问，不凭空承诺退换、免单、疗效或价格 |
 | TP-05 | 「教顾客懂行」 | 从消费者问题出发，区分可追溯来源、行业实务整理与虚构示例。预设行业各有至少两条内置科普。无适用依据时不编造结论，不把其他行业资料套过来 |
-| TP-06 | 「搞个活动」 | 展示玩法、步骤、成本与注意事项。缺优惠上限、时段、必要安全确认或有效勾选项时拦截。规则绑定项目，只处理有效且去重后的勾选项 |
+| TP-06 | 「搞个活动」 | 展示玩法、步骤、成本与注意事项；匹配活动算账/货盘组合或老带新时按商家实数给出盈亏底线（缺数不编造）或可转发推荐语。缺优惠上限、时段、必要安全确认或有效勾选项时拦截。规则绑定项目，只处理有效且去重后的勾选项 |
 | TP-07 | 换设备或换话题后接着做 | 同一工作空间可检索历史和含成品的对话，恢复任务。长期记忆可查、改、停用、删除。候选事实需确认，项目临时价不跨项目沿用，冲突先澄清 |
 | TP-08 | 用语音或直接问系统 | 听写可核对，连续通话可结束。拒绝麦克风时可打字，离开页面停止录放。查余额、失败原因、历史作品按当前工作空间回答，不创建制作任务，语音不替代付费确认 |
 
@@ -176,7 +176,7 @@ P0 已完成本地实现与验证。P1 已提供观察工具、取用周报和�
 | 商家网页、原工作台 | [路由](src/main.jsx) 的 `/`、`/#studio`、`/#works`，以及[助理](src/PersonalAgent.jsx) | [经营卡片](src/DailyAssistantCards.jsx)、[任务卡](src/AgentTask.jsx)、[一键创作](src/AutoCreate.jsx) |
 | 微信原生小程序 | [页面清单](miniprogram/app.json)，底栏「今天、灵感库、我的」 | [首页](miniprogram/pages/home/home.wxml)、[首页交互](miniprogram/pages/home/assistant.js)、[对话](miniprogram/pages/agent/agent.js)、[工作空间请求](miniprogram/lib/api.js) |
 | 小程序网页预览 | 同一商家域名下 `/#mp`，见[预览组件](src/MiniProgramPreview.jsx) | 独立 React 入口，与网页共享部分卡片。原生页面需另测，尤其录音、相册、下载与授权 |
-| 咨询、计划、活动、记忆 | [助理接口](server/personal_agent.py)、[问答](server/agent_qa.py) | [日常经营](server/daily_assistant.py)、[任务状态](server/agent_store.py)、[上下文](server/context_memory.py) |
+| 咨询、计划、活动、记忆 | [助理接口](server/personal_agent.py)、[问答](server/agent_qa.py) | [日常经营](server/daily_assistant.py)、[经营 Skill](server/business_skills.py)、[任务状态](server/agent_store.py)、[上下文](server/context_memory.py) |
 | 生产、审核、交付 | [策划](server/agent_planner.py)、[一键制作](server/auto_creation.py)、[生产与作品](server/app.py) | [视觉复核](server/visual_review.py)、[科普图报价](server/knowledge_orders.py)、[剧情图](server/knowledge_model_art.py)、[印刷](server/print_material.py)、[实拍](server/montage.py)、[活动事实](server/merchant_offer.py) |
 | 钱包、支付、渠道 | [计价](server/pricing.py)、[积分批次与预占](server/wallet.py) | [交易](server/commerce.py)、[渠道](server/growth.py)、[员工权限](server/staff.py) |
 | 运营、模型、发布 | [后台入口](admin/main.jsx)、[后台工具](src/Admin.jsx)、[报表](server/reports.py) | [会话隔离](server/surfaces.py)、[模型准入](server/model_admission.py)、[供应商账单](server/provider_billing.py)、[技能](server/skill_library.py) |
@@ -232,3 +232,4 @@ PYTHONPATH=tests .venv/bin/python -m unittest test_v5_daily_assistant test_sales
 | 2026-12-12 | 建立 TP-01 至 TP-20、AC-01 至 AC-11 和候选升级清单，区分当前实现、历史目标与外部验收 | 基线 `e3c1719`、[V1–V4 验收记录](PRD-验收进度.md)、[V5.1 原始规格与 C 系列用例](docs/PRD-V5.1-智能经营助理.md) |
 | 2026-12-12 | UP-01 完成。更新 TP-11、TP-17 和 AC-04，付费静态科普图由直接制作改为独立报价确认，保留免费直出 | [订单状态与恢复](server/knowledge_orders.py)、[后端用例](tests/test_knowledge_orders.py)、[原生用例](tests/miniprogram-consult.cjs) |
 | 2026-12-12 | UP-02 至 UP-05。新增 U01 观察表、三端成功取用统计、片尾读法盲评及换镜可行性检查。更新 TP-15/19、AC-02/09。保留原上手入口和视频修改计费 | [验证记录](docs/upgrade-validation.md)、[取用测试](tests/test_content_use.py)、[盲评回归](tests/test_merchant_blind.py) |
+| 2026-12-13 | 新增经营方法库总框架与 4 项 P0 经营 Skill（活动算账与货盘组合、多轮跟进与聊天诊断、好评引导与差评灭火、复购唤醒与低尴尬老带新），接入三端咨询与运营后台技能开关/版本管理，零制作积分走每日咨询额度 | [经营方法库](.agents/skills/trupic-business-library/SKILL.md)、[运行时路由](server/business_skills.py)、[后端用例](tests/test_business_skills.py)、[原生用例](tests/miniprogram-consult.cjs) |

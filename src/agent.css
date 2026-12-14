@@ -2967,3 +2967,126 @@ html[data-large-text="1"] .da-role-card b {
   padding-inline: 14px;
   font-size: 14px;
 }
+
+/* Business Skills (P0: Offer Economics, Follow-up & Diagnosis, Reputation, Retention/Referral) */
+.da-badge.biz {
+  background: #eaf4ee;
+  color: #165634;
+  border: 1px solid #c4decb;
+}
+.da-biz-box {
+  background: #f5f9f6;
+  border: 1px solid #d5e5d8;
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.da-biz-box.da-econ-warning {
+  background: #fff7f4;
+  border-color: #f2c4b4;
+}
+.da-biz-box.da-econ-caution {
+  background: #fffaf0;
+  border-color: #edd7a6;
+}
+.da-biz-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.da-biz-head b {
+  font-size: 13.5px;
+  color: #173b27;
+}
+.da-biz-head span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1b603b;
+  background: #e2f1e6;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.da-biz-box.da-econ-warning .da-biz-head span {
+  color: #a63418;
+  background: #fde5dd;
+}
+.da-biz-box.da-econ-caution .da-biz-head span {
+  color: #82520e;
+  background: #faecc8;
+}
+.da-biz-box p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #243b2d;
+}
+.da-econ-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 2px 0;
+}
+.da-econ-chip {
+  flex: 1 1 110px;
+  background: #fff;
+  border: 1px solid #dce8de;
+  border-radius: 10px;
+  padding: 7px 10px;
+  display: grid;
+  gap: 2px;
+}
+.da-econ-chip span {
+  font-size: 11.5px;
+  color: #5b7263;
+}
+.da-econ-chip strong {
+  font-size: 14px;
+  color: #143623;
+}
+.da-econ-missing {
+  font-size: 12.5px;
+  color: #5c7163;
+}
+.da-cadence-box {
+  background: #f9fbf9;
+  border: 1px solid #dde6de;
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+}
+.da-cadence-row {
+  border-top: 1px dashed #dce5dd;
+  padding-top: 9px;
+  display: grid;
+  gap: 6px;
+}
+.da-cadence-row:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+.da-cadence-time {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1a5837;
+}
+.da-cadence-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #1d2e24;
+  overflow-wrap: anywhere;
+}
+.da-share-tpl {
+  background: #f6faf7;
+  border-style: dashed;
+}
+html[data-large-text="1"] .da-biz-box p,
+html[data-large-text="1"] .da-cadence-text {
+  font-size: 17px;
+  line-height: 1.65;
+}

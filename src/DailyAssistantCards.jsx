@@ -433,6 +433,11 @@ export function ConsultCard({
           <span className={"da-badge" + (isFictional ? " warn" : "")}>
             {badgeText}
           </span>
+          {card.businessSkill?.badge && (
+            <span className="da-badge biz">
+              {card.businessSkill.badge}
+            </span>
+          )}
           {risk !== "L1" && (
             <span className="da-badge subtle">
               <ShieldAlert size={11} />
@@ -456,6 +461,16 @@ export function ConsultCard({
             <div className="da-detail-block">
               <b>顾客在顾虑什么</b>
               <p>{card.customerConcern}</p>
+            </div>
+          )}
+          {card.diagnosis && (card.diagnosis.bottleneck || card.diagnosis.nextMove) && (
+            <div className="da-biz-box">
+              <div className="da-biz-head">
+                <b>卡点判断</b>
+                {card.diagnosis.stage && <span>{card.diagnosis.stage}</span>}
+              </div>
+              {card.diagnosis.bottleneck && <p><b>卡在哪：</b>{card.diagnosis.bottleneck}</p>}
+              {card.diagnosis.nextMove && <p><b>下一步：</b>{card.diagnosis.nextMove}</p>}
             </div>
           )}
           <div className="da-reply-stack">
@@ -525,6 +540,63 @@ export function ConsultCard({
               </button>
             </div>
           </div>
+
+          {card.diagnosis && (card.diagnosis.bottleneck || card.diagnosis.nextMove) && (
+            <div className="da-biz-box">
+              <div className="da-biz-head">
+                <b>生意卡点判断</b>
+                {card.diagnosis.stage && <span>{card.diagnosis.stage}</span>}
+              </div>
+              {card.diagnosis.bottleneck && <p><b>卡在哪：</b>{card.diagnosis.bottleneck}</p>}
+              {card.diagnosis.nextMove && <p><b>下一步：</b>{card.diagnosis.nextMove}</p>}
+            </div>
+          )}
+
+          {Array.isArray(card.actionChecklist) && card.actionChecklist.length > 0 && (
+            <div className="da-detail-block">
+              <b>处理 3 步走</b>
+              <ol className="da-steps">
+                {card.actionChecklist.map((step, i) => (
+                  <li key={i}>{step}</li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          {Array.isArray(card.followUpCadence) && card.followUpCadence.length > 0 && (
+            <div className="da-cadence-box">
+              <div className="da-box-label">分节奏跟进建议</div>
+              {card.followUpCadence.map((step, idx) => (
+                <div key={idx} className="da-cadence-row">
+                  <div className="da-cadence-time">{step.timing}</div>
+                  <p className="da-cadence-text">{step.text}</p>
+                  <button
+                    type="button"
+                    className="da-ghost-btn da-compact-btn"
+                    onClick={() => copyAndLog(step.text)}
+                  >
+                    <Copy size={13} /> 复制这句
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {card.shareTemplate && (
+            <div className="da-say-box da-share-tpl">
+              <div className="da-box-label">替老客写好的转发推荐语</div>
+              <p className="da-say-text">{card.shareTemplate}</p>
+              <div className="da-inline-tools">
+                <button
+                  type="button"
+                  className="da-ghost-btn da-compact-btn"
+                  onClick={() => copyAndLog(card.shareTemplate)}
+                >
+                  <Copy size={14} /> 复制推荐语
+                </button>
+              </div>
+            </div>
+          )}
 
           {(card.followUp || card.whyExplain) && (
             <div className="da-fold-wrap">
@@ -645,6 +717,45 @@ export function ConsultCard({
                   <li key={i}>{s}</li>
                 ))}
               </ol>
+            </div>
+          )}
+          {card.economicsCheck && (
+            <div className={"da-biz-box da-econ-" + (card.economicsCheck.verdict || "need_inputs")}>
+              <div className="da-biz-head">
+                <b>盈亏底线算账</b>
+                <span>{card.economicsCheck.verdictLabel}</span>
+              </div>
+              {Array.isArray(card.economicsCheck.metrics) && card.economicsCheck.metrics.length > 0 && (
+                <div className="da-econ-metrics">
+                  {card.economicsCheck.metrics.map((m, idx) => (
+                    <div key={idx} className="da-econ-chip">
+                      <span>{m.label}</span>
+                      <strong>{m.value}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p>{card.economicsCheck.summary}</p>
+              {Array.isArray(card.economicsCheck.missingInputs) && card.economicsCheck.missingInputs.length > 0 && (
+                <p className="da-econ-missing">
+                  补报这些实数可算得更准：{card.economicsCheck.missingInputs.join("、")}
+                </p>
+              )}
+            </div>
+          )}
+          {card.shareTemplate && (
+            <div className="da-say-box da-share-tpl">
+              <div className="da-box-label">替老客写好的转发推荐语（发给老客直接转）</div>
+              <p className="da-say-text">{card.shareTemplate}</p>
+              <div className="da-inline-tools">
+                <button
+                  type="button"
+                  className="da-ghost-btn da-compact-btn"
+                  onClick={() => copyAndLog(card.shareTemplate)}
+                >
+                  <Copy size={14} /> 复制推荐语
+                </button>
+              </div>
             </div>
           )}
           {card.costEstimate && (
