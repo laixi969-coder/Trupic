@@ -388,6 +388,8 @@ export function ConsultCard({
   onTodosChange,
   workspace,
   onPracticeChange,
+  onQuotaChange,
+  copyAuditEnabled,
   seq,
   onSpeak,
   speakingKey,
@@ -427,6 +429,13 @@ export function ConsultCard({
             : "教顾客懂行";
 
   const copyAndLog = text => copyContent(text, { seq }, tip);
+  const publicCopy = mode === "knowledge" ? card.socialPost : card.shareTemplate;
+  const auditButton = copyAuditEnabled && publicCopy && onFollowPick && (
+    <button type="button" className="practice-link audit-trigger" disabled={busy}
+      onClick={() => onFollowPick({mode:"sales_coach", query:"发布前检查，朋友圈：" + publicCopy})}>
+      检查配文 · 1 次咨询
+    </button>
+  );
 
   const triggerSpeak = (text, key) => {
     if (!text) return;
@@ -468,6 +477,7 @@ export function ConsultCard({
       {card.practice && (
         <BusinessPractice card={card} seq={seq} busy={busy} workspace={workspace} todos={todos}
           onTodosChange={onTodosChange} onFollowPick={onFollowPick} copy={copyAndLog}
+          onQuotaChange={onQuotaChange} auditEnabled={copyAuditEnabled} auditButton={auditButton}
           speak={triggerSpeak} speaking={speakingKey === "practice"} onMaterials={setShowMaterials}
           onUpdate={(next, op) => {
             if (op === "plan") {
@@ -719,6 +729,7 @@ export function ConsultCard({
                 >
                   <Copy size={14} /> 一键复制
                 </button>
+                {auditButton}
               </div>
             </div>
           )}
@@ -787,6 +798,7 @@ export function ConsultCard({
                   aria-expanded={postOpen} onClick={() => setPostOpen(!postOpen)}>
                   {postOpen ? "收起配文" : "查看配文"}
                 </button>}
+                {(!hasPoints || postOpen) && auditButton}
               </div>
             </div>
           )}
@@ -997,6 +1009,7 @@ export function ConsultCard({
                 >
                   <Copy size={14} /> 一键复制
                 </button>
+                {auditButton}
               </div>
             </div>
           )}

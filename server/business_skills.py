@@ -10,7 +10,7 @@ import copy
 import math
 import re
 
-from . import business_actions, business_playbooks, business_practice, business_todos
+from . import business_actions, business_audit, business_playbooks, business_practice, business_todos
 from .business_playbooks import RAW_SKILLS
 
 BY_ID = {item["id"]: item for item in RAW_SKILLS}
@@ -619,6 +619,8 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
 
     if skill.get("action") in business_playbooks.CASES:
         return business_playbooks.card_for(skill["action"], query, subj, role)
+    if sid == business_audit.SKILL:
+        return {"title": business_audit.LABEL, "practice": business_audit.state(*business_audit.parse(query))}
     if sid == business_practice.CALENDAR:
         return business_practice.calendar_card(subj, (profile or {}).get("industry") or "", role, query)
     if sid == business_practice.DRILL:

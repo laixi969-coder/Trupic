@@ -16,6 +16,7 @@ from . import (
     agent_planner as planner,
     agent_qa,
     business_actions,
+    business_audit,
     business_playbooks,
     business_practice,
     business_todos,
@@ -370,6 +371,25 @@ def register(app, services):
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
 
+    def record_audit(c, t, cid, query, key):
+        # A local review completes in the same transaction as billing. The user bubble, history
+        # summary and memory candidates never treat quoted marketing claims as merchant facts.
+        profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
+        card = daily_assistant.run_consult(c, t, profile, "sales_coach", query)
+        if card["practice"]["report"]:
+            daily_assistant.consume_consult(c, t)
+        message(c, cid, "user", "text", {"text": business_audit.LABEL}, key=key)
+        user_seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
+        message(c, cid, "assistant", "consult", {"mode": "sales_coach", "card": card, "recalled": []})
+        assistant_seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
+        c.execute(
+            """INSERT INTO agent_consult_request
+               (user_seq,assistant_seq,tenant,conversation,input,result,created) VALUES(?,?,?,?,'{}',?,?)""",
+            (user_seq, assistant_seq, t, cid, dump(card), now()),
+        )
+        c.execute("UPDATE conversation SET title=? WHERE id=? AND title='新对话'", (card["title"], cid))
+        return user_seq
+
     def queue_consult(c, t, cid, user_seq, values):
         message(c, cid, "assistant", "text", {"text": "正在准备回复，请稍候。"})
         assistant_seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
@@ -504,7 +524,9 @@ def register(app, services):
     def merchant_practice():
         t = tenant()
         with db(True) as c:
-            return jsonify(business_practice.update(c, t, body(), skill_library.effective_versions(c, t)))
+            return jsonify(business_practice.update(
+                c, t, body(), skill_library.effective_versions(c, t), daily_assistant.consume_consult
+            ))
 
     @app.route("/api/agent/business-todos", methods=["GET", "POST"])
     def merchant_todos():
@@ -637,6 +659,7 @@ def register(app, services):
             subscribe_tpls = [x.strip() for x in tpl_env.split(",") if x.strip()]
             return jsonify(
                 workspace=t,
+                copyAuditEnabled=overrides.get(business_audit.SKILL, {}).get("enabled") is not False,
                 businessTodos=None if overrides.get(business_todos.SKILL, {}).get("enabled") is False
                     else business_todos.board(c, t, summary=True),
                 pending={
@@ -754,7 +777,11 @@ def register(app, services):
         tweak_kind = (v.get("tweakKind") or "").strip()[:24]
         if not query and not asset_id:
             raise ValueError("请告诉助理你想问的问题，或直接点选推荐卡片。")
-        if len(query) > 1200:
+        # When reviewing existing copy, the channel prefix is UI metadata, not part of the text.
+        if len(query) > 1200 and not (
+            len(query) <= business_audit.LIMIT + 32 and not asset_id and not previous_text
+            and query.startswith(business_audit.LABEL)
+        ):
             raise ValueError("问题最多 1200 字。")
         key = v.get("requestKey")
         with db(True) as c:
@@ -772,6 +799,8 @@ def register(app, services):
                 if not queued:
                     return jsonify(conversation=detail(c, cid, t), consultQuota=daily_assistant.consult_quota(c, t))
                 user_seq = old["seq"]
+            elif not asset_id and not previous_text and business_audit.requested(query):
+                user_seq = record_audit(c, t, cid, query, key)
             else:
                 daily_assistant.consume_consult(c, t)
                 profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
@@ -1994,6 +2023,9 @@ def register(app, services):
                 (dump({"text": text, "qa": qa_seq}), cid, key),
             )
             return cid, {"qa": qa_seq}
+
+        if action == "send" and not options.get("asset") and business_audit.requested(text):
+            return cid, {"consult": record_audit(c, t, cid, text, key)}
 
         command = text.rstrip("，,。.!！?？ ")
         if action == "send" and (

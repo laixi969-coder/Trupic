@@ -1349,6 +1349,18 @@
   border-radius: 9px;
 }
 
+/* Keep the last common action visible when the group switcher takes a row. */
+.mp-dock-tray:has(.biz-groups) {
+  max-height: min(310px, 48vh);
+}
+.mp-dock-tray .da-quick-chips:has(.biz-groups) {
+  max-height: min(250px, 38vh);
+}
+.mp-dock-tray .da-quick-chips:has(.biz-groups) .da-pick-chip {
+  padding-inline: 7px;
+  text-align: center;
+}
+
 .mp-dock-tray.is-material .da-quick-chips {
   display: flex;
   flex-direction: column;

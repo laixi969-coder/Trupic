@@ -18,6 +18,7 @@ from flask import abort
 
 from . import (
     business_actions,
+    business_audit,
     business_playbooks,
     business_practice,
     business_skills,
@@ -290,6 +291,8 @@ def build_scenarios(profile, specs=None, knowledge=(), overrides=None):
     }
     if (overrides or {}).get(business_practice.CALENDAR, {}).get("enabled") is not False:
         picks["playbook"].insert(0, dict(label="生意日历", query="帮我排一份未来两周的生意日历"))
+    if (overrides or {}).get(business_audit.SKILL, {}).get("enabled") is not False:
+        picks["sales"].insert(0, dict(label=business_audit.LABEL, query=business_audit.LABEL))
     if (overrides or {}).get(business_practice.DRILL, {}).get("enabled") is not False:
         label = "高难模拟练" if role == "solo_advisor" else "模拟对练"
         picks["sales"].insert(0, dict(label=label, query="模拟顾客对练，练练怎么回答顾客的问题"))
@@ -2299,6 +2302,16 @@ def run_consult(
     role = infer_role(profile)
     industry = (profile or {}).get("industry") or ""
     product = (profile or {}).get("product") or ""
+    # Keep the exact text for highlighting. Never send review copy to a model or rewrite the evidence.
+    if not previous_text and not asset_id and business_audit.requested(query):
+        overrides = skill_library.effective_versions(c, tenant) if c is not None else {}
+        skill = business_skills.select_skill("sales_coach", query, role, overrides)
+        if not skill:
+            abort(403, description="发布前检查已暂停。")
+        card = business_skills.synthesize_card(skill, "sales_coach", query, profile, role, "L1")
+        card.update(mode="sales_coach", source="business_skill", businessRole=role, convertActions=[],
+                    query=business_audit.LABEL, riskLevel=detect_risk_level(industry, query))
+        return business_skills.enrich_card(card, skill, "sales_coach", query, profile, role)
     tone_pref = infer_tone_preferences(c, tenant)
     tone_flags = tone_pref.get("flags") or {}
     inferred_tweak = _infer_tweak_kind(tweak_kind, query)

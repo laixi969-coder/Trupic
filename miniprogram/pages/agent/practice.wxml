@@ -1,6 +1,46 @@
 <template name="practice">
   <view class="practice">
-    <block wx:if="{{p.kind==='calendar'}}">
+    <block wx:if="{{p.kind==='audit'}}">
+      <view wx:if="{{!auditEnabled}}" class="sub">发布前检查已暂停</view>
+      <block wx:if="{{auditEnabled && (!r || draft.edit)}}">
+        <view class="audit-heading">
+          <text>发到哪里</text>
+          <picker range="{{p.channels}}" value="{{draft.channel>=0 ? draft.channel : p.channelIndex}}" data-seq="{{seq}}" data-field="channel" bindchange="practiceInput" disabled="{{busy}}">
+            <view>{{p.channels[draft.channel>=0 ? draft.channel : p.channelIndex]}} ▾</view>
+          </picker>
+        </view>
+        <view wx:if="{{draft.suggestion}}" class="sub">已去掉部分夸张措辞。请通读一遍，核对事实和活动条件。</view>
+        <textarea class="audit-input" aria-label="待检查的文案" maxlength="-1" placeholder="粘贴准备发布的文案或活动规则" value="{{draft.text || ''}}" data-seq="{{seq}}" data-field="text" bindinput="practiceInput" disabled="{{busy}}"/>
+        <view class="audit-heading">
+          <text class="sub">{{r?'本次复查不扣次数':'首次检查用 1 次咨询，修改后免费复查'}}</text>
+          <text class="sub {{draft.text.length>1200?'practice-warning':''}}">{{draft.text.length || 0}}/1200</text>
+        </view>
+        <view class="quick-row">
+          <button class="primary" data-seq="{{seq}}" data-op="audit" bindtap="practiceSubmit" disabled="{{busy || !draft.text || draft.text.length>1200}}">{{r?'再检查':'检查文案'}}</button>
+          <button wx:if="{{r}}" class="link" data-seq="{{seq}}" data-cancel="{{true}}" bindtap="editAudit" disabled="{{busy}}">取消</button>
+        </view>
+      </block>
+      <block wx:elif="{{r}}">
+        <view class="audit-heading" aria-live="polite"><text class="practice-bold">{{r.summary}}</text><text class="sub">{{r.channel}}</text></view>
+        <scroll-view scroll-y class="audit-text"><text selectable><text wx:for="{{r.spans}}" wx:key="start" class="audit-{{item.kind || 'plain'}}">{{item.text}}</text></text></scroll-view>
+        <block wx:for="{{r.issues}}" wx:key="label">
+          <view wx:if="{{index<2 || draft.more}}" id="{{index===2 ? 'practice-more-'+seq : ''}}" class="audit-issue">
+            <view class="audit-{{item.kind}}">{{item.label}}{{item.excerpt?' · “'+item.excerpt+'”':''}}</view>
+            <view>{{item.advice}}</view>
+          </view>
+        </block>
+        <button wx:if="{{r.issues.length>2}}" class="link" data-seq="{{seq}}" data-field="more" bindtap="practiceToggle">{{draft.more?'收起详情':'再看 '+(r.issues.length-2)+' 项（含'+r.issues[2].label+'）'}}</button>
+        <view wx:if="{{auditEnabled}}" class="quick-row">
+          <button wx:if="{{r.draft}}" class="primary" data-seq="{{seq}}" data-suggest="{{true}}" bindtap="editAudit" disabled="{{busy}}">用建议稿修改</button>
+          <button class="{{r.issues.length && !r.draft?'primary':'link'}}" data-seq="{{seq}}" bindtap="editAudit" disabled="{{busy}}">{{r.draft?'自己改':'修改或换平台'}}</button>
+          <button wx:if="{{!r.edits}}" class="{{r.issues.length?'link':'primary'}}" data-seq="{{seq}}" data-kind="sales_coach" data-text="{{r.text}}" bindtap="copy">复制文案</button>
+        </view>
+      </block>
+      <button wx:if="{{p.original && (draft.edit || p.original!==r.text)}}" class="link" data-seq="{{seq}}" data-field="original" bindtap="practiceToggle">{{draft.original?'收起原稿':'对照原稿'}}</button>
+      <scroll-view wx:if="{{draft.original}}" id="practice-original-{{seq}}" scroll-y class="audit-text"><text selectable>{{p.original}}</text></scroll-view>
+      <view class="sub">{{p.notice}}</view>
+    </block>
+    <block wx:elif="{{p.kind==='calendar'}}">
       <view class="quick-row">
         <text class="practice-bold">{{p.dayLabel}} · {{p.goal}}</text>
         <button wx:if="{{!draft.edit}}" class="link" data-seq="{{seq}}" data-field="edit" bindtap="practiceToggle" disabled="{{busy}}">改日期或目标</button>
@@ -32,6 +72,7 @@
           <view class="practice-bold">{{card.shareTemplateLabel}}</view>
           <text selectable>{{card.shareTemplate}}</text>
           <button class="small-action" data-seq="{{seq}}" data-text="{{card.shareTemplate}}" data-kind="playbook" bindtap="copy">复制预告</button>
+          <button wx:if="{{auditEnabled}}" class="link" data-text="{{card.shareTemplate}}" bindtap="checkCopy" disabled="{{busy}}">检查配文 · 1 次咨询</button>
           <view class="sub">{{card.safetyAndCompliance}}</view>
         </view>
       </block>

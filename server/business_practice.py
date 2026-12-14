@@ -7,12 +7,16 @@ from typing import NamedTuple
 
 from flask import abort
 
-from . import business_todos
+from . import business_audit, business_todos
 from .store import dump, ident
 
 CALENDAR = "business_seasonal_calendar"
 DRILL = "business_staff_drill"
-ROUTES = {CALENDAR: ("calendar", "playbook"), DRILL: ("drill", "sales_coach")}
+ROUTES = {
+    CALENDAR: ("calendar", "playbook"),
+    DRILL: ("drill", "sales_coach"),
+    business_audit.SKILL: ("audit", "sales_coach"),
+}
 GOALS = ["拉新", "复购", "上新", "补空档"]
 
 
@@ -391,7 +395,7 @@ def _save_plan(c, t, card):
     state.update(refs=refs, saved=True, savedDate=state["date"])
 
 
-def update(c, t, data, overrides):
+def update(c, t, data, overrides, consume_consult):
     if data.get("workspace") != t:
         abort(409, description="工作空间已切换，请刷新。")
     seq = data.get("seq")
@@ -418,7 +422,17 @@ def update(c, t, data, overrides):
         abort(409, description="这张卡片已更新，请重新打开对话。")
     op = data.get("op")
     result = {}
-    if sid == CALENDAR and op == "plan":
+    if sid == business_audit.SKILL and op == "audit":
+        report = business_audit.review(data.get("text"), data.get("channel"))
+        if not state.get("report"):
+            result["consultQuota"] = consume_consult(c, t)
+            state["original"] = report["text"]
+        state.update(
+            report=report,
+            channel=report["channel"],
+            channelIndex=business_audit.CHANNELS.index(report["channel"]),
+        )
+    elif sid == CALENDAR and op == "plan":
         day, goal = data.get("date"), data.get("goal")
         if not isinstance(day, str) or not isinstance(goal, str):
             raise ValueError("请选择活动日期和目标。")

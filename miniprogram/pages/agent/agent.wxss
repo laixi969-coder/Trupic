@@ -1141,3 +1141,12 @@
 .practice button, .practice .quick-row button, .practice picker view { min-height:44px; }
 .large-text .practice, .large-text .practice .practice-step, .large-text .practice .practice-note,
 .large-text .practice .quick-row button, .large-text .practice textarea { font-size:32rpx; }
+
+.practice .audit-heading {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10rpx;}
+.practice .audit-input {height:240rpx;}
+.practice .audit-text {box-sizing:border-box;max-height:320rpx;padding:20rpx;background:#f6f7f8;border-radius:18rpx;margin:16rpx 0;white-space:pre-wrap;word-break:break-all;}
+.practice .audit-issue {margin-top:16rpx;color:#434c56;}
+.practice .audit-edit {font-weight:600;color:#9d331e;}
+.practice .audit-verify {font-weight:600;color:#765210;}
+.practice .audit-text .audit-edit {background:#ffe2db;text-decoration:underline;}
+.practice .audit-text .audit-verify {background:#fff0c7;text-decoration:underline;}

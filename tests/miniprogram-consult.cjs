@@ -11,7 +11,7 @@ const { createServer } = require("node:net");
 const { setTimeout: delay } = require("node:timers/promises");
 const vm = require("node:vm");
 
-test("小程序科普图确认、经营场景、图片检查、分组咨询及待办", { timeout: 60000 }, async (t) => {
+test("小程序科普图确认、经营场景、图片检查、分组咨询、待办和发布前检查", { timeout: 60000 }, async (t) => {
   const root = resolve(__dirname, "..");
   const temp = mkdtempSync(join(tmpdir(), "trupic-wx-consult-"));
   const listener = createServer().listen(0, "127.0.0.1");
@@ -568,6 +568,36 @@ app.start()
   assert.deepEqual((await api.request("agent")).consultQuota, quota);
   await agent.tapNextPick(click({item:drillTurn.card.drillPack.drillQuestions[0]}));
   assert.equal(agent.data.turns.at(-1).card.practice.scenario,"pressure");
+
+  const auditPick = sales.picks.slice(0, 6).find(p => p.label === "发布前检查");
+  assert.ok(auditPick && agent.data.copyAuditEnabled);
+  assert.ok(wxml.includes('bindtap="checkCopy"') && practiceWxml.includes('bindtap="checkCopy"'));
+  const used = agent.data.consultQuota.used;
+  await agent.tapScenario(click({item:sales}));
+  await agent.tapConsultPick(click({item:auditPick}));
+  const audit = agent.data.turns.at(-1).seq;
+  assert.equal(practice(audit).report, null);
+  assert.equal(agent.data.consultQuota.used, used);
+  const original = "全网最好的茶，加微信下单。";
+  update(audit, "text", original);
+  update(audit, "channel", "2");
+  await agent.practiceSubmit(click({seq:audit, op:"audit"}));
+  assert.equal(practice(audit).channel, "小红书");
+  assert.equal(practice(audit).report.edits, 2);
+  assert.equal(spokenReply(agent.data.turns), practice(audit).report.summary);
+  agent.editAudit(click({seq:audit, suggest:true}));
+  assert.equal(agent.data.practiceDrafts["s"+audit].text, "茶，加微信下单。");
+  update(audit, "channel", "1");
+  await agent.practiceSubmit(click({seq:audit, op:"audit"}));
+  assert.equal(practice(audit).report.edits, 0);
+  assert.equal(practice(audit).original, original);
+  assert.equal(agent.data.consultQuota.used, used+1);
+  const existing = agent.data.turns.find(t => t.seq === cal).card.shareTemplate;
+  await agent.checkCopy(click({text:existing}));
+  const checked = agent.data.turns.at(-1).card.practice;
+  assert.equal(checked.channel, "朋友圈");
+  assert.equal(checked.report.text, existing);
+  assert.equal((await api.request("agent")).consultQuota.used, used+2);
 
   assert.equal((await api.request("state")).credits, balance-4);
   agent.onHide();

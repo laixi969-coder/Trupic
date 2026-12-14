@@ -59,7 +59,7 @@ app.start()
   throw new Error("Flask failed to start");
 }
 
-test("跨端待办、24 个经营入口、图片检查、复盘、排期和对练", { timeout: 90000 }, async (t) => {
+test("跨端待办、24 个经营入口、图片检查、复盘、排期、对练和发布前检查", { timeout: 90000 }, async (t) => {
   const origin = await startServer(t);
   const browser = await puppeteer.launch({
     executablePath:
@@ -258,6 +258,49 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期和对�
       assert.ok((await change("把这 3 项加入待办")).practice.saved);
       await practiceClick("查看预热文案和物料");
       assert.ok((await (await latest()).evaluate((e) => e.innerText)).includes("复制预告"));
+      const audited = (await page.$$(".audit-text")).length;
+      await practiceClick("检查配文 · 1 次咨询");
+      await page.waitForFunction((n) => document.querySelectorAll(".audit-text").length > n, {}, audited);
+      assert.equal(
+        await (await latest()).$eval(".audit-text", (el) => el.textContent),
+        updated.shareTemplate,
+      );
+      assert.match(await (await latest()).evaluate((el) => el.innerText), /朋友圈/);
+
+      await click("顾客这么问");
+      if (mp) {
+        await page.waitForSelector(".da-pick-chip[aria-expanded=false]");
+        const clipped = await page.$eval(
+          ".mp-dock-tray .da-quick-chips",
+          (tray) => tray.scrollHeight - tray.clientHeight,
+        );
+        assert.ok(clipped <= 1, "常用问题的最后一行应可直接看到");
+      }
+      await next(() => click("发布前检查", ".da-pick-chip"));
+      const auditBox = await latest();
+      await (await auditBox.$("select")).select("小红书");
+      const raw = "全网最好的熟普，原价100元，八折，现价70元，加微信下单。";
+      await (await auditBox.$("textarea")).type(raw);
+      const auditedCard = await change("检查文案");
+      assert.equal(auditedCard.practice.channel, "小红书");
+      assert.equal(await (await latest()).$eval("mark.audit-edit", (el) => el.textContent), "全网最好的");
+      assert.doesNotMatch(await (await latest()).evaluate((el) => el.innerText), /复制文案/);
+      assert.equal((await (await latest()).$$(".audit-issue")).length, 2);
+      await practiceClick("再看 3 项（含折扣数字）");
+      assert.match(await (await latest()).evaluate((el) => el.innerText), /80.00/);
+      await practiceClick("用建议稿修改");
+      const revisionBox = await (await latest()).$("textarea");
+      assert.equal(await revisionBox.evaluate((el) => el.value), raw.replace("全网最好的", ""));
+      await revisionBox.evaluate((el) => el.select());
+      await page.keyboard.type("今天全店熟普打八折，每人限购两饼。");
+      assert.equal((await change("再检查")).practice.report.issues.length, 0);
+      await practiceClick("对照原稿");
+      const resultText = await (await latest()).evaluate((el) => el.innerText);
+      assert.ok(resultText.includes(raw) && resultText.includes("复制文案"));
+      await practiceClick("修改或换平台");
+      await (await (await latest()).$("select")).select("线下海报");
+      assert.equal((await change("再检查")).practice.channel, "线下海报");
+
       await click("顾客这么问");
       await next(() => click("模拟对练", ".da-pick-chip"));
       assert.equal(await (await latest()).$(".practice-note"), null);
@@ -283,6 +326,7 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期和对�
       for (const [entry, pick, target] of [
         ["搞个活动", "生意日历", ".practice-save"],
         ["顾客这么问", "模拟对练", "textarea"],
+        ["顾客这么问", "发布前检查", ".copy-audit textarea"],
       ]) {
         await click(entry);
         const beforeCount = (await page.$$(".biz-practice")).length;

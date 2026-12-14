@@ -2,7 +2,7 @@
 
 import re
 
-from . import business_playbooks, business_practice, business_todos
+from . import business_audit, business_playbooks, business_practice, business_todos
 
 LEADS = "business_content_leads"
 FILL = "business_slot_fill"
@@ -48,6 +48,8 @@ REVIEW_QUERY = re.compile(r"复盘|转化漏斗|各环节转化|分段转化|转
 
 def intent(query):
     text = (query or "").strip()
+    if business_audit.requested(text):
+        return "audit", business_audit.SKILL, "sales_coach"
     selected = business_playbooks.explicit(text)
     # A segmented list can contain both opt-ins and refusals. Classify each row separately.
     if selected == "segments":

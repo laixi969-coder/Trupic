@@ -23,6 +23,7 @@ function spokenReply(turns) {
   }
   if (last.kind === "consult" && last.card) {
     const c = last.card;
+    if (c.practice?.kind === "audit") return c.practice.report?.summary || "请粘贴要检查的文案";
     if (c.practice?.kind === "drill") return c.drillPack.customerLine;
     if (c.practice?.kind === "calendar") return c.highlight;
     if (c.sayDirectly) return c.sayDirectly + (c.followUp ? "。可以顺势追问：" + c.followUp : "");

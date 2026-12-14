@@ -739,6 +739,7 @@ export default function MiniProgramPreview({
     const card = last?.card;
     const spoken =
       last?.text ||
+      (card?.practice?.kind === "audit" && (card.practice.report?.summary || "请粘贴要检查的文案")) ||
       (card?.practice?.kind === "drill" && card.drillPack.customerLine) ||
       (card?.practice?.kind === "calendar" && card.highlight) ||
       card?.sayDirectly ||
@@ -1323,6 +1324,8 @@ export default function MiniProgramPreview({
                         onBusinessPhoto={handleScreenshotReply}
                         todos={home.businessTodos}
                         workspace={home.workspace}
+                        copyAuditEnabled={home.copyAuditEnabled}
+                        onQuotaChange={(consultQuota) => setHome(h => h.workspace === home.workspace ? {...h, consultQuota} : h)}
                         onPracticeChange={(card) => setChat(current => current?.id === chat.id
                           ? {...current, messages: current.messages.map(turn => turn.seq === m.seq ? {...turn, card} : turn)}
                           : current)}

@@ -2153,6 +2153,8 @@ export default function PersonalAgent({
                             onBusinessPhoto={handleScreenshotReply}
                             todos={home.businessTodos}
                             workspace={home.workspace}
+                            copyAuditEnabled={home.copyAuditEnabled}
+                            onQuotaChange={(consultQuota) => setHome(h => h.workspace === home.workspace ? {...h, consultQuota} : h)}
                             onPracticeChange={(card) => setChat(current => current?.id === chat.id
                               ? {...current, messages: current.messages.map(turn => turn.seq === m.seq ? {...turn, card} : turn)}
                               : current)}

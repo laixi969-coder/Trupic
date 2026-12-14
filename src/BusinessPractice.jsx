@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import { Check, Copy, Volume2 } from "lucide-react";
 import { api } from "./ui.jsx";
 import "./business-practice.css";
+import CopyAudit from "./CopyAudit.jsx";
 
 // A short screen can otherwise leave the entire newly opened section below the input dock.
 function reveal(node) {
@@ -15,6 +16,9 @@ export function BusinessPractice({
   workspace,
   todos,
   onUpdate,
+  onQuotaChange,
+  auditButton,
+  auditEnabled,
   onMaterials,
   onTodosChange,
   onFollowPick,
@@ -47,6 +51,7 @@ export function BusinessPractice({
       });
       onUpdate(result.card, op);
       if (result.businessTodos) onTodosChange(result.businessTodos);
+      if (result.consultQuota) onQuotaChange(result.consultQuota);
       setDraft(null);
       if (op === "answer") {
         setShowDemo(false);
@@ -61,7 +66,17 @@ export function BusinessPractice({
 
   return (
     <section className="biz-practice" data-revision={p.revision}>
-      {p.kind === "calendar" ? (
+      {p.kind === "audit" ? (
+        <CopyAudit
+          key={p.revision}
+          state={p}
+          enabled={auditEnabled}
+          disabled={disabled}
+          waiting={waiting}
+          submit={submit}
+          copy={copy}
+        />
+      ) : p.kind === "calendar" ? (
         <>
           <div className="practice-line">
             <strong>
@@ -191,6 +206,7 @@ export function BusinessPractice({
                         <Copy size={15} />
                         复制预告
                       </button>
+                      {auditButton}
                       <small>{card.safetyAndCompliance}</small>
                     </div>
                   )}

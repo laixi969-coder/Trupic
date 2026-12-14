@@ -37,15 +37,13 @@ class BusinessSkillsTests(TestCase):
             "business_local_alliance",
             "business_seasonal_calendar",
             "business_staff_drill",
+            "business_compliance_audit",
         ):
             self.assertIn(sid, by_id)
             self.assertEqual(by_id[sid]["status"], "integrated")
             self.assertEqual(by_id[sid]["category"], "经营增长")
-        for rid in ("business_compliance_audit",):
-            self.assertIn(rid, by_id)
-            self.assertEqual(by_id[rid]["status"], "reserve")
-            with self.assertRaises(ValueError):
-                skill_library.snapshot([rid])
+        snapshot = skill_library.snapshot(["business_compliance_audit"])
+        self.assertEqual(snapshot["skills"][0]["id"], "business_compliance_audit")
 
         # Creative poster/video/copy attach must never select business skills.
         for kind in ("poster", "video", "copy"):

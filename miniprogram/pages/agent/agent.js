@@ -203,6 +203,7 @@ Page({
       this.setData({
         history: convs,
         businessTodos: home.businessTodos || null,
+        copyAuditEnabled: !!home.copyAuditEnabled,
         businessInputs: {},
         historyGroups: groupHistory(convs, this.data.historyQuery, this.data.historyOnlyWork),
         historyWorkCount: convs.filter((c) => c.hasWork).length,

@@ -949,24 +949,24 @@
     {
       "id": "business_compliance_audit",
       "name": "跨平台营销与广告极限词深度体检",
-      "badge": "营销合规体检",
+      "badge": "发布前检查",
       "category": "经营增长",
       "priority": "P3",
-      "status": "reserve",
-      "version": "0.1.0",
+      "status": "integrated",
+      "version": "1.0.0",
       "modes": ["sales_coach"],
       "roles": ["store_owner", "staff_sales", "solo_advisor"],
-      "skillDoc": "",
-      "inputs": ["待发布全平台文案与活动规则"],
-      "output": "《广告法》极限词、各平台限流词与促销规则漏洞逐条标红及改写建议",
+      "skillDoc": ".agents/skills/trupic-compliance-audit/SKILL.md",
+      "inputs": ["待发布文案与促销条件", "发布渠道（可选）"],
+      "output": "标注具体措辞，区分修改建议和待核事实，保留原稿并提供复查",
       "match": [],
       "instructions": {
-        "copy": "逐句排查极限词、平台违禁词和促销规则漏项，给出合规替代句。",
+        "copy": "按渠道检查绝对化宣传、功效与收益承诺、导流互动、比较价格及促销条件。只建议修改，不虚构价格、证据、活动规则。",
         "image": "",
         "video": "",
         "qa": "核对不遗漏明显极限词且不替代正式法律审核。"
       },
-      "limits": "P3 方法储备，尚未接入自动执行路由。"
+      "limits": "首次检查使用一次咨询，同卡复查不重复计次。仅作文字提示，不保证合法或通过平台审核。"
     }
   ]
 }
