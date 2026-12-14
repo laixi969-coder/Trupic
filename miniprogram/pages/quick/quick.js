@@ -80,7 +80,7 @@ Page({
       }
       this.savedDraft = null;
       const saved = state.assets.find(asset => asset.id === this.data.styleReference?.id && asset.styleProfile);
-      this.update({ prices: state.prices, durations: state.videoDurations, credits: state.credits,
+      this.update({ prices: state.prices, durations: state.videoDurations, credits: state.credits, unlimitedCredits: !!state.unlimitedCredits,
         styleWorkspace: state.workspace, styleReference: saved ? style.selection(saved) : null });
       this.setData({ trialNote: state.trialNote || "" });
     } catch (e) {

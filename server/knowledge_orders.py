@@ -206,20 +206,15 @@ def decide(tenant, oid, action, data):
                 return
             job = "kcard:" + oid
             if cost:
-                wallet.reserve(c, tenant, job, cost)
+                wallet.reserve_production(c, tenant, job, cost)
             _publish(c, row, "running")
 
         try:
             payload = _render(tenant, row, route)
             with db(True) as c:
                 if cost:
-                    wallet.finish(c, tenant, job, True)
-                    c.execute("UPDATE merchant SET credits=credits-? WHERE id=?", (cost, tenant))
                     label = visuals.format_label(payload["format"])
-                    c.execute(
-                        "INSERT INTO ledger(tenant,job,delta,note,created) VALUES(?,?,?,?,?)",
-                        (tenant, job, -cost, f"生成{label}（{payload.get('model') or '生图模型'}）", now()),
-                    )
+                    wallet.settle_production(c, tenant, job, cost, f"生成{label}（{payload.get('model') or '生图模型'}）")
                 daily_assistant.record_signal(
                     c,
                     tenant,

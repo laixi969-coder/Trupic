@@ -218,6 +218,33 @@ class PersonalAgentTests(TestCase):
         self.assertEqual(chosen["locked"]["title"], "茶香在街角")
         self.assertFalse(self.jobs(chosen))
 
+    def test_admin_creator_can_confirm_at_zero_without_repricing_after_revocation(self):
+        login = uuid.uuid4().hex
+        account = dict(login=login, password="creator-test")
+        self.assertEqual(post(self.c, "account/register", **account).status_code, 200)
+        self.assertEqual(post(self.c, "admin/login", password=studio.ADMIN).status_code, 200)
+        with studio.db(True) as c:
+            c.execute("UPDATE credit_lot SET remaining=0 WHERE tenant=?", (self.tenant,))
+            c.execute("UPDATE merchant SET credits=0 WHERE id=?", (self.tenant,))
+        self.assertEqual(post(self.c, "admin/creator", **account, bind=True).status_code, 200)
+        self.addCleanup(post, self.c, "admin/creator", login=login, bind=False)
+        self.assertIn("不限量", self.send("我还有多少积分？")["messages"][-1]["text"])
+        task = self.card()
+        self.assertGreater(task["cost"], 0)
+        with patch.object(studio.pool, "submit"):
+            self.assertNotEqual(self.approve(task, confirmedCost=0).status_code, 200)
+            self.assertEqual(self.approve(task).status_code, 200)
+            self.assertEqual(self.approve(task).status_code, 200)
+        self.assertEqual(post(self.c, "admin/creator", login=login, bind=False).status_code, 200)
+        self.assertEqual(self.c.get("/api/state").json["credits"], 0)
+        self.assertEqual(self.produce(task)["status"], "delivered")
+        state = self.c.get("/api/state").json
+        self.assertEqual(state["credits"], 0)
+        self.assertEqual([r["delta"] for r in state["ledger"] if "不限量" in r["note"]], [0])
+        with studio.db() as c:
+            self.assertIsNone(c.execute("SELECT 1 FROM admin_production_hold WHERE tenant=?", (self.tenant,)).fetchone())
+        self.assertEqual(self.approve(self.card(cid=self.conversation())).status_code, 400)
+
     def test_two_windows_cannot_overspend_or_double_reserve(self):
         from server import wallet
 

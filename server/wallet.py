@@ -11,6 +11,11 @@ def initialize(c):
     CREATE TABLE IF NOT EXISTS credit_lot(id INTEGER PRIMARY KEY,tenant TEXT NOT NULL,source TEXT NOT NULL,
         ref TEXT NOT NULL,remaining INTEGER NOT NULL CHECK(remaining>=0),expires TEXT, UNIQUE(tenant,ref));
     CREATE INDEX IF NOT EXISTS credit_expiry ON credit_lot(tenant,expires);
+    CREATE TABLE IF NOT EXISTS admin_creator(
+        id INTEGER PRIMARY KEY CHECK(id=1), tenant TEXT NOT NULL UNIQUE, owner_key TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS admin_production_hold(
+        job TEXT PRIMARY KEY, tenant TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount>0));
+    CREATE INDEX IF NOT EXISTS admin_production_tenant ON admin_production_hold(tenant);
     CREATE TABLE IF NOT EXISTS credit_hold(job TEXT NOT NULL,lot INTEGER NOT NULL,amount INTEGER NOT NULL,
         PRIMARY KEY(job,lot));
     CREATE TABLE IF NOT EXISTS credit_event(id INTEGER PRIMARY KEY,tenant TEXT NOT NULL,job TEXT NOT NULL,
@@ -107,6 +112,34 @@ def event(c, t, job, lot, action, amount):
     )
 
 
+def unlimited(c, tenant):
+    return c.execute("SELECT 1 FROM admin_creator WHERE tenant=?", (tenant,)).fetchone() is not None
+
+
+def reserve_production(c, tenant, job, amount):
+    # Capture coverage at confirmation. Changing the linked account must not reprice in-flight jobs.
+    if amount and unlimited(c, tenant):
+        c.execute("INSERT INTO admin_production_hold(job,tenant,amount) VALUES(?,?,?)", (job, tenant, amount))
+    else:
+        reserve(c, tenant, job, amount)
+
+
+def settle_production(c, tenant, job, cost, note):
+    covered = finish(c, tenant, job, True)
+    if not cost:
+        return
+    if covered:
+        if covered != cost:
+            raise ValueError("任务用量与确认时不一致。")
+        note = f"{note} · 不限量（原价 {cost} 积分）"
+    else:
+        c.execute("UPDATE merchant SET credits=credits-? WHERE id=?", (cost, tenant))
+    c.execute(
+        "INSERT INTO ledger(tenant,job,delta,note,created) VALUES(?,?,?,?,?)",
+        (tenant, job, 0 if covered else -cost, note, now()),
+    )
+
+
 def reserve(c, t, job, amount):
     expire(c, t)
     for lot in c.execute(
@@ -128,6 +161,12 @@ def reserve(c, t, job, amount):
 
 
 def finish(c, t, job, success):
+    covered = c.execute(
+        "SELECT amount FROM admin_production_hold WHERE tenant=? AND job=?", (t, job)
+    ).fetchone()
+    if covered:
+        c.execute("DELETE FROM admin_production_hold WHERE tenant=? AND job=?", (t, job))
+        return covered["amount"]
     holds = c.execute("""SELECT h.lot,h.amount FROM credit_hold h JOIN credit_lot l ON l.id=h.lot
                          WHERE h.job=? AND l.tenant=?""", (job, t)).fetchall()
     for row in holds:

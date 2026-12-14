@@ -121,6 +121,7 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
   const [copiedId, setCopiedId] = useState("");
   if (!recommendations?.length) return null;
   const [lead, ...rest] = recommendations;
+  const copyLabel = lead.mode === "sales_coach" ? "复制回复" : "复制配文";
   async function copyLead() {
     try {
       if (!(await copyContent(lead.copyText, { token: lead.useToken }))) throw new Error();
@@ -128,7 +129,7 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
       tip?.("已复制");
       setTimeout(() => setCopiedId(id => id === lead.id ? "" : id), 1800);
     } catch {
-      tip?.("复制失败，可打开详情长按复制");
+      tip?.("没能复制，请选中上面的文字手动复制");
     }
   }
   return (
@@ -142,14 +143,16 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
       <div className="da-rec-lead">
         <div className="da-rec-lead-top"><span className="da-rec-tag">{lead.tag}</span></div>
         <h3>{lead.title}</h3>
+        {(lead.copyText || lead.preview) && <p className="da-rec-preview">{lead.copyText || lead.preview}</p>}
         <div className="da-rec-lead-actions">
-          <button type="button" className="da-primary-btn da-rec-open" disabled={busy} onClick={() => onOpen(lead)}>
-            查看详情
-          </button>
-          {lead.copyText && <button type="button" className="da-ghost-btn da-rec-copy" disabled={busy} onClick={copyLead}>
+          {lead.copyText && <button type="button" className="da-primary-btn da-rec-copy" disabled={busy} onClick={copyLead}>
             {copiedId === lead.id ? <Check size={14} /> : <Copy size={14} />}
-            {copiedId === lead.id ? "已复制" : "复制"}
+            {copiedId === lead.id ? "已复制" : copyLabel}
           </button>}
+          <button type="button" className={(lead.copyText ? "da-ghost-btn" : "da-primary-btn") + " da-rec-open"}
+            disabled={busy} onClick={() => onOpen(lead)}>
+            {lead.mode === "playbook" ? "查看做法" : "查看详情"} · 1 次咨询
+          </button>
         </div>
       </div>
       {rest.length > 0 && <div className={compact ? "mp-rec-sub" : "da-rec-subgrid"}>
@@ -157,7 +160,7 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
           <button type="button" className="da-rec-card" key={rec.id} disabled={busy} onClick={() => onOpen(rec)}>
             <span className="da-rec-tag">{rec.tag}</span>
             <b>{rec.title}</b>
-            <ChevronRight size={14} className="da-rec-arrow" aria-hidden="true" />
+            <span className="da-rec-arrow">1 次咨询<ChevronRight size={14} aria-hidden="true" /></span>
           </button>
         ))}
       </div>}
@@ -274,7 +277,7 @@ export function QuickOnboardingCard({
               disabled={busy}
               onClick={onSkip}
             >
-              跳过
+              先不选
             </button>
           )}
         </div>
@@ -407,7 +410,17 @@ export function ConsultCard({
   const [campaignOpen, setCampaignOpen] = useState(false);
   const [showMaterials, setShowMaterials] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [postOpen, setPostOpen] = useState(false);
+  const [pointsOpen, setPointsOpen] = useState(false);
+  const [tools, setTools] = useState("");
+  const toolPanel = useRef(null);
+  const canRewrite = onTweak && !card.practice && !card.businessAction?.internal &&
+    card.businessAction?.kind !== "stop" && (mode === "sales_coach" || mode === "knowledge");
+  const canConvert = !card.practice && !!card.convertActions?.length;
+  function toggleTools(name) {
+    const next = tools === name ? "" : name;
+    setTools(next);
+    if (next) requestAnimationFrame(() => toolPanel.current?.scrollIntoView({ block: "nearest" }));
+  }
   const [pairingOpen, setPairingOpen] = useState(false);
   const hasPoints = Array.isArray(card.keyPoints) && card.keyPoints.length > 0;
 
@@ -470,7 +483,7 @@ export function ConsultCard({
             </span>
           )}
         </div>
-        <span className="da-free-tag">{card.businessAction ? "咨询 · 0 制作积分" : "免费"}</span>
+        <span className="da-free-tag">0 制作积分</span>
       </header>}
       <h3 className="da-card-title">{card.headline || card.title}</h3>
 
@@ -781,28 +794,28 @@ export function ConsultCard({
 
       {mode === "knowledge" && (
         <div className="da-knowledge-body">
-          {hasPoints && (
-            <ul className="da-points">
-              {card.keyPoints.map((pt, i) => <li key={i}>{pt}</li>)}
-            </ul>
-          )}
           {card.socialPost && (
             <div>
-              {(!hasPoints || postOpen) && <p className="da-say-text">{card.socialPost}</p>}
+              <p className="da-say-text">{card.socialPost}</p>
               <div className="da-inline-tools">
                 <button type="button" className="da-primary-btn da-compact-btn"
                   onClick={() => copyAndLog(card.socialPost)}>
                   <Copy size={14} /> 复制配文
                 </button>
                 {hasPoints && <button type="button" className="da-ghost-btn da-compact-btn"
-                  aria-expanded={postOpen} onClick={() => setPostOpen(!postOpen)}>
-                  {postOpen ? "收起配文" : "查看配文"}
+                  aria-expanded={pointsOpen} onClick={() => setPointsOpen(!pointsOpen)}>
+                  {pointsOpen ? "收起要点" : "查看要点"}
                 </button>}
-                {(!hasPoints || postOpen) && auditButton}
+                {auditButton}
               </div>
             </div>
           )}
 
+          {hasPoints && (!card.socialPost || pointsOpen) && (
+            <ul className="da-points">
+              {card.keyPoints.map((pt, i) => <li key={i}>{pt}</li>)}
+            </ul>
+          )}
           {card.sourceCaption && card.sourceLink && (
             <p className="da-detail-block">
               <a href={card.sourceLink} target="_blank" rel="noreferrer">{card.sourceCaption} ↗</a>
@@ -1151,9 +1164,19 @@ export function ConsultCard({
         <footer className="da-card-note">{card.complianceNotice}</footer>
       )}
 
-      {onTweak && !card.practice && !card.businessAction?.internal && card.businessAction?.kind !== "stop" && (mode === "sales_coach" || mode === "knowledge") && (
-        <div className="da-tweak-bar">
-          <span>改写</span>
+      {(canRewrite || canConvert) && (
+        <div className="da-next-tools">
+          {canRewrite && <button type="button" aria-expanded={tools === "rewrite"} onClick={() => toggleTools("rewrite")}>
+            换个说法 <ChevronDown size={15} />
+          </button>}
+          {canConvert && <button type="button" aria-expanded={tools === "convert"} onClick={() => toggleTools("convert")}>
+            {mode === "knowledge" ? "做图或视频" : "更多用途"} <ChevronDown size={15} />
+          </button>}
+        </div>
+      )}
+      {canRewrite && tools === "rewrite" && (
+        <div className="da-tweak-bar" ref={toolPanel}>
+          <span>每次改写用 1 次咨询</span>
           <div className="da-tweak-chips">
             {TWEAK_CHIPS.map((tw) => (
               <button
@@ -1170,9 +1193,8 @@ export function ConsultCard({
         </div>
       )}
 
-      {!card.practice && Array.isArray(card.convertActions) && card.convertActions.length > 0 && (
-        <div className="da-convert-bar">
-          <span>转成</span>
+      {canConvert && tools === "convert" && (
+        <div className="da-convert-bar" ref={toolPanel}>
           <div className="da-convert-btns">
             {card.convertActions.map((act) => (
               <button
@@ -1411,6 +1433,7 @@ export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, 
 }
 
 export function ContentPlanCard({ plan, busy, onItemAction, creditGuide }) {
+  const [selectedDay, setSelectedDay] = useState(0);
   if (!plan) return null;
   const copyCost = creditGuide?.copy ?? 0;
   const posterCost = creditGuide?.poster ?? 4;
@@ -1425,27 +1448,39 @@ export function ContentPlanCard({ plan, busy, onItemAction, creditGuide }) {
       <h3 className="da-card-title">{plan.title}</h3>
       <div className="da-plan-list">
         {(plan.items || []).map((item, idx) => (
-          <div
-            key={item.day + "-" + idx}
-            className={"da-plan-item status-" + (item.status || "planned")}
-          >
-            <div className="da-plan-item-top">
-              <span className="da-day-pill">第 {item.day} 天</span>
-              <span className="da-angle-tag">{item.angle}</span>
-              {item.status === "converted" && (
-                <span className="da-status-done">
-                  <Check size={11} /> 已转制作
-                </span>
-              )}
-              {item.status === "skipped" && (
-                <span className="da-status-skip">已跳过</span>
-              )}
-            </div>
-            <div className="da-plan-item-title">{item.title}</div>
-            {item.photoTip && (
+          <div key={item.day + "-" + idx} className={"da-plan-item status-" + (item.status || "planned")}>
+            <button
+              type="button"
+              className="da-plan-toggle"
+              aria-expanded={selectedDay === idx}
+              disabled={busy}
+              onClick={(e) => {
+                const node = e.currentTarget;
+                setSelectedDay(selectedDay === idx ? -1 : idx);
+                if (selectedDay !== idx)
+                  requestAnimationFrame(() => node.parentElement?.scrollIntoView({ block: "nearest" }));
+              }}
+            >
+              <span className="da-plan-item-top">
+                <span className="da-day-pill">第 {item.day} 天</span>
+                <span className="da-angle-tag">{item.angle}</span>
+                {item.status === "converted" && (
+                  <span className="da-status-done">
+                    <Check size={11} /> 已转制作
+                  </span>
+                )}
+                {item.status === "skipped" && <span className="da-status-skip">已跳过</span>}
+              </span>
+              <span className="da-plan-item-title">{item.title}</span>
+              <ChevronDown size={16} />
+            </button>
+            {selectedDay === idx && item.brief && item.brief !== item.title && (
+              <div className="da-plan-item-brief">{item.brief}</div>
+            )}
+            {selectedDay === idx && item.photoTip && (
               <div className="da-plan-photo-tip">📷 配图建议：{item.photoTip}</div>
             )}
-            {item.status !== "skipped" && (
+            {selectedDay === idx && item.status !== "skipped" && (
               <div className="da-plan-actions">
                 <button
                   type="button"
@@ -1461,7 +1496,7 @@ export function ContentPlanCard({ plan, busy, onItemAction, creditGuide }) {
                   disabled={busy}
                   onClick={() => onItemAction(plan.id, idx, "convert", "poster")}
                 >
-                  做图 · {posterCost}分
+                  做图 · {posterCost ? posterCost + "积分" : "免费"}
                 </button>
                 <button
                   type="button"
@@ -1469,7 +1504,7 @@ export function ContentPlanCard({ plan, busy, onItemAction, creditGuide }) {
                   disabled={busy}
                   onClick={() => onItemAction(plan.id, idx, "convert", "video")}
                 >
-                  短片 · {videoCost}分
+                  短片 · {videoCost ? videoCost + "积分" : "免费"}
                 </button>
                 <button
                   type="button"
@@ -1651,7 +1686,10 @@ export function MaterialBuilderForm({
   onQuickPoster,
   onUploadQr,
 }) {
-  const [specKind, setSpecKind] = useState(initialKind || specs[0]?.kind);
+  const [specKind, setSpecKind] = useState(
+    () => specs.find((s) => s.kind === initialKind)?.kind || specs[0]?.kind,
+  );
+  const [extras, setExtras] = useState(false);
   const activeSpec = specs.find((s) => s.kind === specKind) || specs[0];
   const [widthMm, setWidthMm] = useState(activeSpec?.widthMm || 600);
   const [heightMm, setHeightMm] = useState(activeSpec?.heightMm || 1600);
@@ -1670,6 +1708,7 @@ export function MaterialBuilderForm({
 
   const pickSpec = (s) => {
     setSpecKind(s.kind);
+    setCustomSizeOpen(false);
     setWidthMm(s.widthMm);
     setHeightMm(s.heightMm);
   };
@@ -1711,50 +1750,51 @@ export function MaterialBuilderForm({
   const subSpecs = activePlace ? specs.filter((s) => activePlace.kinds.includes(s.kind)) : specs;
 
   return (
-    <div className="agent-fields">
-      <div className="da-box-label">使用位置</div>
-      <div className="da-place-grid">
-        {placements.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className={"da-place-card" + (activePlace?.id === p.id ? " active" : "")}
-            onClick={() => pickPlacement(p)}
+    <div className="agent-fields material-simple">
+      {placements.length > 0 && (
+        <label>
+          用在哪里
+          <select
+            value={activePlace?.id || ""}
+            disabled={busy || qrBusy}
+            onChange={(e) => pickPlacement(placements.find((p) => p.id === e.target.value))}
           >
-            <span aria-hidden="true">{p.emoji}</span>
-            <b>{p.label}</b>
-            <small>{p.desc}</small>
-          </button>
-        ))}
-      </div>
-
+            {placements.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label} · {p.desc}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {subSpecs.length > 1 && (
-        <div className="da-pill-row">
+        <div className="da-pill-row" role="group" aria-label="选择物料">
           {subSpecs.map((s) => (
             <button
               key={s.id}
               type="button"
+              aria-pressed={specKind === s.kind}
               className={"da-choice-pill" + (specKind === s.kind ? " active" : "")}
               onClick={() => pickSpec(s)}
             >
-              {s.name}
+              {s.name.replace(/\s*\d+\s*[×x]\s*\d+\s*mm$/i, "")}
             </button>
           ))}
         </div>
       )}
       <div className="da-spec-summary">
         <span>
-          <b>{activeSpec?.name || "标准规格"}</b> · 宽 {fmtCm(widthMm)} × 高 {fmtCm(heightMm)}
+          宽 {fmtCm(widthMm)} × 高 {fmtCm(heightMm)}
         </span>
         <button
           type="button"
           className="da-link-muted"
+          aria-expanded={customSizeOpen}
           onClick={() => setCustomSizeOpen((v) => !v)}
         >
-          {customSizeOpen ? "收起尺寸" : "改尺寸 ▾"}
+          {customSizeOpen ? "收起尺寸" : "改尺寸"}
         </button>
       </div>
-
       {customSizeOpen && (
         <div className="da-custom-size-box">
           <div className="da-dim-row">
@@ -1782,116 +1822,123 @@ export function MaterialBuilderForm({
         </div>
       )}
 
-      {specKind !== "floor_sticker" && (
-        <>
-          <div className="da-box-label">样稿风格</div>
-          <div className="da-pill-row">
-            {DEFAULT_MAT_STYLES.map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                className={"da-choice-pill" + (style === st.id ? " active" : "")}
-                onClick={() => setStyle(st.id)}
-              >
-                {st.label}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-
-      <div className="da-box-label">物料文字</div>
-      <input
-        className="da-text-input"
-        maxLength={40}
-        placeholder="主标题（必填）"
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-      />
-      <input
-        className="da-text-input"
-        maxLength={80}
-        placeholder="副标题、规格或价格（选填）"
-        value={subtitle}
-        onChange={(e) => setSubtitle(e.target.value)}
-      />
+      <label>
+        主标题
+        <input
+          className="da-text-input"
+          maxLength={40}
+          placeholder="例如，周末新品试吃"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+      </label>
       <textarea
         className="da-text-input"
         maxLength={240}
         rows={2}
-        placeholder="项目与价格、使用说明或活动规则（每行一项）"
+        placeholder="价格、说明或活动规则（选填，每行一项）"
         value={details}
         onChange={(e) => setDetails(e.target.value)}
       />
 
       {specKind !== "floor_sticker" && (
-        <div className="da-qr-upload-box">
-          <input
-            ref={qrFileRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            hidden
-            onChange={handleQrFile}
-          />
-          <div className="da-inline-tools">
-            {onUploadQr && (
-              <button
-                type="button"
-                className="da-photo-rec-btn"
-                disabled={busy || qrBusy}
-                onClick={() => qrFileRef.current?.click()}
-              >
-                <Camera size={14} />
-                {qrBusy
-                  ? "正在识别二维码…"
-                  : qrAsset || qrUrl
-                    ? "更换二维码"
-                    : "上传二维码（选填）"}
-              </button>
-            )}
-            <button
-              type="button"
-              className="da-link-muted"
-              onClick={() => setQrUrlOpen((v) => !v)}
-            >
-              {qrUrlOpen ? "收起网址" : "手填网址"}
-            </button>
-          </div>
-          {qrHint && <span className="da-photo-rec-hint">{qrHint}</span>}
-          {qrUrlOpen && (
-            <input
-              className="da-text-input"
-              maxLength={300}
-              placeholder="网址 https://...（选填）"
-              value={qrUrl}
-              onChange={(e) => {
-                setQrUrl(e.target.value);
-                setQrAsset("");
-              }}
-            />
+        <>
+          <button
+            type="button"
+            className="da-link-muted material-extra"
+            aria-expanded={extras}
+            onClick={() => setExtras(!extras)}
+          >
+            {extras ? "收起选填内容" : "副标题、风格和二维码"} <ChevronDown size={15} />
+          </button>
+          {extras && (
+            <div className="material-extra-body">
+              <input
+                className="da-text-input"
+                maxLength={80}
+                placeholder="副标题、规格或价格（选填）"
+                value={subtitle}
+                onChange={(e) => setSubtitle(e.target.value)}
+              />
+              <div className="da-box-label">样稿风格</div>
+              <div className="da-pill-row">
+                {DEFAULT_MAT_STYLES.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    className={"da-choice-pill" + (style === st.id ? " active" : "")}
+                    onClick={() => setStyle(st.id)}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+              <div className="da-qr-upload-box">
+                <input
+                  ref={qrFileRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  hidden
+                  onChange={handleQrFile}
+                />
+                <div className="da-inline-tools">
+                  {onUploadQr && (
+                    <button
+                      type="button"
+                      className="da-photo-rec-btn"
+                      disabled={busy || qrBusy}
+                      onClick={() => qrFileRef.current?.click()}
+                    >
+                      <Camera size={14} />
+                      {qrBusy ? "正在识别二维码…" : qrAsset || qrUrl ? "更换二维码" : "上传二维码（选填）"}
+                    </button>
+                  )}
+                  <button type="button" className="da-link-muted" onClick={() => setQrUrlOpen((v) => !v)}>
+                    {qrUrlOpen ? "收起网址" : "手填网址"}
+                  </button>
+                </div>
+                {qrHint && <span className="da-photo-rec-hint">{qrHint}</span>}
+                {qrUrlOpen && (
+                  <input
+                    className="da-text-input"
+                    maxLength={300}
+                    placeholder="网址 https://...（选填）"
+                    value={qrUrl}
+                    onChange={(e) => {
+                      setQrUrl(e.target.value);
+                      setQrAsset("");
+                    }}
+                  />
+                )}
+              </div>
+              {assets.length > 0 && (
+                <select className="da-text-input" value={asset} onChange={(e) => setAsset(e.target.value)}>
+                  <option value="">选择本店配图（选填）</option>
+                  {assets.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
           )}
-        </div>
+        </>
       )}
-
-      {assets.length > 0 && specKind !== "floor_sticker" && (
-        <select
+      {specKind === "floor_sticker" && (
+        <input
           className="da-text-input"
-          value={asset}
-          onChange={(e) => setAsset(e.target.value)}
-        >
-          <option value="">选择本店配图（选填）</option>
-          {assets.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
+          maxLength={80}
+          placeholder="副标题（选填）"
+          value={subtitle}
+          onChange={(e) => setSubtitle(e.target.value)}
+        />
       )}
       <div className="da-inline-tools">
         <button
           type="button"
           className="da-primary-btn"
-          disabled={busy || !title.trim()}
+          disabled={busy || qrBusy || !activeSpec || !title.trim() || !widthMm || !heightMm}
           onClick={() =>
             onQuote({
               specKind,
@@ -1901,14 +1948,14 @@ export function MaterialBuilderForm({
               title: title.trim(),
               subtitle: subtitle.trim(),
               details: details.trim(),
-              qrUrl: qrUrl.trim(),
-              qrAsset,
-              asset,
+              qrUrl: specKind === "floor_sticker" ? "" : qrUrl.trim(),
+              qrAsset: specKind === "floor_sticker" ? "" : qrAsset,
+              asset: specKind === "floor_sticker" ? "" : asset,
               openChat: true,
             })
           }
         >
-          <Ruler size={14} /> 免费预览 · 导出 {activeSpec?.creditCost || 6} 积分
+          <Ruler size={14} /> 免费预览 · 导出 {activeSpec?.creditCost ?? 0} 积分
         </button>
       </div>
     </div>

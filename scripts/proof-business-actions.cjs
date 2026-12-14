@@ -26,7 +26,7 @@ async function startServer(t) {
       `
 from server import app, daily_assistant
 daily_assistant._try_model_consult = lambda *a, **k: None
-daily_assistant.model.route = lambda *a, **k: None
+daily_assistant.model.route = lambda *a, **k: dict(provider="local-rules",url="",key="",model="")
 app.start()
 `,
     ],
@@ -89,6 +89,27 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
     await page.goto(origin + "/");
     await page.waitForSelector(".biz-heading");
     const before = await credits();
+    await browser
+      .defaultBrowserContext()
+      .overridePermissions(origin, ["clipboard-read", "clipboard-write"]);
+    const used = () =>
+      page.evaluate(async () => (await (await fetch("/api/agent")).json()).consultQuota.used);
+    for (const path of ["/#mp", "/"]) {
+      await page.setViewport({ width: 390, height: 844 });
+      await page.goto(origin + path);
+      await page.reload();
+      await page.waitForSelector(".da-rec-copy");
+      assert.equal(await page.$(".da-onboard"), null);
+      const copy = await page.$eval(".da-rec-preview", (node) => node.textContent);
+      await click("复制", ".da-rec-copy");
+      await page.waitForFunction(() => document.querySelector(".da-rec-copy")?.textContent === "已复制");
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), copy);
+      await click("选择行业", ".da-identity-pill, .mp-id-pill");
+      await page.waitForSelector(".da-onboard .da-industry-tile");
+      await click("先不选", ".da-onboard button");
+      await page.waitForSelector(".da-onboard", { hidden: true });
+    }
+    assert.equal(await used(), 0);
     await page.evaluate(async () => {
       const res = await fetch("/api/agent/profile/quick", {
         method: "POST",
@@ -101,15 +122,27 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
       await page.setViewport({ width: mp ? 390 : 1300, height: 844 });
       if (mp) await page.goto(origin + "/#mp");
       await page.reload();
-      await click("经营待办", ".biz-heading");
       if (!mp) {
-        await click("新增待办");
+        await click("经营待办", ".biz-heading");
+        await click("新增待办", ".biz-tools button");
+        await page.waitForSelector(".biz-editor input");
+        await click("取消", ".biz-editor button");
+        await page.waitForSelector(".biz-body > .biz-tools");
+        await click("经营待办", ".biz-heading");
+        await page.waitForSelector(".biz-body", { hidden: true });
+        await click("记一件事", ".biz-add");
+        await page.waitForSelector(".biz-editor input");
+        assert.equal((await page.$$(".biz-editor input")).length, 2);
+        await click("补充跟进信息");
+        assert.equal((await page.$$(".biz-editor select")).length, 3);
+        await click("收起跟进信息");
         await page.type(".biz-editor input", "小周确认周五试穿");
         await click("确认保存");
         await page.waitForSelector(".biz-row");
       } else {
         await click("小周确认", ".biz-row");
-        await page.select(".biz-editor label:nth-child(5) select", "已完成");
+        await page.waitForSelector(".biz-editor select[aria-label=进度]");
+        await page.select(".biz-editor select[aria-label=进度]", "已完成");
         await click("确认保存");
         await click("全部及近期结果");
         await page.waitForFunction(() => document.querySelector(".biz-body").innerText.includes("已完成"));
@@ -316,6 +349,74 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
       await practiceClick("换个场景练");
       await next(() => practiceClick("生气要退款"));
       assert.match(await (await latest()).evaluate((e) => e.innerText), /全额退/);
+
+      // A new reply should expose its copy button without requiring a scroll through older turns.
+      for (const [entry, pick, mode] of [
+        ["顾客这么问", "嫌贵", "sales_coach"],
+        ["教顾客懂行", "", "knowledge"],
+      ]) {
+        const sel = ".da-mode-" + mode;
+        const count = (await page.$$(sel)).length;
+        await click(entry);
+        await click(pick, ".da-pick-chip");
+        await page.waitForFunction(
+          (s, n) => {
+            const cards = document.querySelectorAll(s);
+            const rect = cards[cards.length - 1]?.querySelector(".da-compact-btn")?.getBoundingClientRect();
+            const dock = document.querySelector(".mp-scenario-strip, .pa-scenario-strip");
+            return cards.length > n && rect?.top > 0 && rect.bottom <= dock.getBoundingClientRect().top;
+          },
+          {},
+          sel,
+          count,
+        );
+        const card = (await page.$$(sel)).at(-1);
+        assert.equal(await card.$(".da-tweak-chip, .da-convert-btns"), null);
+        const quota = await used();
+        const [rewrite, convert] = await card.$$(".da-next-tools button");
+        await rewrite.click();
+        assert.equal((await card.$$(".da-tweak-chip")).length, 4);
+        await convert.click();
+        assert.ok((await card.$$(".da-convert-btns button")).length);
+        assert.equal(await card.$(".da-tweak-chip"), null);
+        assert.equal(await used(), quota);
+        if (mode === "knowledge") {
+          assert.ok(await card.$(".da-say-text"));
+          assert.equal(await card.$(".da-points"), null);
+          await (await card.$(".da-compact-btn[aria-expanded]")).click();
+          assert.ok(await card.$(".da-points"));
+        }
+      }
+      await click("今天发啥");
+      const quota = await used();
+      await click("30 天", ".da-pick-chip");
+      await page.waitForSelector(".da-plan-actions");
+      assert.equal((await page.$$(".da-plan-toggle")).length, 30);
+      assert.equal((await page.$$(".da-plan-actions")).length, 1);
+      await click("第 3 天", ".da-plan-toggle");
+      const third = (await page.$$(".da-plan-item"))[2];
+      assert.ok(await third.$(".da-plan-actions"));
+      await click("跳过", ".da-plan-actions button");
+      await page.waitForSelector(".da-plan-item:nth-child(3).status-skipped");
+      assert.equal(await used(), quota + 1);
+
+      await click("做宣传物料");
+      if (mp) await click("桌上点单", ".da-pick-chip");
+      await page.waitForSelector(".material-simple");
+      if (!mp) await page.select(".material-simple select", "table");
+      assert.equal((await page.$$(".material-simple .da-choice-pill")).length, 2);
+      assert.equal(await page.$(".material-extra-body"), null);
+      await click("副标题", ".material-extra");
+      assert.ok(await page.$(".material-extra-body .da-qr-upload-box"));
+      await click("收起选填", ".material-extra");
+      await page.type(".material-simple input", "午市套餐");
+      await page.type(".material-simple textarea", "双人餐 98元");
+      const preview = page.waitForResponse((r) => r.url().endsWith("/api/agent/materials/quote"));
+      await click("免费预览", ".material-simple button");
+      const offer = await (await preview).json();
+      assert.equal(offer.spec.kind, "menu");
+      await page.waitForSelector(".da-mat-preview");
+      assert.match(await page.$eval(".da-material-card", (el) => el.innerText), /导出印刷 PDF/);
     }
     // Check primary targets and page overflow in large text on a phone-sized screen.
     await page.evaluate(() => localStorage.setItem("trupic.largeText", "1"));
@@ -323,11 +424,34 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
       await page.goto(origin + path);
       await page.reload();
       await page.waitForSelector(path === "/" ? 'html[data-large-text="1"]' : ".mp-large-text");
+      await page.setViewport({ width: 320, height: 700 });
+      await page.waitForSelector(
+        ".mp-scenario-strip button:nth-child(5), .pa-scenario-strip button:nth-child(5)",
+      );
+      assert.deepEqual(
+        await page.$eval(".mp-scenario-strip, .pa-scenario-strip", (el) =>
+          [...el.children]
+            .filter((b) => b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().right <= 320)
+            .map((b) => b.innerText.trim()),
+        ),
+        ["发圈", "做科普", "回顾客", "做活动", "做物料"],
+      );
+      await page.setViewport({ width: 390, height: 844 });
       for (const [entry, pick, target] of [
         ["搞个活动", "生意日历", ".practice-save"],
         ["顾客这么问", "模拟对练", "textarea"],
         ["顾客这么问", "发布前检查", ".copy-audit textarea"],
       ]) {
+        await page.waitForSelector(
+          ".mp-scenario-strip button:nth-child(5), .pa-scenario-strip button:nth-child(5)",
+        );
+        const strip = await page.$eval(".mp-scenario-strip, .pa-scenario-strip", (el) =>
+          [...el.children].map((b) => [b.getBoundingClientRect().right, b.getBoundingClientRect().height]),
+        );
+        assert.ok(
+          strip.length === 5 && strip.every(([right, h]) => right <= 390 && h >= 44),
+          JSON.stringify(strip),
+        );
         await click(entry);
         const beforeCount = (await page.$$(".biz-practice")).length;
         await click(pick, ".da-pick-chip");

@@ -312,6 +312,20 @@ def register(app, services):
                 "SELECT * FROM agent_message WHERE conversation=? ORDER BY seq", (cid,)
             )
         ]
+        # Plan edits update content_plan. Reopening a conversation must not restore the original topics.
+        plan_ids = {m["planId"] for m in turns if m["kind"] == "content_plan" and m.get("planId")}
+        if plan_ids:
+            slots = ",".join("?" for _ in plan_ids)
+            plans = {
+                r["id"]: dict(r, items=json.loads(r["items"]))
+                for r in c.execute(
+                    f"SELECT id,title,days,items,created,updated FROM content_plan WHERE tenant=? AND id IN ({slots})",
+                    (t, *plan_ids),
+                )
+            }
+            for turn in turns:
+                if turn["kind"] == "content_plan" and turn.get("planId") in plans:
+                    turn["plan"] = plans[turn["planId"]]
         # Actions are current offers. An older saved reply can be illustrated today too.
         rates = specs = None
         for turn in turns:
@@ -1534,7 +1548,9 @@ def register(app, services):
             # Only this worker can render this merchant's print jobs now. Release
             # reservations left by an interrupted worker, including older job IDs.
             pending = c.execute("""SELECT DISTINCT h.job FROM credit_hold h JOIN credit_lot l ON l.id=h.lot
-                                   WHERE l.tenant=? AND (h.job LIKE 'material:%' OR h.job LIKE 'mat:%')""", (t,)).fetchall()
+                                   WHERE l.tenant=? AND (h.job LIKE 'material:%' OR h.job LIKE 'mat:%')
+                                   UNION SELECT job FROM admin_production_hold
+                                   WHERE tenant=? AND job LIKE 'material:%'""", (t, t)).fetchall()
             for row in pending:
                 wallet.finish(c, t, row["job"], False)
             if cid:
@@ -1574,22 +1590,14 @@ def register(app, services):
             if qr_asset_id:
                 qrow = owner(c, "asset", qr_asset_id, t)
                 qr_asset_path = DATA / t / "assets" / qrow["id"] / "original.png"
-            wallet.reserve(c, t, job_ref, cost)
+            wallet.reserve_production(c, t, job_ref, cost)
 
         try:
             result = print_material.generate_material(
                 t, spec, payload["params"], asset_path=asset_path, qr_asset_path=qr_asset_path, material_id=mid
             )
             with db(True) as c:
-                wallet.finish(c, t, job_ref, True)
-                if cost:
-                    c.execute(
-                        "UPDATE merchant SET credits=credits-? WHERE id=?", (cost, t)
-                    )
-                    c.execute(
-                        "INSERT INTO ledger(tenant,job,delta,note,created) VALUES(?,?,?,?,?)",
-                        (t, job_ref, -cost, f"线下制作物料 · {spec['name']}", now()),
-                    )
+                wallet.settle_production(c, t, job_ref, cost, f"线下制作物料 · {spec['name']}")
                 ts = now()
                 c.execute(
                     """INSERT INTO offline_material(

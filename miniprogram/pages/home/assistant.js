@@ -99,7 +99,6 @@ module.exports = {
     homeRole: "store_owner",
     homeRoleLabel: roleLabels.store_owner,
     homeNeedsOnboarding: false,
-    homeOnboardingDismissed: false,
     homeShowProfile: false,
     homeOnboardStep: 1,
     homeLargeText: false,
@@ -149,7 +148,7 @@ module.exports = {
       this.homePhotoVersion = (this.homePhotoVersion || 0) + 1;
       this.homeSummaryVersion = (this.homeSummaryVersion || 0) + 1;
       this.setData({ ...emptyDraft, ...industryList([]), homeShowProfile: false, homeNeedsOnboarding: false,
-        homeOnboardingDismissed: false, homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
+        homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
         businessTodos:null, homePending: null, homePendingState: "loading", legacyMoment: false });
     },
     startHomeVoiceController() {
@@ -243,7 +242,7 @@ module.exports = {
         const role = result.businessRole || "store_owner";
         const industry = result.industry || "";
         const presets = result.industryPresets || [];
-        const editing = this.data.homeShowProfile || (this.data.homeNeedsOnboarding && !this.data.homeOnboardingDismissed);
+        const editing = this.data.homeShowProfile;
         this.setData({
           homePending,
           businessTodos:result.businessTodos || null,
@@ -398,7 +397,7 @@ module.exports = {
       this.setData({ homeOnboardStep: 1 });
     },
     homeSkipOnboarding() {
-      this.setData({ homeOnboardingDismissed: true, homeShowProfile: false });
+      this.setData({ homeShowProfile: false });
     },
     homePickRole(e) {
       const role = e.currentTarget.dataset.id || "store_owner";

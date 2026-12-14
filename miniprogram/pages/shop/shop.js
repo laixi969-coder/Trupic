@@ -23,6 +23,7 @@ Page({
         canPay: shop.canPay,
         account: state.login || "",
         credits: state.credits,
+        unlimitedCredits: !!state.unlimitedCredits,
         error: "",
       });
     } catch (e) {

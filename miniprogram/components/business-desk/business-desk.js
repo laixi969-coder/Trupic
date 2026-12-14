@@ -68,7 +68,11 @@ Component({
           todayCount: board.todayCount,
           dueCount: board.dueCount,
         });
-        if (idea) this.begin(idea);
+        if (idea?.id) {
+          const current = board.items.concat(board.recent).find(row => row.id === idea.id);
+          if (current) this.begin(current);
+          else this.setData({ error: "这条待办已移除，请从列表重新选择。" });
+        } else if (idea) this.begin(idea);
       } catch (e) {
         if (!this.closed) this.setData({ error: e.message || "同步失败，请重试。" });
       } finally {
@@ -85,7 +89,7 @@ Component({
     },
     idea(e) {
       this.setData({ open: true });
-      return this.load(null, e.currentTarget.dataset.item);
+      return this.load(null, e.currentTarget.dataset.item || {});
     },
     begin(item) {
       const board = this.data.board;
@@ -101,10 +105,13 @@ Component({
         ...item,
       };
       const [day = "", time = "09:00"] = draft.due.split("T");
-      this.setData({ draft, day, time, error: "", notice: "" });
+      this.setData({ draft, day, time, extra: !!draft.id, error: "", notice: "" });
     },
     edit(e) {
       this.begin(e.currentTarget.dataset.item || {});
+    },
+    moreFields() {
+      this.setData({ extra: !this.data.extra });
     },
     input(e) {
       const key = e.currentTarget.dataset.key;

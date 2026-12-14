@@ -35,7 +35,7 @@
     </block>
     <view wx:if="{{planError}}" class="error" aria-live="polite">{{planError}}</view>
     <button class="primary spaced" bindtap="go" disabled="{{busy || clipBusy || styleBusy || planning || !plan || !plan.ready}}">{{mode==='video'?'开始制作视频':'生成候选文案'}}{{plan && plan.ready?' · '+plan.cost+' 积分':''}}</button>
-    <view class="sub">每项成功交付后结算，失败自动退回积分。</view>
+    <view class="sub">{{unlimitedCredits?'制作积分不限量，确认后只记用量。':'每项成功交付后结算，失败自动退回积分。'}}</view>
   </view>
   <button class="link" bindtap="history">我的作品与制作进度 ›</button>
 </view>

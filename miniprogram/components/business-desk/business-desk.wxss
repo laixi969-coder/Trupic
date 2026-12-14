@@ -34,10 +34,12 @@ button::after {
   gap: 8rpx;
   flex-wrap: wrap;
 }
+.desk-head { display: flex; flex-wrap: wrap; align-items: center; }
+.add { color: #305f58; padding-inline: 16rpx; }
 .heading {
   font-weight: 600;
-  padding: 18rpx 24rpx;
-  width: 100%;
+  padding: 18rpx 20rpx;
+  flex: 1;
 }
 .row {
   display: block;

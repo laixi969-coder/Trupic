@@ -136,16 +136,17 @@ def register(app, services):
 
     @app.get("/api/admin/merchants")
     def merchants():
-        services["require_admin"]()
+        group = services["require_admin"]()
         with db() as c:
             return jsonify(
                 [
                     dict(r)
                     for r in c.execute("""SELECT m.login,m.created,m.profile,
+                (? AND EXISTS(SELECT 1 FROM admin_creator a WHERE a.tenant=m.id)) AS unlimitedCredits,
                 m.credits-COALESCE((SELECT SUM(h.amount) FROM credit_hold h JOIN job j ON j.id=h.job WHERE j.tenant=m.id),0) credits,
                 (SELECT COUNT(*) FROM job j WHERE j.tenant=m.id) tasks,
                 (SELECT COUNT(*) FROM purchase p WHERE p.tenant=m.id AND state='paid') orders,s.role FROM merchant m
-                LEFT JOIN staff_role s ON s.tenant=m.id WHERE m.login IS NOT NULL ORDER BY m.created DESC""")
+                LEFT JOIN staff_role s ON s.tenant=m.id WHERE m.login IS NOT NULL ORDER BY m.created DESC""", (group == "superuser",))
                 ]
             )
 
@@ -201,6 +202,8 @@ def register(app, services):
             group = v.get("role")
             if not merchant or group not in (*ROLES, ""):
                 raise ValueError("请选择注册账号和有效的管理员角色。")
+            if group and wallet.unlimited(c, merchant["id"]):
+                raise ValueError("请先解除超级管理员创作账号绑定，再分配员工角色。")
             c.execute("DELETE FROM staff_role WHERE tenant=?", (merchant["id"],))
             if group:
                 c.execute("INSERT INTO staff_role VALUES(?,?)", (merchant["id"], group))

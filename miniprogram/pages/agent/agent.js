@@ -46,6 +46,16 @@ function turns(chat, seriesPage = {}) {
           },
         };
       }
+      if (m.kind === "consult" && m.card) {
+        const c = m.card;
+        return {
+          ...m,
+          canRewrite: !c.practice && !c.businessAction?.internal && c.businessAction?.kind !== "stop" &&
+            (c.mode === "sales_coach" || c.mode === "knowledge"),
+          canConvert: !c.practice && !!c.convertActions?.length,
+          recalledText: (m.recalled || []).map((r) => r.name).join("、"),
+        };
+      }
       const kc = m.knowledgeCard;
       if (kc) {
         const pages = Array.isArray(kc.pages) && kc.pages.length ? kc.pages : null;
@@ -160,6 +170,8 @@ Page({
     largeText: false,
     expandedSeqs: {},
     openPosts: {},
+    replyTools: {},
+    planDays: {},
     openPairings: {},
     campaignSeq: null,
     campaignDraft: { discountCap: "", timeWindow: "", participationLimit: "每桌限 1 次", safetyConfirmed: false },
@@ -167,6 +179,8 @@ Page({
     campaignSelectedCount: 0,
     showMaterialBuilder: false,
     materialSpecs: [],
+    materialExtras: false,
+    materialSizeOpen: false,
     materialForm: { specKind: "x_stand", style: "editorial", title: "", subtitle: "", details: "", qrUrl: "", qrAsset: "" },
     materialQrHint: "",
     materialGuides: {},
@@ -197,7 +211,8 @@ Page({
         this.ref = null;
         this.workspace = home.workspace;
         this.previewRequests = new Set();
-        this.setData({ chat: null, turns: [], practiceDrafts: {}, asset: null, assetPhoto: "", shotClips: [], showShotClips: false, clipBusy: false, styleWorkspace: this.workspace, styleReference: null, styleBusy: false, blindBriefId: "", text: "", focusedTask: "", showHistory: false, previewFiles: {}, materialGuides: {} });
+        this.setData({ chat: null, turns: [], practiceDrafts: {}, replyTools: {}, openPosts: {},
+          materialSpecs: [], showMaterialBuilder: false, materialForm: { style: "editorial", title: "", subtitle: "", details: "" }, asset: null, assetPhoto: "", shotClips: [], showShotClips: false, clipBusy: false, styleWorkspace: this.workspace, styleReference: null, styleBusy: false, blindBriefId: "", text: "", focusedTask: "", showHistory: false, previewFiles: {}, materialGuides: {} });
       }
       const convs = home.conversations || [];
       this.setData({
@@ -211,6 +226,7 @@ Page({
         recommendations: home.recommendations || [],
         scenarios: home.scenarios || [],
         consultQuota: home.consultQuota || null,
+        creditGuide: home.creditGuide,
         knowledgeVisualCost: (home.creditGuide && home.creditGuide.knowledgeVisual) || 0,
       });
       const saved = wx.getStorageSync("trupic.agent." + this.workspace);
@@ -300,7 +316,7 @@ Page({
       candidate: (c.candidates || [])[0] || null,
     }, () => {
       if (showQuote && this.visible && this.data.workspaceReady) this._scrollToBottom();
-      if (last?.card?.practice && last.seq !== previous?.seq && this.visible && wx.pageScrollTo)
+      if (["consult", "content_plan", "material_quote"].includes(last?.kind) && last.seq !== previous?.seq && this.visible && wx.pageScrollTo)
         wx.pageScrollTo({ selector: "#turn-" + last.seq, duration: 200 });
     });
     wx.setStorageSync("trupic.agent." + this.workspace, c.id);
@@ -421,6 +437,19 @@ Page({
   },
   exitConsultMode() {
     this.setData({ consultMode: "" });
+  },
+  toggleReplyTools(e) {
+    const { seq, tool } = e.currentTarget.dataset;
+    const key = "s" + seq;
+    const next = this.data.replyTools[key] === tool ? "" : tool;
+    this.setData({ ["replyTools." + key]: next }, () => {
+      if (!next || !this.visible || !wx.createSelectorQuery || !wx.pageScrollTo) return;
+      const selector = "#reply-tools-" + seq;
+      wx.createSelectorQuery().select(selector).boundingClientRect((rect) => {
+        const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+        if (rect && rect.bottom > win.windowHeight - 96) wx.pageScrollTo({ selector, duration: 160 });
+      }).exec();
+    });
   },
   togglePost(e) {
     const seq = e.currentTarget.dataset.seq;
@@ -673,25 +702,52 @@ Page({
   // --- V5.3 Offline Material Builder + Preview + WeChat Share PDF to Print Shop ---
   openMaterialBuilder(specKind = "x_stand") {
     return this.act(async (valid) => {
-      let specs = this.data.materialSpecs;
-      if (!specs.length) {
-        const res = await api.request("agent/materials/specs");
-        specs = res.specs || [];
-      }
+      const res = await api.request("agent/materials/specs");
       if (!valid()) return;
-      this.setData({
-        materialSpecs: specs,
-        showMaterialBuilder: true,
-        materialQrHint: "",
-        "materialForm.specKind": specKind || "x_stand",
-      });
+      const specs = res.specs || [];
+      const places = (this.data.scenarios.find(s => s.id === "material")?.placements || [])
+        .filter(p => p.kinds.some(k => specs.some(s => s.kind === k)))
+        .map(p => ({ ...p, title: p.label + " · " + p.desc }));
+      if (!specs.length) throw new Error("暂无可用物料，请稍后再试。");
+      this.setData({ materialSpecs: specs, materialPlaces: places, showMaterialBuilder: true,
+        materialExtras: false, materialQrHint: "" });
+      this.selectMaterial(specKind);
+      if (wx.pageScrollTo) wx.pageScrollTo({ selector: "#material-builder", duration: 180 });
     });
   },
   closeMaterialBuilder() {
     this.setData({ showMaterialBuilder: false });
   },
+  selectMaterial(kind) {
+    const { materialPlaces, materialSpecs } = this.data;
+    const spec = materialSpecs.find(s => s.kind === kind) || materialSpecs[0];
+    const index = materialPlaces.findIndex(p => p.kinds.includes(spec.kind));
+    const place = materialPlaces[index];
+    const cm = mm => mm >= 1000 ? mm / 1000 + "米" : mm / 10 + "厘米";
+    this.setData({
+      materialIndex: index,
+      materialChoices: materialSpecs.filter(s => !place || place.kinds.includes(s.kind))
+        .map(s => ({kind: s.kind, label: s.name.replace(/\s*\d+\s*[×x]\s*\d+\s*mm$/i, "")})),
+      materialCost: spec.creditCost,
+      materialSizeOpen: false,
+      materialSize: "宽 " + cm(spec.widthMm) + " × 高 " + cm(spec.heightMm),
+      "materialForm.specKind": spec.kind,
+      "materialForm.widthMm": spec.widthMm,
+      "materialForm.heightMm": spec.heightMm,
+    });
+  },
+  pickMaterialPlace(e) {
+    const place = this.data.materialPlaces[Number(e.detail.value)];
+    if (place) this.selectMaterial(place.specKind);
+  },
   pickMaterialSpec(e) {
-    this.setData({ "materialForm.specKind": e.currentTarget.dataset.kind || "x_stand" });
+    this.selectMaterial(e.currentTarget.dataset.kind);
+  },
+  toggleMaterialExtras() {
+    this.setData({ materialExtras: !this.data.materialExtras });
+  },
+  toggleMaterialSize() {
+    this.setData({ materialSizeOpen: !this.data.materialSizeOpen });
   },
   pickMaterialStyle(e) {
     this.setData({ "materialForm.style": e.currentTarget.dataset.style || "editorial" });
@@ -699,6 +755,10 @@ Page({
   materialInput(e) {
     const k = e.currentTarget.dataset.key;
     this.setData({ ["materialForm." + k]: e.detail.value });
+    if (k === "widthMm" || k === "heightMm") {
+      const { widthMm, heightMm } = this.data.materialForm;
+      this.setData({ materialSize: "宽 " + (widthMm || "—") + " × 高 " + (heightMm || "—") + " 毫米" });
+    }
   },
   uploadMaterialQr() {
     wx.chooseMedia({
@@ -727,12 +787,14 @@ Page({
     return this.act(async (valid) => {
       const res = await api.request("agent/materials/quote", "POST", {
         specKind: f.specKind,
+        widthMm: Number(f.widthMm),
+        heightMm: Number(f.heightMm),
         style: f.style,
         title: f.title.trim(),
         subtitle: (f.subtitle || "").trim(),
         details: (f.details || "").trim(),
-        qrUrl: (f.qrUrl || "").trim(),
-        qrAsset: f.qrAsset || "",
+        qrUrl: f.specKind === "floor_sticker" ? "" : (f.qrUrl || "").trim(),
+        qrAsset: f.specKind === "floor_sticker" ? "" : f.qrAsset || "",
         openChat: true,
         conversation: this.data.chat?.id || null,
       });
@@ -809,6 +871,16 @@ Page({
       if (!valid()) return;
       if (res.conversation) this.display(res.conversation);
       if (res.consultQuota) this.setData({ consultQuota: res.consultQuota });
+    });
+  },
+  togglePlanDay(e) {
+    const { seq, index } = e.currentTarget.dataset;
+    const key = "s" + seq;
+    const current = this.data.planDays[key] ?? 0;
+    const next = current === index ? -1 : index;
+    this.setData({ ["planDays." + key]: next }, () => {
+      if (next >= 0 && this.visible && wx.pageScrollTo)
+        wx.pageScrollTo({ selector: "#day-" + seq + "-" + index, duration: 160 });
     });
   },
   planAction(e) {
@@ -917,7 +989,7 @@ Page({
   },
   openMaterialFromMenu() {
     this.setData({ plusMenuOpen: false });
-    return this.openMaterialBuilder && this.openMaterialBuilder("standee");
+    return this.openMaterialBuilder("x_stand");
   },
   toggleHistoryWorkFilter(e) {
     const onlyWork = e.currentTarget.dataset.only === "1";

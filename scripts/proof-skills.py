@@ -1,4 +1,4 @@
-"""Render all nine local workflows with one fictional product; no model calls.
+"""Render all local bundle workflows with one fictional product; no model calls.
 
 Run: .venv/bin/python scripts/proof-skills.py --out .trupic/skill-proof/final
 The isolated database, source illustrations, gallery and downloads stay in --out.
@@ -27,7 +27,7 @@ OUT = args.out.resolve()
 OUT.mkdir(parents=True, exist_ok=True)
 os.environ["TRUPIC_DATA"] = str(OUT / "workspace")
 os.environ["TRUPIC_CUTOUT"] = "/missing-proof-do-not-use-network"
-from server import app as studio
+from server import app as studio, wallet
 from server.skill_catalog import SKILLS
 from server.typography import Typesetter, SANS
 
@@ -127,11 +127,7 @@ client.get("/api/state")
 with client.session_transaction() as session:
     tenant = session["tenant"]
 with studio.db(True) as c:
-    c.execute("UPDATE merchant SET credits=500 WHERE id=?", (tenant,))
-    c.execute(
-        "INSERT INTO ledger(tenant,delta,note,created)VALUES(?,?,?,?)",
-        (tenant, 380, "隔离演示验收额度", studio.now()),
-    )
+    wallet.grant(c, tenant, "隔离演示验收额度", "skill-proof", 380)
 
 
 def fixture_options(spec, tenant, previous=()):
@@ -302,6 +298,8 @@ for index, (label, path) in enumerate(tiles):
     sheet.paste(tile.convert("RGB"), (x + 10, y + 40))
     draw.text((x + 10, y + 8), label, font=font, fill="#203429")
 sheet.save(OUT / "总览.jpg", quality=93)
+kinds = [item["kind"] for row in records for item in row["pack"]["items"]]
+videos = kinds.count("video")
 sections = []
 for row in records:
     cards = []
@@ -319,7 +317,7 @@ for row in records:
         f'<section><h2>{row["name"]} <a href="{row["skill"]}/素材包.zip" download>下载素材包</a></h2><div>{"".join(cards)}</div></section>'
     )
 (OUT / "index.html").write_text(
-    """<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>春山抹茶 · 9 类技能实测</title><style>body{margin:0;background:#f4f1e9;color:#203429;font:16px system-ui;padding:4vw}h1{font-size:36px}h2{margin-top:50px}h2 a{font-size:15px;margin-left:20px}a{color:#315744}section>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px}figure{margin:0;background:white;padding:12px;border-radius:12px}img,video{width:100%;height:340px;object-fit:contain;background:repeating-conic-gradient(#eee 0% 25%,white 0% 50%) 0/20px 20px}figcaption{padding:16px 0 4px}p{max-width:850px;line-height:1.8}</style><h1>春山抹茶 · 创作技能实测</h1><p>同一款演示商品，9 类流程，25 张图片和 2 条视频。包装三视图为本地绘制的测试插画，商品信息、价格及活动日期均为演示数据。点击图片查看原尺寸；视频可直接播放。</p><p><a href="全部成品.zip" download>下载全部成品 ZIP</a> · <a href="总览.jpg">查看总览</a></p>"""
+    f"""<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>春山抹茶 · {len(records)} 类技能实测</title><style>body{{margin:0;background:#f4f1e9;color:#203429;font:16px system-ui;padding:4vw}}h1{{font-size:36px}}h2{{margin-top:50px}}h2 a{{font-size:15px;margin-left:20px}}a{{color:#315744}}section>div{{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px}}figure{{margin:0;background:white;padding:12px;border-radius:12px}}img,video{{width:100%;height:340px;object-fit:contain;background:repeating-conic-gradient(#eee 0% 25%,white 0% 50%) 0/20px 20px}}figcaption{{padding:16px 0 4px}}p{{max-width:850px;line-height:1.8}}</style><h1>春山抹茶 · 创作技能实测</h1><p>同一款演示商品，{len(records)} 类流程，{len(kinds) - videos} 张图片和 {videos} 条视频。包装三视图为本地绘制的测试插画，商品信息、价格及活动日期均为演示数据。点击图片查看原尺寸；视频可直接播放。</p><p><a href="全部成品.zip" download>下载全部成品 ZIP</a> · <a href="总览.jpg">查看总览</a></p>"""
     + "".join(sections)
 )
 with zipfile.ZipFile(OUT / "全部成品.zip", "w", zipfile.ZIP_DEFLATED) as archive:

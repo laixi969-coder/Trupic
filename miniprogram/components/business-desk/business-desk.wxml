@@ -1,17 +1,20 @@
 <view class="desk" wx:if="{{summary}}">
-  <button class="heading" bindtap="toggle" disabled="{{saving}}">
-    <text>经营待办</text><text class="sub">{{summary.todayCount?'今天 '+summary.todayCount+' 件 · 到期 '+summary.dueCount:'记一件事'}} {{open?'⌃':'⌄'}}</text>
-  </button>
-  <block wx:if="{{!open && (!action || action.kind==='todo')}}">
-    <button class="row" wx:for="{{summary.top}}" wx:key="id" bindtap="toggle">
-      <view class="sub">{{item.due <= summary.clock ? '已到期 · ' : ''}}{{item.due}} · {{item.stage}} · {{item.status}}</view>{{item.title}}
+  <view class="desk-head">
+    <button class="heading" bindtap="toggle" disabled="{{saving}}" aria-expanded="{{open}}">
+      <text>经营待办</text><text class="sub">{{summary.todayCount?'今天 '+summary.todayCount+' 件'+(summary.dueCount?' · 到期 '+summary.dueCount:''):''}} {{open?'⌃':'⌄'}}</text>
+    </button>
+    <button wx:if="{{!open && !draft}}" class="add" bindtap="idea" disabled="{{saving}}">＋ 记一件事</button>
+  </view>
+  <block wx:if="{{!open && !draft && (!action || action.kind==='todo')}}">
+    <button class="row" wx:for="{{summary.top}}" wx:key="id" data-item="{{item}}" bindtap="idea" disabled="{{saving}}">
+      <view class="sub">{{item.due <= summary.clock ? '已到期 · ' : ''}}{{item.due}} · {{item.status}}</view>{{item.title}}
     </button>
   </block>
   <block wx:if="{{!draft && action}}">
     <button wx:for="{{action.drafts}}" wx:key="title" class="row" disabled="{{saving}}" data-item="{{item}}" bindtap="idea">＋ 记待办 · {{item.title}}</button>
   </block>
   <view wx:if="{{open}}" class="body">
-    <view class="sub">北京时间 · 仅在助理内提醒，使用代号即可。不会代发消息。</view>
+    <view class="sub">按北京时间提醒，不会联系顾客。请用代号。</view>
     <block wx:if="{{board && !draft}}">
       <view class="tools">
         <button bindtap="edit">＋ 新增待办</button>
@@ -30,10 +33,13 @@
         <picker mode="date" value="{{day}}" data-key="day" bindchange="input"><view>{{day || '选日期'}} ▾</view></picker>
         <picker mode="time" value="{{time}}" data-key="time" bindchange="input"><view>{{time}} ▾</view></picker>
       </view>
+      <button wx:if="{{!draft.id}}" class="add" aria-expanded="{{extra}}" bindtap="moreFields">{{extra?'收起跟进信息 ⌃':'补充跟进信息（选填）⌄'}}</button>
+      <block wx:if="{{extra}}">
       <picker range="{{board.stages}}" data-key="stage" data-list="stages" bindchange="input"><view>阶段　{{draft.stage}} ▾</view></picker>
       <picker range="{{board.contacts}}" data-key="contact" data-list="contacts" bindchange="input"><view>联系意愿　{{draft.contact}} ▾</view></picker>
       <picker range="{{board.statuses}}" data-key="status" data-list="statuses" bindchange="input"><view>进度　{{draft.status}} ▾</view></picker>
       <input aria-label="处理结果" maxlength="150" value="{{draft.outcome}}" placeholder="可选，记录处理结果" data-key="outcome" bindinput="input"/>
+      </block>
       <view class="sub" wx:if="{{draft.contact==='拒绝联系'}}">保存后结束此待办，停止提醒。</view>
       <view class="tools">
         <button class="save" bindtap="save" disabled="{{saving || !draft.title || !draft.due}}">确认保存</button>

@@ -1391,36 +1391,21 @@
 }
 
 .mp-scenario-strip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-  padding-right: 18px;
-  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 22px), transparent 100%);
-  mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 22px), transparent 100%);
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
 }
-
-.mp-scenario-strip::-webkit-scrollbar {
-  display: none;
-}
-
 .mp-scenario-pill {
   min-height: 44px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 8px;
+  padding: 6px 1px;
   border-radius: 11px;
-  background: #ffffff;
+  background: #fff;
   border: 1px solid rgba(20, 22, 28, 0.09);
   color: #141518;
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 540;
-  white-space: nowrap;
 }
+.mp-scenario-pill .scenario-full { display: none; }
 
 .mp-scenario-pill.active {
   background: #141518;
@@ -2127,5 +2112,5 @@
 }
 
 .mp-phone.mp-large-text .mp-scenario-pill {
-  font-size: 13.5px;
+  font-size: 16px;
 }

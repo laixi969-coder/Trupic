@@ -111,9 +111,13 @@ def read_admin_email():
 
 
 ADMIN_EMAIL = read_admin_email()
+ADMIN_CREATOR_KEY = hashlib.sha256(ADMIN_EMAIL.encode()).hexdigest()
 init()
 with db(True) as c:
     c.execute("CREATE TABLE IF NOT EXISTS admin_auth (id INTEGER PRIMARY KEY CHECK(id=1), password_hash TEXT NOT NULL)")
+    # A different configured administrator must choose their own creator account.
+    if c.execute("DELETE FROM admin_creator WHERE owner_key<>?", (ADMIN_CREATOR_KEY,)).rowcount:
+        audit(c, "system", "管理员身份变更，解除创作账号绑定", "")
 pool = ProductionQueue(int(os.getenv("TRUPIC_JOB_WORKERS", "2")))
 # Jobs being produced by this process. A running job outside this set has lost its worker.
 ACTIVE = set()
@@ -465,6 +469,7 @@ def state():
         wallet.expire(c,t)
         # Grant a withheld trial as soon as the daily quota allows, before the balance is read.
         trial_ok = grant_trial(c, t, client_source())
+        unlimited = wallet.unlimited(c, t)
         m = c.execute("SELECT * FROM merchant WHERE id=?", (t,)).fetchone()
         prof = json.loads(m["profile"])
         works = [
@@ -514,8 +519,9 @@ def state():
             superuser=False,
             admin=False,
             credits=pricing.available(c, t),
+            unlimitedCredits=unlimited,
             # Shown only when the daily network quota actually withheld the trial.
-            trialNote="" if trial_ok else TRIAL_NOTE,
+            trialNote="" if trial_ok or unlimited else TRIAL_NOTE,
             works=works,
             assets=assets,
             cases=CASES,
@@ -657,6 +663,41 @@ def staff_login():
         session["admin"] = admin_token(credential)
     return jsonify(authenticated=True, role=role, superuser=role == "superuser",
                    adminEmailRequired=bool(ADMIN_EMAIL))
+
+
+@app.post("/api/admin/creator")
+def admin_creator():
+    values = body()
+    login = string(values.get("login"), 64).lower()
+    bind = values.get("bind")
+    with db(True) as c:
+        if not is_admin(c):
+            abort(403, description="仅超级管理员可设置自己的创作账号。")
+        if not login or type(bind) is not bool:
+            raise ValueError("请选择已注册的商家账号。")
+        merchant = c.execute("SELECT id,password FROM merchant WHERE login=?", (login,)).fetchone()
+        if not merchant:
+            raise ValueError("找不到这个商家账号。")
+        tenant = merchant["id"]
+        if bind:
+            key = (client_source(), "creator", login)
+            check_signin(key)
+            if not merchant["password"] or not check_password_hash(merchant["password"], string(values.get("password"), 160)):
+                fail_signin(key)
+                abort(403, description="商家账号密码不正确。")
+            SIGNIN_FAILURES.pop(key, None)
+            if c.execute("SELECT 1 FROM staff_role WHERE tenant=?", (tenant,)).fetchone():
+                raise ValueError("员工账号不能绑定为超级管理员的创作账号。")
+            current = c.execute("SELECT tenant FROM admin_creator").fetchone()
+            if current:
+                if current["tenant"] == tenant:
+                    return jsonify(ok=True)
+                raise ValueError("请先解除原创作账号的绑定。")
+            c.execute("INSERT INTO admin_creator(id,tenant,owner_key) VALUES(1,?,?)", (tenant, ADMIN_CREATOR_KEY))
+        elif not c.execute("DELETE FROM admin_creator WHERE tenant=?", (tenant,)).rowcount:
+            raise ValueError("绑定已变更，请刷新。")
+        audit(c, "superadmin", "绑定不限量创作账号" if bind else "解除不限量创作账号", tenant)
+    return jsonify(ok=True)
 
 
 @app.post("/api/admin/logout")
@@ -972,7 +1013,7 @@ def preview():
 def enough(c, t, cost):
     commerce.issue_due(c,t)
     wallet.expire(c,t)
-    if pricing.available(c, t) < cost:
+    if not wallet.unlimited(c, t) and pricing.available(c, t) < cost:
         raise ValueError("可用积分不足。")
 
 
@@ -1125,7 +1166,7 @@ def enqueue(t, v, work=None, *, moment=False, agent_reserve=None):
             "INSERT INTO job(surface,id,tenant,request_key,spec,state,cost,work,version,error,created) VALUES(current_surface(),?,?,?,?,?,?,?,?,?,?)",
             (id, t, key, dump(s), "queued", cost, work, nxt, None, now()),
         )
-        wallet.reserve(c,t,id,cost)
+        wallet.reserve_production(c,t,id,cost)
     pool.submit(produce, id)
     return dict(id=id, state="queued", work=work)
 
@@ -1908,15 +1949,7 @@ def finish_version(j, s, cp, checks, dest):
         c.execute("UPDATE work SET current=? WHERE id=?", (n, work))
         if n == 1 and s["kind"] != "copy":
             growth.milestone(c,t,"generate",id)
-        wallet.finish(c,t,id,True)
-        if j["cost"]:
-            c.execute(
-                "UPDATE merchant SET credits=credits-? WHERE id=?", (j["cost"], t)
-            )
-            c.execute(
-                "INSERT INTO ledger(tenant,job,delta,note,created)VALUES(?,?,?,?,?)",
-                (t, id, -j["cost"], LABEL[s["kind"]] + " · " + cp["title"], now()),
-            )
+        wallet.settle_production(c, t, id, j["cost"], LABEL[s["kind"]] + " · " + cp["title"])
         c.execute(
             "UPDATE job SET state='complete',error=NULL,stage=NULL,copy_checkpoint=NULL WHERE id=?",
             (id,),
@@ -1948,7 +1981,7 @@ def retry(id):
             ).fetchone():
                 raise ValueError("另一版本正在生成，请稍后再试。")
             enough(c, t, j["cost"])
-            wallet.reserve(c,t,id,j["cost"])
+            wallet.reserve_production(c,t,id,j["cost"])
             spec = json.loads(j["spec"])
             if rid := spec["plan"].get("creationRun"):
                 group = owner(c,"creative_run",rid,t)

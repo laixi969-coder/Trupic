@@ -96,7 +96,7 @@ Page({
         api.request("agent").catch(() => null),
       ]);
       const posterCost = agentHome?.creditGuide?.poster || 0;
-      const posterApprox = posterCost > 0 ? Math.floor((state.credits || 0) / posterCost) : null;
+      const posterApprox = !state.unlimitedCredits && posterCost > 0 ? Math.floor((state.credits || 0) / posterCost) : null;
       this.setData({
         works: state.works.map((w) => ({ ...w, label: labels[w.kind] })),
         runs: runs.map((run) => ({
@@ -106,6 +106,7 @@ Page({
         jobs: state.jobs,
         profile: state.profile,
         credits: state.credits,
+        unlimitedCredits: !!state.unlimitedCredits,
         posterApprox,
         dailyReminder: !!agentHome?.reminders?.dailyReminder,
         subscribeTemplateIds: agentHome?.reminders?.subscribeTemplateIds || [],

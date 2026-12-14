@@ -231,6 +231,14 @@ app.start()
   const kTurn = agent.data.turns.find((x) => x.kind === "consult" && x.card.mode === "knowledge");
   assert.ok(kTurn, "knowledge consult card returned");
   assert.ok(kTurn.card.socialPost.length > 0 && kTurn.card.socialPost.length <= 68, kTurn.card.socialPost);
+  assert.ok(kTurn.canRewrite && kTurn.canConvert);
+  assert.equal(agent.data.replyTools["s" + kTurn.seq], undefined);
+  agent.toggleReplyTools(click({seq:kTurn.seq, tool:"convert"}));
+  assert.equal(agent.data.replyTools["s" + kTurn.seq], "convert");
+  agent.toggleReplyTools(click({seq:kTurn.seq, tool:"rewrite"}));
+  assert.equal(agent.data.replyTools["s" + kTurn.seq], "rewrite");
+  agent.toggleReplyTools(click({seq:kTurn.seq, tool:"rewrite"}));
+  assert.equal(agent.data.replyTools["s" + kTurn.seq], "");
   agent.togglePost(click({ seq: kTurn.seq }));
   assert.equal(agent.data.openPosts[kTurn.seq], true);
   await agent.copy(click({ seq:kTurn.seq, text: kTurn.card.socialPost, kind: "knowledge" }));
@@ -522,6 +530,12 @@ app.start()
   for (const m of readFileSync(deskPath+".wxml","utf8").matchAll(/bind(?:tap|input|change)="(\w+)"/g)) {
     assert.equal(typeof desk[m[1]],"function",m[1]);
   }
+  await desk.idea(click({}));
+  assert.equal(desk.data.draft.title, "");
+  assert.equal(desk.data.extra, false);
+  desk.moreFields();
+  assert.equal(desk.data.extra, true);
+  await desk.cancel();
   await desk.idea(click({item:draft}));
   assert.equal(desk.data.draft.title,draft.title);
   assert.equal(desk.data.rows.length,0);
@@ -531,7 +545,14 @@ app.start()
   await desk.save();
   assert.equal(desk.data.error,"");
   assert.equal(agent.data.businessTodos.dueCount,1);
-  desk.edit(click({item:desk.data.rows[0]}));
+  const firstTodo = desk.data.rows[0];
+  desk.edit(click({item:firstTodo}));
+  assert.equal(desk.data.draft.id, firstTodo.id);
+  await desk.cancel();
+  desk.toggle();
+  await desk.idea(click({item:firstTodo}));
+  assert.equal(desk.data.draft.id, firstTodo.id);
+  assert.equal(desk.data.extra, true);
   input("status",2,"statuses");
   input("outcome","已发报价");
   await desk.save();
@@ -599,6 +620,21 @@ app.start()
   assert.equal(checked.report.text, existing);
   assert.equal((await api.request("agent")).consultQuota.used, used+2);
 
+  await agent.generatePlan(7);
+  const planTurn = agent.data.turns.at(-1);
+  const plan = planTurn.plan;
+  assert.equal(plan.items.length, 7);
+  agent.togglePlanDay(click({seq:planTurn.seq, index:2}));
+  assert.equal(agent.data.planDays["s"+planTurn.seq], 2);
+  await agent.planAction(click({planId:plan.id,index:2,action:"replace"}));
+  const updatedTitle = agent.data.turns.at(-1).plan.items[2].title;
+  assert.notEqual(updatedTitle, plan.items[2].title);
+  await agent.planAction(click({planId:plan.id,index:3,action:"skip"}));
+  const savedPlan = agent.data.turns.at(-1).plan;
+  assert.equal(savedPlan.items[2].title, updatedTitle);
+  assert.equal(savedPlan.items[3].status, "skipped");
+  assert.equal(savedPlan.items[0].title, plan.items[0].title);
+  assert.equal((await api.request("agent")).consultQuota.used, used+3);
   assert.equal((await api.request("state")).credits, balance-4);
   agent.onHide();
 

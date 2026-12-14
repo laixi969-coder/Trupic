@@ -136,7 +136,6 @@ export default function PersonalAgent({
     [chat, setChat] = useState(null);
   const [consultMode, setConsultMode] = useState("");
   const [refreshOffset, setRefreshOffset] = useState(0);
-  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [editingQuickProfile, setEditingQuickProfile] = useState(false);
   const [activeScenario, setActiveScenario] = useState("");
   const [cameraMenuOpen, setCameraMenuOpen] = useState(false);
@@ -204,7 +203,6 @@ export default function PersonalAgent({
       return false;
     }
   });
-  const [livePlans, setLivePlans] = useState({});
   const [materialSpecs, setMaterialSpecs] = useState([]);
   const [writing, setWriting] = useState({}),
     [writingErrors, setWritingErrors] = useState({});
@@ -520,7 +518,7 @@ export default function PersonalAgent({
       reset();
       display(answer);
       await syncHome();
-      scroll();
+      if (!["consult", "content_plan", "material_quote"].includes(answer.messages.at(-1)?.kind)) scroll();
       const latest = answer.tasks.at(-1);
       if (
         (latest?.status === "waiting_copy" ||
@@ -556,7 +554,6 @@ export default function PersonalAgent({
         weekStrip: res.weekStrip || h.weekStrip,
         consultQuota: res.consultQuota,
       }));
-      setOnboardingDismissed(true);
       setEditingQuickProfile(false);
       await refresh();
       tip?.("已更新你的行业与今日推荐");
@@ -608,7 +605,6 @@ export default function PersonalAgent({
       display(res.conversation);
       setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
       await syncHome();
-      scroll();
     });
   }
   async function handleScreenshotReply(e, photoKind = "", details = "") {
@@ -635,7 +631,6 @@ export default function PersonalAgent({
       if (res.consultQuota) setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
       await refresh();
       await syncHome();
-      scroll();
     });
   }
   async function uploadMaterialQr(fileObj) {
@@ -709,11 +704,9 @@ export default function PersonalAgent({
       });
       if (!live.current) return;
       setActiveScenario("");
-      setLivePlans((old) => ({ ...old, [res.plan.id]: res.plan }));
       if (res.conversation) display(res.conversation);
       setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
       await syncHome();
-      scroll();
     });
   }
   async function actPlanItem(planId, index, actionName, targetKind) {
@@ -729,8 +722,11 @@ export default function PersonalAgent({
         },
       );
       if (!live.current) return;
-      if (res.plan) {
-        setLivePlans((old) => ({ ...old, [res.plan.id]: res.plan }));
+      if (res.plan && !res.conversation) {
+        setChat(current => current?.id === chat?.id && current ? {
+          ...current,
+          messages: current.messages.map(m => m.planId === planId ? { ...m, plan: res.plan } : m),
+        } : current);
       }
       if (res.conversation) {
         display(res.conversation);
@@ -794,7 +790,6 @@ export default function PersonalAgent({
       setPanel("");
       if (res.conversation) display(res.conversation);
       await syncHome();
-      scroll();
     });
   }
   async function produceMaterial(quoteData) {
@@ -975,6 +970,14 @@ export default function PersonalAgent({
   }
 
   const messages = chat?.messages || [];
+  const latestReply = messages.at(-1);
+  useEffect(() => {
+    if (!["consult", "content_plan", "material_quote"].includes(latestReply?.kind)) return;
+    const frame = requestAnimationFrame(() => {
+      end.current?.previousElementSibling?.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [latestReply?.seq, latestReply?.kind]);
   const latestCard = new Map(
     messages.filter((m) => m.kind === "task").map((m) => [m.task, m.seq]),
   );
@@ -1141,7 +1144,7 @@ export default function PersonalAgent({
         {!cameraMenuOpen && !plusMenuOpen && selectedScenario?.action === "content_plan" && (
           <div className="da-quick-panel pa-dock-tray">
             <div className="da-quick-head">
-              <span>选题天数 · 免费</span>
+              <span>选几天的内容？共用 1 次咨询</span>
               <button
                 type="button"
                 className="pa-tray-close"
@@ -1239,6 +1242,7 @@ export default function PersonalAgent({
             return (
               <button
                 key={sc.id}
+                aria-pressed={activeScenario === sc.id}
                 type="button"
                 className={"pa-scenario-pill" + (isActive ? " active" : "")}
                 disabled={!!busy || !ready}
@@ -1257,7 +1261,7 @@ export default function PersonalAgent({
                 }}
               >
                 <Icon size={14} />
-                <span>{sc.label}</span>
+                <span className="scenario-full">{sc.label}</span><span className="scenario-short">{sc.shortLabel || sc.label}</span>
               </button>
             );
           })}
@@ -1413,7 +1417,7 @@ export default function PersonalAgent({
                       : task
                         ? "想改哪里？比如「把19元改为29元」"
                         : showWelcome
-                          ? "发消息或说说你的需求…"
+                          ? "说说你的需求…"
                           : "继续告诉助理，或说「记住：…」"
               }
               value={input}
@@ -1427,7 +1431,7 @@ export default function PersonalAgent({
                 if (options.topicId) change({ topicId: "", source: "对话创作" });
               }}
               onKeyDown={(e) => {
-                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                if (!e.nativeEvent.isComposing && e.keyCode !== 229 && (e.metaKey || e.ctrlKey) && e.key === "Enter") {
                   e.preventDefault();
                   submitComposer();
                 }
@@ -1836,8 +1840,8 @@ export default function PersonalAgent({
               <span>
                 <b>{data.profile.name || "我的小店"}</b>
                 <small>
-                  {data.credits} 积分
-                  {home.creditGuide?.poster > 0
+                  {data.unlimitedCredits ? "制作积分不限量" : data.credits + " 积分"}
+                  {!data.unlimitedCredits && home.creditGuide?.poster > 0
                     ? ` ≈${Math.floor((data.credits || 0) / home.creditGuide.poster)}张图`
                     : ""}
                 </small>
@@ -1962,7 +1966,7 @@ export default function PersonalAgent({
           <div className="pa-topbar-right">
             {home.consultQuota && (
               <span className="da-quota-badge desktop-only">
-                免费 <b>{home.consultQuota.remaining}</b> 次
+                咨询剩余 <b>{home.consultQuota.remaining}</b> 次
               </span>
             )}
             {canRecord && (
@@ -2008,18 +2012,18 @@ export default function PersonalAgent({
                     type="button"
                     className="da-identity-pill"
                     disabled={!!busy || !ready}
+                    aria-expanded={editingQuickProfile}
                     onClick={() => setEditingQuickProfile((v) => !v)}
                   >
                     <span>
-                      {home.industry ? home.industry : "选择行业"}
+                      {home.industry || "选择行业，推荐更贴合"}
                     </span>
                     {home.industry && <em>切换</em>}
                   </button>
                 </div>
               </div>
 
-              {((home.needsOnboarding && !onboardingDismissed) ||
-                editingQuickProfile) && (
+              {editingQuickProfile && (
                 <QuickOnboardingCard
                   industryPresets={home.industryPresets}
                   businessRoles={home.businessRoles}
@@ -2030,7 +2034,6 @@ export default function PersonalAgent({
                   onSubmit={saveQuickProfile}
                   onRecognizePhoto={recognizeOnboardingPhoto}
                   onSkip={() => {
-                    setOnboardingDismissed(true);
                     setEditingQuickProfile(false);
                   }}
                 />
@@ -2260,7 +2263,7 @@ export default function PersonalAgent({
                         </div>
                         <div className="pa-turn-body">
                           <ContentPlanCard
-                            plan={livePlans[m.planId] || m.plan}
+                            plan={m.plan}
                             busy={!!busy}
                             creditGuide={home.creditGuide}
                             onItemAction={actPlanItem}
@@ -2731,7 +2734,7 @@ export default function PersonalAgent({
       )}
 
       {panel === "material" && (
-        <Modal title="线下门店物料（直接发广告店印）" onClose={() => setPanel("")}>
+        <Modal title="做宣传物料" onClose={() => setPanel("")}>
           <MaterialBuilderForm
             specs={materialSpecs}
             placements={home.scenarios?.find((s) => s.id === "material")?.placements}

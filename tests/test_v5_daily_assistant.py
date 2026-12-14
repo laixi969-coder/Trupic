@@ -66,12 +66,21 @@ class DailyAssistantV51Tests(TestCase):
             self.assertFalse(any("普洱" in item["title"] for item in home["recommendations"]))
 
     def test_c01_zero_ai_cold_start_and_one_tap_puerh_consult(self):
+        from server import daily_assistant
+
         home0 = self.c.get("/api/agent").json
         self.assertTrue(home0["needsOnboarding"])
         self.assertEqual(len(home0["scenarios"]), 5)
+        self.assertEqual([s["shortLabel"] for s in home0["scenarios"]], ["发圈", "做科普", "回顾客", "做活动", "做物料"])
+        for role in ("store_owner", "staff_sales", "solo_advisor"):
+            scenarios = daily_assistant.build_scenarios({"businessRole": role})
+            self.assertEqual(len(set(s["shortLabel"] for s in scenarios)), 5)
+            self.assertEqual(scenarios[3]["shortLabel"], "找客户" if role == "solo_advisor" else "做活动")
+            self.assertTrue(all(len(s["shortLabel"]) <= 3 for s in scenarios))
         self.assertTrue(len(home0["recommendations"]) >= 2)
         for r in home0["recommendations"]:
             self.assertNotIn("本店主打", r["title"])
+            self.assertNotIn("我们家的东西", r.get("copyText", ""))
             self.assertTrue(r.get("preview"))
         sales_sc = next(s for s in home0["scenarios"] if s["id"] == "sales")
         self.assertTrue(len(sales_sc.get("picks", [])) >= 4)
@@ -299,6 +308,12 @@ class DailyAssistantV51Tests(TestCase):
         self.assertEqual(conv.json["plan"]["items"][2]["status"], "converted")
         self.assertEqual(len(conv.json["conversation"]["tasks"]), 1)
         self.assertEqual(conv.json["conversation"]["tasks"][0]["kind"], "copy")
+        history = self.c.get(f"/api/agent/conversations/{cid}").json["messages"]
+        saved = next(m["plan"] for m in history if m["kind"] == "content_plan")
+        self.assertEqual(saved["items"], conv.json["plan"]["items"])
+        self.assertEqual(saved["items"][0]["title"], rep.json["plan"]["items"][0]["title"])
+        self.assertEqual(saved["items"][1]["status"], "skipped")
+        self.assertEqual(saved["items"][2]["status"], "converted")
 
     def test_c12_implicit_preference_diversity_and_refresh_rotation(self):
         post(self.c, "agent/profile/quick", industry="茶叶 / 普洱", businessRole="store_owner")

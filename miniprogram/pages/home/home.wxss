@@ -929,6 +929,16 @@
   color: var(--ink);
 }
 
+.rec-preview {
+  display: block;
+  margin-top: 16rpx;
+  line-height: 1.65;
+  color: #393e45;
+  font-size: 30rpx;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.assistant-home.large-text .rec-preview { font-size: 35rpx; }
 .rec-lead-actions {
   display: flex;
   flex-wrap: wrap;
@@ -995,14 +1005,13 @@
   font-weight: 520;
   line-height: 1.42;
   color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .rec-sub-arrow {
   color: var(--muted);
-  font-size: 30rpx;
+  font-size: 24rpx;
   flex-shrink: 0;
 }
 
@@ -1420,21 +1429,25 @@
 }
 
 .scenario-strip-inner {
-  display: inline-flex;
-  align-items: center;
-  gap: 12rpx;
+  display: flex;
+  gap: 9rpx;
   padding: 2rpx 0;
 }
 
+.large-text .scenario-strip .scenario-pill-btn { font-size: 32rpx; }
 .scenario-pill-btn {
-  flex-shrink: 0;
+  flex: 1;
+  min-width: 0;
   margin: 0;
-  padding: 16rpx 16rpx;
+  padding: 16rpx 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 20rpx;
   background: #ffffff;
   border: 1px solid rgba(20, 22, 28, 0.09);
   color: #141518;
-  font-size: 25rpx;
+  font-size: 28rpx;
   font-weight: 540;
   line-height: 1.2;
   white-space: nowrap;

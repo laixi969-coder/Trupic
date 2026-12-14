@@ -14,7 +14,7 @@ or mutating active tasks:
 
 import json
 import re
-from . import commerce, context_memory, daily_assistant, model, pricing
+from . import commerce, context_memory, daily_assistant, model, pricing, wallet
 from .agent_store import run_status
 from .store import db, dump
 
@@ -142,6 +142,7 @@ def _gather_account_snapshot(c, tenant):
     return dict(
         login=login,
         credits=credits,
+        unlimitedCredits=wallet.unlimited(c, tenant),
         held=held,
         lots=lots,
         subscription=sub_info,
@@ -269,7 +270,8 @@ def _build_account_help(c, tenant, mode, question, packet):
     quota = snap["consultQuota"]
     guide = snap["creditGuide"]
 
-    facts = [f"当前可用积分：{credits} 积分"]
+    unlimited = snap["unlimitedCredits"]
+    facts = ["制作积分不限量" if unlimited else f"当前可用积分：{credits} 积分"]
     if held > 0:
         facts.append(f"制作中预占：{held} 积分")
     if sub:
@@ -278,6 +280,13 @@ def _build_account_help(c, tenant, mode, question, packet):
         facts.append(f"今日免费问答剩余：{quota.get('remaining', 0)}/{quota.get('limit', 0)} 次")
 
     actions = [{"type": "open_credits", "label": "打开套餐与积分"}]
+
+    if unlimited and mode not in ("invoice", "refund", "product"):
+        return dict(
+            category="account_help", badge="账户与帮助", title="制作积分不限量",
+            text="这个创作账号的制作积分不限量。确认时仍会显示原价，制作完成后只记用量，不扣余额。每日咨询次数另算。",
+            facts=facts, actions=actions, recalled=[],
+        ), None
 
     if mode == "invoice":
         title = "发票开具与订单查询"
@@ -311,7 +320,7 @@ def _build_account_help(c, tenant, mode, question, packet):
             )
             lines.append(f"您最近的订单记录：{recent}。")
         else:
-            lines.append(f"当前账号可用积分 {credits} 积分，暂无充值订单记录。")
+            lines.append("暂无充值订单记录。" if unlimited else f"当前账号可用积分 {credits} 积分，暂无充值订单记录。")
         fallback = "\n".join(lines)
         actions.append({"type": "open_works", "label": "查看作品与反馈入口"})
 

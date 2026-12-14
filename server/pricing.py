@@ -66,7 +66,8 @@ def quoted_cost(spec):
 def available(c, tenant):
     return c.execute(
         """SELECT credits - COALESCE((SELECT SUM(cost) FROM job
-        WHERE tenant=merchant.id AND state IN ('queued','running')),0)
+        WHERE tenant=merchant.id AND state IN ('queued','running')
+        AND NOT EXISTS (SELECT 1 FROM admin_production_hold a WHERE a.job=job.id AND a.tenant=job.tenant)),0)
         - COALESCE((SELECT SUM(h.amount) FROM credit_hold h JOIN credit_lot l ON l.id=h.lot
                     WHERE l.tenant=merchant.id AND h.job LIKE 'kcard:%'),0)
         FROM merchant WHERE id=?""",

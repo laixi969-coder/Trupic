@@ -99,6 +99,26 @@ class KnowledgeOrderTests(TestCase):
         self.render.assert_called_once()
         self.check_balance(4)
 
+    def test_unlimited_creator_keeps_confirmation_and_releases_failed_image(self):
+        account = dict(login=uuid.uuid4().hex, password="creator-test")
+        self.assertEqual(post(self.c, "account/register", **account).status_code, 200)
+        self.assertEqual(post(self.c, "admin/login", password=studio.ADMIN).status_code, 200)
+        self.assertEqual(post(self.c, "admin/creator", **account, bind=True).status_code, 200)
+        self.addCleanup(post, self.c, "admin/creator", login=account["login"], bind=False)
+        q = self.quote()
+        self.assertEqual(self.decide(q, confirmedCost=0).status_code, 409)
+        self.render.side_effect = ValueError("测试制作中断")
+        self.decide(q)
+        self.check_balance()
+        self.render.side_effect = None
+        with db() as c:
+            self.assertIsNone(c.execute("SELECT 1 FROM admin_production_hold WHERE tenant=?", (self.t,)).fetchone())
+        retry = self.decide(q, action="retry").json["conversation"]["messages"][-1]["quote"]
+        self.assertEqual(self.decide(retry).status_code, 200)
+        state = self.c.get("/api/state").json
+        self.assertEqual(state["credits"], self.balance)
+        self.assertEqual([r["delta"] for r in state["ledger"] if "不限量" in r["note"]], [0])
+
     def test_reprice_and_cancel_are_not_payment(self):
         q = self.quote()
         self.rates.return_value = {**self.rates.return_value, "poster": 7, "version": 2}

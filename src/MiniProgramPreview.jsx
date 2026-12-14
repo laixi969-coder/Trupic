@@ -181,10 +181,8 @@ export default function MiniProgramPreview({
       send(act.prompt, { action: "send" }, {});
     }
   }
-  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [activeScenario, setActiveScenario] = useState("");
   const [refreshOffset, setRefreshOffset] = useState(0);
-  const [livePlans, setLivePlans] = useState({});
   const [largeText, setLargeText] = useState(() => {
     try {
       return localStorage.getItem("trupic.largeText") === "1";
@@ -298,12 +296,12 @@ export default function MiniProgramPreview({
 
   const latestTurn = chat?.messages?.at(-1);
   useEffect(() => {
-    if (screen !== "chat" || !latestTurn?.card?.practice) return;
+    if (screen !== "chat" || tab !== "home" || !["consult", "content_plan", "material_quote"].includes(latestTurn?.kind)) return;
     const frame = requestAnimationFrame(() => {
       endRef.current?.previousElementSibling?.scrollIntoView({ block: "start" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [screen, latestTurn?.seq]);
+  }, [screen, tab, latestTurn?.seq, latestTurn?.kind]);
 
   const chatId = chat?.id;
   const hasRunning = (chat?.tasks || []).some((t) =>
@@ -394,7 +392,6 @@ export default function MiniProgramPreview({
         weekStrip: res.weekStrip || h.weekStrip,
         consultQuota: res.consultQuota,
       }));
-      setOnboardingDismissed(true);
       setShowProfileEdit(false);
       await refresh();
       tip?.("已更新行业与今日推荐");
@@ -598,7 +595,6 @@ export default function MiniProgramPreview({
         openChat: true,
         conversation: screen === "chat" ? chat?.id || null : null,
       });
-      if (res.plan) setLivePlans((old) => ({ ...old, [res.plan.id]: res.plan }));
       if (res.conversation) {
         setChat(res.conversation);
         setScreen("chat");
@@ -620,7 +616,12 @@ export default function MiniProgramPreview({
           conversation: chat?.id || null,
         },
       );
-      if (res.plan) setLivePlans((old) => ({ ...old, [res.plan.id]: res.plan }));
+      if (res.plan && !res.conversation) {
+        setChat(current => current?.id === chat?.id && current ? {
+          ...current,
+          messages: current.messages.map(m => m.planId === planId ? { ...m, plan: res.plan } : m),
+        } : current);
+      }
       if (res.conversation) setChat(res.conversation);
       await syncHome();
     });
@@ -713,9 +714,9 @@ export default function MiniProgramPreview({
       setShowShotClips(false);
       setRecipeDraft(null);
       await syncHome();
-      requestAnimationFrame(() =>
-        endRef.current?.scrollIntoView({ behavior: "smooth" }),
-      );
+      if (!["consult", "content_plan", "material_quote"].includes(reply.messages?.at(-1)?.kind)) {
+        requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: "smooth" }));
+      }
       const latest = reply.tasks?.at(-1);
       if (
         (latest?.status === "waiting_copy" ||
@@ -1144,7 +1145,7 @@ export default function MiniProgramPreview({
               </span>
               <span className="mp-drawer-profile-meta">
                 <b>{data.profile.name || "我的小店"}</b>
-                <small>{data.credits} 积分</small>
+                <small>{data.unlimitedCredits ? "制作积分不限量" : data.credits + " 积分"}</small>
               </span>
             </button>
             <div className="mp-drawer-utils">
@@ -1208,20 +1209,20 @@ export default function MiniProgramPreview({
                       <button
                         type="button"
                         className="mp-id-pill mp-id-chip"
+                        aria-expanded={showProfileEdit}
                         onClick={() => setShowProfileEdit((v) => !v)}
                       >
-                        <span>{home.industry ? home.industry : "选择行业"}</span>
+                        <span>{home.industry || "选择行业，推荐更贴合"}</span>
                         {home.industry && <em>换</em>}
                       </button>
                       {home.consultQuota && (
                         <span className="mp-quota-pill">
-                          免费 {home.consultQuota.remaining} 次
+                          咨询剩余 {home.consultQuota.remaining} 次
                         </span>
                       )}
                     </div>
 
-                    {((home.needsOnboarding && !onboardingDismissed) ||
-                      showProfileEdit) && (
+                    {showProfileEdit && (
                       <div className="mp-onboard-wrap">
                         <QuickOnboardingCard
                           industryPresets={home.industryPresets}
@@ -1232,7 +1233,6 @@ export default function MiniProgramPreview({
                           onSubmit={saveQuickProfile}
                           onRecognizePhoto={recognizeOnboardingPhoto}
                           onSkip={() => {
-                            setOnboardingDismissed(true);
                             setShowProfileEdit(false);
                           }}
                         />
@@ -1402,7 +1402,7 @@ export default function MiniProgramPreview({
                     return (
                       <ContentPlanCard
                         key={m.seq}
-                        plan={livePlans[m.planId] || m.plan}
+                        plan={m.plan}
                         busy={!!busy}
                         creditGuide={home.creditGuide}
                         onItemAction={actPlanItem}
@@ -1608,7 +1608,7 @@ export default function MiniProgramPreview({
                       disabled={!!busy}
                       onClick={() => {
                         setPlusMenuOpen(false);
-                        openMaterialBuilder("standee");
+                        openMaterialBuilder("x_stand");
                       }}
                     >
                       <LayoutTemplate size={15} />
@@ -1647,7 +1647,7 @@ export default function MiniProgramPreview({
                       <div className="da-quick-head">
                         <span>
                           {selected.action === "content_plan"
-                            ? "选题天数 · 免费"
+                            ? "选几天的内容？共用 1 次咨询"
                             : selected.action === "material"
                               ? "物料用在哪里？"
                               : selected.id === "sales"
@@ -1730,6 +1730,7 @@ export default function MiniProgramPreview({
                       return (
                         <button
                           key={sc.id}
+                          aria-pressed={activeScenario === sc.id}
                           type="button"
                           className={
                             "mp-scenario-pill" +
@@ -1742,7 +1743,7 @@ export default function MiniProgramPreview({
                             setActiveScenario((cur) => (cur === sc.id ? "" : sc.id));
                           }}
                         >
-                          <span>{sc.label}</span>
+                          <span className="scenario-full">{sc.label}</span><span className="scenario-short">{sc.shortLabel || sc.label}</span>
                         </button>
                       );
                     })}
@@ -1809,7 +1810,7 @@ export default function MiniProgramPreview({
                     }}
                     onChange={(e) => setText(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" && (text.trim() || asset) && !busy) {
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229 && (text.trim() || asset) && !busy) {
                         e.preventDefault();
                         send();
                       }
@@ -1819,7 +1820,7 @@ export default function MiniProgramPreview({
                         ? "想用这张图做什么？"
                         : screen === "chat"
                           ? "继续说，或发新需求…"
-                          : "发消息或按住说话…"
+                          : "说说你的需求…"
                     }
                   />
                   <button
@@ -2070,8 +2071,8 @@ export default function MiniProgramPreview({
                   onClick={onOpenCredits}
                 >
                   <Zap size={13} fill="currentColor" />
-                  {data.credits} 积分
-                  {home.creditGuide?.poster > 0 &&
+                  {data.unlimitedCredits ? "制作积分不限量" : data.credits + " 积分"}
+                  {!data.unlimitedCredits && home.creditGuide?.poster > 0 &&
                     ` ≈${Math.floor((data.credits || 0) / home.creditGuide.poster)}张图`}
                 </button>
               </div>
@@ -2209,7 +2210,7 @@ export default function MiniProgramPreview({
           requestAnimationFrame(() => composerRef.current?.focus());
         }} />}
       {showMaterialModal && (
-        <Modal title="门店印刷物料" onClose={() => setShowMaterialModal(false)}>
+        <Modal title="做宣传物料" onClose={() => setShowMaterialModal(false)}>
           <MaterialBuilderForm
             specs={materialSpecs}
             placements={home.scenarios?.find((s) => s.id === "material")?.placements}

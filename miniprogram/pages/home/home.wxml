@@ -81,7 +81,7 @@
         <view class="drawer-avatar">{{homeIndustry ? homeIndustry[0] : '店'}}</view>
         <view class="drawer-profile-meta">
           <text class="drawer-profile-name">{{homeIndustry || '我的小店'}}</text>
-          <text wx:if="{{homeConsultQuota}}" class="drawer-profile-sub">免费 {{homeConsultQuota.remaining}} 次</text>
+          <text wx:if="{{homeConsultQuota}}" class="drawer-profile-sub">咨询剩余 {{homeConsultQuota.remaining}} 次</text>
         </view>
       </button>
       <view class="drawer-utils">
@@ -95,17 +95,17 @@
     <view class="assistant-content">
       <view class="home-subbar">
         <button class="identity-pill home-id-chip" bindtap="homeToggleProfile" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
-          <text class="identity-text">{{homeIndustry ? homeIndustry : '选择行业'}}</text>
+          <text class="identity-text">{{homeIndustry || '选择行业，推荐更贴合'}}</text>
           <text wx:if="{{homeIndustry}}" class="identity-edit">换</text>
         </button>
-        <text wx:if="{{homeConsultQuota}}" class="quota-pill">免费 {{homeConsultQuota.remaining}} 次</text>
+        <text wx:if="{{homeConsultQuota}}" class="quota-pill">咨询剩余 {{homeConsultQuota.remaining}} 次</text>
       </view>
 
-      <view wx:if="{{(homeNeedsOnboarding && !homeOnboardingDismissed) || homeShowProfile}}" class="onboard-card">
+      <view wx:if="{{homeShowProfile}}" class="onboard-card">
         <view wx:if="{{homeOnboardStep===1}}">
           <view class="onboard-head onboard-step2-head">
             <text>你是做什么生意的？</text>
-            <button class="onboard-back" bindtap="homeSkipOnboarding">跳过</button>
+            <button class="onboard-back" bindtap="homeSkipOnboarding">先不选</button>
           </view>
           <view class="industry-filters">
             <input class="onboard-input" value="{{homeIndustrySearch}}" maxlength="80" placeholder="搜行业，如奶茶、汽修" aria-label="搜索或填写行业" confirm-type="search" bindinput="homeInputIndustry" bindconfirm="homeConfirmIndustry"/>
@@ -142,21 +142,22 @@
           <view class="rec-heading">今日推荐</view>
           <button class="rec-refresh" bindtap="homeRefreshRecs" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">换一批</button>
         </view>
-        <view class="rec-lead-card" data-item="{{homeLeadRec}}" bindtap="homeTapRec">
+        <view class="rec-lead-card">
           <view class="rec-top">
             <text class="rec-tag">{{homeLeadRec.tag}}</text>
           </view>
           <view class="rec-lead-title">{{homeLeadRec.title}}</view>
+          <text wx:if="{{homeLeadRec.copyText || homeLeadRec.preview}}" selectable class="rec-preview">{{homeLeadRec.copyText || homeLeadRec.preview}}</text>
           <view class="rec-lead-actions">
-            <button class="rec-btn-primary" data-item="{{homeLeadRec}}" catchtap="homeTapRec">查看详情</button>
-            <button wx:if="{{homeLeadRec.copyText}}" class="rec-btn-ghost" data-text="{{homeLeadRec.copyText}}" catchtap="homeCopyRec">复制</button>
+            <button wx:if="{{homeLeadRec.copyText}}" class="rec-btn-primary" data-text="{{homeLeadRec.copyText}}" bindtap="homeCopyRec" disabled="{{homeNavigating}}">{{homeLeadRec.mode==='sales_coach'?'复制回复':'复制配文'}}</button>
+            <button class="{{homeLeadRec.copyText?'rec-btn-ghost':'rec-btn-primary'}}" data-item="{{homeLeadRec}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{homeLeadRec.mode==='playbook'?'查看做法':'查看详情'}} · 1 次咨询</button>
           </view>
         </view>
         <view wx:if="{{homeRestRecs.length}}" class="rec-sub-list">
           <button wx:for="{{homeRestRecs}}" wx:key="id" class="rec-sub-card" data-item="{{item}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
             <text class="rec-tag">{{item.tag}}</text>
             <text class="rec-sub-title">{{item.title}}</text>
-            <text class="rec-sub-arrow">›</text>
+            <text class="rec-sub-arrow">1 次咨询 ›</text>
           </button>
         </view>
       </view>
@@ -206,7 +207,7 @@
 
     <view wx:if="{{!homeCameraMenu && !homePlusMenu && homeActiveScenario==='today'}}" class="quick-panel dock-tray">
       <view class="quick-head-row">
-        <text class="quick-head">选题天数 · 免费</text>
+        <text class="quick-head">选几天的内容？共用 1 次咨询</text>
         <button class="tray-close-btn" bindtap="homeCloseDockMenus">×</button>
       </view>
       <view class="chip-wrap">
@@ -244,13 +245,13 @@
       </scroll-view>
     </view>
 
-    <scroll-view wx:if="{{homeScenarios.length}}" scroll-x class="scenario-strip" enable-flex>
+    <view wx:if="{{homeScenarios.length}}" class="scenario-strip">
       <view class="scenario-strip-inner">
         <button wx:for="{{homeScenarios}}" wx:key="id" class="scenario-pill-btn {{homeActiveScenario===item.id?'active':''}}" data-item="{{item}}" bindtap="homeTapScenario" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
-          <text>{{item.label}}</text>
+          <text>{{item.shortLabel || item.label}}</text>
         </button>
       </view>
-    </scroll-view>
+    </view>
 
     <view wx:if="{{homePhoto}}" class="dock-photo-strip">
       <button class="dock-photo-thumb" bindtap="previewHomePhoto" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
@@ -266,7 +267,7 @@
       <button class="pill-ico-btn {{homeCameraMenu?'active':''}}" bindtap="homeToggleCameraMenu" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}" aria-label="发图或传顾客截图">
         <image src="/images/assistant-camera.png" aria-hidden="true"/>
       </button>
-      <input class="pill-input" aria-label="推广需求" value="{{homeText}}" maxlength="1200" bindinput="homeInput" bindconfirm="sendHome" confirm-type="send" disabled="{{homeNavigating}}" placeholder="{{homePhoto?'想用这张图做什么？':'发消息或按住说话…'}}" placeholder-class="assistant-placeholder"/>
+      <input class="pill-input" aria-label="推广需求" value="{{homeText}}" maxlength="1200" bindinput="homeInput" bindconfirm="sendHome" confirm-type="send" disabled="{{homeNavigating}}" placeholder="{{homePhoto?'想用这张图做什么？':'说说你的需求…'}}" placeholder-class="assistant-placeholder"/>
       <button class="pill-ico-btn {{homeVoiceState==='listening'?'is-listening':''}}" bindtap="toggleHomeVoice" bindlongpress="holdHomeVoiceStart" bindtouchend="holdHomeVoiceEnd" disabled="{{homeNavigating || homeVoiceState==='authorizing' || homeVoiceState==='transcribing'}}" aria-label="语音输入">
         <image src="/images/assistant-mic.png" aria-hidden="true"/>
       </button>

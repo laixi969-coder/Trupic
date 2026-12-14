@@ -22,6 +22,10 @@ test(
     const port = listener.address().port;
     await new Promise((done) => listener.close(done));
     const origin = "http://127.0.0.1:" + port;
+    const staff = createServer().listen(0, "127.0.0.1");
+    await once(staff, "listening");
+    const staffPort = staff.address().port;
+    await new Promise((done) => staff.close(done));
     const writer = require("node:http").createServer(async (req, res) => {
       let raw = "";
       for await (const chunk of req) raw += chunk;
@@ -50,7 +54,7 @@ test(
     t.after(() => writer.close());
     const server = spawn(join(root, ".venv/bin/python"), ["-m", "server.app"], {
       cwd: root,
-      env: { ...process.env, PORT: String(port), TRUPIC_STAFF_PORT: "0", TRUPIC_DATA: temp,
+      env: { ...process.env, PORT: String(port), TRUPIC_STAFF_PORT: String(staffPort), TRUPIC_DATA: temp, TRUPIC_ADMIN_KEY: "wx-fixture-admin",
         TRUPIC_MODEL: "fixture-writer", TRUPIC_MODEL_URL: "http://127.0.0.1:" + writer.address().port + "/v1/chat/completions" },
       stdio: "ignore",
     });
@@ -737,10 +741,34 @@ test(
     // No payment bridge is configured here, so nothing can be bought by accident.
     assert.equal(shop.data.canPay, false);
     assert.equal(shop.data.account, "wechat-owner");
+    const ops = (path, body, cookie = "") => fetch("http://127.0.0.1:" + staffPort + "/api/admin/" + path, {
+      method: "POST", headers: { "Content-Type": "application/json", cookie }, body: JSON.stringify(body),
+    });
+    const adminSession = await ops("login", {password:"wx-fixture-admin"});
+    assert.equal(adminSession.status, 200);
+    const adminCookie = adminSession.headers.get("set-cookie").split(";")[0];
+    for (const bind of [true, false]) {
+      const result = await ops("creator", {login:"wechat-owner", password:"wechat-fixture", bind}, adminCookie);
+      assert.equal(result.status, 200);
+      await Promise.all([history.load(), shop.load()]);
+      assert.equal(history.data.unlimitedCredits, bind);
+      assert.equal(shop.data.unlimitedCredits, bind);
+      assert.equal(history.data.posterApprox === null, bind);
+    }
     const assistantHome = page("home");
     assistantHome.onLoad();
     await assistantHome.onShow();
+    assert.equal(assistantHome.data.homeShowProfile, false);
+    assert.equal(assistantHome.data.homeScenarios.length, 5);
+    assert.ok(assistantHome.data.homeScenarios.every(s => s.shortLabel?.length <= 3));
+    const initialQuota = (await api.request("agent")).consultQuota;
+    const lead = assistantHome.data.homeLeadRec;
+    assert.ok(lead.copyText);
+    await assistantHome.homeCopyRec(click({ text: lead.copyText }));
+    assert.equal(clipboard, lead.copyText);
+    assert.deepEqual((await api.request("agent")).consultQuota, initialQuota);
     assistantHome.homeToggleProfile();
+    assert.equal(assistantHome.data.homeShowProfile, true);
     const sector = assistantHome.data.homeIndustryCategories.indexOf("科技与互联网");
     assert.ok(sector > 0);
     assistantHome.homePickIndustryCategory({detail: {value: sector}});
@@ -817,6 +845,20 @@ test(
     await knowledgeChat.convertConsult(click({card: topic, kind: "knowledge_animation"}));
     assert.equal(knowledgeChat.data.chat.tasks[0].status, "quoted");
     await knowledgeChat.openMaterialBuilder("menu");
+    assert.equal(knowledgeChat.data.materialExtras, false);
+    assert.equal(knowledgeChat.data.materialChoices.length, 2);
+    assert.ok(knowledgeChat.data.materialCost >= 0);
+    knowledgeChat.toggleMaterialExtras();
+    assert.ok(knowledgeChat.data.materialExtras);
+    knowledgeChat.toggleMaterialExtras();
+    knowledgeChat.toggleMaterialSize();
+    knowledgeChat.materialInput({...click({key:"widthMm"}), ...input("220")});
+    assert.equal(knowledgeChat.data.materialForm.widthMm, "220");
+    knowledgeChat.pickMaterialSpec(click({kind:"table_card"}));
+    assert.equal(knowledgeChat.data.materialSizeOpen, false);
+    knowledgeChat.pickMaterialPlace({detail:{value:knowledgeChat.data.materialPlaces.findIndex(p => p.id==="table")}});
+    assert.equal(knowledgeChat.data.materialForm.specKind, "menu");
+    assert.equal(knowledgeChat.data.materialForm.widthMm, 210);
     for (const kind of ["flyer", "menu", "coupon", "shelf_tag", "insert_card", "business_card"])
       assert.ok(knowledgeChat.data.materialSpecs.some(spec => spec.kind === kind), kind);
     knowledgeChat.materialInput({...click({key: "title"}), ...input("轮胎服务价目表")});

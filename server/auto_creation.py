@@ -510,7 +510,7 @@ def register(app, services):
                 jid,wid=ident(),ident()
                 c.execute("INSERT INTO job(surface,id,tenant,request_key,spec,state,cost,work,version,error,created)VALUES(current_surface(),?,?,?,?,?,?,?,?,?,?)",(jid,t,f"auto:{rid}:{entry['role']}",dump(spec),"queued",pricing.quoted_cost(spec),wid,1,None,now()))
                 items.append(dict(job=jid,role=entry["role"],label=entry["label"]))
-                wallet.reserve(c,t,jid,pricing.quoted_cost(spec))
+                wallet.reserve_production(c,t,jid,pricing.quoted_cost(spec))
                 ids.append(jid)
             summary=dict(product=q["shared"]["product"],facts=q["shared"]["facts"],cost=q["cost"],notes=q["notes"])
             c.execute("INSERT INTO creative_run VALUES(?,?,?,?,?,?,?,?)",(rid,t,key,q["title"],q["brief"],dump(summary),dump(items),now()))

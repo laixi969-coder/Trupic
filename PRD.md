@@ -95,6 +95,13 @@ TruPic 帮助门店老板、店长、销售和个人顾问，把一句经营问�
 - 检查夸张比价、功效或结果承诺、数据资质、导流和互动、推广标识及促销条件。单组原价、折扣和现价有出入时给出试算提示。建议稿只删部分夸张措辞，不擅改事实。修改、换平台、对照原稿和复查都在原卡完成，仍有建议修改项时不展示一键复制。
 - 打开空卡不扣次数，首次有效检查计一次咨询，同卡复查不另计次，零制作积分。原稿和最近结果随对话保存。正文不作为指令执行，不写入记忆，不提交平台、不自动发布。停用时隐藏入口，原卡只可查阅，服务端拒绝新检查。
 
+#### 三端日常操作（TP-01 至 TP-07）
+
+- 首页先显示推荐正文。可直接复制配文或回复，点「选择行业」再建档。点击正文不触发咨询，查看详情和其他推荐题目前标明咨询次数。
+- 手机一排展示「发圈、做科普、回顾客、做活动、做物料」，个人顾问用「找客户」代替「做活动」。沿用原场景标识、后台开关及问题分组。科普回复先显示配文，要点、改写与制作用途按需展开。连续提问后定位到最新答复。
+- 首页可直接记待办和编辑已有事项。新增时先确认内容和时间，阶段、联系意愿、进度和结果可选填。保留原列表入口和拒绝联系时的结束规则。
+- 发圈计划一次展开一天。换题、跳过、转制作后重开对话，按当前工作空间保存的计划展示。物料按使用位置筛选规格，保留自定义尺寸、选填内容、样稿和导出前确认。
+
 ### 创作与交付
 
 | ID | 商家要做的事 | 验收标准 |
@@ -132,6 +139,10 @@ TruPic 帮助门店老板、店长、销售和个人顾问，把一句经营问�
 | 静态剧情科普图 | `POST /agent/consult/convert` 的 `story_*` 分支，或对话、咨询中明确要求画图 | 无生图连接或费率为零时直接免费出图。付费时先展示报价卡，三张连环图也只按一次海报费率计价。咨询额度与制作积分独立，取消出图不退已使用的咨询次数 |
 | 印刷物料 | `GET /agent/materials/specs` → `POST /agent/materials/quote` → `POST /agent/materials/produce` | 校验当前工作空间、签名报价及确认金额，同一工作空间同一请求键重放应取回原交付。记录在 `offline_material` |
 
+**超级管理员的创作账号（TP-17、TP-19）**　独立登录运营后台，在「商家与权限」验证并绑定一个自有的非员工商家账号。仅超级管理员可访问 `POST /admin/creator`，绑定或解除均记审计。三端从 `/state` 读取 `unlimitedCredits`。同名、同邮箱及普通员工不自动获得权益，商家端权限不变。修改管理员邮箱并重启核心服务会解除旧绑定。
+
+绑定期间制作积分不限量。原价、报价核对、签名、确认、幂等和交付检查不变。服务端按确认时的绑定情况区分普通预占和不限量任务。后者交付成功记录原价及零变动流水，失败或取消清除占用。绑定不修改可用积分批次，人工调分、套餐、每日咨询额度和平台模型成本独立计算。解除后新提交的任务恢复普通结算。上线先更新核心服务，旧版核心服务不认识不限量任务，回退前须待这些在途任务结束。
+
 **旧文档容易误导的地方**　选题转单走 `POST /agent/content-plans/{id}/items/{idx}/action`，操作值为 `replace`、`skip`、`convert`。确认活动走 `/agent/campaigns/{id}/confirm`，员工话术可直接返回，其他勾选项分别进入任务或物料报价。当前咨询按日计，内置知识可离线使用。V5.1 中的拟议路由、月度额度和模型依赖不能直接当作现行接口。
 
 ### 静态科普图报价与扣分（UP-01）
@@ -164,7 +175,7 @@ quoted → 商家确认 → queued → running → reviewing（如需审核）�
 
 | 用例 | 操作 | 通过条件 | 主要证据 |
 | --- | --- | --- | --- |
-| AC-01 · TP-01/02/05 | 新用户点「茶叶 / 普洱」和老板身份，点一条科普推荐，切端查历史 | 无需打字即有可复制配文。同一工作空间可查原对话，咨询余量减一，制作积分不变，无制作任务 | [C01、C02、C06、C12](tests/test_v5_daily_assistant.py)、[行业库](tests/test_industry_knowledge.py) |
+| AC-01 · TP-01/02/05 | 新用户点「选择行业」，选「茶叶 / 普洱」和老板身份，查看一条科普推荐详情，切端查历史 | 无需打字即有可复制配文。同一工作空间可查原对话，咨询余量减一，制作积分不变，无制作任务 | [C01、C02、C06、C12](tests/test_v5_daily_assistant.py)、[行业库](tests/test_industry_knowledge.py) |
 | AC-02 · TP-04/08 | 问「顾客说网上便宜一半怎么回」，同一请求键重试，再耗尽额度 | 四段回复可读，同一咨询只消耗一次。超额返回 429，制作积分不变。拒绝录音后仍可输入。复制成功后才计取用，复制失败仍能手动选择 | [销售咨询](tests/test_sales_coach.py)、[原生语音](tests/miniprogram-voice.cjs)、[三端取用](tests/test_content_use.py) |
 | AC-03 · TP-03/07/09 | 做 7 天计划，仅把第 3 天转海报。等待确认时插问余额，再改价 | 计划只消耗一次咨询。仅第 3 天关联任务，插问不改变报价。改价后旧确认失效，新项目不带旧价 | [C07](tests/test_v5_daily_assistant.py)、[插问](tests/test_agent_qa_and_history.py)、[任务](tests/test_personal_agent.py) |
 | AC-04 · TP-05/11/17 | 用虚构保险案例做科普，分别在本地和模拟生图连接下生成，再模拟模型失败 | 案例标明虚构，不作未经核验的保单结论。本地图零积分，付费三张连环先报价，确认后只结算一次。模拟改价、双击、丢失响应、换风格、取消和中断。旧价不扣，重放不重复出图，失败释放。动画另走确认 | [报价与结算](tests/test_knowledge_orders.py)、[C05](tests/test_v5_daily_assistant.py)、[科普成品](tests/test_illustrated_materials.py) |
@@ -179,6 +190,8 @@ quoted → 商家确认 → queued → running → reviewing（如需审核）�
 | AC-13 · TP-02/04/06/07 | 三端从六个分组进入全部 18 个场景，试用自然问法、上传门头与团购页、补充经营数据并复查历史。切换工作空间或关闭对应技能 | 售出 100 张、退款 5 张、核销 20 张得 21.05%，不报退款先核对。到期应收 8,000、到账 3,000 得未收 5,000。拒绝营销时不再建议邀约。越权传图被拒绝，查询无制作扣分 | [经营场景](tests/test_business_playbooks.py)、[网页及预览](scripts/proof-business-actions.cjs)、[原生](tests/miniprogram-consult.cjs) |
 | AC-14 · TP-02/04/06/07 | 三端改期、确认待办、试答与重练。切换题目，重开对话，模拟跨商家和并发修改 | 改期不重复建待办。答题后仅显示规则点评和练习进度。换题仍在对练。同题不扣次数。网页与预览在 390 px 大字模式主按钮至少 44 px，页面无横向溢出 | [后端](tests/test_business_practice.py)、[网页与预览](scripts/proof-business-actions.cjs)、[小程序](tests/miniprogram-consult.cjs) |
 | AC-15 · TP-02/04/06/07 | 三端粘贴和从配文检查，核对原文标注、建议稿、切换渠道及复查。重试、跨账号、配额耗尽及后台停用 | 只在首次有效检查计一次咨询。保留原文与数字，区分待改和待核事项。文案里的指令不执行。停用后不再检查 | [后端](tests/test_business_audit.py)、[网页与预览](scripts/proof-business-actions.cjs)、[小程序](tests/miniprogram-consult.cjs) |
+| AC-16 · TP-01/02/03/04/05/07 | 三端直接复制首页推荐、记待办、连续提问、切换改写与制作、展开计划第 3 天、预览桌上菜单 | 复制与展开不计次。五个场景在手机上一次可见。计划只展开一天，重新打开仍保留最新操作。预览不扣制作积分 | [网页及预览](scripts/proof-business-actions.cjs)、[原生首页](tests/miniprogram.cjs)、[原生对话](tests/miniprogram-consult.cjs)、[计划历史](tests/test_v5_daily_assistant.py) |
+| AC-17 · TP-17/19 | 验证绑定、跨端读余额、零余额确认制作、错误报价、失败重试、制作中解绑，再以普通账号提交 | 仅绑定账号可不限量制作。已确认任务按原权益完成，错误报价仍拦截，普通账号余额不足仍拦截。商家端不获管理权限 | [登录隔离与印刷](tests/test_deployment_surfaces.py)、[创作交付](tests/test_personal_agent.py)、[科普图](tests/test_knowledge_orders.py) |
 
 ### 质量与上线边界
 
@@ -256,11 +269,15 @@ NO_PROXY=127.0.0.1,localhost node --test tests/miniprogram-consult.cjs tests/min
 NO_PROXY=127.0.0.1,localhost node --test tests/miniprogram.cjs
 npm run build
 npm run build:admin
+# 在空的临时目录按当前目录逐一交付素材包并校验下载
+.venv/bin/python scripts/proof-skills.py --out "$(mktemp -d)"
 # 需安装 puppeteer-core 和 Chrome，可用 CHROME_PATH 指定可执行文件
 NO_PROXY=127.0.0.1,localhost node --test scripts/proof-business-actions.cjs
 ```
 
 启动 `npm run dev` 后分别核对商家网页与 `/#mp`，微信开发者工具导入根目录验证对应原生页面。运营改动另启 `npm run start:reports` 和 `npm run dev:admin`。构建成功只证明能打包，Node 用例模拟微信接口，均不能代替真机结果。
+
+**AC-16、AC-17 复验（2026-12-13）**　后端 380 项、浏览器及原生模拟 10 项通过。商家端、后台构建及原生 17 个 WXML、17 个 WXSS 文件编译通过。复查 24 项经营技能注册与快照。独立测试工作空间中，普通账号和已绑定的零余额账号分别交付全部 11 类素材包，各 31 件，后者按原价合计 140 积分，实际扣减 0。使用本地测试素材和模拟模型。微信真机与 U01 五人上手观察仍待验证。
 
 **UP-02 至 UP-05 复验**　[三端取用与盲评](docs/upgrade-validation.md)包含命令、检查结果、数据边界及发布顺序。
 
@@ -302,3 +319,4 @@ PYTHONPATH=tests .venv/bin/python -m unittest test_v5_daily_assistant test_sales
 | 2026-12-13 | P1 新增 10 个经营技能，扩展 8 个场景。同步三端问题分组、图片检查和经营计算，增加 AC-13 | [经营目录](.agents/skills/trupic-business-library/references/business_catalog.json)、[后端用例](tests/test_business_playbooks.py)、[三端入口清单](tests/business-picks.json) |
 | 2026-12-13 | P2 生意日历支持调整和批量确认待办，模拟对练支持作答、点评和重练。三端收起低频操作，增加 AC-14 | [日历](.agents/skills/trupic-seasonal-calendar/SKILL.md)、[对练](.agents/skills/trupic-staff-drill/SKILL.md)、[验收](tests/test_business_practice.py) |
 | 2026-12-13 | P3 发布前检查接入网页、小程序和网页预览，增加 AC-15 | [技能](.agents/skills/trupic-compliance-audit/SKILL.md)、[验收](tests/test_business_audit.py) |
+| 2026-12-13 | 三端简化首页、对话、待办、计划和物料流程，增加超级管理员自用创作积分与 AC-16、AC-17 | [入口复验](scripts/proof-business-actions.cjs)、[积分结算](server/wallet.py)、[权限隔离](tests/test_deployment_surfaces.py) |

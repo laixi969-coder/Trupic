@@ -16,6 +16,7 @@ export function BusinessDesk({ summary, action, onChange }) {
   const [board, setBoard] = useState(null);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(null);
+  const [extra, setExtra] = useState(false);
   const [all, setAll] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -27,6 +28,7 @@ export function BusinessDesk({ summary, action, onChange }) {
   const begin = (item = {}, clock = data.clock) => {
     setError("");
     setNotice("");
+    setExtra(Boolean(item.id));
     setDraft({
       workspace,
       requestKey: Date.now() + "-" + Math.random().toString(36).slice(2),
@@ -61,7 +63,11 @@ export function BusinessDesk({ summary, action, onChange }) {
         setDraft(null);
         setNotice(values.delete ? "已删除" : "已保存，可在「全部及近期结果」中查看");
       }
-      if (suggestion) begin(suggestion, result.clock);
+      if (suggestion?.id) {
+        const latest = [...result.items, ...result.recent].find((row) => row.id === suggestion.id);
+        if (latest) begin(latest, result.clock);
+        else setError("这条待办已移除，请从列表重新选择。");
+      } else if (suggestion) begin(suggestion, result.clock);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -87,24 +93,42 @@ export function BusinessDesk({ summary, action, onChange }) {
   const rows = all && board ? [...board.items, ...board.recent] : data.top;
   return (
     <section className="biz-desk">
-      <button
-        type="button"
-        className="biz-heading"
-        aria-expanded={open}
-        disabled={saving}
-        onClick={() => {
-          setOpen(!open);
-          if (!open) load();
-        }}
-      >
-        <CalendarCheck size={17} />
-        <b>经营待办</b>
-        <span>
-          {data.todayCount ? "今天 " + data.todayCount + " 件 · 到期 " + data.dueCount : "记一件事"}
-        </span>
-        <ChevronDown size={16} />
-      </button>
+      <div className="biz-desk-head">
+        <button
+          type="button"
+          className="biz-heading"
+          aria-expanded={open}
+          disabled={saving}
+          onClick={() => {
+            setOpen(!open);
+            if (!open && !current) load();
+          }}
+        >
+          <CalendarCheck size={17} />
+          <b>经营待办</b>
+          <span>
+            {data.todayCount
+              ? "今天 " + data.todayCount + " 件" + (data.dueCount ? " · 到期 " + data.dueCount : "")
+              : ""}
+          </span>
+          <ChevronDown size={16} />
+        </button>
+        {!open && !current && (
+          <button
+            type="button"
+            className="biz-add"
+            disabled={saving}
+            onClick={() => {
+              setOpen(true);
+              load(null, {});
+            }}
+          >
+            <Plus size={15} /> 记一件事
+          </button>
+        )}
+      </div>
       {!open &&
+        !current &&
         (!action || action.kind === "todo") &&
         data.top.map((item) => (
           <button
@@ -113,7 +137,7 @@ export function BusinessDesk({ summary, action, onChange }) {
             key={item.id}
             onClick={() => {
               setOpen(true);
-              load();
+              load(null, item);
             }}
           >
             <span>{line(item, data.clock)}</span>
@@ -137,7 +161,7 @@ export function BusinessDesk({ summary, action, onChange }) {
         ))}
       {open && (
         <div className="biz-body">
-          <small>北京时间 · 仅在助理内提醒，使用代号即可。不会代发消息。</small>
+          <small>按北京时间提醒，不会联系顾客。请用代号。</small>
           {board && !current && (
             <>
               <div className="biz-tools">
@@ -182,25 +206,43 @@ export function BusinessDesk({ summary, action, onChange }) {
                   onChange={(e) => update("due", e.target.value)}
                 />
               </label>
-              {Object.entries(options).map(([key, label]) => (
-                <label key={key}>
-                  {label}
-                  <select value={current[key]} onChange={(e) => update(key, e.target.value)}>
-                    {board[key === "status" ? "statuses" : key + "s"].map((option) => (
-                      <option key={option}>{option}</option>
-                    ))}
-                  </select>
+              {!current.id && (
+                <button
+                  type="button"
+                  className="biz-extra"
+                  aria-expanded={extra}
+                  onClick={() => setExtra(!extra)}
+                >
+                  {extra ? "收起跟进信息" : "补充跟进信息（选填）"}
+                  <ChevronDown size={15} />
+                </button>
+              )}
+              {extra &&
+                Object.entries(options).map(([key, label]) => (
+                  <label key={key}>
+                    {label}
+                    <select
+                      aria-label={label}
+                      value={current[key]}
+                      onChange={(e) => update(key, e.target.value)}
+                    >
+                      {board[key === "status" ? "statuses" : key + "s"].map((option) => (
+                        <option key={option}>{option}</option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              {extra && (
+                <label>
+                  处理结果
+                  <input
+                    maxLength={150}
+                    value={current.outcome}
+                    placeholder="可选，例 已约周五试穿"
+                    onChange={(e) => update("outcome", e.target.value)}
+                  />
                 </label>
-              ))}
-              <label>
-                处理结果
-                <input
-                  maxLength={150}
-                  value={current.outcome}
-                  placeholder="可选，例 已约周五试穿"
-                  onChange={(e) => update("outcome", e.target.value)}
-                />
-              </label>
+              )}
               {current.contact === "拒绝联系" && <small>确认后将结束此待办，停止提醒。</small>}
               <div className="biz-tools">
                 <button
@@ -256,27 +298,42 @@ export function BusinessPicks({ scenario, busy, onPick, children }) {
       {groups.length > 0 && (
         <div className="biz-groups" role="group" aria-label="按经营问题选择">
           {["", ...groups].map((g) => (
-            <button key={g} type="button" aria-pressed={selected === g} onClick={() => { setGroup(g); setExpanded(false); }}>
+            <button
+              key={g}
+              type="button"
+              aria-pressed={selected === g}
+              onClick={() => {
+                setGroup(g);
+                setExpanded(false);
+              }}
+            >
               {g || "常用"}
             </button>
           ))}
         </div>
       )}
       {!selected && children}
-      {(collapsible && !expanded ? picks.slice(0, 6) : picks)
-        .map((p) => (
-          <button
-            key={p.label}
-            type="button"
-            className="da-pick-chip"
-            disabled={busy}
-            onClick={() => onPick(p)}
-          >
-            {p.label}
-          </button>
-        ))}
-      {collapsible && <button type="button" className="da-pick-chip" aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}>{expanded ? "收起" : "更多问题"}</button>}
+      {(collapsible && !expanded ? picks.slice(0, 6) : picks).map((p) => (
+        <button
+          key={p.label}
+          type="button"
+          className="da-pick-chip"
+          disabled={busy}
+          onClick={() => onPick(p)}
+        >
+          {p.label}
+        </button>
+      ))}
+      {collapsible && (
+        <button
+          type="button"
+          className="da-pick-chip"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "收起" : "更多问题"}
+        </button>
+      )}
     </>
   );
 }

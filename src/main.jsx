@@ -623,7 +623,7 @@ function App() {
           <div className="topactions">
             <button className="credit" onClick={() => open("credits")}>
               <Zap size={14} fill="currentColor" />
-              <b>{data.credits}</b> 积分
+              {data.unlimitedCredits ? "积分不限量" : <><b>{data.credits}</b> 积分</>}
             </button>
             <span className="vertical-line" />
             <button
@@ -1565,7 +1565,7 @@ function App() {
             fullPosterPrompt={preview.requiresCopyChoice ? (chosenCopy?.quote === preview.quote && chosenCopy.fullPosterPrompt) : preview.fullPosterPrompt}
           />
           <p className="fineprint">
-            当前余额 {data.credits} 积分。作品生成成功后结算，失败可免费重试。
+            {data.unlimitedCredits ? "制作积分不限量，确认后只记用量。" : `当前余额 ${data.credits} 积分。作品生成成功后结算，失败可免费重试。`}
           </p>
           {error && <p className="error">{error}</p>}
           <div className="modalfoot">
@@ -1573,7 +1573,7 @@ function App() {
               返回修改
             </button>
             <button
-              disabled={!!busy || data.credits < preview.cost || (preview.requiresCopyChoice && chosenCopy?.quote !== preview.quote)}
+              disabled={!!busy || (!data.unlimitedCredits && data.credits < preview.cost) || (preview.requiresCopyChoice && chosenCopy?.quote !== preview.quote)}
               className="primary"
               onClick={() => launch()}
             >
@@ -1628,9 +1628,10 @@ function App() {
         <Modal title="积分余额" onClose={close}>
           <div className="balance">
             <Zap size={23} />
-            <b>{data.credits}</b>
+            <b>{data.unlimitedCredits ? "不限量" : data.credits}</b>
             <span>可用积分</span>
           </div>
+          {data.unlimitedCredits && <p>制作按原价展示用量，确认后不扣余额。每日咨询次数另算。</p>}
           {data.trialNote && <p className="fineprint">{data.trialNote}</p>}
           <div className="datarows">
             {[

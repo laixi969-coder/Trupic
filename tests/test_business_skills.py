@@ -2,6 +2,7 @@
 
 import io
 import uuid
+from pathlib import Path
 from unittest import TestCase
 
 from PIL import Image
@@ -42,6 +43,13 @@ class BusinessSkillsTests(TestCase):
             self.assertIn(sid, by_id)
             self.assertEqual(by_id[sid]["status"], "integrated")
             self.assertEqual(by_id[sid]["category"], "经营增长")
+        root = Path(__file__).resolve().parents[1]
+        self.assertGreaterEqual(len(business_skills.BY_ID), 24)
+        for sid, skill in business_skills.BY_ID.items():
+            with self.subTest(skill=sid):
+                self.assertEqual(by_id[sid]["status"], "integrated")
+                self.assertTrue((root / skill["skillDoc"]).is_file())
+                self.assertEqual(skill_library.snapshot([sid])["skills"][0]["id"], sid)
         snapshot = skill_library.snapshot(["business_compliance_audit"])
         self.assertEqual(snapshot["skills"][0]["id"], "business_compliance_audit")
 

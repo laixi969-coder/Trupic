@@ -57,6 +57,7 @@ SCENARIOS = [
     {
         "id": "today",
         "label": "今天发啥",
+        "shortLabel": "发圈",
         "desc": "直接给今天能发的朋友圈",
         "icon": "today",
         "action": "content_plan",
@@ -64,6 +65,7 @@ SCENARIOS = [
     {
         "id": "knowledge",
         "label": "教顾客懂行",
+        "shortLabel": "做科普",
         "desc": "用问答、漫画和图解讲清顾客的问题",
         "icon": "knowledge",
         "action": "consult",
@@ -72,6 +74,7 @@ SCENARIOS = [
     {
         "id": "sales",
         "label": "顾客这么问",
+        "shortLabel": "回顾客",
         "desc": "点一下，马上知道怎么回",
         "icon": "sales",
         "action": "consult",
@@ -80,6 +83,7 @@ SCENARIOS = [
     {
         "id": "playbook",
         "label": "搞个活动",
+        "shortLabel": "做活动",
         "desc": "花小钱把人气聚起来",
         "icon": "playbook",
         "action": "consult",
@@ -88,6 +92,7 @@ SCENARIOS = [
     {
         "id": "material",
         "label": "做宣传物料",
+        "shortLabel": "做物料",
         "desc": "传单、菜单、价签、优惠券与店内展示",
         "icon": "material",
         "action": "material",
@@ -311,7 +316,7 @@ def build_scenarios(profile, specs=None, knowledge=(), overrides=None):
         if role == "solo_advisor" and sc["id"] == "material":
             item["desc"] = "联系名片、服务价目表与讲座传单"
         if role == "solo_advisor" and sc["id"] == "playbook":
-            item["label"] = "找客户"
+            item["label"] = item["shortLabel"] = "找客户"
             item["desc"] = "不尴尬地多认识人"
         if sc["id"] in picks:
             item["picks"] = picks[sc["id"]]
@@ -1220,6 +1225,11 @@ def _cold_start_recommendations(industry, role, product):
     online_copy = (
         f"网上图看着像的{subject}不少，拿到手往往不一样。咱店里先亲眼看、亲手试，满意再带走，有事直接来店找我。"
     )
+    if not named:
+        sci_copy = "挑东西时，先想想平时怎么用，再看细节和售后。用得上的功能，才值得多花钱。"
+        sales_copy = "您是想控制总预算，还是想看看差价在哪？我可以按您在意的地方逐项对比。"
+        gap_copy = "先对比规格和用料，再问清包含哪些服务。把运费、安装费也算进去，看看最后要付多少，心里就有数了。"
+        online_copy = "网上价格确实方便比较。您看的是哪一款？咱们可以一起对对规格、到手价和售后条件。"
     return [
         {
             "id": f"cold-sci-{key}",

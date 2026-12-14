@@ -359,7 +359,7 @@ def register(app, services):
                         now(),
                     ),
                 )
-                wallet.reserve(c,t,jid,pricing.quoted_cost(spec))
+                wallet.reserve_production(c,t,jid,pricing.quoted_cost(spec))
                 ids.append(jid)
                 items.append(dict(role=role, label=ROLE_NAMES[role], job=jid))
             c.execute(

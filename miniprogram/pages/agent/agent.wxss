@@ -472,6 +472,7 @@
   font-size: 27rpx;
 }
 
+.material-builder button, .material-builder .quick-row button, .material-builder .mp-field { min-height: 44px; }
 .campaign-form,
 .material-builder {
   margin-top: 14rpx;
@@ -1150,3 +1151,10 @@
 .practice .audit-verify {font-weight:600;color:#765210;}
 .practice .audit-text .audit-edit {background:#ffe2db;text-decoration:underline;}
 .practice .audit-text .audit-verify {background:#fff0c7;text-decoration:underline;}
+
+.reply-tools { border-top: 1px solid var(--line); margin-top: 20rpx; }
+.reply-tools .quick-row button, .turn .quick-row .small-action, .turn .quick-row .primary { min-height: 44px; }
+.reply-tools .sub { flex-basis: 100%; }
+
+.plan-row .day-toggle { width: 100%; min-height: 44px; padding: 8rpx 0; display: block; text-align: left; background: transparent; font-size: 28rpx; line-height: 1.55; }
+.large-text .plan-row .day-toggle { font-size: 32rpx; }

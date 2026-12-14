@@ -614,11 +614,30 @@ button:not(:disabled):active {
   gap: 10px;
 }
 
-.da-rec-lead:hover {
-  border-color: var(--line-strong);
-  box-shadow: 0 4px 16px rgba(18, 22, 34, 0.045);
-  transform: none;
+.da-next-tools {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
 }
+.da-next-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #454b54;
+  font-size: 14px;
+  background: transparent;
+  padding: 4px 0;
+  min-height: 44px;
+}
+.da-next-tools button[aria-expanded=true] svg { transform: rotate(180deg); }
+.da-card :is(.da-tweak-chip, .da-convert-btns button, .da-compact-btn, .da-fold-toggle),
+.da-rec-lead-actions button, .da-refresh-btn { min-height: 44px; }
+.da-card :is(.da-tweak-bar, .da-convert-bar) { scroll-margin-block: 12px; }
+.da-card .da-tweak-bar { flex-direction: column; align-items: flex-start; }
+.da-card .da-tweak-bar > span { white-space: normal; }
+:is(html[data-large-text="1"], .mp-large-text) .da-next-tools button { font-size: 16px; }
 
 .da-rec-lead h3 {
   font-size: 16.5px;
@@ -669,13 +688,17 @@ button:not(:disabled):active {
   font-weight: 520;
   color: var(--ink);
   line-height: 1.45;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .da-rec-card .da-rec-arrow {
-  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--ink-secondary);
   flex-shrink: 0;
 }
 
@@ -757,7 +780,6 @@ button:not(:disabled):active {
 .da-day-chip,
 .da-industry-tile,
 .da-role-card,
-.da-place-card,
 .agent-choice-card,
 .pa-inline-chip {
   border-radius: var(--r-btn);
@@ -768,8 +790,7 @@ button:not(:disabled):active {
 }
 
 .da-industry-tile,
-.da-role-card,
-.da-place-card {
+.da-role-card {
   border-radius: var(--r-input);
 }
 
@@ -781,7 +802,6 @@ button:not(:disabled):active {
 .da-day-chip:hover,
 .da-industry-tile:hover,
 .da-role-card:hover,
-.da-place-card:hover,
 .agent-choice-card:hover,
 .pa-inline-chip:hover {
   background: var(--surface-subtle);
@@ -790,16 +810,14 @@ button:not(:disabled):active {
 
 .da-choice-pill.active,
 .da-industry-tile.active,
-.da-role-card.active,
-.da-place-card.active {
+.da-role-card.active {
   background: var(--ink);
   border-color: var(--ink);
   color: #ffffff;
 }
 
 .da-industry-tile.active *,
-.da-role-card.active *,
-.da-place-card.active * {
+.da-role-card.active * {
   color: #ffffff;
 }
 
@@ -1706,17 +1724,11 @@ button:not(:disabled):active {
 
 .pa-scenario-strip {
   display: flex;
-  align-items: center;
   gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
   padding: 2px 0;
-  -webkit-overflow-scrolling: touch;
+  container-type: inline-size;
 }
-
-.pa-scenario-strip::-webkit-scrollbar {
-  display: none;
-}
+.pa-scenario-pill .scenario-short { display: none; }
 
 .pa-scenario-pill {
   flex-shrink: 0;
@@ -1733,6 +1745,18 @@ button:not(:disabled):active {
   box-shadow: 0 1px 3px rgba(18, 22, 34, 0.03);
 }
 
+.pa-scenario-pill { min-height: 44px; justify-content: center; }
+@container (max-width: 600px) {
+  .pa-scenario-strip .pa-scenario-pill {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 1px;
+    font-size: 14px;
+  }
+  .pa-scenario-pill :is(svg, .scenario-full) { display: none; }
+  .pa-scenario-pill .scenario-short { display: inline; }
+  html[data-large-text="1"] .pa-scenario-pill .scenario-short { font-size: 16px; }
+}
 .pa-scenario-pill:hover {
   border-color: var(--line-strong);
   background: #ffffff;
@@ -1852,6 +1876,14 @@ button:not(:disabled):active {
   .pa-doubao-dock {
     padding: 6px 12px max(12px, env(safe-area-inset-bottom));
   }
+}
+
+@media (max-width: 420px) and (max-height: 760px) {
+  .pa-doubao-canvas .min-hero-head { margin-bottom: 4px; }
+  .pa-doubao-canvas .min-hero-head h1 { display: none; }
+  .pa-doubao-canvas .da-identity-pill { min-height: 44px; }
+  .pa-doubao-canvas .da-rec-head { margin-bottom: 2px; }
+  .pa-doubao-canvas .da-rec-lead { padding: 14px; gap: 7px; }
 }
 
 @media (max-width: 700px) {

@@ -143,6 +143,60 @@ class SurfaceTests(TestCase):
         self.assertFalse(self.admin.get("/api/admin/session").json["authenticated"])
         self.assertEqual(self.merchant.get("/api/state").json["workspace"], workspace)
 
+    def test_admin_creator_requires_both_accounts_and_only_covers_production(self):
+        owner = {"login": studio.ident(), "password": "creator-password"}
+        other = {"login": studio.ident(), "password": "merchant-password"}
+        route = "/api/admin/creator"
+        self.merchant.post("/api/account/register", json=owner)
+        workspace = self.merchant.get("/api/state").json["workspace"]
+        self.assertEqual(self.merchant.post(route, json=dict(owner, bind=True)).status_code, 404)
+        self.assertEqual(self.admin.post(route, json=dict(owner, bind=True)).status_code, 403)
+        self.admin.post("/api/admin/login", json={"password": studio.ADMIN})
+        self.assertEqual(self.admin.post(route, json=dict(owner, bind=True, password="bad")).status_code, 403)
+        self.assertFalse(self.merchant.get("/api/state").json["unlimitedCredits"])
+        self.assertEqual(self.admin.post(route, json=dict(owner, bind=True)).status_code, 200)
+        self.addCleanup(self.admin.post, route, json=dict(login=owner["login"], bind=False))
+        self.assertEqual(self.admin.post("/api/admin/staff", json=dict(login=owner["login"], role="finance")).status_code, 400)
+        for headers in ({"X-Trupic-Surface": "web"}, {"X-Trupic-Surface": "preview"}, {"X-Trupic-Native": "1"}):
+            device = Client(restricted_surface(studio.app, staff=False), Response)
+            device.post("/api/account/login", json=owner, headers=headers)
+            state = device.get("/api/state", headers=headers).json
+            self.assertEqual(state["workspace"], workspace)
+            self.assertTrue(state["unlimitedCredits"])
+            self.assertFalse(state["admin"] or state["superuser"])
+            device.post("/api/account/logout")
+            self.assertFalse(device.get("/api/state").json["unlimitedCredits"])
+        employee = Client(restricted_surface(studio.app, staff=False), Response)
+        employee.post("/api/account/register", json=dict(other, unlimitedCredits=True))
+        self.assertEqual(self.admin.post(route, json=dict(other, bind=True)).status_code, 400)
+        self.assertFalse(employee.get("/api/state").json["unlimitedCredits"])
+        self.assertEqual(self.admin.post("/api/admin/staff", json=dict(login=other["login"], role="finance")).status_code, 200)
+        self.assertEqual(self.admin.post(route, json=dict(other, bind=True)).status_code, 400)
+        staff = Client(restricted_surface(studio.app, staff=True), Response)
+        self.assertEqual(staff.post("/api/admin/login", json=other).json["role"], "finance")
+        self.assertEqual(staff.post(route, json=dict(login=owner["login"], bind=False)).status_code, 403)
+        for browser, allowed in ((self.admin, True), (staff, False)):
+            accounts = browser.get("/api/admin/merchants").json
+            selected = [row["login"] for row in accounts if row["unlimitedCredits"]]
+            self.assertEqual(selected, [owner["login"]] if allowed else [])
+        self.assertEqual(self.admin.post("/api/admin/credits", json=dict(
+            login=owner["login"], amount=-999999, ref=studio.ident(), reason="核对真实余额")).status_code, 400)
+        before = self.merchant.get("/api/state").json["credits"]
+        quote = self.merchant.post("/api/agent/materials/quote", json=dict(specKind="menu", title="今日菜单")).json
+        self.assertGreater(quote["cost"], 0)
+        payload = dict(quote=quote["quote"], requestKey=studio.ident(), confirmedCost=quote["cost"])
+        url = "/api/agent/materials/produce"
+        self.assertEqual(self.merchant.post(url, json=dict(payload, confirmedCost=0)).status_code, 400)
+        for _ in range(2):
+            self.assertEqual(self.merchant.post(url, json=payload).status_code, 200)
+        after = self.merchant.get("/api/state").json
+        self.assertEqual(after["credits"], before)
+        self.assertEqual([l["delta"] for l in after["ledger"] if "不限量" in l["note"]], [0])
+        self.assertEqual(self.admin.post(route, json=dict(login=owner["login"], bind=False)).status_code, 200)
+        self.assertFalse(self.merchant.get("/api/state").json["unlimitedCredits"])
+        self.assertEqual(self.merchant.post(url, json=dict(payload, requestKey=studio.ident())).status_code, 200)
+        self.assertEqual(self.merchant.get("/api/state").json["credits"], before - quote["cost"])
+
     def test_staff_role_requires_separate_credentials_and_honors_revocation(self):
         login = studio.ident()
         credentials = {"login": login, "password": "employee-password"}

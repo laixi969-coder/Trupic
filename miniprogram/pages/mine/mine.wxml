@@ -14,7 +14,7 @@
       <view class="mine-credits-band">
         <view>
           <view class="section-kicker">可用积分</view>
-          <view class="mine-credits-num num">{{credits}}</view>
+          <view class="mine-credits-num num">{{unlimitedCredits ? '不限量' : credits}}</view>
           <view wx:if="{{posterApprox !== null}}" class="sub">约可制作 {{posterApprox}} 张商业海报</view>
         </view>
         <button class="mine-shop-btn" bindtap="shop">套餐与积分 ›</button>

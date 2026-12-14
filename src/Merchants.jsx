@@ -39,11 +39,13 @@ export default function Merchants({ role, tip, initialLogin = "" }) {
       active = false;
     };
   }, [f.login, canInspect]);
-  async function act(path) {
+  const creator = list.find((item) => item.unlimitedCredits);
+  const selected = list.find((item) => item.login === f.login);
+  async function act(path, values = f) {
     setBusy(true);
     setErr("");
     try {
-      await api("/admin/" + path, "POST", f);
+      await api("/admin/" + path, "POST", values);
       await load();
       tip("操作已记录");
     } catch (e) {
@@ -55,10 +57,22 @@ export default function Merchants({ role, tip, initialLogin = "" }) {
   return (
     <section className="formpanel">
       <h2>商家与权限</h2>
+      {!role && creator && (
+        <div className="datarows">
+          <div>
+            <span>我的创作账号 · {creator.login} · 制作积分不限量</span>
+            <button className="secondary" disabled={busy} onClick={() => {
+              if (window.confirm("解除 " + creator.login + " 的绑定？新任务将按正常积分结算。"))
+                act("creator", { login: creator.login, bind: false });
+            }}>解除绑定</button>
+          </div>
+        </div>
+      )}
       <label className="field">
         商家账号
         <select
           value={f.login}
+          disabled={busy}
           onChange={(e) => set({ ...f, login: e.target.value })}
         >
           <option value="">选择商家</option>
@@ -71,9 +85,32 @@ export default function Merchants({ role, tip, initialLogin = "" }) {
         .filter((m) => m.login === f.login)
         .map((m) => (
           <p key={m.login}>
-            {m.credits} 积分 · {m.tasks} 个任务 · {m.orders} 笔已付订单
+            {m.unlimitedCredits ? "制作积分不限量" : m.credits + " 积分"} · {m.tasks} 个任务 · {m.orders} 笔已付订单
           </p>
         ))}
+      {!role && !creator && (
+        <details className="creator-link">
+          <summary>绑定我的创作账号 · 制作积分不限量</summary>
+          <p>请在上方选择自己的商家账号。三端共用此权益，咨询次数照常计算。绑定不会授予后台权限。</p>
+          {selected?.role ? <p>员工账号无法绑定。</p> : selected && (
+            <form key={f.login} onSubmit={(e) => {
+              e.preventDefault();
+              const form = e.currentTarget;
+              const password = new FormData(form).get("password");
+              form.reset();
+              act("creator", { login: selected.login, bind: true, password });
+            }}>
+              <input type="hidden" name="username" autoComplete="username" value={selected.login} />
+              <label className="field">
+                {selected.login} 的商家密码
+                <input type="password" name="password" autoComplete="current-password" required maxLength={160} />
+              </label>
+              <button type="submit" className="primary" disabled={busy}>验证并绑定</button>
+            </form>
+          )}
+        </details>
+      )}
+      {err && <p role="alert" className="error">{err}</p>}
       {detail && (
         <details open>
           <summary>商家档案与记录</summary>
@@ -174,7 +211,6 @@ export default function Merchants({ role, tip, initialLogin = "" }) {
         </form>
       )}
       {(!role || role === "support") && <Support admin />}
-      {err && <p role="alert">{err}</p>}
     </section>
   );
 }

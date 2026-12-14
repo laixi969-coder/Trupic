@@ -72,11 +72,11 @@
   <view wx:if="{{!turns.length && recommendations.length}}" class="daily-box">
     <view class="between"><view class="card-state">今日推荐</view><button class="link" disabled="{{busy}}" bindtap="refreshRecs">换一批</button></view>
     <button wx:for="{{recommendations}}" wx:key="id" class="rec-card" data-item="{{item}}" bindtap="tapRecommendation" disabled="{{busy}}">
-      <view class="rec-tag">{{item.tag}}</view>
+      <view class="rec-tag">{{item.tag}} · 1 次咨询</view>
       <view class="rec-title">{{item.title}}</view>
     </button>
     <view class="quick-row">
-      <button wx:for="{{scenarios}}" wx:key="id" class="scenario-pill {{consultMode && item.mode===consultMode ? 'active' : ''}}" data-item="{{item}}" bindtap="tapScenario" disabled="{{busy}}">{{item.label}}</button>
+      <button wx:for="{{scenarios}}" wx:key="id" class="scenario-pill {{consultMode && item.mode===consultMode ? 'active' : ''}}" data-item="{{item}}" bindtap="tapScenario" disabled="{{busy}}">{{item.shortLabel || item.label}}</button>
     </view>
   </view>
   <view wx:if="{{!turns.length && consultMode && consultPicks.length}}" class="quick-row">
@@ -106,7 +106,7 @@
     <block wx:elif="{{item.kind==='consult' && item.card}}">
       <view wx:if="{{!item.card.practice}}" class="between">
         <view class="card-state">{{item.card.mode==='screenshot_reply' ? '看截图回复' : item.card.mode==='sales_coach' ? '对客话术' : item.card.mode==='playbook' ? (item.card.businessAction?'经营建议':'门店玩法') : item.card.isFictionalCase ? '虚构情景示例' : '教顾客懂行'}}</view>
-        <text class="sub">{{item.card.businessAction?'咨询 · 0 制作积分':'免费'}}</text>
+        <text class="sub">0 制作积分</text>
       </view>
       <view wx:if="{{!item.card.practice && item.card.businessSkill && item.card.businessSkill.badge}}" class="biz-skill-tag">{{item.card.businessSkill.badge}}</view>
       <view wx:if="{{!item.card.practice && item.card.learnedHabitHint}}" class="habit-tag">✨ {{item.card.learnedHabitHint}}</view>
@@ -114,7 +114,7 @@
 
       <template wx:if="{{item.card.practice}}" is="practice" data="{{p:item.card.practice, card:item.card, seq:item.seq, draft:practiceDrafts['s'+item.seq], f:item.card.practice.feedback, r:item.card.practice.report, auditEnabled:copyAuditEnabled, busy:busy, speaking:speaking, voiceBusy:busy || callActive || voiceState!=='idle', todos:businessTodos}}"/>
       <block wx:else>
-      <view wx:for="{{item.card.keyPoints}}" wx:for-item="pt" wx:key="*this" class="sub">· {{pt}}</view>
+      <view wx:if="{{item.card.mode!=='knowledge' || !item.card.socialPost}}" wx:for="{{item.card.keyPoints}}" wx:for-item="pt" wx:key="*this" class="sub">· {{pt}}</view>
 
       <block wx:if="{{item.card.mode==='screenshot_reply'}}">
         <view wx:if="{{item.card.customerConcern}}" class="sub">顾客顾虑：{{item.card.customerConcern}}</view>
@@ -139,13 +139,16 @@
 
       <block wx:else>
         <view wx:if="{{item.card.sayDirectly}}" class="locked-copy"><text selectable>{{item.card.sayDirectly}}</text></view>
-        <view wx:if="{{!item.card.businessAction && item.card.socialPost && (item.card.mode!=='knowledge' || !item.card.keyPoints || !item.card.keyPoints.length || openPosts[item.seq])}}" class="locked-copy"><text selectable>{{item.card.socialPost}}</text></view>
+        <view wx:if="{{!item.card.businessAction && item.card.socialPost}}" class="locked-copy"><text selectable>{{item.card.socialPost}}</text></view>
         <view wx:if="{{!item.card.businessAction.internal && (item.card.sayDirectly || (!item.card.businessAction && item.card.socialPost))}}" class="quick-row">
           <button class="primary" data-seq="{{item.seq}}" data-text="{{item.card.sayDirectly || item.card.socialPost}}" data-kind="{{item.card.mode}}" bindtap="copy">{{item.card.mode==='knowledge'?'复制配文':'复制这句话'}}</button>
           <button wx:if="{{item.card.mode==='sales_coach' && item.card.sayDirectly}}" class="small-action" data-seq="{{item.seq}}" data-text="{{item.card.sayDirectly}}" bindtap="readText" disabled="{{busy || callActive || voiceState !== 'idle'}}">{{speaking ? '停止' : '读给我听'}}</button>
-          <button wx:if="{{item.card.mode==='knowledge' && item.card.socialPost && item.card.keyPoints.length}}" class="small-action" data-seq="{{item.seq}}" bindtap="togglePost" aria-expanded="{{!!openPosts[item.seq]}}">{{openPosts[item.seq]?'收起配文':'查看配文'}}</button>
-          <button wx:if="{{copyAuditEnabled && item.card.mode==='knowledge' && item.card.socialPost && (!item.card.keyPoints.length || openPosts[item.seq])}}" class="link" data-text="{{item.card.socialPost}}" bindtap="checkCopy" disabled="{{busy}}">检查配文 · 1 次咨询</button>
+          <button wx:if="{{item.card.mode==='knowledge' && item.card.socialPost && item.card.keyPoints.length}}" class="small-action" data-seq="{{item.seq}}" bindtap="togglePost" aria-expanded="{{!!openPosts[item.seq]}}">{{openPosts[item.seq]?'收起要点':'查看要点'}}</button>
+          <button wx:if="{{copyAuditEnabled && item.card.mode==='knowledge' && item.card.socialPost}}" class="link" data-text="{{item.card.socialPost}}" bindtap="checkCopy" disabled="{{busy}}">检查配文 · 1 次咨询</button>
         </view>
+        <block wx:if="{{item.card.mode==='knowledge' && item.card.socialPost && openPosts[item.seq]}}">
+          <view wx:for="{{item.card.keyPoints}}" wx:for-item="pt" wx:key="*this" class="sub">· {{pt}}</view>
+        </block>
         <view wx:if="{{item.card.drillPack}}" class="biz-box">
           <view class="biz-head">
             <text class="playbook-label">模拟顾客提问</text>
@@ -381,14 +384,21 @@
         </view>
       </block>
 
-      <view wx:if="{{!item.card.practice && !item.card.businessAction.internal && (!item.card.businessAction || item.card.businessAction.kind!=='stop') && (item.card.mode==='sales_coach' || item.card.mode==='knowledge')}}" class="quick-row tweak-row">
-        <button class="scenario-pill" data-card="{{item.card}}" data-tweak-kind="softer" data-prompt="改得更温和、客气一点，不要像推销" bindtap="tweakConsult" disabled="{{busy}}">说软一点</button>
-        <button class="scenario-pill" data-card="{{item.card}}" data-tweak-kind="shorter" data-prompt="改得更简短，两三句话说完" bindtap="tweakConsult" disabled="{{busy}}">说短一点</button>
-        <button class="scenario-pill" data-card="{{item.card}}" data-tweak-kind="casual" data-prompt="改得更口语、更像熟人聊天" bindtap="tweakConsult" disabled="{{busy}}">更口语</button>
-        <button class="scenario-pill" data-card="{{item.card}}" data-tweak-kind="angle" data-prompt="换一个完全不同的角度重新给一版" bindtap="tweakConsult" disabled="{{busy}}">换一个</button>
-      </view>
-      <view wx:if="{{!item.card.practice && item.card.convertActions && item.card.convertActions.length}}" class="quick-row">
-        <button wx:for="{{item.card.convertActions}}" wx:for-item="act" wx:key="kind" class="link" data-card="{{item.card}}" data-kind="{{act.kind}}" bindtap="convertConsult" disabled="{{busy}}">{{act.label}}</button>
+      <view wx:if="{{item.canRewrite || item.canConvert}}" id="reply-tools-{{item.seq}}" class="reply-tools">
+        <view class="quick-row">
+          <button wx:if="{{item.canRewrite}}" class="link" data-seq="{{item.seq}}" data-tool="rewrite" bindtap="toggleReplyTools" aria-expanded="{{replyTools['s'+item.seq]==='rewrite'}}">换个说法 {{replyTools['s'+item.seq]==='rewrite'?'⌃':'⌄'}}</button>
+          <button wx:if="{{item.canConvert}}" class="link" data-seq="{{item.seq}}" data-tool="convert" bindtap="toggleReplyTools" aria-expanded="{{replyTools['s'+item.seq]==='convert'}}">{{item.card.mode==='knowledge'?'做图或视频':'更多用途'}} {{replyTools['s'+item.seq]==='convert'?'⌃':'⌄'}}</button>
+        </view>
+        <view wx:if="{{item.canRewrite && replyTools['s'+item.seq]==='rewrite'}}" class="quick-row tweak-row">
+          <view class="sub">每次改写用 1 次咨询</view>
+          <button class="scenario-pill" data-card="{{item.card}}" data-tweak-kind="softer" data-prompt="改得更温和、客气一点，不要像推销" bindtap="tweakConsult" disabled="{{busy}}">说软一点</button>
+          <button class="scenario-pill" data-card="{{item.card}}" data-tweak-kind="shorter" data-prompt="改得更简短，两三句话说完" bindtap="tweakConsult" disabled="{{busy}}">说短一点</button>
+          <button class="scenario-pill" data-card="{{item.card}}" data-tweak-kind="casual" data-prompt="改得更口语、更像熟人聊天" bindtap="tweakConsult" disabled="{{busy}}">更口语</button>
+          <button class="scenario-pill" data-card="{{item.card}}" data-tweak-kind="angle" data-prompt="换一个完全不同的角度重新给一版" bindtap="tweakConsult" disabled="{{busy}}">换一个</button>
+        </view>
+        <view wx:if="{{item.canConvert && replyTools['s'+item.seq]==='convert'}}" class="quick-row">
+          <button wx:for="{{item.card.convertActions}}" wx:for-item="act" wx:key="kind" class="link" data-card="{{item.card}}" data-kind="{{act.kind}}" bindtap="convertConsult" disabled="{{busy}}">{{act.label}}</button>
+        </view>
       </view>
     </block>
     <block wx:elif="{{item.kind==='knowledge_quote' && item.quote}}">
@@ -458,16 +468,22 @@
     </block>
     <block wx:elif="{{item.kind==='content_plan' && item.plan}}">
       <view class="card-state">{{item.plan.title}}</view>
-      <view wx:for="{{item.plan.items}}" wx:for-item="dayItem" wx:key="day" class="plan-row">
-        <view class="request-line">第{{dayItem.day}}天 · {{dayItem.title}}</view>
-        <view class="sub">{{dayItem.angle}} · {{dayItem.brief}}</view>
-        <view wx:if="{{dayItem.photoTip}}" class="sub">📷 配图建议：{{dayItem.photoTip}}</view>
-        <view wx:if="{{dayItem.status!=='skipped'}}" class="quick-row">
-          <button class="link" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="convert" data-kind="copy" bindtap="planAction" disabled="{{busy}}">写配文</button>
-          <button class="link" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="convert" data-kind="poster" bindtap="planAction" disabled="{{busy}}">做张图</button>
-          <button class="link" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="replace" bindtap="planAction" disabled="{{busy}}">换题</button>
-          <button class="link" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="skip" bindtap="planAction" disabled="{{busy}}">跳过</button>
-        </view>
+      <view wx:for="{{item.plan.items}}" wx:for-item="dayItem" wx:key="day" class="plan-row" id="day-{{item.seq}}-{{index}}">
+        <button class="day-toggle" bindtap="togglePlanDay" disabled="{{busy}}" data-index="{{index}}" data-seq="{{item.seq}}" aria-expanded="{{(planDays['s'+item.seq] || 0)===index}}">
+          <view class="sub">第 {{dayItem.day}} 天 · {{dayItem.angle}} {{dayItem.status==='skipped'?'已跳过':dayItem.status==='converted'?'已转制作':''}}</view>
+          <view class="between"><text>{{dayItem.title}}</text><text>{{(planDays['s'+item.seq] || 0)===index?'⌃':'⌄'}}</text></view>
+        </button>
+        <block wx:if="{{(planDays['s'+item.seq] || 0)===index}}">
+          <view wx:if="{{dayItem.brief && dayItem.brief!==dayItem.title}}" class="sub">{{dayItem.brief}}</view>
+          <view wx:if="{{dayItem.photoTip}}" class="sub">配图建议　{{dayItem.photoTip}}</view>
+          <view wx:if="{{dayItem.status!=='skipped'}}" class="quick-row">
+            <button class="small-action" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="convert" data-kind="copy" bindtap="planAction" disabled="{{busy}}">配文 · {{creditGuide.copy ? creditGuide.copy+'积分' : '免费'}}</button>
+            <button class="small-action" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="convert" data-kind="poster" bindtap="planAction" disabled="{{busy}}">做图 · {{creditGuide.poster ? creditGuide.poster+'积分' : '免费'}}</button>
+            <button class="small-action" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="convert" data-kind="video" bindtap="planAction" disabled="{{busy}}">短片 · {{creditGuide.video ? creditGuide.video+'积分' : '免费'}}</button>
+            <button class="link" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="replace" bindtap="planAction" disabled="{{busy}}">换题</button>
+            <button class="link" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="skip" bindtap="planAction" disabled="{{busy}}">跳过</button>
+          </view>
+        </block>
       </view>
     </block>
     <block wx:elif="{{item.kind==='topics'}}"><view class="label">本周营销主题</view><button wx:for="{{item.items}}" wx:for-item="r" wx:key="topicId" class="line" data-item="{{r}}" bindtap="topic" disabled="{{busy}}">{{r.title}} ›</button></block>
@@ -506,27 +522,42 @@
   <view wx:if="{{turns.length}}" class="reply-tools">
     <button class="small-action" bindtap="readReply" disabled="{{busy || callActive || voiceState !== 'idle'}}">{{speaking ? '停止朗读' : '朗读最近回复'}}</button>
   </view>
-  <view wx:if="{{showMaterialBuilder}}" class="panel material-builder">
+  <view wx:if="{{showMaterialBuilder}}" id="material-builder" class="panel material-builder">
     <view class="between">
-      <view class="card-state">门店印刷物料</view>
+      <view class="card-state">做宣传物料</view>
       <button class="link" bindtap="closeMaterialBuilder">收起</button>
     </view>
-    <view class="quick-row">
-      <button wx:for="{{materialSpecs}}" wx:key="kind" class="scenario-pill {{materialForm.specKind===item.kind?'active':''}}" data-kind="{{item.kind}}" bindtap="pickMaterialSpec">{{item.name}}</button>
+    <picker wx:if="{{materialPlaces.length}}" range="{{materialPlaces}}" range-key="title" value="{{materialIndex}}" bindchange="pickMaterialPlace" aria-label="用在哪里">
+      <view class="mp-field">{{materialPlaces[materialIndex].title}} ▾</view>
+    </picker>
+    <view wx:if="{{materialChoices.length>1}}" class="quick-row">
+      <button wx:for="{{materialChoices}}" wx:key="kind" class="scenario-pill {{materialForm.specKind===item.kind?'active':''}}" data-kind="{{item.kind}}" bindtap="pickMaterialSpec">{{item.label}}</button>
     </view>
-    <view wx:if="{{materialForm.specKind!=='floor_sticker'}}" class="quick-row">
-      <button class="scenario-pill {{materialForm.style==='editorial'?'active':''}}" data-style="editorial" bindtap="pickMaterialStyle">高级质感风</button>
-      <button class="scenario-pill {{materialForm.style==='promo_bright'?'active':''}}" data-style="promo_bright" bindtap="pickMaterialStyle">醒目促销风</button>
-      <button class="scenario-pill {{materialForm.style==='clean_paper'?'active':''}}" data-style="clean_paper" bindtap="pickMaterialStyle">干净纸感风</button>
+    <view class="between">
+      <text class="sub">{{materialSize}}</text>
+      <button class="link" bindtap="toggleMaterialSize" aria-expanded="{{materialSizeOpen}}">{{materialSizeOpen?'收起尺寸':'改尺寸'}}</button>
     </view>
-    <input class="mp-field" maxlength="40" placeholder="主标题（必填）" value="{{materialForm.title}}" data-key="title" bindinput="materialInput"/>
-    <input class="mp-field" maxlength="80" placeholder="副标题、规格或价格（选填）" value="{{materialForm.subtitle}}" data-key="subtitle" bindinput="materialInput"/>
-    <input class="mp-field" maxlength="200" placeholder="项目与价格、使用说明或活动规则（分号隔开）" value="{{materialForm.details}}" data-key="details" bindinput="materialInput"/>
-    <view wx:if="{{materialForm.specKind!=='floor_sticker'}}" class="quick-row">
-      <button class="small-action" bindtap="uploadMaterialQr" disabled="{{busy}}">{{materialForm.qrAsset || materialForm.qrUrl ? '已加二维码（重传）' : '📷 传微信/群二维码截图'}}</button>
-    </view>
-    <view wx:if="{{materialQrHint}}" class="sub">{{materialQrHint}}</view>
-    <button class="primary" bindtap="submitMaterialQuote" disabled="{{busy || !materialForm.title}}">免费预览</button>
+    <block wx:if="{{materialSizeOpen}}">
+      <view class="sub">宽度（毫米）</view>
+      <input class="mp-field" type="number" maxlength="4" value="{{materialForm.widthMm}}" data-key="widthMm" bindinput="materialInput"/>
+      <view class="sub">高度（毫米）</view>
+      <input class="mp-field" type="number" maxlength="4" value="{{materialForm.heightMm}}" data-key="heightMm" bindinput="materialInput"/>
+    </block>
+    <view class="playbook-label">主标题</view>
+    <input class="mp-field" maxlength="40" placeholder="例如，周末新品试吃" value="{{materialForm.title}}" data-key="title" bindinput="materialInput"/>
+    <textarea class="mp-field" auto-height maxlength="240" placeholder="价格、说明或活动规则（选填，每行一项）" value="{{materialForm.details}}" data-key="details" bindinput="materialInput"/>
+    <button wx:if="{{materialForm.specKind!=='floor_sticker'}}" class="link" bindtap="toggleMaterialExtras" aria-expanded="{{materialExtras}}">{{materialExtras?'收起选填内容 ⌃':'副标题、风格和二维码 ⌄'}}</button>
+    <input wx:if="{{materialExtras || materialForm.specKind==='floor_sticker'}}" class="mp-field" maxlength="80" placeholder="副标题（选填）" value="{{materialForm.subtitle}}" data-key="subtitle" bindinput="materialInput"/>
+    <block wx:if="{{materialExtras && materialForm.specKind!=='floor_sticker'}}">
+      <view class="quick-row">
+        <button class="scenario-pill {{materialForm.style==='editorial'?'active':''}}" data-style="editorial" bindtap="pickMaterialStyle">高级质感风</button>
+        <button class="scenario-pill {{materialForm.style==='promo_bright'?'active':''}}" data-style="promo_bright" bindtap="pickMaterialStyle">醒目促销风</button>
+        <button class="scenario-pill {{materialForm.style==='clean_paper'?'active':''}}" data-style="clean_paper" bindtap="pickMaterialStyle">干净纸感风</button>
+      </view>
+      <button class="small-action" bindtap="uploadMaterialQr" disabled="{{busy}}">{{materialForm.qrAsset || materialForm.qrUrl ? '已加二维码（重传）' : '上传二维码（选填）'}}</button>
+      <view wx:if="{{materialQrHint}}" class="sub">{{materialQrHint}}</view>
+    </block>
+    <button class="primary" bindtap="submitMaterialQuote" disabled="{{busy || !materialForm.title || !materialForm.widthMm || !materialForm.heightMm}}">免费预览 · 导出 {{materialCost}} 积分</button>
   </view>
   <view class="composer agent-pill-dock" id="message-composer">
     <view wx:if="{{cameraMenuOpen}}" class="agent-dock-popover left">
