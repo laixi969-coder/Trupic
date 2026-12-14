@@ -33,7 +33,7 @@ VALID_INTENTS = frozenset(
     }
 )
 VALID_CONSULT_MODES = frozenset({"sales_coach", "knowledge", "playbook"})
-VALID_ACCOUNT_MODES = frozenset({"billing", "refund", "invoice", "product", "credits"})
+VALID_ACCOUNT_MODES = frozenset({"billing", "refund", "invoice", "product", "credits", "consult_quota"})
 VALID_WORK_MODES = frozenset({"diagnose", "status"})
 VALID_OOS_MODES = frozenset({"weather", "finance", "tech", "general"})
 
@@ -49,6 +49,13 @@ _FORGET_COLLOQUIAL = re.compile(
 # Account / billing / invoice / refund / product FAQ (read-only, 0 credits)
 _INVOICE_RE = re.compile(r"开发票|开票|发票怎么|能开.*票|普票|专票")
 _REFUND_RE = re.compile(r"(?:怎么|如何|能|可以|申请|我要|想)(?:退款|退费|退钱|退积分)|退款(?:规则|流程|政策|吗)|失败.{0,6}退积分")
+_CONSULT_QUOTA_RE = re.compile(
+    r"^(?:请问|帮我查一下|查一下)?(?:我|我的账号)?(?:今天|今日|每天|每日|现在)?(?:我)?"
+    r"(?:(?:还能|还可以|能|可以)(?:免费)?(?:咨询|提问|问)(?:几|多少)次|"
+    r"(?:还有|还剩|有|剩下)(?:几|多少)次(?:免费)?咨询|"
+    r"(?:我的)?(?:免费)?咨询(?:次数|额度|上限)(?:(?:还剩|还有|剩下|有|是)?(?:几|多少)次?|有限制|不限量)?)"
+    r"[呢吗？?。]*$"
+)
 _BILLING_RE = re.compile(
     r"^(?:我|我的账号)?(?:现在|当前)?(?:还剩|还有|剩下|有)多少(?:可用)?(?:积分|余额|点数)[呢吗？?。]*$|"
     r"(?:积分|余额|点数|额度).{0,10}(?:怎么|如何|在哪|查|看|充|买|扣|算|退|剩|多少|够不够|明细|记录|过期)|"
@@ -252,6 +259,8 @@ def classify_fast(text, *, has_active_task=False):
         return dict(intent="account_help", mode="invoice", payload=raw, confidence=0.94, source="fast")
     if _REFUND_RE.search(raw) and not (artifact and not re.search(r"你们|平台|积分|订单", raw)):
         return dict(intent="account_help", mode="refund", payload=raw, confidence=0.94, source="fast")
+    if _CONSULT_QUOTA_RE.fullmatch(raw):
+        return dict(intent="account_help", mode="consult_quota", payload=raw, confidence=0.99, source="fast")
     if _BILLING_RE.search(raw):
         return dict(intent="account_help", mode="billing", payload=raw, confidence=0.94, source="fast")
     if _PRODUCT_FAQ_RE.search(raw):

@@ -520,6 +520,7 @@ def state():
             admin=False,
             credits=pricing.available(c, t),
             unlimitedCredits=unlimited,
+            unlimitedConsults=unlimited,
             # Shown only when the daily network quota actually withheld the trial.
             trialNote="" if trial_ok or unlimited else TRIAL_NOTE,
             works=works,

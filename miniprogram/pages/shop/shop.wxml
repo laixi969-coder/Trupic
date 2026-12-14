@@ -1,7 +1,7 @@
 <view class="page"><view class="title">套餐与积分</view>
 <view wx:if="{{error}}" class="error">{{error}}<button class="link" bindtap="load">重新加载</button></view>
 <view class="panel"><view class="between"><view class="heading">可用积分　{{unlimitedCredits ? '不限量' : credits}}</view><button class="link" bindtap="account">{{account?'账号 '+account:'绑定账号'}}</button></view>
-  <view wx:if="{{unlimitedCredits}}" class="note">制作按原价展示用量，确认后不扣余额。每日咨询次数另算。</view>
+  <view wx:if="{{unlimitedCredits}}" class="note">{{unlimitedConsults?'每日咨询不限量。':''}}制作按原价展示用量，确认后不扣余额。</view>
   <view wx:if="{{subscription}}" class="note">当前套餐 · {{subscription}}</view>
   <view wx:if="{{!account}}" class="note">购买前请先绑定商家账号，积分和订单会保存在账号里。</view></view>
 <view wx:for="{{offers}}" wx:key="id" class="panel">

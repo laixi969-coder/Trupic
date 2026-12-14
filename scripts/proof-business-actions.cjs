@@ -15,6 +15,10 @@ async function startServer(t) {
   const listener = createServer().listen(0, "127.0.0.1");
   await once(listener, "listening");
   const port = listener.address().port;
+  const staff = createServer().listen(0, "127.0.0.1");
+  await once(staff, "listening");
+  const staffPort = staff.address().port;
+  await new Promise((done) => staff.close(done));
   await new Promise((done) => listener.close(done));
   const origin = "http://127.0.0.1:" + port;
   const temp = mkdtempSync(join(tmpdir(), "trupic-business-"));
@@ -35,7 +39,8 @@ app.start()
       env: {
         ...process.env,
         PORT: String(port),
-        TRUPIC_STAFF_PORT: "0",
+        TRUPIC_STAFF_PORT: String(staffPort),
+        TRUPIC_ADMIN_KEY: "business-fixture-admin",
         TRUPIC_CONSULT_FREE_DAILY: "80",
         TRUPIC_DATA: temp,
       },
@@ -52,7 +57,8 @@ app.start()
   });
   for (let i = 0; i < 100; i++) {
     try {
-      if ((await fetch(origin + "/api/state")).ok) return origin;
+      if ((await fetch(origin + "/api/state")).ok)
+        return { origin, staffOrigin: "http://127.0.0.1:" + staffPort };
     } catch {}
     await delay(100);
   }
@@ -60,7 +66,7 @@ app.start()
 }
 
 test("跨端待办、24 个经营入口、图片检查、复盘、排期、对练和发布前检查", { timeout: 90000 }, async (t) => {
-  const origin = await startServer(t);
+  const { origin, staffOrigin } = await startServer(t);
   const browser = await puppeteer.launch({
     executablePath:
       process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -479,6 +485,63 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
       }
     }
     assert.equal(await credits(), before);
+
+    await t.test("网页和小程序预览随绑定切换每日咨询权益", async () => {
+      const account = { login: "business-owner", password: "business-fixture-owner" };
+      const registered = await page.evaluate(
+        async (body) =>
+          (
+            await fetch("/api/account/register", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            })
+          ).status,
+        account,
+      );
+      assert.equal(registered, 200);
+      const metered = await used();
+      const ops = (path, body, cookie = "") =>
+        fetch(staffOrigin + "/api/admin/" + path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", cookie },
+          body: JSON.stringify(body),
+        });
+      const session = await ops("login", { password: "business-fixture-admin" });
+      assert.equal(session.status, 200);
+      const cookie = session.headers.get("set-cookie").split(";")[0];
+      for (const bind of [true, false]) {
+        assert.equal((await ops("creator", { ...account, bind }, cookie)).status, 200);
+        for (const mp of [false, true]) {
+          await page.setViewport({ width: mp ? 390 : 1300, height: 844 });
+          await page.goto(origin + (mp ? "/#mp" : "/"));
+          // Start on the home screen instead of resuming the preceding conversation.
+          await page.evaluate(() => sessionStorage.clear());
+          await page.reload();
+          const badge = mp ? ".mp-quota-pill" : ".da-quota-badge";
+          await page.waitForSelector(badge, { visible: true });
+          const label = await page.$eval(badge, (e) => e.textContent.trim());
+          assert.equal(label, bind ? "每日咨询不限量" : "咨询剩余 " + (80 - metered) + " 次");
+          await page.waitForSelector(".da-rec-open");
+          assert.equal(await page.evaluate(() => document.body.innerText.includes("1 次咨询")), !bind);
+          if (!bind) continue;
+          await click("今天发啥");
+          await page.waitForSelector(".da-pick-chip");
+          assert.equal(await page.evaluate(() => document.body.innerText.includes("共用 1 次咨询")), false);
+          await click("30 天", ".da-pick-chip");
+          await page.waitForSelector(".da-plan-actions");
+          await click("顾客这么问");
+          await click("发布前检查", ".da-pick-chip");
+          await page.waitForSelector(".copy-audit textarea");
+          assert.equal(await page.$eval(".audit-meta small", (e) => e.innerText), "每日咨询不限量");
+          await page.type(".copy-audit textarea", "周末来店试喝熟普");
+          await click("检查文案", ".copy-audit button");
+          await page.waitForSelector(".audit-text");
+          assert.equal(await used(), metered);
+          assert.equal(await credits(), before);
+        }
+      }
+    });
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

@@ -81,7 +81,7 @@
         <view class="drawer-avatar">{{homeIndustry ? homeIndustry[0] : '店'}}</view>
         <view class="drawer-profile-meta">
           <text class="drawer-profile-name">{{homeIndustry || '我的小店'}}</text>
-          <text wx:if="{{homeConsultQuota}}" class="drawer-profile-sub">咨询剩余 {{homeConsultQuota.remaining}} 次</text>
+          <text wx:if="{{homeConsultQuota}}" class="drawer-profile-sub">{{homeConsultQuota.unlimited ? '每日咨询不限量' : '咨询剩余 ' + homeConsultQuota.remaining + ' 次'}}</text>
         </view>
       </button>
       <view class="drawer-utils">
@@ -98,7 +98,7 @@
           <text class="identity-text">{{homeIndustry || '选择行业，推荐更贴合'}}</text>
           <text wx:if="{{homeIndustry}}" class="identity-edit">换</text>
         </button>
-        <text wx:if="{{homeConsultQuota}}" class="quota-pill">咨询剩余 {{homeConsultQuota.remaining}} 次</text>
+        <text wx:if="{{homeConsultQuota}}" class="quota-pill">{{homeConsultQuota.unlimited ? '每日咨询不限量' : '咨询剩余 ' + homeConsultQuota.remaining + ' 次'}}</text>
       </view>
 
       <view wx:if="{{homeShowProfile}}" class="onboard-card">
@@ -150,14 +150,14 @@
           <text wx:if="{{homeLeadRec.copyText || homeLeadRec.preview}}" selectable class="rec-preview">{{homeLeadRec.copyText || homeLeadRec.preview}}</text>
           <view class="rec-lead-actions">
             <button wx:if="{{homeLeadRec.copyText}}" class="rec-btn-primary" data-text="{{homeLeadRec.copyText}}" bindtap="homeCopyRec" disabled="{{homeNavigating}}">{{homeLeadRec.mode==='sales_coach'?'复制回复':'复制配文'}}</button>
-            <button class="{{homeLeadRec.copyText?'rec-btn-ghost':'rec-btn-primary'}}" data-item="{{homeLeadRec}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{homeLeadRec.mode==='playbook'?'查看做法':'查看详情'}} · 1 次咨询</button>
+            <button class="{{homeLeadRec.copyText?'rec-btn-ghost':'rec-btn-primary'}}" data-item="{{homeLeadRec}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{homeLeadRec.mode==='playbook'?'查看做法':'查看详情'}}{{homeConsultQuota.unlimited?'':' · 1 次咨询'}}</button>
           </view>
         </view>
         <view wx:if="{{homeRestRecs.length}}" class="rec-sub-list">
           <button wx:for="{{homeRestRecs}}" wx:key="id" class="rec-sub-card" data-item="{{item}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
             <text class="rec-tag">{{item.tag}}</text>
             <text class="rec-sub-title">{{item.title}}</text>
-            <text class="rec-sub-arrow">1 次咨询 ›</text>
+            <text class="rec-sub-arrow">{{homeConsultQuota.unlimited?'':'1 次咨询 '}}›</text>
           </button>
         </view>
       </view>
@@ -207,7 +207,7 @@
 
     <view wx:if="{{!homeCameraMenu && !homePlusMenu && homeActiveScenario==='today'}}" class="quick-panel dock-tray">
       <view class="quick-head-row">
-        <text class="quick-head">选几天的内容？共用 1 次咨询</text>
+        <text class="quick-head">选几天的内容？{{homeConsultQuota.unlimited?'':'共用 1 次咨询'}}</text>
         <button class="tray-close-btn" bindtap="homeCloseDockMenus">×</button>
       </view>
       <view class="chip-wrap">

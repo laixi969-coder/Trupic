@@ -276,15 +276,25 @@ def _build_account_help(c, tenant, mode, question, packet):
         facts.append(f"制作中预占：{held} 积分")
     if sub:
         facts.append(f"有效套餐：到期 {sub['ends']}（每月 {sub['credits']} 积分）")
-    if quota:
-        facts.append(f"今日免费问答剩余：{quota.get('remaining', 0)}/{quota.get('limit', 0)} 次")
+    if quota["unlimited"]:
+        facts.append("每日咨询不限量")
+    else:
+        facts.append(f"今日免费问答剩余：{quota['remaining']}/{quota['limit']} 次")
 
     actions = [{"type": "open_credits", "label": "打开套餐与积分"}]
+
+    if mode == "consult_quota":
+        answer = ("这个账号每日咨询不限量。" if quota["unlimited"] else
+                  f"今天还能咨询 {quota['remaining']} 次，每天共 {quota['limit']} 次，明天恢复。")
+        return dict(
+            category="account_help", badge="账户与帮助", title="每日咨询次数",
+            text=answer, facts=facts, actions=actions, recalled=[],
+        ), None
 
     if unlimited and mode not in ("invoice", "refund", "product"):
         return dict(
             category="account_help", badge="账户与帮助", title="制作积分不限量",
-            text="这个创作账号的制作积分不限量。确认时仍会显示原价，制作完成后只记用量，不扣余额。每日咨询次数另算。",
+            text="这个创作账号的制作积分和每日咨询都不限量。确认时仍会显示原价，制作完成后只记用量，不扣余额。",
             facts=facts, actions=actions, recalled=[],
         ), None
 

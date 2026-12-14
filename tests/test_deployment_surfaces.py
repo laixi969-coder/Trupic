@@ -143,7 +143,7 @@ class SurfaceTests(TestCase):
         self.assertFalse(self.admin.get("/api/admin/session").json["authenticated"])
         self.assertEqual(self.merchant.get("/api/state").json["workspace"], workspace)
 
-    def test_admin_creator_requires_both_accounts_and_only_covers_production(self):
+    def test_admin_creator_requires_both_accounts_for_unlimited_credits_and_consults(self):
         owner = {"login": studio.ident(), "password": "creator-password"}
         other = {"login": studio.ident(), "password": "merchant-password"}
         route = "/api/admin/creator"
@@ -163,11 +163,14 @@ class SurfaceTests(TestCase):
             state = device.get("/api/state", headers=headers).json
             self.assertEqual(state["workspace"], workspace)
             self.assertTrue(state["unlimitedCredits"])
+            self.assertTrue(state["unlimitedConsults"])
+            self.assertTrue(device.get("/api/agent", headers=headers).json["consultQuota"]["unlimited"])
             self.assertFalse(state["admin"] or state["superuser"])
             device.post("/api/account/logout")
             self.assertFalse(device.get("/api/state").json["unlimitedCredits"])
+            self.assertFalse(device.get("/api/agent", headers=headers).json["consultQuota"]["unlimited"])
         employee = Client(restricted_surface(studio.app, staff=False), Response)
-        employee.post("/api/account/register", json=dict(other, unlimitedCredits=True))
+        employee.post("/api/account/register", json=dict(other, unlimitedCredits=True, unlimitedConsults=True))
         self.assertEqual(self.admin.post(route, json=dict(other, bind=True)).status_code, 400)
         self.assertFalse(employee.get("/api/state").json["unlimitedCredits"])
         self.assertEqual(self.admin.post("/api/admin/staff", json=dict(login=other["login"], role="finance")).status_code, 200)
@@ -175,6 +178,7 @@ class SurfaceTests(TestCase):
         staff = Client(restricted_surface(studio.app, staff=True), Response)
         self.assertEqual(staff.post("/api/admin/login", json=other).json["role"], "finance")
         self.assertEqual(staff.post(route, json=dict(login=owner["login"], bind=False)).status_code, 403)
+        self.assertFalse(employee.get("/api/agent").json["consultQuota"]["unlimited"])
         for browser, allowed in ((self.admin, True), (staff, False)):
             accounts = browser.get("/api/admin/merchants").json
             selected = [row["login"] for row in accounts if row["unlimitedCredits"]]

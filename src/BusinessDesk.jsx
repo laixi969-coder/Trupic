@@ -338,7 +338,7 @@ export function BusinessPicks({ scenario, busy, onPick, children }) {
   );
 }
 
-export function BusinessAction({ card, busy, onFollowPick, onPhoto, copy, todos, onChange }) {
+export function BusinessAction({ card, busy, unlimitedConsults, onFollowPick, onPhoto, copy, todos, onChange }) {
   const photo = useRef(null);
   const action = card.businessAction;
   const [text, setText] = useState("");
@@ -397,7 +397,7 @@ export function BusinessAction({ card, busy, onFollowPick, onPhoto, copy, todos,
                 onClick={() => photo.current?.click()}
               >
                 <Camera size={16} />
-                上传{action.photo} · 1 次咨询
+                上传{action.photo}{!unlimitedConsults && " · 1 次咨询"}
               </button>
               <small>请用已获授权的图片，遮住人脸和联系方式。</small>
             </>
@@ -412,7 +412,7 @@ export function BusinessAction({ card, busy, onFollowPick, onPhoto, copy, todos,
               })
             }
           >
-            按补充信息分析 · 1 次咨询
+            按补充信息分析{!unlimitedConsults && " · 1 次咨询"}
           </button>
         </>
       )}

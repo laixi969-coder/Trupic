@@ -1631,7 +1631,7 @@ function App() {
             <b>{data.unlimitedCredits ? "不限量" : data.credits}</b>
             <span>可用积分</span>
           </div>
-          {data.unlimitedCredits && <p>制作按原价展示用量，确认后不扣余额。每日咨询次数另算。</p>}
+          {data.unlimitedCredits && <p>{data.unlimitedConsults && "每日咨询不限量。"}制作按原价展示用量，确认后不扣余额。</p>}
           {data.trialNote && <p className="fineprint">{data.trialNote}</p>}
           <div className="datarows">
             {[

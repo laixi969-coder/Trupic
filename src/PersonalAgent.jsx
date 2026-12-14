@@ -134,6 +134,7 @@ export default function PersonalAgent({
       contentPlans: [],
     }),
     [chat, setChat] = useState(null);
+  const unlimitedConsults = home.consultQuota?.unlimited ?? data.unlimitedConsults;
   const [consultMode, setConsultMode] = useState("");
   const [refreshOffset, setRefreshOffset] = useState(0);
   const [editingQuickProfile, setEditingQuickProfile] = useState(false);
@@ -1144,7 +1145,7 @@ export default function PersonalAgent({
         {!cameraMenuOpen && !plusMenuOpen && selectedScenario?.action === "content_plan" && (
           <div className="da-quick-panel pa-dock-tray">
             <div className="da-quick-head">
-              <span>选几天的内容？共用 1 次咨询</span>
+              <span>选几天的内容？{!unlimitedConsults && "共用 1 次咨询"}</span>
               <button
                 type="button"
                 className="pa-tray-close"
@@ -1840,7 +1841,7 @@ export default function PersonalAgent({
               <span>
                 <b>{data.profile.name || "我的小店"}</b>
                 <small>
-                  {data.unlimitedCredits ? "制作积分不限量" : data.credits + " 积分"}
+                  {unlimitedConsults ? "积分与咨询不限量" : data.unlimitedCredits ? "制作积分不限量" : data.credits + " 积分"}
                   {!data.unlimitedCredits && home.creditGuide?.poster > 0
                     ? ` ≈${Math.floor((data.credits || 0) / home.creditGuide.poster)}张图`
                     : ""}
@@ -1959,14 +1960,17 @@ export default function PersonalAgent({
               </div>
             )}
             <span className="pa-topbar-disclaimer">
-              {showWelcome ? "懂生意的随身助理" : "响指出片 · 懂生意的随身助理"}
+              {unlimitedConsults && <span className="mobile-only">每日咨询不限量</span>}
+              <span className={unlimitedConsults ? "desktop-only" : undefined}>
+                {showWelcome ? "懂生意的随身助理" : "响指出片 · 懂生意的随身助理"}
+              </span>
             </span>
           </div>
 
           <div className="pa-topbar-right">
             {home.consultQuota && (
               <span className="da-quota-badge desktop-only">
-                咨询剩余 <b>{home.consultQuota.remaining}</b> 次
+                {unlimitedConsults ? "每日咨询不限量" : <>咨询剩余 <b>{home.consultQuota.remaining}</b> 次</>}
               </span>
             )}
             {canRecord && (
@@ -2064,6 +2068,7 @@ export default function PersonalAgent({
               {home.businessTodos && <BusinessDesk key={home.workspace} summary={home.businessTodos}
                 onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
               <DailyRecommendations
+                unlimitedConsults={unlimitedConsults}
                 recommendations={home.recommendations}
                 busy={!!busy || !ready}
                 onRefresh={refreshRecommendations}
@@ -2153,6 +2158,7 @@ export default function PersonalAgent({
                         </div>
                         <div className="pa-turn-body">
                           <ConsultCard
+                            unlimitedConsults={unlimitedConsults}
                             onBusinessPhoto={handleScreenshotReply}
                             todos={home.businessTodos}
                             workspace={home.workspace}

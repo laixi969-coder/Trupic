@@ -177,6 +177,74 @@ class DailyAssistantV51Tests(TestCase):
             self.assertEqual(r3.status_code, 429)
             self.assertEqual(self.credits(), before_credits)
 
+    @patch.dict(os.environ, TRUPIC_CONSULT_FREE_DAILY="1", TRUPIC_CONSULT_PAID_DAILY="2")
+    def test_linked_creator_consultation_exemption_preserves_daily_usage_and_other_tenants(self):
+        account = dict(login=uuid.uuid4().hex, password="creator-test")
+        self.assertEqual(post(self.c, "account/register", **account).status_code, 200)
+        self.assertEqual(post(self.c, "admin/login", password=studio.ADMIN).status_code, 200)
+
+        def quota():
+            return self.c.get("/api/agent").json["consultQuota"]
+
+        initial_credits = self.credits()
+        self.assertEqual(post(self.c, "agent/content-plans", days=3).status_code, 200)
+        exhausted = quota()
+        self.assertEqual((exhausted["limit"], exhausted["remaining"]), (1, 0))
+        self.assertEqual(post(self.c, "agent/content-plans", days=3, unlimited=True).status_code, 429)
+        self.assertEqual(post(self.c, "admin/creator", **account, bind=True).status_code, 200)
+        self.addCleanup(post, self.c, "admin/creator", login=account["login"], bind=False)
+        unlimited = quota()
+        self.assertTrue(unlimited["unlimited"])
+        self.assertIsNone(unlimited["limit"])
+        self.assertIsNone(unlimited["remaining"])
+        self.assertEqual(unlimited["used"], exhausted["used"])
+
+        def request(path, **args):
+            response = post(self.c, "agent/" + path, **args)
+            self.assertEqual(response.status_code, 200, response.json)
+            self.assertEqual(response.json["consultQuota"], unlimited)
+            return response.json
+
+        request("content-plans", days=7)
+        topic = request("consult", mode="knowledge", query="普洱茶应该怎么存？", requestKey=studio.ident())
+        request("consult/convert", targetKind="sales_coach", card=topic["card"], requestKey=studio.ident())
+        check = request("consult", mode="sales_coach", query="发布前检查", requestKey=studio.ident())
+        turn = check["conversation"]["messages"][-1]
+        request("business-practice", workspace=self.tenant, seq=turn["seq"], op="audit",
+                revision=0, text="周末到店试喝", channel="朋友圈")
+        cid = topic["conversation"]["id"]
+
+        def ask(text):
+            result = post(self.c, f"agent/conversations/{cid}/messages", text=text, requestKey=studio.ident())
+            self.assertEqual(result.status_code, 200, result.json)
+            return result.json["messages"][-1]
+
+        self.assertIn("每日咨询不限量", ask("我今天还能咨询几次？")["text"])
+        self.assertIn("不限量", ask("我还有多少积分？")["text"])
+        self.assertEqual(ask("顾客说价格太贵怎么回复？")["kind"], "consult")
+        self.assertEqual(quota(), unlimited)
+        self.assertEqual(self.credits(), initial_credits)
+
+        # A second, subscribed merchant still has the configured paid limit.
+        paid = studio.app.test_client()
+        other = paid.get("/api/state").json
+        with studio.db(True) as c:
+            c.execute("INSERT INTO subscription VALUES(?,?,?,?,?,?)",
+                      (studio.ident(), other["workspace"], "2000-01-01", "2100-01-01", 1, 0))
+        for left in (1, 0):
+            r = post(paid, "agent/content-plans", days=3, unlimitedConsults=True)
+            self.assertEqual(r.status_code, 200, r.json)
+            q = r.json["consultQuota"]
+            self.assertEqual((q["tier"], q["unlimited"], q["limit"], q["remaining"]), ("paid", False, 2, left))
+        self.assertEqual(post(paid, "agent/content-plans", days=3).status_code, 429)
+        self.assertEqual(paid.get("/api/state").json["credits"], other["credits"])
+
+        self.assertEqual(post(self.c, "admin/creator", login=account["login"], bind=False).status_code, 200)
+        self.assertEqual(quota(), exhausted)
+        self.assertIn("0 次", ask("我还有多少次咨询？")["text"])
+        self.assertEqual(post(self.c, "agent/consult", mode="sales_coach", query="价格太贵怎么办").status_code, 429)
+        self.assertEqual(self.credits(), initial_credits)
+
     def test_c04_convert_consult_card_into_quoted_production_task(self):
         post(self.c, "agent/profile/quick", industry="茶叶 / 普洱", businessRole="store_owner")
         r = post(

@@ -12,7 +12,7 @@
         <view wx:if="{{draft.suggestion}}" class="sub">已去掉部分夸张措辞。请通读一遍，核对事实和活动条件。</view>
         <textarea class="audit-input" aria-label="待检查的文案" maxlength="-1" placeholder="粘贴准备发布的文案或活动规则" value="{{draft.text || ''}}" data-seq="{{seq}}" data-field="text" bindinput="practiceInput" disabled="{{busy}}"/>
         <view class="audit-heading">
-          <text class="sub">{{r?'本次复查不扣次数':'首次检查用 1 次咨询，修改后免费复查'}}</text>
+          <text class="sub">{{unlimitedConsults?'每日咨询不限量':r?'本次复查不扣次数':'首次检查用 1 次咨询，修改后免费复查'}}</text>
           <text class="sub {{draft.text.length>1200?'practice-warning':''}}">{{draft.text.length || 0}}/1200</text>
         </view>
         <view class="quick-row">
@@ -72,7 +72,7 @@
           <view class="practice-bold">{{card.shareTemplateLabel}}</view>
           <text selectable>{{card.shareTemplate}}</text>
           <button class="small-action" data-seq="{{seq}}" data-text="{{card.shareTemplate}}" data-kind="playbook" bindtap="copy">复制预告</button>
-          <button wx:if="{{auditEnabled}}" class="link" data-text="{{card.shareTemplate}}" bindtap="checkCopy" disabled="{{busy}}">检查配文 · 1 次咨询</button>
+          <button wx:if="{{auditEnabled}}" class="link" data-text="{{card.shareTemplate}}" bindtap="checkCopy" disabled="{{busy}}">检查配文{{unlimitedConsults?'':' · 1 次咨询'}}</button>
           <view class="sub">{{card.safetyAndCompliance}}</view>
         </view>
       </block>
@@ -89,7 +89,7 @@
         <view class="{{f.warning?'practice-warning':''}}">{{f.tip}}</view>
         <view class="sub">按关键词检查，仅供练习。可直接修改上面的回答。</view>
       </view>
-      <view wx:else class="sub">同题重练不扣咨询次数，回答原文不保存。</view>
+      <view wx:else class="sub">{{unlimitedConsults?'':'同题重练不扣咨询次数，'}}回答原文不保存。</view>
       <view wx:if="{{draft.demo}}" id="practice-demo-{{seq}}" class="practice-note">
         <view class="practice-bold">可以这样说</view>
         <text selectable>{{card.sayDirectly}}</text>
@@ -102,7 +102,7 @@
       </view>
       <button class="link" data-seq="{{seq}}" data-field="more" bindtap="practiceToggle">{{draft.more?'收起题目':'换个场景练'}}</button>
       <block wx:if="{{draft.more}}">
-        <view class="sub" id="practice-more-{{seq}}">每道新题用 1 次咨询</view>
+        <view class="sub" id="practice-more-{{seq}}">{{unlimitedConsults?'每日咨询不限量':'每道新题用 1 次咨询'}}</view>
         <view class="quick-row">
           <button wx:for="{{card.drillPack.drillQuestions}}" wx:key="label" class="scenario-pill" data-item="{{item}}" bindtap="tapNextPick" disabled="{{busy}}">{{item.label}}</button>
         </view>

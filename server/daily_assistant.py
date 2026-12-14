@@ -30,6 +30,7 @@ from . import (
     pricing,
     print_material,
     skill_library,
+    wallet,
 )
 from .industries import INDUSTRY_PRESETS, find_industry
 from .store import dump, ident, now
@@ -848,6 +849,7 @@ def consult_quota(c, tenant):
     free_limit, paid_limit = consult_limits()
     sub = commerce.subscription(c, tenant)
     tier = "paid" if sub else "free"
+    unlimited = wallet.unlimited(c, tenant)
     limit = paid_limit if sub else free_limit
     period = dt.date.today().isoformat()
     row = c.execute(
@@ -857,8 +859,9 @@ def consult_quota(c, tenant):
     used = row["used_count"] if row else 0
     return {
         "used": used,
-        "limit": limit,
-        "remaining": max(0, limit - used),
+        "unlimited": unlimited,
+        "limit": None if unlimited else limit,
+        "remaining": None if unlimited else max(0, limit - used),
         "period": period,
         "tier": tier,
     }
@@ -866,6 +869,10 @@ def consult_quota(c, tenant):
 
 def consume_consult(c, tenant):
     q = consult_quota(c, tenant)
+    # Only metered consultations consume the daily allowance. Unlinking restores
+    # the original usage for this period, even if the account was already at its limit.
+    if q["unlimited"]:
+        return q
     if q["used"] >= q["limit"]:
         abort(
             429,

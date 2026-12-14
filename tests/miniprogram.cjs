@@ -747,17 +747,27 @@ test(
     const adminSession = await ops("login", {password:"wx-fixture-admin"});
     assert.equal(adminSession.status, 200);
     const adminCookie = adminSession.headers.get("set-cookie").split(";")[0];
+    const assistantHome = page("home");
+    assistantHome.onLoad();
     for (const bind of [true, false]) {
       const result = await ops("creator", {login:"wechat-owner", password:"wechat-fixture", bind}, adminCookie);
       assert.equal(result.status, 200);
-      await Promise.all([history.load(), shop.load()]);
+      await Promise.all([history.load(), shop.load(), assistantHome.onShow()]);
+      assert.equal(history.data.unlimitedConsults, bind);
+      assert.equal(shop.data.unlimitedConsults, bind);
+      const quota = assistantHome.data.homeConsultQuota;
+      assert.equal(quota.unlimited, bind);
+      if (bind) {
+        assert.equal(quota.remaining, null);
+        const plan = await api.request("agent/content-plans", "POST", { days: 3 });
+        assert.deepEqual(plan.consultQuota, quota);
+      } else {
+        assert.equal(typeof quota.remaining, "number");
+      }
       assert.equal(history.data.unlimitedCredits, bind);
       assert.equal(shop.data.unlimitedCredits, bind);
       assert.equal(history.data.posterApprox === null, bind);
     }
-    const assistantHome = page("home");
-    assistantHome.onLoad();
-    await assistantHome.onShow();
     assert.equal(assistantHome.data.homeShowProfile, false);
     assert.equal(assistantHome.data.homeScenarios.length, 5);
     assert.ok(assistantHome.data.homeScenarios.every(s => s.shortLabel?.length <= 3));

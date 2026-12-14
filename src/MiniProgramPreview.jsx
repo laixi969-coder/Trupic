@@ -98,6 +98,7 @@ export default function MiniProgramPreview({
     consultQuota: null,
   });
   const [chat, setChat] = useState(null);
+  const unlimitedConsults = home.consultQuota?.unlimited ?? data.unlimitedConsults;
   const [text, setText] = useState("");
   const [asset, setAsset] = useState(null);
   const [references, setReferences] = useState([]);
@@ -1145,7 +1146,7 @@ export default function MiniProgramPreview({
               </span>
               <span className="mp-drawer-profile-meta">
                 <b>{data.profile.name || "我的小店"}</b>
-                <small>{data.unlimitedCredits ? "制作积分不限量" : data.credits + " 积分"}</small>
+                <small>{unlimitedConsults ? "积分与咨询不限量" : data.unlimitedCredits ? "制作积分不限量" : data.credits + " 积分"}</small>
               </span>
             </button>
             <div className="mp-drawer-utils">
@@ -1217,7 +1218,7 @@ export default function MiniProgramPreview({
                       </button>
                       {home.consultQuota && (
                         <span className="mp-quota-pill">
-                          咨询剩余 {home.consultQuota.remaining} 次
+                          {unlimitedConsults ? "每日咨询不限量" : `咨询剩余 ${home.consultQuota.remaining} 次`}
                         </span>
                       )}
                     </div>
@@ -1242,6 +1243,7 @@ export default function MiniProgramPreview({
                     {home.businessTodos && <BusinessDesk key={home.workspace} summary={home.businessTodos}
                       onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
                     <DailyRecommendations
+                      unlimitedConsults={unlimitedConsults}
                       recommendations={home.recommendations}
                       busy={!!busy}
                       onRefresh={refreshRecs}
@@ -1321,6 +1323,7 @@ export default function MiniProgramPreview({
                   if (m.kind === "consult")
                     return (
                       <ConsultCard
+                        unlimitedConsults={unlimitedConsults}
                         onBusinessPhoto={handleScreenshotReply}
                         todos={home.businessTodos}
                         workspace={home.workspace}
@@ -1647,7 +1650,7 @@ export default function MiniProgramPreview({
                       <div className="da-quick-head">
                         <span>
                           {selected.action === "content_plan"
-                            ? "选几天的内容？共用 1 次咨询"
+                            ? "选几天的内容？" + (unlimitedConsults ? "" : "共用 1 次咨询")
                             : selected.action === "material"
                               ? "物料用在哪里？"
                               : selected.id === "sales"
@@ -2071,7 +2074,7 @@ export default function MiniProgramPreview({
                   onClick={onOpenCredits}
                 >
                   <Zap size={13} fill="currentColor" />
-                  {data.unlimitedCredits ? "制作积分不限量" : data.credits + " 积分"}
+                  {unlimitedConsults ? "积分与咨询不限量" : data.unlimitedCredits ? "制作积分不限量" : data.credits + " 积分"}
                   {!data.unlimitedCredits && home.creditGuide?.poster > 0 &&
                     ` ≈${Math.floor((data.credits || 0) / home.creditGuide.poster)}张图`}
                 </button>

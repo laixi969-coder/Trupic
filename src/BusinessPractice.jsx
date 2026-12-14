@@ -19,6 +19,7 @@ export function BusinessPractice({
   onQuotaChange,
   auditButton,
   auditEnabled,
+  unlimitedConsults,
   onMaterials,
   onTodosChange,
   onFollowPick,
@@ -71,6 +72,7 @@ export function BusinessPractice({
           key={p.revision}
           state={p}
           enabled={auditEnabled}
+          unlimitedConsults={unlimitedConsults}
           disabled={disabled}
           waiting={waiting}
           submit={submit}
@@ -256,7 +258,7 @@ export function BusinessPractice({
               <small>按关键词检查，仅供练习。可直接修改上面的回答。</small>
             </div>
           ) : (
-            <small>同题重练不扣咨询次数，回答原文不保存。</small>
+            <small>{!unlimitedConsults && "同题重练不扣咨询次数，"}回答原文不保存。</small>
           )}
           {showDemo && (
             <div ref={reveal} className="practice-note">
@@ -294,7 +296,7 @@ export function BusinessPractice({
           </button>
           {showMore && (
             <div ref={reveal} className="practice-choices">
-              <small>每道新题用 1 次咨询</small>
+              <small>{unlimitedConsults ? "每日咨询不限量" : "每道新题用 1 次咨询"}</small>
               {drill.drillQuestions.map((q) => (
                 <button
                   disabled={disabled}

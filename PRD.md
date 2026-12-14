@@ -139,9 +139,11 @@ TruPic 帮助门店老板、店长、销售和个人顾问，把一句经营问�
 | 静态剧情科普图 | `POST /agent/consult/convert` 的 `story_*` 分支，或对话、咨询中明确要求画图 | 无生图连接或费率为零时直接免费出图。付费时先展示报价卡，三张连环图也只按一次海报费率计价。咨询额度与制作积分独立，取消出图不退已使用的咨询次数 |
 | 印刷物料 | `GET /agent/materials/specs` → `POST /agent/materials/quote` → `POST /agent/materials/produce` | 校验当前工作空间、签名报价及确认金额，同一工作空间同一请求键重放应取回原交付。记录在 `offline_material` |
 
-**超级管理员的创作账号（TP-17、TP-19）**　独立登录运营后台，在「商家与权限」验证并绑定一个自有的非员工商家账号。仅超级管理员可访问 `POST /admin/creator`，绑定或解除均记审计。三端从 `/state` 读取 `unlimitedCredits`。同名、同邮箱及普通员工不自动获得权益，商家端权限不变。修改管理员邮箱并重启核心服务会解除旧绑定。
+**超级管理员的创作账号（TP-17、TP-19）**　独立登录运营后台，在「商家与权限」验证并绑定一个自有的非员工商家账号。仅超级管理员可访问 `POST /admin/creator`，绑定或解除均记审计。三端从 `/state` 读取 `unlimitedCredits` 和 `unlimitedConsults`。同名、同邮箱及普通员工不自动获得权益，商家端权限不变。修改管理员邮箱并重启核心服务会解除旧绑定。
 
-绑定期间制作积分不限量。原价、报价核对、签名、确认、幂等和交付检查不变。服务端按确认时的绑定情况区分普通预占和不限量任务。后者交付成功记录原价及零变动流水，失败或取消清除占用。绑定不修改可用积分批次，人工调分、套餐、每日咨询额度和平台模型成本独立计算。解除后新提交的任务恢复普通结算。上线先更新核心服务，旧版核心服务不认识不限量任务，回退前须待这些在途任务结束。
+绑定期间每日咨询不限量。服务端依据当前绑定返回 `consultQuota.unlimited=true`，`limit` 和 `remaining` 均为 `null`，`used` 只统计当天按普通额度计次的咨询。三端显示「每日咨询不限量」，隐藏单次扣减提示。解除后按当前订阅和当天已用次数恢复限额，普通商家的计次、超额拦截和计费不变。
+
+绑定期间制作积分不限量。原价、报价核对、签名、确认、幂等和交付检查不变。服务端按确认时的绑定情况区分普通预占和不限量任务。后者交付成功记录原价及零变动流水，失败或取消清除占用。绑定不修改可用积分批次，人工调分、套餐和平台模型成本独立计算。解除后新提交的任务恢复普通结算。上线先更新核心服务，旧版核心服务不认识不限量任务，回退前须待这些在途任务结束。
 
 **旧文档容易误导的地方**　选题转单走 `POST /agent/content-plans/{id}/items/{idx}/action`，操作值为 `replace`、`skip`、`convert`。确认活动走 `/agent/campaigns/{id}/confirm`，员工话术可直接返回，其他勾选项分别进入任务或物料报价。当前咨询按日计，内置知识可离线使用。V5.1 中的拟议路由、月度额度和模型依赖不能直接当作现行接口。
 
@@ -192,6 +194,7 @@ quoted → 商家确认 → queued → running → reviewing（如需审核）�
 | AC-15 · TP-02/04/06/07 | 三端粘贴和从配文检查，核对原文标注、建议稿、切换渠道及复查。重试、跨账号、配额耗尽及后台停用 | 只在首次有效检查计一次咨询。保留原文与数字，区分待改和待核事项。文案里的指令不执行。停用后不再检查 | [后端](tests/test_business_audit.py)、[网页与预览](scripts/proof-business-actions.cjs)、[小程序](tests/miniprogram-consult.cjs) |
 | AC-16 · TP-01/02/03/04/05/07 | 三端直接复制首页推荐、记待办、连续提问、切换改写与制作、展开计划第 3 天、预览桌上菜单 | 复制与展开不计次。五个场景在手机上一次可见。计划只展开一天，重新打开仍保留最新操作。预览不扣制作积分 | [网页及预览](scripts/proof-business-actions.cjs)、[原生首页](tests/miniprogram.cjs)、[原生对话](tests/miniprogram-consult.cjs)、[计划历史](tests/test_v5_daily_assistant.py) |
 | AC-17 · TP-17/19 | 验证绑定、跨端读余额、零余额确认制作、错误报价、失败重试、制作中解绑，再以普通账号提交 | 仅绑定账号可不限量制作。已确认任务按原权益完成，错误报价仍拦截，普通账号余额不足仍拦截。商家端不获管理权限 | [登录隔离与印刷](tests/test_deployment_surfaces.py)、[创作交付](tests/test_personal_agent.py)、[科普图](tests/test_knowledge_orders.py) |
+| AC-18 · TP-17/19 | 当日额度用完后绑定，跨端多次咨询，检查另一商家的订阅额度后解绑 | 仅绑定账号显示每日咨询不限量。咨询不占普通次数，解绑后仍保留绑定前已用次数。免费和订阅商家超限返回 429，不转扣制作积分 | [计次与隔离](tests/test_v5_daily_assistant.py)、[网页与预览](scripts/proof-business-actions.cjs)、[原生](tests/miniprogram.cjs) |
 
 ### 质量与上线边界
 
@@ -320,3 +323,4 @@ PYTHONPATH=tests .venv/bin/python -m unittest test_v5_daily_assistant test_sales
 | 2026-12-13 | P2 生意日历支持调整和批量确认待办，模拟对练支持作答、点评和重练。三端收起低频操作，增加 AC-14 | [日历](.agents/skills/trupic-seasonal-calendar/SKILL.md)、[对练](.agents/skills/trupic-staff-drill/SKILL.md)、[验收](tests/test_business_practice.py) |
 | 2026-12-13 | P3 发布前检查接入网页、小程序和网页预览，增加 AC-15 | [技能](.agents/skills/trupic-compliance-audit/SKILL.md)、[验收](tests/test_business_audit.py) |
 | 2026-12-13 | 三端简化首页、对话、待办、计划和物料流程，增加超级管理员自用创作积分与 AC-16、AC-17 | [入口复验](scripts/proof-business-actions.cjs)、[积分结算](server/wallet.py)、[权限隔离](tests/test_deployment_surfaces.py) |
+| 2026-12-13 | 超级管理员绑定的创作账号同时享有不限量每日咨询，三端同步更新提示，增加 AC-18 | [咨询额度](server/daily_assistant.py)、[账户问答](server/agent_qa.py) |

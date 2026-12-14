@@ -60,9 +60,9 @@ export default function Merchants({ role, tip, initialLogin = "" }) {
       {!role && creator && (
         <div className="datarows">
           <div>
-            <span>我的创作账号 · {creator.login} · 制作积分不限量</span>
+            <span>我的创作账号 · {creator.login} · 制作积分和每日咨询不限量</span>
             <button className="secondary" disabled={busy} onClick={() => {
-              if (window.confirm("解除 " + creator.login + " 的绑定？新任务将按正常积分结算。"))
+              if (window.confirm("解除 " + creator.login + " 的绑定？将恢复原有咨询额度和制作计费。"))
                 act("creator", { login: creator.login, bind: false });
             }}>解除绑定</button>
           </div>
@@ -85,13 +85,13 @@ export default function Merchants({ role, tip, initialLogin = "" }) {
         .filter((m) => m.login === f.login)
         .map((m) => (
           <p key={m.login}>
-            {m.unlimitedCredits ? "制作积分不限量" : m.credits + " 积分"} · {m.tasks} 个任务 · {m.orders} 笔已付订单
+            {m.unlimitedCredits ? "制作积分和每日咨询不限量" : m.credits + " 积分"} · {m.tasks} 个任务 · {m.orders} 笔已付订单
           </p>
         ))}
       {!role && !creator && (
         <details className="creator-link">
-          <summary>绑定我的创作账号 · 制作积分不限量</summary>
-          <p>请在上方选择自己的商家账号。三端共用此权益，咨询次数照常计算。绑定不会授予后台权限。</p>
+          <summary>绑定我的创作账号 · 制作积分和每日咨询不限量</summary>
+          <p>请在上方选择自己的商家账号。三端共用这两项权益。绑定不会授予后台权限。</p>
           {selected?.role ? <p>员工账号无法绑定。</p> : selected && (
             <form key={f.login} onSubmit={(e) => {
               e.preventDefault();

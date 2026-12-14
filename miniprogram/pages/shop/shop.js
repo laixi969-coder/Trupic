@@ -24,6 +24,7 @@ Page({
         account: state.login || "",
         credits: state.credits,
         unlimitedCredits: !!state.unlimitedCredits,
+        unlimitedConsults: !!state.unlimitedConsults,
         error: "",
       });
     } catch (e) {

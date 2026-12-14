@@ -107,6 +107,7 @@ Page({
         profile: state.profile,
         credits: state.credits,
         unlimitedCredits: !!state.unlimitedCredits,
+        unlimitedConsults: !!state.unlimitedConsults,
         posterApprox,
         dailyReminder: !!agentHome?.reminders?.dailyReminder,
         subscribeTemplateIds: agentHome?.reminders?.subscribeTemplateIds || [],

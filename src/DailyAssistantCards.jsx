@@ -117,7 +117,7 @@ const TWEAK_CHIPS = [
   { kind: "angle", label: "换一个角度", prompt: "换一个完全不同的角度重新给一版" },
 ];
 
-export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen, tip, compact }) {
+export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen, tip, compact, unlimitedConsults }) {
   const [copiedId, setCopiedId] = useState("");
   if (!recommendations?.length) return null;
   const [lead, ...rest] = recommendations;
@@ -151,7 +151,7 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
           </button>}
           <button type="button" className={(lead.copyText ? "da-ghost-btn" : "da-primary-btn") + " da-rec-open"}
             disabled={busy} onClick={() => onOpen(lead)}>
-            {lead.mode === "playbook" ? "查看做法" : "查看详情"} · 1 次咨询
+            {lead.mode === "playbook" ? "查看做法" : "查看详情"}{!unlimitedConsults && " · 1 次咨询"}
           </button>
         </div>
       </div>
@@ -160,7 +160,7 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
           <button type="button" className="da-rec-card" key={rec.id} disabled={busy} onClick={() => onOpen(rec)}>
             <span className="da-rec-tag">{rec.tag}</span>
             <b>{rec.title}</b>
-            <span className="da-rec-arrow">1 次咨询<ChevronRight size={14} aria-hidden="true" /></span>
+            <span className="da-rec-arrow">{!unlimitedConsults && "1 次咨询"}<ChevronRight size={14} aria-hidden="true" /></span>
           </button>
         ))}
       </div>}
@@ -393,6 +393,7 @@ export function ConsultCard({
   onPracticeChange,
   onQuotaChange,
   copyAuditEnabled,
+  unlimitedConsults,
   seq,
   onSpeak,
   speakingKey,
@@ -446,7 +447,7 @@ export function ConsultCard({
   const auditButton = copyAuditEnabled && publicCopy && onFollowPick && (
     <button type="button" className="practice-link audit-trigger" disabled={busy}
       onClick={() => onFollowPick({mode:"sales_coach", query:"发布前检查，朋友圈：" + publicCopy})}>
-      检查配文 · 1 次咨询
+      检查配文{!unlimitedConsults && " · 1 次咨询"}
     </button>
   );
 
@@ -488,7 +489,7 @@ export function ConsultCard({
       <h3 className="da-card-title">{card.headline || card.title}</h3>
 
       {card.practice && (
-        <BusinessPractice card={card} seq={seq} busy={busy} workspace={workspace} todos={todos}
+        <BusinessPractice unlimitedConsults={unlimitedConsults} card={card} seq={seq} busy={busy} workspace={workspace} todos={todos}
           onTodosChange={onTodosChange} onFollowPick={onFollowPick} copy={copyAndLog}
           onQuotaChange={onQuotaChange} auditEnabled={copyAuditEnabled} auditButton={auditButton}
           speak={triggerSpeak} speaking={speakingKey === "practice"} onMaterials={setShowMaterials}
@@ -1156,7 +1157,7 @@ export function ConsultCard({
       )}
 
       {card.businessAction && (
-        <BusinessAction card={card} busy={busy} onFollowPick={onFollowPick}
+        <BusinessAction unlimitedConsults={unlimitedConsults} card={card} busy={busy} onFollowPick={onFollowPick}
           onPhoto={onBusinessPhoto} copy={copyAndLog} todos={todos} onChange={onTodosChange} />
       )}
 
@@ -1176,7 +1177,7 @@ export function ConsultCard({
       )}
       {canRewrite && tools === "rewrite" && (
         <div className="da-tweak-bar" ref={toolPanel}>
-          <span>每次改写用 1 次咨询</span>
+          {!unlimitedConsults && <span>每次改写用 1 次咨询</span>}
           <div className="da-tweak-chips">
             {TWEAK_CHIPS.map((tw) => (
               <button

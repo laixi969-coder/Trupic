@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Copy } from "lucide-react";
 import "./copy-audit.css";
 
-export default function CopyAudit({ state, enabled, disabled, waiting, submit, copy }) {
+export default function CopyAudit({ state, unlimitedConsults, enabled, disabled, waiting, submit, copy }) {
   const { report, original, channels, notice } = state;
   const [editing, setEditing] = useState(!report);
   const [text, setText] = useState(report?.text || "");
@@ -45,7 +45,7 @@ export default function CopyAudit({ state, enabled, disabled, waiting, submit, c
             onChange={(e) => setText(e.target.value)}
           />
           <div className="audit-meta">
-            <small>{report ? "本次复查不扣次数" : "首次检查用 1 次咨询，修改后免费复查"}</small>
+            <small>{unlimitedConsults ? "每日咨询不限量" : report ? "本次复查不扣次数" : "首次检查用 1 次咨询，修改后免费复查"}</small>
             <small className={text.length > 1200 ? "practice-warning" : ""}>{text.length}/1200</small>
           </div>
           <div className="practice-line">
