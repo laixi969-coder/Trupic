@@ -35,7 +35,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { api, AssistantGreeting, AssistantIdentity, Brand, Modal, tagline } from "./ui.jsx";
+import { api, AssistantGreeting, AssistantIdentity, Brand, Modal, scenarioLabel, tagline } from "./ui.jsx";
 import AgentTask, { states } from "./AgentTask.jsx";
 import AgentMemory from "./AgentMemory.jsx";
 import {
@@ -48,6 +48,7 @@ import {
   KnowledgeQuote,
   useConsultConversion,
   MaterialBuilderForm,
+  loadMaterialBuilder,
   MaterialQuoteCard,
   MaterialResultCard,
   QaCard,
@@ -195,8 +196,7 @@ export default function MiniProgramPreview({
   const [writingErrors, setWritingErrors] = useState({});
   const [recording, setRecording] = useState(false);
   const [callMode, setCallMode] = useState(false);
-  const [showMaterialModal, setShowMaterialModal] = useState(false);
-  const [materialSpecs, setMaterialSpecs] = useState([]);
+  const [materialBuilder, setMaterialBuilder] = useState(null);
 
   const fileRef = useRef(null);
   const screenshotRef = useRef(null);
@@ -470,13 +470,11 @@ export default function MiniProgramPreview({
     });
   }
 
-  async function openMaterialBuilder(specKind) {
+  async function openMaterialBuilder(kind, quote) {
     await run("send", async () => {
-      if (!materialSpecs.length) {
-        const res = await api("/agent/materials/specs");
-        if (live.current) setMaterialSpecs(res.specs || []);
-      }
-      if (live.current) setShowMaterialModal(specKind);
+      const builder = await loadMaterialBuilder(data, kind, quote);
+      if (!live.current) return;
+      setMaterialBuilder(builder);
     });
   }
 
@@ -494,7 +492,7 @@ export default function MiniProgramPreview({
         ...payload,
         conversation: screen === "chat" ? chat?.id || null : null,
       });
-      setShowMaterialModal(false);
+      setMaterialBuilder(null);
       if (res.conversation) {
         setChat(res.conversation);
         setScreen("chat");
@@ -511,6 +509,8 @@ export default function MiniProgramPreview({
       widthMm: p.widthMm,
       heightMm: p.heightMm,
       style: nextStyle,
+      bleedMm: p.bleedMm,
+      tiers: p.tiers,
       title: p.title,
       subtitle: p.subtitle || "",
       details: p.details || "",
@@ -952,6 +952,7 @@ export default function MiniProgramPreview({
           busy={!!busy}
           onProduce={produceMaterial}
           onRestyle={restyleMaterial}
+          onEdit={quote => openMaterialBuilder(null, quote)}
         />
       );
     if (m.kind === "material_result")
@@ -1745,7 +1746,7 @@ export default function MiniProgramPreview({
                             setActiveScenario((cur) => (cur === sc.id ? "" : sc.id));
                           }}
                         >
-                          <span className="scenario-full">{sc.label}</span><span className="scenario-short">{sc.shortLabel || sc.label}</span>
+                          <span className="scenario-full">{sc.label}</span><span className="scenario-short">{scenarioLabel(sc)}</span>
                         </button>
                       );
                     })}
@@ -2211,18 +2212,18 @@ export default function MiniProgramPreview({
           setTab("home");
           requestAnimationFrame(() => composerRef.current?.focus());
         }} />}
-      {showMaterialModal && (
-        <Modal title="做宣传物料" onClose={() => setShowMaterialModal(false)}>
+      {materialBuilder && (
+        <Modal className="material-dialog" title="做宣传物料" onClose={() => setMaterialBuilder(null)}>
           <MaterialBuilderForm
-            specs={materialSpecs}
+            {...materialBuilder}
+            error={error}
             placements={home.scenarios?.find((s) => s.id === "material")?.placements}
-            initialKind={showMaterialModal}
             assets={data.assets}
             busy={!!busy}
             onQuote={quoteMaterial}
             onUploadQr={uploadMaterialQr}
             onQuickPoster={() => {
-              setShowMaterialModal(false);
+              setMaterialBuilder(null);
               send("帮我做一张发朋友圈的手机宣传海报");
             }}
           />

@@ -517,9 +517,9 @@ def _verify_qr_decode(matrix, expected_url):
 
 def parse_floor_tiers(raw_tiers, height_mm, start_line_mm):
     defaults = [
-        {"meters": 1.5, "label": "1.5m · 9折"},
-        {"meters": 1.8, "label": "1.8m · 8.5折"},
-        {"meters": 2.0, "label": "2.0m · 7.8折"},
+        {"meters": 1.5, "label": "1.5m"},
+        {"meters": 1.8, "label": "1.8m"},
+        {"meters": 2.0, "label": "2.0m"},
     ]
     tiers = []
     if isinstance(raw_tiers, list) and raw_tiers:

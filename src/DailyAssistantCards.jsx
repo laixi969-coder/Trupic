@@ -1538,7 +1538,7 @@ const DEFAULT_MAT_STYLES = [
   { id: "clean_paper", label: "干净纸感风" },
 ];
 
-export function MaterialQuoteCard({ quoteData, busy, onProduce, onRestyle }) {
+export function MaterialQuoteCard({ quoteData, busy, onProduce, onRestyle, onEdit }) {
   if (!quoteData) return null;
   const pf = quoteData.preflight || {};
   const styles = quoteData.styles || pf.styles || DEFAULT_MAT_STYLES;
@@ -1547,7 +1547,7 @@ export function MaterialQuoteCard({ quoteData, busy, onProduce, onRestyle }) {
     <article className="da-card da-material-card">
       <header className="da-card-head">
         <span className="da-badge">
-          <Ruler size={11} /> {pf.specName}
+          <Ruler size={11} /> {quoteData.spec?.shortName || shortNames[pf.kind] || pf.specName}
         </span>
         <span className="da-free-tag">
           {pf.widthMm}×{pf.heightMm}mm · 预览免费
@@ -1588,6 +1588,7 @@ export function MaterialQuoteCard({ quoteData, busy, onProduce, onRestyle }) {
         </div>
       )}
       <div className="da-inline-tools">
+        {onEdit && <button type="button" className="da-ghost-btn" disabled={busy} onClick={() => onEdit(quoteData)}>修改文案</button>}
         <button
           type="button"
           className="da-primary-btn"
@@ -1677,287 +1678,217 @@ function fmtCm(mm) {
   return mm >= 1000 ? `${Number((mm / 1000).toFixed(3))}米` : `${Number((mm / 10).toFixed(2))}厘米`;
 }
 
+const shortNames = {
+  x_stand: "X 展架", rollup: "易拉宝", board: "门口展板", table_card: "桌牌",
+  menu: "菜单 / 价目表", coupon: "优惠券", flyer: "传单", business_card: "名片",
+  shelf_tag: "价签", insert_card: "随单卡", wall_sticker: "墙贴", floor_sticker: "跳远地贴",
+};
+
+// Cached servers without draft support still get editable, price-free copy.
+function fallbackDrafts(kind, profile) {
+  const name = profile?.name || "欢迎到店咨询";
+  const subject = profile?.product || profile?.industry || "";
+  const intro = [name, subject].filter(Boolean).join(" · ").slice(0, 80);
+  const [title, alternate, details] = {
+    table_card: ["不知道怎么选？", "有问题，随时问", "告诉我们你的喜好，帮你一起选"],
+    menu: ["店内价目表", "可选项目", [subject, "具体价格请向店员确认"].filter(Boolean).join("\n")],
+    shelf_tag: [subject.slice(0, 40) || "商品信息", "选购参考", "规格与价格请询店员"],
+    coupon: ["到店优惠券", "到店礼遇", "结账前请出示本券，使用条件请向店员确认"],
+    insert_card: ["谢谢你的选择", "有问题，随时联系", "请核对商品和数量，如有疑问请保留订单信息"],
+    business_card: [name.slice(0, 40), "保持联系", "说说你的需要，一起想办法"],
+    floor_sticker: ["立定跳远挑战", "看看你能跳多远", "请等落地区域空出后再起跳"],
+  }[kind] || ["进来看看，慢慢选", "第一次来，怎么选？", "说说你想找什么、预算是多少\n我们帮你比较一下，再决定也不迟"];
+  return [title, alternate].map(text => ({
+    title: text, subtitle: kind === "floor_sticker" ? "从起跳线开始测量" : intro, details,
+  }));
+}
+
+export async function loadMaterialBuilder(data, kind, quote) {
+  const res = await api("/agent/materials/specs");
+  if (res.workspace && data.workspace !== res.workspace) throw new Error("工作区已切换，请刷新后重试。");
+  if (!res.specs?.length) throw new Error("暂无可用物料，请稍后再试。");
+  const initialKind = quote?.spec?.kind || quote?.preflight?.kind || kind || res.specs[0].kind;
+  if (quote && !res.specs.some(s => s.kind === initialKind)) throw new Error("这款物料已下架，请重新选择。");
+  const specs = res.specs.map(s => s.drafts?.length ? s : {
+    ...s, shortName: shortNames[s.kind] || s.name, drafts: fallbackDrafts(s.kind, data.profile),
+    legacy: true,
+  });
+  return { specs, initialKind, initialParams: quote?.params || quote?.preflight };
+}
+
+function materialForm(spec, params) {
+  const versions = spec.drafts.slice();
+  if (params) versions.unshift({ title: params.title, subtitle: params.subtitle || "", details: params.details || "" });
+  return {
+    versions, index: 0, widthMm: params?.widthMm ?? spec.widthMm, heightMm: params?.heightMm ?? spec.heightMm,
+    style: params?.style || "editorial", qrUrl: params?.qrUrl || "", qrAsset: params?.qrAsset || "",
+    qrHint: "", asset: params?.asset || "", bleedMm: params?.bleedMm,
+    tiers: params?.tiers || (spec.legacy && spec.kind === "floor_sticker" ?
+      [1.5, 1.8, 2].map(meters => ({meters, label: meters + "m"})) : undefined),
+  };
+}
+
 export function MaterialBuilderForm({
-  specs = [],
-  placements = [],
-  initialKind,
-  assets = [],
-  busy,
-  onQuote,
-  onQuickPoster,
-  onUploadQr,
+  specs, placements = [], initialKind, initialParams, assets = [], busy, error, onQuote, onQuickPoster, onUploadQr,
 }) {
-  const [specKind, setSpecKind] = useState(
-    () => specs.find((s) => s.kind === initialKind)?.kind || specs[0]?.kind,
-  );
+  const [specKind, setSpecKind] = useState(() => specs.find(s => s.kind === initialKind)?.kind || specs[0].kind);
+  const [forms, setForms] = useState(() => Object.fromEntries(
+    specs.map(s => [s.kind, materialForm(s, s.kind === initialKind ? initialParams : null)]),
+  ));
   const [extras, setExtras] = useState(false);
-  const activeSpec = specs.find((s) => s.kind === specKind) || specs[0];
-  const [widthMm, setWidthMm] = useState(activeSpec?.widthMm || 600);
-  const [heightMm, setHeightMm] = useState(activeSpec?.heightMm || 1600);
-  const [style, setStyle] = useState("editorial");
   const [customSizeOpen, setCustomSizeOpen] = useState(false);
-  const [title, setTitle] = useState("");
-  const [subtitle, setSubtitle] = useState("");
-  const [details, setDetails] = useState("");
-  const [qrUrl, setQrUrl] = useState("");
-  const [qrAsset, setQrAsset] = useState("");
-  const [qrHint, setQrHint] = useState("");
-  const [qrUrlOpen, setQrUrlOpen] = useState(false);
+  const [qrUrlOpen, setQrUrlOpen] = useState(!!initialParams?.qrUrl);
   const [qrBusy, setQrBusy] = useState(false);
-  const [asset, setAsset] = useState("");
   const qrFileRef = useRef(null);
-
-  const pickSpec = (s) => {
-    setSpecKind(s.kind);
+  const activeSpec = specs.find(s => s.kind === specKind);
+  const activePlace = placements.find(p => p.kinds.includes(specKind));
+  const subSpecs = activePlace ? activePlace.kinds.map(k => specs.find(s => s.kind === k)).filter(Boolean) : specs;
+  const floor = specKind === "floor_sticker";
+  const form = forms[specKind];
+  const { widthMm, heightMm, style, qrUrl, qrAsset, qrHint, asset, index, versions } = form;
+  const copy = versions[index];
+  const update = patch => setForms(current => ({
+    ...current, [specKind]: { ...current[specKind], ...patch },
+  }));
+  const changeCopy = (field, value) => update({
+    versions: versions.map((v, i) => i === index ? {...v, [field]: value} : v),
+  });
+  const pickSpec = kind => {
+    if (!forms[kind] || kind === specKind) return;
+    setSpecKind(kind);
     setCustomSizeOpen(false);
-    setWidthMm(s.widthMm);
-    setHeightMm(s.heightMm);
+    setQrUrlOpen(!!forms[kind].qrUrl);
+    setExtras(false);
   };
-
-  const pickPlacement = (p) => {
-    if (p.id === "phone") {
-      onQuickPoster?.();
-      return;
-    }
-    const matched = specs.find((s) => s.kind === p.specKind);
-    if (matched) pickSpec(matched);
+  const pickPlacement = id => {
+    const place = placements.find(p => p.id === id);
+    if (id === "phone") return onQuickPoster?.();
+    if (place) pickSpec(place.specKind);
   };
-
-  const handleQrFile = async (e) => {
-    const f = e.target.files?.[0];
+  const handleQrFile = async e => {
+    const file = e.target.files?.[0];
     e.target.value = "";
-    if (!f || !onUploadQr) return;
+    if (!file || !onUploadQr) return;
     setQrBusy(true);
-    setQrHint("");
     try {
-      const res = await onUploadQr(f);
-      if (res?.decoded && res.url) {
-        setQrUrl(res.url);
-        setQrAsset(res.asset || "");
-        setQrHint(res.message || "已识别二维码，将生成矢量超清码");
-      } else if (res?.asset) {
-        setQrUrl("");
-        setQrAsset(res.asset);
-        setQrHint(res.message || "已保存二维码截图，将原样高清嵌入");
-      }
+      const res = await onUploadQr(file);
+      update({
+        qrUrl: res?.decoded ? res.url || "" : "", qrAsset: res?.asset || "",
+        qrHint: res?.message || (res?.decoded ? "已识别二维码" : "已保存二维码截图"),
+      });
     } catch (err) {
-      setQrHint(err?.message || "二维码读取失败，请换一张清晰截图");
+      update({ qrHint: err?.message || "二维码读取失败，请换一张清晰截图" });
     } finally {
       setQrBusy(false);
     }
   };
-
-  const activePlace = placements.find((p) => p.kinds.includes(specKind));
-  const subSpecs = activePlace ? specs.filter((s) => activePlace.kinds.includes(s.kind)) : specs;
-
+  const minHeight = activeSpec.minHeightMm || 100;
+  const sizeInvalid = widthMm < 80 || widthMm > 3000 || heightMm < minHeight || heightMm > 5000;
+  const preview = () => onQuote({
+    specKind, widthMm, heightMm, style, title: copy.title.trim(),
+    subtitle: copy.subtitle.trim(), details: copy.details.trim(),
+    qrUrl: floor ? "" : qrUrl.trim(), qrAsset: floor ? "" : qrAsset, asset: floor ? "" : asset,
+    bleedMm: form.bleedMm, tiers: form.tiers, openChat: true,
+  });
   return (
-    <div className="agent-fields material-simple">
-      {placements.length > 0 && (
-        <label>
-          用在哪里
-          <select
-            value={activePlace?.id || ""}
-            disabled={busy || qrBusy}
-            onChange={(e) => pickPlacement(placements.find((p) => p.id === e.target.value))}
-          >
-            {placements.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label} · {p.desc}
-              </option>
+    <div className="material-simple">
+      <div className="material-scroll agent-fields">
+        {placements.length > 0 && (
+          <label className="material-place">
+            用在哪里
+            <select value={activePlace?.id || ""} disabled={busy || qrBusy} onChange={e => pickPlacement(e.target.value)}>
+              {placements.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </select>
+          </label>
+        )}
+        {subSpecs.length > 1 && (
+          <div className="da-pill-row material-types" role="group" aria-label="选择物料">
+            {subSpecs.map(s => (
+              <button key={s.kind} type="button" disabled={busy || qrBusy} aria-pressed={specKind === s.kind}
+                className={"da-choice-pill" + (specKind === s.kind ? " active" : "")}
+                onClick={() => pickSpec(s.kind)}>{s.shortName || s.name}</button>
             ))}
-          </select>
-        </label>
-      )}
-      {subSpecs.length > 1 && (
-        <div className="da-pill-row" role="group" aria-label="选择物料">
-          {subSpecs.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              aria-pressed={specKind === s.kind}
-              className={"da-choice-pill" + (specKind === s.kind ? " active" : "")}
-              onClick={() => pickSpec(s)}
-            >
-              {s.name.replace(/\s*\d+\s*[×x]\s*\d+\s*mm$/i, "")}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="da-spec-summary">
-        <span>
-          宽 {fmtCm(widthMm)} × 高 {fmtCm(heightMm)}
-        </span>
-        <button
-          type="button"
-          className="da-link-muted"
-          aria-expanded={customSizeOpen}
-          onClick={() => setCustomSizeOpen((v) => !v)}
-        >
-          {customSizeOpen ? "收起尺寸" : "改尺寸"}
-        </button>
-      </div>
-      {customSizeOpen && (
-        <div className="da-custom-size-box">
-          <div className="da-dim-row">
-            <label>
-              宽 (mm)
-              <input
-                type="number"
-                min={80}
-                max={3000}
-                value={widthMm}
-                onChange={(e) => setWidthMm(Number(e.target.value) || 0)}
-              />
-            </label>
-            <label>
-              高 (mm)
-              <input
-                type="number"
-                min={activeSpec?.minHeightMm || 100}
-                max={5000}
-                value={heightMm}
-                onChange={(e) => setHeightMm(Number(e.target.value) || 0)}
-              />
-            </label>
           </div>
+        )}
+        <div className="da-spec-summary">
+          <span>宽 {fmtCm(widthMm) || "—"} × 高 {fmtCm(heightMm) || "—"}</span>
+          <button type="button" className="da-link-muted" aria-expanded={customSizeOpen}
+            onClick={() => setCustomSizeOpen(!customSizeOpen)}>{customSizeOpen ? "收起尺寸" : "改尺寸"}</button>
         </div>
-      )}
-
-      <label>
-        主标题
-        <input
-          className="da-text-input"
-          maxLength={40}
-          placeholder="例如，周末新品试吃"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-      </label>
-      <textarea
-        className="da-text-input"
-        maxLength={240}
-        rows={2}
-        placeholder="价格、说明或活动规则（选填，每行一项）"
-        value={details}
-        onChange={(e) => setDetails(e.target.value)}
-      />
-
-      {specKind !== "floor_sticker" && (
-        <>
-          <button
-            type="button"
-            className="da-link-muted material-extra"
-            aria-expanded={extras}
-            onClick={() => setExtras(!extras)}
-          >
-            {extras ? "收起选填内容" : "副标题、风格和二维码"} <ChevronDown size={15} />
-          </button>
-          {extras && (
-            <div className="material-extra-body">
-              <input
-                className="da-text-input"
-                maxLength={80}
-                placeholder="副标题、规格或价格（选填）"
-                value={subtitle}
-                onChange={(e) => setSubtitle(e.target.value)}
-              />
-              <div className="da-box-label">样稿风格</div>
-              <div className="da-pill-row">
-                {DEFAULT_MAT_STYLES.map((st) => (
-                  <button
-                    key={st.id}
-                    type="button"
-                    className={"da-choice-pill" + (style === st.id ? " active" : "")}
-                    onClick={() => setStyle(st.id)}
-                  >
-                    {st.label}
-                  </button>
-                ))}
-              </div>
-              <div className="da-qr-upload-box">
-                <input
-                  ref={qrFileRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  hidden
-                  onChange={handleQrFile}
-                />
-                <div className="da-inline-tools">
-                  {onUploadQr && (
-                    <button
-                      type="button"
-                      className="da-photo-rec-btn"
-                      disabled={busy || qrBusy}
-                      onClick={() => qrFileRef.current?.click()}
-                    >
-                      <Camera size={14} />
-                      {qrBusy ? "正在识别二维码…" : qrAsset || qrUrl ? "更换二维码" : "上传二维码（选填）"}
-                    </button>
-                  )}
-                  <button type="button" className="da-link-muted" onClick={() => setQrUrlOpen((v) => !v)}>
-                    {qrUrlOpen ? "收起网址" : "手填网址"}
-                  </button>
-                </div>
-                {qrHint && <span className="da-photo-rec-hint">{qrHint}</span>}
-                {qrUrlOpen && (
-                  <input
-                    className="da-text-input"
-                    maxLength={300}
-                    placeholder="网址 https://...（选填）"
-                    value={qrUrl}
-                    onChange={(e) => {
-                      setQrUrl(e.target.value);
-                      setQrAsset("");
-                    }}
-                  />
-                )}
-              </div>
-              {assets.length > 0 && (
-                <select className="da-text-input" value={asset} onChange={(e) => setAsset(e.target.value)}>
-                  <option value="">选择本店配图（选填）</option>
-                  {assets.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
+        {customSizeOpen && (
+          <div className="da-dim-row">
+            <label>宽度（毫米）<input type="number" min={80} max={3000} value={widthMm || ""}
+              onChange={e => update({widthMm: Number(e.target.value)})}/></label>
+            <label>高度（毫米）<input type="number" min={minHeight} max={5000} value={heightMm || ""}
+              onChange={e => update({heightMm: Number(e.target.value)})}/></label>
+          </div>
+        )}
+        <div className="material-draft-bar">
+          <span><Sparkles size={15} />{initialParams && specKind === initialKind && !index ? "原稿可直接修改" : "小行家拟稿，可直接修改"}</span>
+          {versions.length > 1 && <button type="button" disabled={busy}
+            onClick={() => update({index: (index + 1) % versions.length})}>
+            <RefreshCw size={13}/>{index + 1 === versions.length ? "回到首稿" : "换一版"}
+          </button>}
+        </div>
+        <label className="material-line">主标题
+          <input maxLength={40} value={copy.title} onChange={e => changeCopy("title", e.target.value)} />
+        </label>
+        <label className="material-line">副标题
+          <input maxLength={80} placeholder="选填" value={copy.subtitle} onChange={e => changeCopy("subtitle", e.target.value)} />
+        </label>
+        <label className="material-line material-body">正文
+          <textarea rows={3} maxLength={240} placeholder="价格、说明或规则，每行一项" value={copy.details}
+            onChange={e => changeCopy("details", e.target.value)} />
+        </label>
+        {activeSpec.draftNote && <span className="material-note">{activeSpec.draftNote}</span>}
+        {!floor && (
+          <>
+            <button type="button" className="da-link-muted material-extra" aria-expanded={extras}
+              onClick={() => setExtras(!extras)}>
+              {extras ? "收起选填内容" : "风格、配图和二维码"} <ChevronDown size={15}/>
+            </button>
+            {extras && (
+              <div className="material-extra-body">
+                <div className="da-pill-row" role="group" aria-label="样稿风格">
+                  {DEFAULT_MAT_STYLES.map(st => (
+                    <button key={st.id} type="button" aria-pressed={style === st.id}
+                      className={"da-choice-pill" + (style === st.id ? " active" : "")}
+                      onClick={() => update({style: st.id})}>{st.label}</button>
                   ))}
-                </select>
-              )}
-            </div>
-          )}
-        </>
-      )}
-      {specKind === "floor_sticker" && (
-        <input
-          className="da-text-input"
-          maxLength={80}
-          placeholder="副标题（选填）"
-          value={subtitle}
-          onChange={(e) => setSubtitle(e.target.value)}
-        />
-      )}
-      <div className="da-inline-tools">
-        <button
-          type="button"
-          className="da-primary-btn"
-          disabled={busy || qrBusy || !activeSpec || !title.trim() || !widthMm || !heightMm}
-          onClick={() =>
-            onQuote({
-              specKind,
-              widthMm,
-              heightMm,
-              style,
-              title: title.trim(),
-              subtitle: subtitle.trim(),
-              details: details.trim(),
-              qrUrl: specKind === "floor_sticker" ? "" : qrUrl.trim(),
-              qrAsset: specKind === "floor_sticker" ? "" : qrAsset,
-              asset: specKind === "floor_sticker" ? "" : asset,
-              openChat: true,
-            })
-          }
-        >
-          <Ruler size={14} /> 免费预览 · 导出 {activeSpec?.creditCost ?? 0} 积分
-        </button>
+                </div>
+                {assets.length > 0 && (
+                  <select aria-label="本店配图" value={asset} onChange={e => update({asset: e.target.value})}>
+                    <option value="">选择本店配图（选填）</option>
+                    {assets.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                  </select>
+                )}
+                <div className="da-qr-upload-box">
+                  <input ref={qrFileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={handleQrFile}/>
+                  <div className="da-inline-tools">
+                    {onUploadQr && <button type="button" className="da-photo-rec-btn" disabled={busy || qrBusy}
+                      onClick={() => qrFileRef.current?.click()}>
+                      <Camera size={14}/>{qrBusy ? "正在识别二维码…" : qrAsset || qrUrl ? "更换二维码" : "上传二维码（选填）"}
+                    </button>}
+                    <button type="button" className="da-link-muted" onClick={() => setQrUrlOpen(!qrUrlOpen)}>
+                      {qrUrlOpen ? "收起网址" : "手填网址"}
+                    </button>
+                  </div>
+                  {qrHint && <span className="da-photo-rec-hint">{qrHint}</span>}
+                  {qrUrlOpen && <input aria-label="二维码网址" maxLength={300} placeholder="https://…" value={qrUrl}
+                    onChange={e => update({qrUrl:e.target.value, qrAsset:"", qrHint:""})}/>}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+      <div className="material-footer">
+        {(sizeInvalid || !copy.title.trim() || error) && <div role="alert">
+          {sizeInvalid ? `宽度 80–3000 毫米，高度 ${minHeight}–5000 毫米` : !copy.title.trim() ? "请保留主标题，或换一版。" : error}
+        </div>}
+        <span>导出 PDF 需 {activeSpec.creditCost} 积分</span>
+        <button type="button" className="da-primary-btn" disabled={busy || qrBusy || !copy.title.trim() || sizeInvalid}
+          onClick={preview}><Eye size={16}/> {busy ? "预览中…" : "免费预览"}</button>
       </div>
     </div>
   );

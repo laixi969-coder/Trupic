@@ -18,6 +18,42 @@ class DailyAssistantV51Tests(TestCase):
     def credits(self):
         return self.c.get("/api/state").json["credits"]
 
+    def test_material_drafts_are_editable_private_and_free_for_every_format(self):
+        before = self.credits()
+        used = self.c.get("/api/agent").json["consultQuota"]["used"]
+        result = self.c.get("/api/agent/materials/specs").json
+        self.assertEqual(result["workspace"], self.tenant)
+        self.assertEqual(len({s["kind"] for s in result["specs"]}), 12)
+        for spec in result["specs"]:
+            with self.subTest(kind=spec["kind"]):
+                first, other = spec["drafts"]
+                self.assertNotEqual(first, other)
+                self.assertNotIn("mm", spec["shortName"])
+                for copy in (first, other):
+                    self.assertTrue(all(copy[key].strip() for key in ("title", "subtitle", "details")))
+                    self.assertNotRegex(str(copy), r"\d+(?:\.\d+)?(?:元|折|月|日)")
+                response = post(self.c, "agent/materials/quote", specKind=spec["kind"], **first)
+                self.assertEqual(response.status_code, 200)
+                quote = response.json
+                self.assertTrue(quote["previewDataUrl"].startswith("data:image/"))
+                for field, value in first.items():
+                    self.assertEqual(quote["params"][field], value)
+                self.assertNotIn("折", str(quote["params"]["tiers"]))
+        self.assertEqual(before, self.credits())
+        self.assertEqual(used, self.c.get("/api/agent").json["consultQuota"]["used"])
+        self.assertEqual(self.c.get("/api/agent/materials/specs").json["recent"], [])
+
+    def test_price_list_only_uses_matching_unambiguous_public_prices(self):
+        post(self.c, "profile", name="山野茶事", industry="茶叶 / 普洱", product="熟普、生普、白茶",
+             facts="熟普 38元/壶\n白茶 32元\n白茶 28元\n生普 仅周末满两壶减5元\n内部备注 99元")
+        def menu(client):
+            return next(s for s in client.get("/api/agent/materials/specs").json["specs"]
+                        if s["kind"] == "menu")["drafts"][0]
+        draft = menu(self.c)
+        self.assertEqual(draft["subtitle"], "山野茶事")
+        self.assertEqual(draft["details"].splitlines(), ["熟普  38元/壶", "生普", "白茶"])
+        self.assertNotIn("山野茶事", str(menu(studio.app.test_client())))
+
     def test_material_retries_and_other_shops_can_use_the_same_request_key(self):
         from server import store
         with patch.object(store, "TRIAL_LIMIT", 0):

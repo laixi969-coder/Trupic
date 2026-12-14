@@ -487,8 +487,7 @@
 }
 
 .material-builder button, .material-builder .quick-row button, .material-builder .mp-field { min-height: 44px; }
-.campaign-form,
-.material-builder {
+.campaign-form {
   margin-top: 14rpx;
   padding: 20rpx;
   background: var(--bg);
@@ -1172,3 +1171,75 @@
 
 .plan-row .day-toggle { width: 100%; min-height: 44px; padding: 8rpx 0; display: block; text-align: left; background: transparent; font-size: 28rpx; line-height: 1.55; }
 .large-text .plan-row .day-toggle { font-size: 32rpx; }
+
+.material-mask {
+  position: fixed;
+  z-index: 110;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(18, 22, 34, 0.34);
+  padding: 24rpx 24rpx calc(24rpx + env(safe-area-inset-bottom));
+}
+
+.material-builder {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 460px;
+  height: 620px;
+  max-height: 100%;
+  box-sizing: border-box;
+  background: #fff;
+  border-radius: 32rpx;
+  overflow: hidden;
+  font-size: 26rpx;
+}
+
+.material-scroll { flex: 1; height: 0; min-height: 0; }
+.material-content { padding: 10rpx 26rpx 20rpx; }
+.material-bar, .material-line, .material-head, .material-dims {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  min-width: 0;
+}
+.material-head {
+  padding: 8rpx 18rpx 8rpx 30rpx;
+  font-size: 33rpx;
+  font-weight: 650;
+  border-bottom: 1px solid var(--line);
+}
+.material-head .link { width: 44px; }
+.material-bar { color: var(--muted); flex-wrap: wrap; }
+.material-line > text { width: 112rpx; flex-shrink: 0; }
+.material-line > .mp-field, .material-line > picker, .material-dims label {
+  min-width: 0;
+  flex: 1;
+  width: 0;
+}
+.material-line textarea.mp-field { height: 162rpx; line-height: 1.4; }
+.material-picker { display: flex; align-items: center; }
+.material-builder .link {
+  color: var(--ink-2);
+  min-width: 44px;
+  font-size: 26rpx;
+  margin: 0;
+  padding: 0;
+}
+.material-builder .quick-row .scenario-pill {
+  flex: 1 1 auto;
+  padding: 10rpx 14rpx;
+  white-space: normal;
+}
+.material-builder .draft-bar { border-top: 1px solid var(--line); font-weight: 600; color: var(--ink); }
+.material-builder .draft-bar .link { color: var(--accent-ink); }
+.material-footer { padding: 16rpx 26rpx; border-top: 1px solid var(--line); font-size: 24rpx; }
+.material-footer .primary { background: var(--accent-ink); margin: 0; width: auto; padding: 0 32rpx; font-size: 28rpx; }
+.material-footer .error { max-height: 12vh; overflow: auto; margin: 0 0 8rpx; }
+.large-text .material-builder .mp-field, .large-text .material-builder .link { font-size: 32rpx; }

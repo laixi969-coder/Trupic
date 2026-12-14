@@ -37,7 +37,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { api, AssistantGreeting, AssistantIdentity, Brand, Modal, tagline } from "./ui.jsx";
+import { api, AssistantGreeting, AssistantIdentity, Brand, Modal, scenarioLabel, tagline } from "./ui.jsx";
 import { RatioPicker, shapes } from "./CreationSpecs.jsx";
 import ProductRegion from "./ProductRegion.jsx";
 import AgentTask, { kinds, states } from "./AgentTask.jsx";
@@ -52,6 +52,7 @@ import {
   KnowledgeQuote,
   useConsultConversion,
   MaterialBuilderForm,
+  loadMaterialBuilder,
   MaterialQuoteCard,
   MaterialResultCard,
   QaCard,
@@ -187,7 +188,7 @@ export default function PersonalAgent({
       return false;
     }
   });
-  const [materialSpecs, setMaterialSpecs] = useState([]);
+  const [materialBuilder, setMaterialBuilder] = useState(null);
   const [writing, setWriting] = useState({}),
     [writingErrors, setWritingErrors] = useState({});
   const [input, setInput] = useState(""),
@@ -631,6 +632,8 @@ export default function PersonalAgent({
       widthMm: p.widthMm,
       heightMm: p.heightMm,
       style: nextStyle,
+      bleedMm: p.bleedMm,
+      tiers: p.tiers,
       title: p.title,
       subtitle: p.subtitle || "",
       details: p.details || "",
@@ -754,13 +757,12 @@ export default function PersonalAgent({
       tip?.(`已确认活动规则，仅按需创建已勾选的 ${res.selectedMaterials?.length || 0} 项`);
     });
   }
-  async function openMaterialBuilder() {
+  async function openMaterialBuilder(kind, quote) {
     await perform("send", async () => {
-      if (!materialSpecs.length) {
-        const res = await api("/agent/materials/specs");
-        if (live.current) setMaterialSpecs(res.specs || []);
-      }
-      if (live.current) setPanel("material");
+      const builder = await loadMaterialBuilder(data, kind, quote);
+      if (!live.current) return;
+      setMaterialBuilder(builder);
+      setPanel("material");
     });
   }
   async function quoteMaterial(payload) {
@@ -772,6 +774,7 @@ export default function PersonalAgent({
       });
       if (!live.current) return;
       setPanel("");
+      setMaterialBuilder(null);
       if (res.conversation) display(res.conversation);
       await syncHome();
     });
@@ -1245,7 +1248,7 @@ export default function PersonalAgent({
                 }}
               >
                 <Icon size={14} />
-                <span className="scenario-full">{sc.label}</span><span className="scenario-short">{sc.shortLabel || sc.label}</span>
+                <span className="scenario-full">{sc.label}</span><span className="scenario-short">{scenarioLabel(sc)}</span>
               </button>
             );
           })}
@@ -2222,6 +2225,7 @@ export default function PersonalAgent({
                             busy={!!busy}
                             onProduce={produceMaterial}
                             onRestyle={restyleMaterial}
+                            onEdit={quote => openMaterialBuilder(null, quote)}
                           />
                         </div>
                       </div>
@@ -2715,10 +2719,11 @@ export default function PersonalAgent({
         </Modal>
       )}
 
-      {panel === "material" && (
-        <Modal title="做宣传物料" onClose={() => setPanel("")}>
+      {panel === "material" && materialBuilder && (
+        <Modal className="material-dialog" title="做宣传物料" onClose={() => setPanel("")}>
           <MaterialBuilderForm
-            specs={materialSpecs}
+            {...materialBuilder}
+            error={error}
             placements={home.scenarios?.find((s) => s.id === "material")?.placements}
             assets={data.assets}
             busy={!!busy}

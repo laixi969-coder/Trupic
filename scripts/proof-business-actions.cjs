@@ -100,6 +100,31 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
       .overridePermissions(origin, ["clipboard-read", "clipboard-write"]);
     const used = () =>
       page.evaluate(async () => (await (await fetch("/api/agent")).json()).consultQuota.used);
+    const checkDialog = async (name, material = false) => {
+      const prior = page.viewport();
+      await page.waitForSelector(".modal", { visible: true });
+      for (const [width, height] of [[1200, 680], [320, 568], [390, 844]]) {
+        await page.setViewport({ width, height });
+        const fits = await page.$eval(".modal", (sheet, material) => {
+          const frame = document.querySelector(".mp-phone")?.getBoundingClientRect() ||
+            { left: 0, top: 0, bottom: innerHeight, right: innerWidth };
+          const rect = sheet.getBoundingClientRect();
+          if (rect.left < frame.left || rect.right > frame.right || rect.top < frame.top ||
+              rect.bottom > frame.bottom || frame.top < 0 || frame.bottom > innerHeight ||
+              sheet.scrollWidth > sheet.clientWidth) return false;
+          if (!material) return true;
+          const scroll = sheet.querySelector(".material-scroll");
+          const close = sheet.querySelector("header button").getBoundingClientRect();
+          const submit = sheet.querySelector(".material-footer button").getBoundingClientRect();
+          const body = scroll.getBoundingClientRect();
+          return close.top >= rect.top && close.bottom <= body.top &&
+            submit.bottom <= rect.bottom && submit.top >= body.bottom &&
+            scroll.scrollWidth <= scroll.clientWidth && sheet.scrollHeight <= sheet.clientHeight;
+        }, material);
+        assert.ok(fits, JSON.stringify({ name, width, height }));
+      }
+      await page.setViewport(prior);
+    };
     for (const path of ["/#mp", "/"]) {
       await page.setViewport({ width: 390, height: 844 });
       await page.goto(origin + path);
@@ -145,6 +170,22 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
       await page.waitForSelector(".da-onboard .da-industry-tile");
       await click("先不选", ".da-onboard button");
       await page.waitForSelector(".da-onboard", { hidden: true });
+      if (path === "/#mp") {
+        for (const [tab, items] of [
+          ["我的", ["记住的事", "积分余额", "账号登录"]],
+          ["灵感库", [".gallery-cover", ".activity-entry.portrait", ".activity-entry.wide"]],
+        ]) {
+          await click(tab, ".mp-tabbar button");
+          for (const item of items) {
+            if (tab === "我的") await click(item, ".mp-menu-row");
+            else await click("", item);
+            await checkDialog(item);
+            await page.keyboard.press("Escape");
+            await page.waitForSelector(".modal", { hidden: true });
+          }
+        }
+        await click("今天", ".mp-tabbar button");
+      }
     }
     assert.equal(await used(), 0);
     await page.evaluate(async () => {
@@ -437,23 +478,49 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
       await page.waitForSelector(".da-plan-item:nth-child(3).status-skipped");
       assert.equal(await used(), quota + 1);
 
+      const freeBefore = [await used(), await credits()];
       await click("做宣传物料");
       if (mp) await click("桌上点单", ".da-pick-chip");
       await page.waitForSelector(".material-simple");
-      if (!mp) await page.select(".material-simple select", "table");
-      assert.equal((await page.$$(".material-simple .da-choice-pill")).length, 2);
+      await page.select(".material-place select", "table");
+      assert.equal((await page.$$(".material-types button")).length, 2);
       assert.equal(await page.$(".material-extra-body"), null);
-      await click("副标题", ".material-extra");
+      const copyFields = ".material-line input, .material-line textarea";
+      const getDraft = () => page.$$eval(copyFields, inputs => inputs.map(el => el.value));
+      const original = await getDraft();
+      assert.ok(original.length === 3 && original.every(Boolean));
+      await click("换一版", ".material-draft-bar button");
+      assert.notDeepEqual(await getDraft(), original);
+      await click("回到首稿", ".material-draft-bar button");
+      assert.deepEqual(await getDraft(), original);
+      const revised = ["午市套餐", "本店菜单", "双人餐 98元"];
+      for (const [i, field] of (await page.$$(copyFields)).entries()) {
+        await field.evaluate(el => { el.focus(); el.select(); });
+        await page.keyboard.type(revised[i]);
+      }
+      await click("桌牌", ".material-types button");
+      assert.notDeepEqual(await getDraft(), revised);
+      await click("价目表", ".material-types button");
+      assert.deepEqual(await getDraft(), revised);
+      await click("风格", ".material-extra");
       assert.ok(await page.$(".material-extra-body .da-qr-upload-box"));
+      await click("改尺寸", ".da-spec-summary button");
+      await checkDialog(mp ? "小程序物料" : "网页物料", true);
+      await click("收起尺寸", ".da-spec-summary button");
       await click("收起选填", ".material-extra");
-      await page.type(".material-simple input", "午市套餐");
-      await page.type(".material-simple textarea", "双人餐 98元");
       const preview = page.waitForResponse((r) => r.url().endsWith("/api/agent/materials/quote"));
       await click("免费预览", ".material-simple button");
       const offer = await (await preview).json();
       assert.equal(offer.spec.kind, "menu");
+      assert.deepEqual([offer.params.title, offer.params.subtitle, offer.params.details], revised);
       await page.waitForSelector(".da-mat-preview");
       assert.match(await page.$eval(".da-material-card", (el) => el.innerText), /导出印刷 PDF/);
+      await click("修改文案", ".da-material-card button");
+      await page.waitForSelector(".material-simple");
+      assert.deepEqual(await getDraft(), revised);
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(".material-simple", {hidden: true});
+      assert.deepEqual([await used(), await credits()], freeBefore);
     }
     // Check primary targets and page overflow in large text on a phone-sized screen.
     await page.evaluate(() => localStorage.setItem("trupic.largeText", "1"));

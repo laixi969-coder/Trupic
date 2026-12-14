@@ -1,3 +1,4 @@
+<page-meta page-style="{{showMaterialBuilder?'overflow: hidden;':''}}"/>
 <import src="./practice.wxml"/>
 <view wx:if="{{!workspaceReady}}" class="page">
   <view class="heading">营销助理</view><view class="note" aria-live="polite">{{error || '正在打开对话…'}}</view>
@@ -446,7 +447,7 @@
       </view>
     </block>
     <block wx:elif="{{item.kind==='material_quote' && item.quote}}">
-      <view class="between"><view class="card-state">{{item.quote.preflight.specName}}</view><text class="sub">{{item.quote.preflight.widthMm}}×{{item.quote.preflight.heightMm}}mm · 预览免费</text></view>
+      <view class="between"><view class="card-state">{{item.quote.spec.shortName || item.quote.preflight.specName}}</view><text class="sub">{{item.quote.preflight.widthMm}}×{{item.quote.preflight.heightMm}}mm · 预览免费</text></view>
       <view class="request-line">{{item.quote.preflight.title}}</view>
       <image wx:if="{{item.quote.previewDataUrl}}" class="mat-preview-img" src="{{item.quote.previewDataUrl}}" mode="widthFix"/>
       <view wx:if="{{item.quote.preflight.kind!=='floor_sticker'}}" class="quick-row">
@@ -455,6 +456,7 @@
         <button class="scenario-pill {{item.quote.preflight.style==='clean_paper'?'active':''}}" data-quote="{{item.quote}}" data-style="clean_paper" bindtap="restyleMaterialQuote" disabled="{{busy}}">干净纸感风</button>
       </view>
       <view wx:if="{{item.quote.preflight.warnings && item.quote.preflight.warnings.length}}" class="error">{{item.quote.preflight.warnings[0]}}</view>
+      <button class="small-action" data-quote="{{item.quote}}" bindtap="editMaterialQuote" disabled="{{busy}}">修改文案</button>
       <button class="primary" data-quote="{{item.quote}}" bindtap="produceMaterial" disabled="{{busy}}">导出印刷 PDF · {{item.quote.cost}} 积分</button>
     </block>
     <block wx:elif="{{item.kind==='material_result' && item.material}}">
@@ -526,42 +528,59 @@
   <view wx:if="{{turns.length}}" class="reply-tools">
     <button class="small-action" bindtap="readReply" disabled="{{busy || callActive || voiceState !== 'idle'}}">{{speaking ? '停止朗读' : '朗读最近回复'}}</button>
   </view>
-  <view wx:if="{{showMaterialBuilder}}" id="material-builder" class="panel material-builder">
-    <view class="between">
-      <view class="card-state">做宣传物料</view>
-      <button class="link" bindtap="closeMaterialBuilder">收起</button>
-    </view>
-    <picker wx:if="{{materialPlaces.length}}" range="{{materialPlaces}}" range-key="title" value="{{materialIndex}}" bindchange="pickMaterialPlace" aria-label="用在哪里">
-      <view class="mp-field">{{materialPlaces[materialIndex].title}} ▾</view>
-    </picker>
-    <view wx:if="{{materialChoices.length>1}}" class="quick-row">
-      <button wx:for="{{materialChoices}}" wx:key="kind" class="scenario-pill {{materialForm.specKind===item.kind?'active':''}}" data-kind="{{item.kind}}" bindtap="pickMaterialSpec">{{item.label}}</button>
-    </view>
-    <view class="between">
-      <text class="sub">{{materialSize}}</text>
-      <button class="link" bindtap="toggleMaterialSize" aria-expanded="{{materialSizeOpen}}">{{materialSizeOpen?'收起尺寸':'改尺寸'}}</button>
-    </view>
-    <block wx:if="{{materialSizeOpen}}">
-      <view class="sub">宽度（毫米）</view>
-      <input class="mp-field" type="number" maxlength="4" value="{{materialForm.widthMm}}" data-key="widthMm" bindinput="materialInput"/>
-      <view class="sub">高度（毫米）</view>
-      <input class="mp-field" type="number" maxlength="4" value="{{materialForm.heightMm}}" data-key="heightMm" bindinput="materialInput"/>
-    </block>
-    <view class="playbook-label">主标题</view>
-    <input class="mp-field" maxlength="40" placeholder="例如，周末新品试吃" value="{{materialForm.title}}" data-key="title" bindinput="materialInput"/>
-    <textarea class="mp-field" auto-height maxlength="240" placeholder="价格、说明或活动规则（选填，每行一项）" value="{{materialForm.details}}" data-key="details" bindinput="materialInput"/>
-    <button wx:if="{{materialForm.specKind!=='floor_sticker'}}" class="link" bindtap="toggleMaterialExtras" aria-expanded="{{materialExtras}}">{{materialExtras?'收起选填内容 ⌃':'副标题、风格和二维码 ⌄'}}</button>
-    <input wx:if="{{materialExtras || materialForm.specKind==='floor_sticker'}}" class="mp-field" maxlength="80" placeholder="副标题（选填）" value="{{materialForm.subtitle}}" data-key="subtitle" bindinput="materialInput"/>
-    <block wx:if="{{materialExtras && materialForm.specKind!=='floor_sticker'}}">
-      <view class="quick-row">
-        <button class="scenario-pill {{materialForm.style==='editorial'?'active':''}}" data-style="editorial" bindtap="pickMaterialStyle">高级质感风</button>
-        <button class="scenario-pill {{materialForm.style==='promo_bright'?'active':''}}" data-style="promo_bright" bindtap="pickMaterialStyle">醒目促销风</button>
-        <button class="scenario-pill {{materialForm.style==='clean_paper'?'active':''}}" data-style="clean_paper" bindtap="pickMaterialStyle">干净纸感风</button>
+  <view wx:if="{{showMaterialBuilder}}" class="material-mask">
+    <view class="material-builder" id="material-builder" aria-label="做宣传物料">
+      <view class="material-head">
+        <text>做宣传物料</text>
+        <button class="link" bindtap="closeMaterialBuilder" disabled="{{busy}}" aria-label="关闭">✕</button>
       </view>
-      <button class="small-action" bindtap="uploadMaterialQr" disabled="{{busy}}">{{materialForm.qrAsset || materialForm.qrUrl ? '已加二维码（重传）' : '上传二维码（选填）'}}</button>
-      <view wx:if="{{materialQrHint}}" class="sub">{{materialQrHint}}</view>
-    </block>
-    <button class="primary" bindtap="submitMaterialQuote" disabled="{{busy || !materialForm.title || !materialForm.widthMm || !materialForm.heightMm}}">免费预览 · 导出 {{materialCost}} 积分</button>
+      <scroll-view scroll-y class="material-scroll">
+        <view class="material-content">
+          <view class="material-line" wx:if="{{materialPlaces.length}}">
+            <text>用在哪里</text>
+            <picker range="{{materialPlaces}}" range-key="title" value="{{materialIndex}}" bindchange="pickMaterialPlace" disabled="{{busy}}">
+              <view class="mp-field material-picker">{{materialPlaces[materialIndex].label}} ▾</view>
+            </picker>
+          </view>
+          <view wx:if="{{materialChoices.length>1}}" class="quick-row">
+            <button wx:for="{{materialChoices}}" wx:key="kind" class="scenario-pill {{materialForm.specKind===item.kind?'active':''}}" data-kind="{{item.kind}}" disabled="{{busy}}" bindtap="pickMaterialSpec">{{item.label}}</button>
+          </view>
+          <view class="material-bar">
+            <text>{{materialSize}}</text>
+            <button class="link" bindtap="toggleMaterialSize" aria-expanded="{{materialSizeOpen}}">{{materialSizeOpen?'收起尺寸':'改尺寸'}}</button>
+          </view>
+          <view class="material-dims" wx:if="{{materialSizeOpen}}">
+            <label>宽度（毫米）<input class="mp-field" type="number" maxlength="4" value="{{materialForm.widthMm}}" data-key="widthMm" bindinput="materialInput"/></label>
+            <label>高度（毫米）<input class="mp-field" type="number" maxlength="4" value="{{materialForm.heightMm}}" data-key="heightMm" bindinput="materialInput"/></label>
+          </view>
+          <view class="material-bar draft-bar">
+            <text>{{materialEditing && !materialVersion?'原稿可直接修改':'小行家拟稿，可直接修改'}}</text>
+            <button wx:if="{{materialCount>1}}" class="link" bindtap="nextMaterialDraft" disabled="{{busy}}">{{materialVersion+1===materialCount?'回到首稿':'换一版'}}</button>
+          </view>
+          <label class="material-line"><text>主标题</text><input class="mp-field" maxlength="40" value="{{materialForm.title}}" data-key="title" bindinput="materialInput"/></label>
+          <label class="material-line"><text>副标题</text><input class="mp-field" maxlength="80" placeholder="选填" value="{{materialForm.subtitle}}" data-key="subtitle" bindinput="materialInput"/></label>
+          <label class="material-line"><text>正文</text><textarea class="mp-field" maxlength="240" placeholder="价格、说明或规则，每行一项" value="{{materialForm.details}}" data-key="details" bindinput="materialInput"/></label>
+          <view class="sub" wx:if="{{materialNote}}">{{materialNote}}</view>
+          <button wx:if="{{materialForm.specKind!=='floor_sticker'}}" class="link" bindtap="toggleMaterialExtras" aria-expanded="{{materialExtras}}">{{materialExtras?'收起选填内容 ⌃':'风格和二维码 ⌄'}}</button>
+          <block wx:if="{{materialExtras && materialForm.specKind!=='floor_sticker'}}">
+            <view class="quick-row">
+              <button class="scenario-pill {{materialForm.style==='editorial'?'active':''}}" data-style="editorial" bindtap="pickMaterialStyle">高级质感风</button>
+              <button class="scenario-pill {{materialForm.style==='promo_bright'?'active':''}}" data-style="promo_bright" bindtap="pickMaterialStyle">醒目促销风</button>
+              <button class="scenario-pill {{materialForm.style==='clean_paper'?'active':''}}" data-style="clean_paper" bindtap="pickMaterialStyle">干净纸感风</button>
+            </view>
+            <button class="small-action" bindtap="uploadMaterialQr" disabled="{{busy}}">{{materialForm.qrAsset || materialForm.qrUrl ? '已加二维码（重传）' : '上传二维码（选填）'}}</button>
+            <view wx:if="{{materialQrHint}}" class="sub">{{materialQrHint}}</view>
+          </block>
+        </view>
+      </scroll-view>
+      <view class="material-footer">
+        <view wx:if="{{error}}" class="error" aria-live="polite">{{error}}</view>
+        <view class="material-bar">
+          <text>导出 PDF 需 {{materialCost}} 积分</text>
+          <button class="primary" bindtap="submitMaterialQuote" disabled="{{busy || !materialForm.title || !materialForm.widthMm || !materialForm.heightMm}}">{{busy?'请稍候…':'免费预览'}}</button>
+        </view>
+      </view>
+    </view>
   </view>
   <view class="composer agent-pill-dock" id="message-composer">
     <view wx:if="{{cameraMenuOpen}}" class="agent-dock-popover left">

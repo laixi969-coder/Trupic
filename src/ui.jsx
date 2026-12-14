@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import logo from "./minipro.svg";
 import {
   Image as ImageIcon,
@@ -71,6 +72,11 @@ export function Brand() {
 }
 export const tagline = "懂生意的随身助理";
 
+const compactLabels = { today: "发圈", knowledge: "做科普", sales: "回顾客", playbook: "做活动", material: "做物料" };
+export function scenarioLabel(scenario) {
+  return scenario.shortLabel || (scenario.label.length <= 3 ? scenario.label : compactLabels[scenario.id] || scenario.label);
+}
+
 export function AssistantIdentity() {
   return (
     <span className="assistant-identity">
@@ -94,7 +100,7 @@ function greetingText(shopName, role, industry) {
     return `${timeWord}，接待客户或发圈需要帮手吗？`;
   }
   return shopName
-    ? `${timeWord}，今天想为${shopName}做点什么？`
+    ? <>{timeWord}，今天想<span className="greeting-shop">为{shopName}</span>做点什么？</>
     : industry
       ? `${timeWord}，今天「${industry}」想发点什么？`
       : `${timeWord}，今天想做什么？`;
@@ -109,7 +115,13 @@ export function AssistantGreeting({ shopName, role, industry }) {
   );
 }
 
-export function Modal({ title, children, onClose, wide = false }) {
+// The phone is the preview's viewport, even for messages and dialogs from the outer shell.
+export function ViewportLayer({ children }) {
+  const phone = document.querySelector(".mp-phone");
+  return phone ? createPortal(children, phone) : children;
+}
+
+export function Modal({ title, children, onClose, wide = false, className = "" }) {
   const ref = useRef(),
     close = useRef(onClose);
   close.current = onClose;
@@ -146,7 +158,7 @@ export function Modal({ title, children, onClose, wide = false }) {
       prior?.focus();
     };
   }, []);
-  return (
+  const dialog = (
     <div
       className="overlay"
       onMouseDown={(e) => {
@@ -158,7 +170,7 @@ export function Modal({ title, children, onClose, wide = false }) {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={"modal " + (wide ? "wide" : "")}
+        className={`modal ${wide ? "wide" : ""} ${className}`}
       >
         <header>
           <h2>{title}</h2>
@@ -172,6 +184,7 @@ export function Modal({ title, children, onClose, wide = false }) {
       </section>
     </div>
   );
+  return <ViewportLayer>{dialog}</ViewportLayer>;
 }
 export function PageHead({ title, desc, children }) {
   return (

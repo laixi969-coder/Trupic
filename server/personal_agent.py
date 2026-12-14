@@ -27,6 +27,7 @@ from . import (
     intent_router,
     knowledge_orders,
     knowledge_visuals,
+    material_formats,
     pricing,
     print_material,
     skill_library,
@@ -1247,6 +1248,7 @@ def register(app, services):
         spec = print_material.get_spec(c, (v.get("specKind") or v.get("specId") or "x_stand").strip())
         if not spec:
             raise ValueError("不支持的线下物料规格。")
+        spec["shortName"] = material_formats.SHORT_NAMES.get(spec["kind"], spec["name"])
         asset_id = (v.get("asset") or "").strip()
         asset_path = None
         if asset_id:
@@ -1495,7 +1497,9 @@ def register(app, services):
                 }
                 for r in rows
             ]
-            return jsonify(specs=print_material.list_specs(c), recent=recent)
+            profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
+            specs = material_formats.draft_specs(print_material.list_specs(c), profile)
+            return jsonify(specs=specs, recent=recent, workspace=t)
 
     @app.post("/api/agent/materials/quote")
     def agent_material_quote():
@@ -1516,7 +1520,7 @@ def register(app, services):
                 message(c, cid, "assistant", "material_quote", {"quote": q_res})
                 c.execute(
                     "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
-                    ((q_res["spec"]["name"] + " · " + q_res["preflight"]["title"])[:28], cid),
+                    ((q_res["spec"]["shortName"] + " · " + q_res["preflight"]["title"])[:28], cid),
                 )
                 conv_detail = detail(c, cid, t)
             return jsonify(**q_res, conversation=conv_detail)

@@ -753,7 +753,7 @@ module.exports = {
     },
     homeOpenMaterialFromMenu() {
       this.setData({ homePlusMenu: false });
-      this.openHomeAgent("mode=new", { workspace: this.workspace, materialSpecKind: "standee" });
+      this.openHomeAgent("mode=new", { workspace: this.workspace, materialSpecKind: "x_stand" });
     },
   },
 };

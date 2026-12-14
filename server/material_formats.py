@@ -143,3 +143,97 @@ def placements(specs=None):
         }
     )
     return out
+
+
+# Short names are for the picker. The exact dimensions are shown separately.
+SHORT_NAMES = {
+    "x_stand": "X 展架", "rollup": "易拉宝", "board": "门口展板",
+    "wall_sticker": "墙贴", "floor_sticker": "跳远地贴", "table_card": "桌牌",
+    "flyer": "传单", "menu": "菜单 / 价目表", "coupon": "优惠券",
+    "shelf_tag": "价签", "insert_card": "随单卡", "business_card": "名片",
+}
+
+
+def draft_specs(specs, profile):
+    """Two editable drafts per format, using only this merchant's public-facing details."""
+    def short(value, limit=18):
+        value = (value or "").strip()
+        return value if len(value) <= limit and not re.search(r"[\r\n]", value) else ""
+
+    name = short(profile.get("name"), 24)
+    industry = (profile.get("industry") or "").split("/")[0].strip()
+    products = [
+        item.strip() for item in re.split(r"[、，,；;\n]", profile.get("product") or "")
+        if short(item)
+    ][:4]
+    subject = next(iter(products), short(industry))
+    # Never turn an isolated number, a private note or a partial offer into a price.
+    listed = {}
+    for line in (profile.get("facts") or "").splitlines():
+        match = re.fullmatch(
+            r"\s*([^\s：:，,。]{1,18})[：: ]+\s*"
+            r"([￥¥]?\d{1,6}(?:\.\d{1,2})?元(?:[/／][\u4e00-\u9fff]{1,4})?)\s*",
+            line,
+        )
+        if match and match[1] in products:
+            listed.setdefault(match[1], set()).add(match[2])
+    prices = {item: next(iter(values)) for item, values in listed.items() if len(values) == 1}
+    shelf_price = prices.get(subject)
+    menu_lines = "\n".join(f"{item}  {prices[item]}" if item in prices else item for item in products)
+    if not prices:
+        menu_lines = (menu_lines or subject or "到店咨询今日可选项目") + "\n具体价格请向店员确认"
+    menu_title = f"{subject} · 价目表" if subject and len(products) <= 1 else "店内价目表"
+    if re.search(r"茶叶|普洱|茶馆|茶室|熟普|生普", industry + subject):
+        menu_title = "茶单"
+        welcome, guide = "今天喝点什么茶？", "平时爱喝清爽的，还是醇厚的？\n告诉我们你的口味，一起挑款合适的茶"
+    elif re.search(r"咖啡|饮品|奶茶", industry + subject):
+        menu_title = "饮品单"
+        welcome, guide = "今天想喝点什么？", "喜欢清爽一点，还是浓郁一点？\n告诉我们你的口味，帮你挑一杯"
+    elif re.search(r"餐饮|火锅|咖啡|烘焙|甜品|饮品|奶茶", industry + subject):
+        welcome, guide = "今天想吃点什么？", "有喜欢的口味，或是需要忌口？\n点单前告诉我们，帮你一起选"
+    elif re.search(r"汽修|保养|汽车维修|补胎", industry + subject):
+        welcome, guide = "爱车哪里不对劲？", "说说什么时候发现的，听到了什么声音\n先了解检查项目和费用，再决定怎么修"
+    else:
+        welcome, guide = "进来看看，慢慢选", "说说你想找什么、预算是多少\n我们帮你比较一下，再决定也不迟"
+    focus = f"聊聊{subject}" if subject else "聊聊你的需要"
+    intro = " · ".join(filter(None, [name, subject])) or "欢迎进店"
+    confirm = "先了解有哪些选择，再确认价格和细节"
+    about = name or "欢迎到店咨询"
+    # Title, subtitle and body are real input values, never printed placeholders.
+    pairs = {
+        "x_stand": [(welcome, intro, guide), (focus, about, confirm)],
+        "rollup": [(focus, about, guide), ("第一次来，怎么选？", intro, confirm)],
+        "board": [("路过，进来看看", intro, guide), (welcome, intro, confirm)],
+        "wall_sticker": [(welcome, intro, "推门进来，和我们聊聊"), ("欢迎光临", intro, guide)],
+        "table_card": [("不知道怎么选？", intro, guide), ("有问题，随时问", intro, confirm)],
+        "menu": [(menu_title, about, menu_lines),
+                 ("店内可选项目", intro, menu_lines)],
+        "flyer": [(welcome, intro, guide), (focus, about, "带着你的问题来，面对面聊一聊\n" + confirm)],
+        "coupon": [("到店优惠券", intro, "结账前请出示本券\n使用范围和有效期请向店员确认"),
+                   ("到店礼遇", intro, "使用前请先确认适用项目和优惠条件")],
+        "shelf_tag": [(subject or "商品信息", name or "选购参考", shelf_price or "规格与价格请询店员"),
+                      (subject or "本店选品", "选购前请核对规格", shelf_price or "欢迎询价")],
+        "insert_card": [("谢谢你的选择", intro, "收到后请先核对商品和数量\n如有疑问，请保留包装并联系我们"),
+                        ("有问题，随时联系", intro, "请保留订单信息，方便我们为你核对")],
+        "business_card": [(name or "欢迎联系", subject or "到店咨询", "有想了解的，欢迎随时聊聊"),
+                          (name or "保持联系", subject or "咨询与服务", "说说你的需要，一起想办法")],
+        "floor_sticker": [("立定跳远挑战", "站在起跳线后，双脚起跳", "请等落地区域空出后再起跳"),
+                          ("看看你能跳多远", "从起跳线开始测量", "请先热身，听从现场工作人员指引")],
+    }
+    notes = {
+        "menu": "印刷前请核对项目和价格。" if prices and len(prices) == len(products) else "价格未填全，可在正文里补充。",
+        "coupon": "使用前请核对优惠内容、范围和有效期。",
+        "shelf_tag": "印刷前请核对规格和售价。",
+        "business_card": "可在正文补充公开联系方式，或上传二维码。",
+    }
+    result = []
+    for spec in specs:
+        kind = spec["kind"]
+        options = pairs.get(kind, [(welcome, intro, guide), (focus, about, confirm)])
+        result.append({
+            **spec,
+            "shortName": SHORT_NAMES.get(kind, spec["name"]),
+            "drafts": [dict(title=t, subtitle=s, details=d) for t, s, d in options],
+            "draftNote": notes.get(kind, ""),
+        })
+    return result

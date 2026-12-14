@@ -49,6 +49,7 @@ import {
   Brand,
   tagline,
   Modal,
+  ViewportLayer,
   PageHead,
   Blank,
   Busy,
@@ -1776,10 +1777,12 @@ function App() {
         </Modal>
       )}
       {toast && (
-        <div role="status" className="toast">
-          <CheckCircle2 size={16} />
-          {toast}
-        </div>
+        <ViewportLayer>
+          <div role="status" className="toast">
+            <CheckCircle2 size={16} />
+            {toast}
+          </div>
+        </ViewportLayer>
       )}
     </div>
   );

@@ -210,6 +210,7 @@ Page({
       if (this.workspace !== home.workspace) {
         this.ref = null;
         this.workspace = home.workspace;
+        this.materialEdits = null;
         this.previewRequests = new Set();
         this.setData({ chat: null, turns: [], practiceDrafts: {}, replyTools: {}, openPosts: {},
           materialSpecs: [], showMaterialBuilder: false, materialForm: { style: "editorial", title: "", subtitle: "", details: "" }, asset: null, assetPhoto: "", shotClips: [], showShotClips: false, clipBusy: false, styleWorkspace: this.workspace, styleReference: null, styleBusy: false, blindBriefId: "", text: "", focusedTask: "", showHistory: false, previewFiles: {}, materialGuides: {} });
@@ -700,48 +701,97 @@ Page({
     });
   },
   // --- V5.3 Offline Material Builder + Preview + WeChat Share PDF to Print Shop ---
-  openMaterialBuilder(specKind = "x_stand") {
+  openMaterialBuilder(specKind = "x_stand", quote = null) {
     return this.act(async (valid) => {
       const res = await api.request("agent/materials/specs");
       if (!valid()) return;
+      if (res.workspace && res.workspace !== this.workspace) throw new Error("工作区已切换，请重新进入。");
       const specs = res.specs || [];
       const places = (this.data.scenarios.find(s => s.id === "material")?.placements || [])
         .filter(p => p.kinds.some(k => specs.some(s => s.kind === k)))
         .map(p => ({ ...p, title: p.label + " · " + p.desc }));
       if (!specs.length) throw new Error("暂无可用物料，请稍后再试。");
+      if (quote && !specs.some(s => s.kind === specKind)) throw new Error("这款物料已下架，请重新选择。");
+      this.materialEdits = {};
       this.setData({ materialSpecs: specs, materialPlaces: places, showMaterialBuilder: true,
         materialExtras: false, materialQrHint: "" });
-      this.selectMaterial(specKind);
-      if (wx.pageScrollTo) wx.pageScrollTo({ selector: "#material-builder", duration: 180 });
+      this.selectMaterial(specKind, quote?.params || quote?.preflight);
     });
   },
-  closeMaterialBuilder() {
-    this.setData({ showMaterialBuilder: false });
+  editMaterialQuote(e) {
+    const quote = e.currentTarget.dataset.quote;
+    return this.openMaterialBuilder(quote.spec?.kind || quote.preflight?.kind, quote);
   },
-  selectMaterial(kind) {
+  closeMaterialBuilder() {
+    this.materialEdits = null;
+    this.setData({ showMaterialBuilder: false, error: "" });
+  },
+  selectMaterial(kind, params) {
     const { materialPlaces, materialSpecs } = this.data;
     const spec = materialSpecs.find(s => s.kind === kind) || materialSpecs[0];
     const index = materialPlaces.findIndex(p => p.kinds.includes(spec.kind));
     const place = materialPlaces[index];
     const cm = mm => mm >= 1000 ? mm / 1000 + "米" : mm / 10 + "厘米";
+    const shortName = s => s.shortName || s.name.replace(/\s*(?:[（(][^()（）]*)?\d+\s*[×x]\s*\d+\s*mm[)）]?$/i, "") || s.name;
+    const floor = spec.kind === "floor_sticker";
+    const options = spec.drafts?.length ? spec.drafts.slice() : floor ? [
+      { title: "立定跳远挑战", subtitle: "从起跳线开始测量", details: "请等落地区域空出后再起跳" },
+      { title: "看看你能跳多远", subtitle: "站在起跳线后，双脚起跳", details: "请先热身，听从现场工作人员指引" },
+    ] : [
+      { title: shortName(spec), subtitle: "欢迎到店咨询", details: "具体项目和价格请向店员确认" },
+      { title: "有问题，随时问", subtitle: "欢迎光临", details: "告诉我们你的需要，帮你一起选" },
+    ];
+    if (params) options.unshift({ title: params.title, subtitle: params.subtitle || "", details: params.details || "" });
+    const entry = this.materialEdits[spec.kind] || {
+      versions: options, current: 0, editing: !!params, qrHint: "",
+      form: { specKind: spec.kind, widthMm: spec.widthMm, heightMm: spec.heightMm,
+        style: "editorial", qrUrl: "", qrAsset: "",
+        // Older servers included discount claims in the default distance marks.
+        ...(floor && !spec.drafts?.length ? { tiers: [1.5, 1.8, 2].map(meters => ({ meters, label: meters + "m" })) } : {}),
+        ...params, ...options[0] },
+    };
+    this.materialEdits[spec.kind] = entry;
+    const { form } = entry;
     this.setData({
       materialIndex: index,
-      materialChoices: materialSpecs.filter(s => !place || place.kinds.includes(s.kind))
-        .map(s => ({kind: s.kind, label: s.name.replace(/\s*\d+\s*[×x]\s*\d+\s*mm$/i, "")})),
+      materialChoices: (place ? place.kinds.map(k => materialSpecs.find(s => s.kind === k)).filter(Boolean) : materialSpecs)
+        .map(s => ({ kind: s.kind, label: shortName(s) })),
       materialCost: spec.creditCost,
-      materialSizeOpen: false,
-      materialSize: "宽 " + cm(spec.widthMm) + " × 高 " + cm(spec.heightMm),
-      "materialForm.specKind": spec.kind,
-      "materialForm.widthMm": spec.widthMm,
-      "materialForm.heightMm": spec.heightMm,
+      materialSizeOpen: false, materialExtras: false, materialQrHint: entry.qrHint,
+      materialSize: "宽 " + cm(form.widthMm) + " × 高 " + cm(form.heightMm),
+      materialForm: { ...form }, materialNote: spec.draftNote || "",
+      materialVersion: entry.current, materialCount: entry.versions.length,
+      materialEditing: entry.editing, error: "",
+    });
+  },
+  saveMaterialDraft() {
+    const form = this.data.materialForm;
+    const entry = this.materialEdits[form.specKind];
+    entry.versions[entry.current] = { title: form.title, subtitle: form.subtitle, details: form.details };
+    entry.form = { ...form };
+    entry.qrHint = this.data.materialQrHint;
+    return entry;
+  },
+  nextMaterialDraft() {
+    const entry = this.saveMaterialDraft();
+    entry.current = (entry.current + 1) % entry.versions.length;
+    this.setData({
+      materialVersion: entry.current,
+      materialForm: { ...entry.form, ...entry.versions[entry.current] },
+      error: "",
     });
   },
   pickMaterialPlace(e) {
     const place = this.data.materialPlaces[Number(e.detail.value)];
-    if (place) this.selectMaterial(place.specKind);
+    if (place) this.pickMaterialKind(place.specKind);
   },
   pickMaterialSpec(e) {
-    this.selectMaterial(e.currentTarget.dataset.kind);
+    this.pickMaterialKind(e.currentTarget.dataset.kind);
+  },
+  pickMaterialKind(kind) {
+    if (this.data.busy || kind === this.data.materialForm.specKind) return;
+    this.saveMaterialDraft();
+    this.selectMaterial(kind);
   },
   toggleMaterialExtras() {
     this.setData({ materialExtras: !this.data.materialExtras });
@@ -783,13 +833,15 @@ Page({
   },
   submitMaterialQuote() {
     const f = this.data.materialForm;
-    if (!f.title.trim()) return;
+    if (!f.title.trim()) return this.setData({ error: "请保留主标题，或换一版。" });
     return this.act(async (valid) => {
       const res = await api.request("agent/materials/quote", "POST", {
         specKind: f.specKind,
         widthMm: Number(f.widthMm),
         heightMm: Number(f.heightMm),
         style: f.style,
+        asset: f.specKind === "floor_sticker" ? "" : f.asset || "",
+        bleedMm: f.bleedMm, tiers: f.tiers,
         title: f.title.trim(),
         subtitle: (f.subtitle || "").trim(),
         details: (f.details || "").trim(),
@@ -799,7 +851,7 @@ Page({
         conversation: this.data.chat?.id || null,
       });
       if (!valid()) return;
-      this.setData({ showMaterialBuilder: false });
+      this.closeMaterialBuilder();
       if (res.conversation) this.display(res.conversation);
     });
   },
@@ -812,6 +864,7 @@ Page({
         widthMm: p.widthMm,
         heightMm: p.heightMm,
         style,
+        bleedMm: p.bleedMm, tiers: p.tiers,
         title: p.title,
         subtitle: p.subtitle || "",
         details: p.details || "",
