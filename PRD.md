@@ -1,8 +1,8 @@
-# TruPic 响指出片 · 产品需求文档
+# 小行家 Minipro · 产品需求文档
 
-**维护日期** 2026-12-13　·　**初始基线** `e3c1719`，已更新 UP-01 至 UP-05　·　**适用对象** 产品、设计、研发、测试、运营及接手任务的 AI agent
+**维护日期** 2026-12-14　·　**初始基线** `e3c1719`，已更新 UP-01 至 UP-05　·　**适用对象** 产品、设计、研发、测试、运营及接手任务的 AI agent
 
-TruPic 帮助门店老板、店长、销售和个人顾问，把一句经营问题、一张实拍或一段顾客对话，变成能直接说、发、用的内容。商家可以拿到一句回复就离开，也可以继续制作海报、短片或印刷文件。产品要让商家随时知道三件事——**现在能拿到什么、会花多少积分、出错后如何接着做**。
+小行家帮助门店老板、店长、销售和个人顾问，把一句经营问题、一张实拍或一段顾客对话，变成能直接说、发、用的内容。商家可以拿到一句回复就离开，也可以继续制作海报、短片或印刷文件。产品要让商家随时知道三件事——**现在能拿到什么、会花多少积分、出错后如何接着做**。
 
 [用户与场景](#用户与场景) · [需求清单](#需求清单) · [计费与状态](#计费与状态) · [验收用例](#验收用例) · [效果衡量](#效果衡量) · [升级建议](#升级建议) · [Agent 交接](#agent-交接)
 
@@ -324,3 +324,4 @@ PYTHONPATH=tests .venv/bin/python -m unittest test_v5_daily_assistant test_sales
 | 2026-12-13 | P3 发布前检查接入网页、小程序和网页预览，增加 AC-15 | [技能](.agents/skills/trupic-compliance-audit/SKILL.md)、[验收](tests/test_business_audit.py) |
 | 2026-12-13 | 三端简化首页、对话、待办、计划和物料流程，增加超级管理员自用创作积分与 AC-16、AC-17 | [入口复验](scripts/proof-business-actions.cjs)、[积分结算](server/wallet.py)、[权限隔离](tests/test_deployment_surfaces.py) |
 | 2026-12-13 | 超级管理员绑定的创作账号同时享有不限量每日咨询，三端同步更新提示，增加 AC-18 | [咨询额度](server/daily_assistant.py)、[账户问答](server/agent_qa.py) |
+| 2026-12-14 | 产品更名为小行家（Minipro）。网页、微信小程序和网页预览的首页居中展示组合标，标语保留在侧栏。助理可识别旧称，既有账号、工作空间与草稿沿用原标识。 | [组合标](src/minipro.svg)、[原生首页](miniprogram/pages/home/home.wxml)、[窄屏布局验证](scripts/proof-business-actions.cjs)、[产品问答](tests/test_agent_qa_and_history.py) |

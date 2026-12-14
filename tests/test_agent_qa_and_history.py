@@ -66,6 +66,19 @@ class AgentQaAndHistoryTests(TestCase):
         after_credits = self.c.get("/api/state").json["credits"]
         self.assertEqual(after_credits, initial_credits)
 
+    def test_product_questions_use_current_brand_without_creating_a_task(self):
+        for question in (
+            "你叫什么名字？", "小行家能做什么", "Minipro 和美图秀秀有什么不同",
+            "minipro怎么用", "响指出片怎么用", "TruPic 有什么功能",
+        ):
+            with self.subTest(question=question):
+                chat = self.send(question, cid=self.conversation())
+                self.assertEqual(chat["tasks"], [])
+                answer = chat["messages"][-1]
+                self.assertEqual(answer["category"], "account_help")
+                self.assertIn("小行家（Minipro）", answer["text"])
+        self.assertEqual(self.c.get("/api/state").json["credits"], self.state["credits"])
+
     def test_account_help_grounded_in_real_tenant_data_and_isolated(self):
         with db(True) as c:
             c.execute(

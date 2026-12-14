@@ -43,7 +43,7 @@ export function saveContent(event, target) {
       disposition.match(/filename="?([^";]+)/i)?.[1];
     const ext = { "application/pdf":"pdf", "image/png":"png", "video/mp4":"mp4",
       "image/svg+xml":"svg", "application/zip":"zip", "text/plain":"txt" }[response.headers.get("Content-Type")?.split(";")[0]];
-    const suggestedName = name || (filename && decodeURIComponent(filename)) || ("TruPic." + (ext || "bin"));
+    const suggestedName = name || (filename && decodeURIComponent(filename)) || ("Minipro." + (ext || "bin"));
     const file = await window.showSaveFilePicker({ suggestedName });
     picking = false;
     await response.body.pipeTo(await file.createWritable());

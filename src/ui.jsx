@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import logo from "./minipro.svg";
 import {
   Image as ImageIcon,
   FileText,
@@ -66,17 +67,7 @@ export async function copyText(text) {
   return ok;
 }
 export function Brand() {
-  return (
-    <div className="brand">
-      <img src="/favicon.svg" alt="" />
-      <div>
-        <strong>
-          Trupic<span>.</span>
-        </strong>
-        <small>响指出片</small>
-      </div>
-    </div>
-  );
+  return <img className="brand" src={logo} alt="小行家 Minipro" width="150" height="49" />;
 }
 export function Modal({ title, children, onClose, wide = false }) {
   const ref = useRef(),

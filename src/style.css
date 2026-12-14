@@ -107,33 +107,7 @@ button {
   padding: 0;
 }
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-}
-.brand img {
-  width: 41px;
-  height: 41px;
-}
-.brand strong {
-  font-family: "Avenir Next", "Helvetica Neue", sans-serif;
-  font-weight: 800;
-  font-size: 32px;
-  line-height: 0.95;
-  letter-spacing: -2.4px;
-  display: block;
-  color: #1e3d2b;
-}
-.brand strong span {
-  color: #7a9e4b;
-}
-.brand small {
-  display: block;
-  letter-spacing: 2.9px;
-  font-weight: 650;
-  font-size: 10px;
-  margin-top: 5px;
-  color: #425741;
+  height: auto;
 }
 .nav-label {
   font-size: 10px;
@@ -1769,14 +1743,7 @@ button {
     margin-left: 5px;
   }
   .brand {
-    gap: 8px;
-  }
-  .brand img {
-    width: 35px;
-    height: 35px;
-  }
-  .brand strong {
-    font-size: 28px;
+    width: 124px;
   }
   .navitem {
     font-size: 12px;

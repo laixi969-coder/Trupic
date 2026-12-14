@@ -7,7 +7,7 @@
       <view class="label">评审简报</view>
       <picker range="{{groups}}" value="{{sector}}" bindchange="groupChanged"><view class="line">{{groups[sector]}} · {{groupBriefs.length}} 条</view></picker>
       <picker range="{{groupBriefs}}" range-key="title" value="{{briefIndex}}" bindchange="briefChanged"><view class="line">{{groupBriefs[briefIndex].title}} ›</view></picker>
-      <view>{{groupBriefs[briefIndex].brief}}</view><view class="sub">Trupic 编写的试评简报，使用前请核对本店资料。</view>
+      <view>{{groupBriefs[briefIndex].brief}}</view><view class="sub">小行家编写的试评简报，使用前请核对本店资料。</view>
       <button class="secondary" disabled="{{busy}}" bindtap="useBrief">带入营销助理创作</button>
       <view class="label">本店已交付作品</view>
       <picker range="{{works}}" range-key="title" value="{{workIndex}}" bindchange="workChanged"><view class="line">{{works[workIndex].title || '选择作品'}} ›</view></picker>

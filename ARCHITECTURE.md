@@ -1,4 +1,4 @@
-# Trupic 的运行结构
+# 小行家 Minipro 的运行结构
 
 手机网页（React/Vite）和微信原生小程序共用 Flask API。Waitress 提供 HTTP，SQLite 保存业务状态，FFmpeg、Pillow 及可选模型在服务端制作作品。内测部署使用一台主机和持久数据目录，每个租户的原始素材和每个作品版本有独立目录。
 

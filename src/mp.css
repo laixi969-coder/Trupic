@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Trupic · Mini Program Web Preview (#mp)
+   Minipro · Mini Program Web Preview (#mp)
    Snow-White Editorial + Sunrise-Periwinkle Atmospheric Wash + Frosted Glass
    ========================================================================== */
 
@@ -1156,6 +1156,17 @@
   grid-template-columns: 72px minmax(0, 1fr) auto;
   gap: 6px;
   padding: 0 10px;
+}
+
+/* Reserve the same space on both sides as the call button and WeChat capsule. */
+.mp-wx-nav:has(.brand) {
+  grid-template-columns: 104px minmax(0, 1fr) 104px;
+  height: 54px;
+}
+
+.mp-wx-title .brand {
+  width: 96px;
+  margin: 0 auto;
 }
 
 .mp-wx-title {

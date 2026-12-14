@@ -9,7 +9,7 @@
       <view class="agent-menu-lines" aria-hidden="true"><view></view><view></view></view>
     </button>
     <view class="agent-bar-center">
-      <view class="conversation-title">{{chat.title || '响指出片'}}</view>
+      <view class="conversation-title">{{chat.title || '小行家'}}</view>
       <view class="agent-bar-sub">懂生意的随身助理</view>
     </view>
     <view class="agent-bar-right">
@@ -31,7 +31,7 @@
       <button class="agent-drawer-nav" bindtap="goHomeToday">
         <image class="agent-drawer-brand" src="/images/assistant-mark.png" aria-hidden="true"/>
         <view class="agent-drawer-brand-copy">
-          <text class="agent-drawer-brand-title">响指出片</text>
+          <text class="agent-drawer-brand-title">小行家 Minipro</text>
           <text class="agent-drawer-brand-sub">懂生意的随身助理</text>
         </view>
       </button>

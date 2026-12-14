@@ -53,7 +53,7 @@ SKILLS = {
     },
     "remake": {
         "name": "视频重制",
-        "description": "选择已有 Trupic 九秒短片，沿用画幅与版式，替换商品和文案。",
+        "description": "选择用小行家制作的九秒短片，沿用画幅与版式，替换商品和文案。",
         "roles": ["remake"],
     },
 }

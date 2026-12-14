@@ -10,7 +10,7 @@ base="http://127.0.0.1:$PORT"
 preview="$base/#mp"
 
 preview_ready() {
-  curl --noproxy '*' -fs --max-time 2 "$base/" | grep -qi 'Trupic' &&
+  curl --noproxy '*' -fs --max-time 2 "$base/" | grep -q '<title>小行家 Minipro' &&
     curl --noproxy '*' -fs --max-time 2 "$base/api/creative-skills" | grep -q '"launch"'
 }
 
@@ -22,7 +22,7 @@ open_preview() {
 }
 
 if preview_ready; then
-  echo "已检测到运行中的 TruPic，将使用该服务的工作空间。"
+  echo "已检测到运行中的小行家，将使用该服务的工作空间。"
   open_preview "$@"
   exit 0
 fi

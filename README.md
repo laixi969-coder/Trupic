@@ -1,10 +1,10 @@
-# 响指出片 Trupic
+# 小行家 Minipro
 
 商家可以在营销助理里用一句话发起文案、海报或短片任务，在对话内补充素材、选稿、确认积分和查看成品。手机网页和微信小程序共享商家账号、作品与进度。
 
 首页的「新对话」可以关联活动项目。「助理记忆」保存经商家确认的资料和偏好。试用时可输入“为茶馆做一张海报，文案用「下班来喝茶」”，核对报价再制作。原工作台可从页底进入，也支持直接打开 `#studio`。
 
-产品需求、计费边界、验收用例与升级建议见 [TruPic 产品总 PRD](PRD.md)。接手开发可从 [Agent 交接](PRD.md#agent-交接) 查找代码入口和复验命令。另见 [历史验收记录](PRD-验收进度.md) 和 [外部验收资料清单](外部验收资料清单.md)。
+产品需求、计费边界、验收用例与升级建议见 [小行家产品总 PRD](PRD.md)。接手开发可从 [Agent 交接](PRD.md#agent-交接) 查找代码入口和复验命令。另见 [历史验收记录](PRD-验收进度.md) 和 [外部验收资料清单](外部验收资料清单.md)。
 
 部署和存储说明见 [系统架构](ARCHITECTURE.md)、[架构决策](ADR.md) 和 [环境变量示例](.env.example)。
 
@@ -27,10 +27,10 @@ npm start
 
 ## 微信小程序
 
-**Mac 本地预览**　完成上面的依赖安装后，在 Finder 双击 [打开TruPic小程序.command](打开TruPic小程序.command)。它会打开[小程序网页预览](http://127.0.0.1:7341/#mp)。启动窗口保持打开，按 Control + C 停止。仅启动服务可执行 `./打开TruPic小程序.command --no-open`。
+**Mac 本地预览**　完成上面的依赖安装后，在 Finder 双击 [打开小行家小程序.command](打开小行家小程序.command)。它会打开[小程序网页预览](http://127.0.0.1:7341/#mp)。启动窗口保持打开，按 Control + C 停止。仅启动服务可执行 `./打开小行家小程序.command --no-open`。
 
-- 启动器新开的本地服务只监听本机，使用 `.trupic/mp-preview` 保存独立演示数据，重启可继续。若 7341 已有 TruPic 在运行，则直接打开该服务并沿用其数据。需要原工作空间时先停止演示服务，再按上文运行 `npm start`。
-- 预览使用浏览器。要在微信开发者工具里运行原生版，可在本地服务运行时导入下面的工程。若只需分发当前提交的原生工程，在仓库根目录执行 `git archive --format=zip --output=.trupic/TruPic-WeChat.zip HEAD project.config.json miniprogram`，解压后导入含 `project.config.json` 的目录。压缩包不含服务端、商家数据和密钥。
+- 启动器新开的本地服务只监听本机，使用 `.trupic/mp-preview` 保存独立演示数据，重启可继续。若 7341 已有小行家在运行，则直接打开该服务并沿用其数据。需要原工作空间时先停止演示服务，再按上文运行 `npm start`。
+- 预览使用浏览器。要在微信开发者工具里运行原生版，可在本地服务运行时导入下面的工程。若只需分发当前提交的原生工程，在仓库根目录执行 `git archive --format=zip --output=.trupic/Minipro-WeChat.zip HEAD project.config.json miniprogram`，解压后导入含 `project.config.json` 的目录。压缩包不含服务端、商家数据和密钥。
 
 微信开发者工具导入本仓库根目录。项目配置指向 `miniprogram/`，采用原生 WXML、WXSS 和 JavaScript。底部「今天」可直接说需求、打字或拍照选图。点「说需求」听写，核对文字后发送；点「连续语音对话」后，每次停顿会自动转写发送，助理朗读回复后继续听，点「结束通话」或离开页面即结束。「接着做」可回到对应商家的待办和报价。制作积分仍需在任务卡上点「确认制作」。
 
@@ -90,7 +90,7 @@ Apple Silicon 可运行 `.venv/bin/python -m server.film_voice --prepare-qwen`�
 - 选「做活动 → 团购核销」填“售出100张，退款5张，核销20张”，按未退款的 95 张计算，核销率为 21.05%。未知的项目留空，确认没有退款再填 0。
 - 选「留客户 → 老客分组」时，每行用一个代号写明联系许可与最近状态。建议不会自动发给顾客。
 
-在「教顾客懂行」里可以点选本行业的常见问题。105 个预设行业各有至少两条内置科普，未连接文本模型也能查看。引用公开资料的问答可在网页打开出处、在微信小程序复制资料链接；门店经验类问答标注「TruPic 行业实务整理」。
+在「教顾客懂行」里可以点选本行业的常见问题。105 个预设行业各有至少两条内置科普，未连接文本模型也能查看。引用公开资料的问答可在网页打开出处、在微信小程序复制资料链接。
 
 打开科普回复后可直接复制配文。点「查看要点」了解细节，点「换个说法」选择改写方式。点「做图或视频」可选剧情科普单图、四格小故事、三张连环故事图、反差对比剧情图或门店对话小剧场。免费图直接生成。付费图先在对话中显示款式、画风、张数和总价，点「确认制作」后才开始，三张连环图合计按一次海报费率收取。换画风另行报价。改价或过期时需要重新确认，失败不扣制作积分。断网后回到原对话查看，重复确认同一报价只结算一次。可下载的文件以成品卡为准。点「做科普小动画」会先显示分镜和积分报价。交付包里有配乐 MP4、中文字幕和可编辑的 Motion Canvas 工程。
 
@@ -106,7 +106,7 @@ Apple Silicon 可运行 `.venv/bin/python -m server.film_voice --prepare-qwen`�
 
 在网页版、微信小程序及其网页预览中，打开营销助理输入框旁的相机，点「实拍分镜」。选定镜头后上传有权剪入成片的 MP4 或 MOV，并填写原片起点。网页版和微信小程序的「视频文字一键」也支持逐镜选片。每段原片支持 1–120 秒、小于 12 MB。成片沿用短片音轨，实拍不足一镜时接回该镜原有画面，报价会列出剪入的镜头与时间。
 
-剪辑素材包包括 OpenMontage 的 `scene_plan.json`、`asset_manifest.json`、`edit_decisions.json`。使用实拍时，包里还会附上剪辑用的源片和 `source_media_review.json`，可核对源片时长、分辨率与帧率。工程用 Git 子模块锁定上游版本，`npm run setup` 会初始化它。TruPic 使用上游的素材检查和文件规范，沿用现有渲染器合成，无需配置上游模型账号。[OpenMontage 源码](https://github.com/OpenMontageInc/OpenMontage/tree/d56b9ab8d55af571f53b13f74257dd8e2929bc74) · [AGPL-3.0 许可证](https://github.com/OpenMontageInc/OpenMontage/blob/d56b9ab8d55af571f53b13f74257dd8e2929bc74/LICENSE)
+剪辑素材包包括 OpenMontage 的 `scene_plan.json`、`asset_manifest.json`、`edit_decisions.json`。使用实拍时，包里还会附上剪辑用的源片和 `source_media_review.json`，可核对源片时长、分辨率与帧率。工程用 Git 子模块锁定上游版本，`npm run setup` 会初始化它。小行家使用上游的素材检查和文件规范，沿用现有渲染器合成，无需配置上游模型账号。[OpenMontage 源码](https://github.com/OpenMontageInc/OpenMontage/tree/d56b9ab8d55af571f53b13f74257dd8e2929bc74) · [AGPL-3.0 许可证](https://github.com/OpenMontageInc/OpenMontage/blob/d56b9ab8d55af571f53b13f74257dd8e2929bc74/LICENSE)
 
 ### 内测计价、订阅与收款接入
 
@@ -168,7 +168,7 @@ Apple Silicon 可运行 `.venv/bin/python -m server.film_voice --prepare-qwen`�
 
 云端视频接入方舟异步任务、Atlas Cloud 文生视频和百炼万相异步文生视频。连接使用对应平台的提交与查询协议。各模型返回的素材在本地按确认时长合成，重试复用已有任务。百炼可使用所属工作空间的 Base URL。[Atlas 视频协议](https://www.atlascloud.ai/docs/models/video) · [百炼视频协议](https://www.alibabacloud.com/help/en/model-studio/text-to-video-api-reference)动态视频提供成品和含净画面、字幕、音轨的剪辑包；静态 HyperFrames 源工程不适用于动态背景，不提供该项导出。今日请求统计按平台、模型和用途展示请求、耗时及平台返回的 token 用量；视频统计为任务提交响应，并非成品质量结论。
 
-15 秒商品讲解片可选择本地商品运镜或 H3 经济动态背景。H3 使用当前 Atlas 视频连接的 `minimax/h3-developer/text-to-video`，提交 9 秒、480P 的环境画面，关闭提示词扩写。本地再合成 15 秒成片，叠入原商品、人声和字幕。Atlas 模型页列出的起价为每秒 0.015 美元，9 秒按起价估算约 0.135 美元；商家仍按 Trupic 报价确认积分。模型须在该连接的已同步目录内，生产环境沿用模型准入。试听和盲评复用已交付文件。[Atlas H3 Developer 接口与计价](https://www.atlascloud.ai/models/minimax/h3-developer/text-to-video)
+15 秒商品讲解片可选择本地商品运镜或 H3 经济动态背景。H3 使用当前 Atlas 视频连接的 `minimax/h3-developer/text-to-video`，提交 9 秒、480P 的环境画面，关闭提示词扩写。本地再合成 15 秒成片，叠入原商品、人声和字幕。Atlas 模型页列出的起价为每秒 0.015 美元，9 秒按起价估算约 0.135 美元；商家仍按小行家报价确认积分。模型须在该连接的已同步目录内，生产环境沿用模型准入。试听和盲评复用已交付文件。[Atlas H3 Developer 接口与计价](https://www.atlascloud.ai/models/minimax/h3-developer/text-to-video)
 
 方舟与百炼按所填地址和密钥同步模型。视觉审核所选模型须支持同一请求内的多张 Base64 图片。各平台的 Chat Completions 文档列出适配的模型和输入格式。[Atlas Cloud](https://www.atlascloud.ai/docs/llm-protocols) · [火山方舟](https://docs.volcengine.com/docs/ark/chat-api) · [阿里云百炼](https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope) · [DeepSeek](https://api-docs.deepseek.com/api/create-chat-completion/)
 
@@ -184,9 +184,9 @@ TRUPIC_PINTEREST_BOARD     TRUPIC_PINTEREST_TOKEN    TRUPIC_PINTEREST_LICENSE
 
 ## 商业海报与品牌字
 
-制作同款方图时，在作品页打开「照这个再做 · 换画幅」，选择 1:1；也可引用原作品对营销助理说「把这张改成方版」。TruPic 沿用定稿，按目标画幅安排商品、字区与可裁边缘。配置成品视觉审核后，还会看手机缩略图里的第一阅读点。想要点阵纸底和像素贴纸，在创作需求里写「使用像素拼贴风格」，或展开「海报风格参考」点击「加入像素拼贴风格」。[三组实稿对照与使用示例](docs/research/poster-reflow/README.md)
+制作同款方图时，在作品页打开「照这个再做 · 换画幅」，选择 1:1；也可引用原作品对营销助理说「把这张改成方版」。小行家沿用定稿，按目标画幅安排商品、字区与可裁边缘。配置成品视觉审核后，还会看手机缩略图里的第一阅读点。想要点阵纸底和像素贴纸，在创作需求里写「使用像素拼贴风格」，或展开「海报风格参考」点击「加入像素拼贴风格」。[三组实稿对照与使用示例](docs/research/poster-reflow/README.md)
 
-在网页、微信小程序或小程序网页预览的创作输入框，展开「海报风格参考」，上传一张有权使用的图片。商品照片从「发图」单独添加。TruPic 会保存参考图的色板、颜色占比、明暗和留白特征，用于海报底色、强调线和文字位置。下次为另一件商品做图时，从「复用已存风格」选回同一张即可。
+在网页、微信小程序或小程序网页预览的创作输入框，展开「海报风格参考」，上传一张有权使用的图片。商品照片从「发图」单独添加。小行家会保存参考图的色板、颜色占比、明暗和留白特征，用于海报底色、强调线和文字位置。下次为另一件商品做图时，从「复用已存风格」选回同一张即可。
 
 「同行在发」的 7 张行业海报、9 种版式和 4 个创意案例均可做同款。每张详情提供定稿、整图提示词、底图原始提示词和制作步骤。沿用示例需求可以直接选用样张定稿，也可以指定标题。选择「生成候选文案」时，文案模型按 hiccai-wenan 和该样张的文案切口写稿，再独立复核。海报制作使用 hiccai-haibao 的构图和排字指导。
 

@@ -35,7 +35,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { api, Modal } from "./ui.jsx";
+import { api, Brand, Modal } from "./ui.jsx";
 import AgentTask, { states } from "./AgentTask.jsx";
 import AgentMemory from "./AgentMemory.jsx";
 import {
@@ -849,7 +849,7 @@ export default function MiniProgramPreview({
   return (
     <div className="mp-stage">
       <div className="mp-desktop-bar">
-        <span>响指出片小程序体验 · 390×844 实时后端</span>
+        <span>小行家 Minipro 小程序体验 · 390×844 实时后端</span>
         <button type="button" onClick={() => onGo("home")}>
           切换到桌面网页版
         </button>
@@ -858,7 +858,7 @@ export default function MiniProgramPreview({
       <div
         className={"mp-phone" + (largeText ? " mp-large-text" : "")}
         role="application"
-        aria-label="响指出片小程序"
+        aria-label="小行家小程序"
       >
         {/* Authentic WeChat Mini Program Nav Bar */}
         <header className="mp-wx-nav">
@@ -898,14 +898,11 @@ export default function MiniProgramPreview({
               "我的"
             ) : screen === "chat" ? (
               <span className="mp-wx-brand-stack">
-                <b>{chat?.title || "响指出片"}</b>
+                <b>{chat?.title || "小行家"}</b>
                 <small>懂生意的随身助理</small>
               </span>
             ) : (
-              <span className="mp-wx-brand-stack">
-                <b>响指出片</b>
-                <small>懂生意的随身助理</small>
-              </span>
+              <Brand />
             )}
           </div>
           <div className="mp-wx-right-group">
@@ -989,7 +986,7 @@ export default function MiniProgramPreview({
                 <img src="/favicon.svg" alt="" />
               </span>
               <span className="mp-drawer-brand-copy">
-                <b>响指出片</b>
+                <b>小行家 Minipro</b>
                 <small>懂生意的随身助理</small>
               </span>
             </button>

@@ -547,7 +547,7 @@ function App() {
           <button
             className="brandbtn"
             onClick={() => go("home")}
-            aria-label="响指出片首页"
+            aria-label="小行家首页"
           >
             <Brand />
           </button>
@@ -1065,7 +1065,7 @@ function App() {
                       />
                     ) : work.kind === "copy" ? (
                       <article className="copy-sheet">
-                        <span>TRUPIC / COPY</span>
+                        <span>Minipro / COPY</span>
                         <h2>{versionData.title}</h2>
                         <p>{versionData.body}</p>
                         <b>{versionData.cta}</b>

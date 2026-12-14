@@ -1,4 +1,4 @@
-"""Fast-path + optional lightweight decision-model intent router for Trupic Personal Agent.
+"""Fast-path + optional lightweight decision-model intent router for Minipro Personal Agent.
 
 Design principles (fast/slow separation):
 1. Tier 1 (0ms deterministic heuristics): handles colloquial / ASR-transcribed Chinese
@@ -65,9 +65,12 @@ _BILLING_RE = re.compile(
     r"做(?:一张|一条|个)?.{0,6}(?:海报|视频|短片|文案|物料).{0,6}(?:要|需|扣|花)?多少(?:积分|钱)|"
     r"(?:查|看)(?:一下)?(?:我的)?(?:积分|余额|订单|消费记录|积分明细)"
 )
+# Keep recognizing the former names in follow-ups to existing conversations.
+_PRODUCT_NAMES = r"小行家|(?<![a-z])minipro(?![a-z])|响指|trupic"
 _PRODUCT_FAQ_RE = re.compile(
-    r"(?:你们|响指|trupic|这个产品|这软件|这工具|这个工具|助理).{0,14}(?:和|跟|与|比).{1,16}(?:有什么不同|不同|区别|差异|哪个好|不一样|优势)|"
-    r"(?:你们|这个产品|这软件|这工具|响指|营销助理|经营助理).{0,8}(?:能做什么|有什么功能|怎么用|支持什么|怎么开始|怎么操作|免费吗|怎么收费)",
+    rf"^(?:请问)?(?:你是谁|你叫什么(?:名字)?|你的名字是什么|(?:{_PRODUCT_NAMES})\s*是什么)[呢啊？?。]*$|"
+    rf"(?:你们|{_PRODUCT_NAMES}|这个产品|这软件|这工具|这个工具|助理).{{0,14}}(?:和|跟|与|比).{{1,16}}(?:有什么不同|不同|区别|差异|哪个好|不一样|优势)|"
+    rf"(?:你们|这个产品|这软件|这工具|{_PRODUCT_NAMES}|营销助理|经营助理).{{0,8}}(?:能做什么|有什么功能|怎么用|支持什么|怎么开始|怎么操作|免费吗|怎么收费)",
     re.I,
 )
 
@@ -196,7 +199,7 @@ def is_active_task_question(text, task_status=""):
 
 
 DECISION_PROMPT = (
-    "你是响指出片商家助理的极速意图路由器，只输出一行 JSON，不做业务回答。\n"
+    "你是小行家（Minipro）商家助理的极速意图路由器，只输出一行 JSON，不做业务回答。\n"
     '允许格式：{"intent":"memory_remember|memory_forget|account_help|work_status|out_of_scope|general_qa|fast_consult|content_plan|production",'
     '"mode":"sales_coach|knowledge|playbook|billing|refund|invoice|product|diagnose|status|weather|finance|general|followup|null","payload":"简短提取内容或null","confidence":0.0-1.0}\n'
     "规则：\n"

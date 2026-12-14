@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Trupic Mini Program · Home (今天 · 极简杂志排版 + 克制毛玻璃质感)
+   Minipro Mini Program · Home (今天 · 极简杂志排版 + 克制毛玻璃质感)
    ========================================================================== */
 
 .prompt {
@@ -237,6 +237,13 @@
 
 .home-connection {
   padding-top: 80rpx;
+}
+
+.connection-logo {
+  display: block;
+  width: 300rpx;
+  height: 98rpx;
+  margin-bottom: 12rpx;
 }
 
 .assistant-home {
@@ -1257,48 +1264,9 @@
   line-height: 1;
 }
 
-.bar-center-btn {
-  flex: 1;
-  min-width: 0;
-  padding: 4rpx 8rpx;
-  margin: 0;
-  background: transparent;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  line-height: 1.2;
-}
-
-.bar-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4rpx;
-  max-width: 100%;
-}
-
-.bar-title-text {
-  font-size: 30rpx;
-  font-weight: 660;
-  color: #141518;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.bar-title-arrow {
-  font-size: 28rpx;
-  color: #6b717e;
-}
-
-.bar-disclaimer {
-  margin-top: 4rpx;
-  font-size: 20rpx;
-  color: #8c93a0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
+.bar-logo {
+  width: 184rpx;
+  height: 60rpx;
 }
 
 .assistant-scroll {

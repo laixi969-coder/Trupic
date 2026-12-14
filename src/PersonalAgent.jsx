@@ -37,7 +37,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { api, Modal } from "./ui.jsx";
+import { api, Brand, Modal } from "./ui.jsx";
 import { RatioPicker, shapes } from "./CreationSpecs.jsx";
 import ProductRegion from "./ProductRegion.jsx";
 import AgentTask, { kinds, states } from "./AgentTask.jsx";
@@ -1585,7 +1585,7 @@ export default function PersonalAgent({
               <img src="/favicon.svg" alt="" />
             </span>
             <span className="pa-drawer-brand-copy">
-              <b>响指出片</b>
+              <b>小行家 Minipro</b>
               <small>懂生意的随身助理</small>
             </span>
           </button>
@@ -1940,12 +1940,10 @@ export default function PersonalAgent({
 
           <div className="pa-topbar-center">
             {showWelcome ? (
-              <div className="pa-topbar-title-row">
-                <strong>响指出片</strong>
-              </div>
+              <Brand />
             ) : (
               <div className="pa-topbar-title-row">
-                <strong>{chat?.title || "响指出片"}</strong>
+                <strong>{chat?.title || "小行家"}</strong>
                 {projectName &&
                   projectName !== chat?.title &&
                   !chat?.title?.startsWith(projectName.slice(0, 12)) && (
@@ -1959,12 +1957,14 @@ export default function PersonalAgent({
                   )}
               </div>
             )}
-            <span className="pa-topbar-disclaimer">
-              {unlimitedConsults && <span className="mobile-only">每日咨询不限量</span>}
-              <span className={unlimitedConsults ? "desktop-only" : undefined}>
-                {showWelcome ? "懂生意的随身助理" : "响指出片 · 懂生意的随身助理"}
+            {!showWelcome && (
+              <span className="pa-topbar-disclaimer">
+                {unlimitedConsults && <span className="mobile-only">每日咨询不限量</span>}
+                <span className={unlimitedConsults ? "desktop-only" : undefined}>
+                  小行家 · 懂生意的随身助理
+                </span>
               </span>
-            </span>
+            )}
           </div>
 
           <div className="pa-topbar-right">
@@ -2024,6 +2024,11 @@ export default function PersonalAgent({
                     </span>
                     {home.industry && <em>切换</em>}
                   </button>
+                  {unlimitedConsults && (
+                    <span className="mobile-only">
+                      <span className="da-quota-badge">每日咨询不限量</span>
+                    </span>
+                  )}
                 </div>
               </div>
 

@@ -3,7 +3,7 @@
  * SOUL=8 SPECTACLE=3 DENSITY=5 */
 
 /* ==========================================================================
-   Trupic · Crisp Editorial UI + Sunrise-Periwinkle Atmospheric Glass
+   Minipro · Crisp Editorial UI + Sunrise-Periwinkle Atmospheric Glass
    - Canvas: Pure gallery white / snow-mist #F7F8FB (ZERO warm-paper yellow)
    - Atmospheric Wash: Luminous Apricot-Orange <-> Pearl <-> Periwinkle top wash
      with whisper-fine print grain, fading seamlessly into crisp #F7F8FB below
@@ -136,17 +136,11 @@ button:not(:disabled):active {
   font-variant-numeric: tabular-nums;
 }
 
-.brand strong,
 .pa-brand b {
   color: var(--ink);
   letter-spacing: -0.03em;
 }
 
-.brand strong span {
-  color: var(--accent);
-}
-
-.brand small,
 .pa-brand small {
   color: var(--muted);
 }
@@ -929,11 +923,6 @@ button:not(:disabled):active {
   border-radius: 10px 10px 3px 10px;
 }
 
-.pa-turn-mark {
-  border-radius: var(--r-btn);
-  background: var(--ink);
-}
-
 .pa-dock {
   background: linear-gradient(
     to bottom,
@@ -1235,7 +1224,7 @@ button:not(:disabled):active {
 }
 
 /* ==========================================================================
-   4.5 Doubao-Inspired Shell + Trupic Today Canvas & Sticky Thumb Dock
+   4.5 Doubao-Inspired Shell + Minipro Today Canvas & Sticky Thumb Dock
    ========================================================================== */
 
 .pa-stage {
@@ -1270,6 +1259,10 @@ button:not(:disabled):active {
   text-align: center;
   min-width: 0;
   max-width: min(420px, 60vw);
+}
+
+.pa-topbar-center .brand {
+  width: 100px;
 }
 
 .pa-topbar-title-btn,
