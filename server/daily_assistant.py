@@ -206,6 +206,9 @@ KNOWLEDGE_PICKS = [
 PLAYBOOK_PICKS = [
     ("先算账再搞", "想做个门店优惠活动，先帮我算清保本账不亏本"),
     ("搭赚钱套餐", "不想硬打折，帮我搭一套引流款+利润款+连带款的组合套餐"),
+    ("微信群活跃", "老客微信群发完没人说话，推荐一周活跃和群接龙玩法"),
+    ("异业互推", "想找周边三公里互补门店做异业联盟互推，怎么谈怎么落地"),
+    ("活动复盘", "活动刚跑完，帮我做个 5 分钟复盘，算清划不划算和下次怎么改"),
     ("拉新客", "最近店里新客少，推荐一个花钱少、好上手的拉新小活动"),
     ("老客回头", "想让老顾客常回来，推荐一个按消费周期唤醒复购的活动"),
     ("老带新", "想让老客带朋友来店里，推荐一个自然不尴尬、带转发推荐语的老带新活动"),
@@ -214,6 +217,9 @@ PLAYBOOK_PICKS = [
 ]
 ADVISOR_PLAYBOOK_PICKS = [
     ("搭服务组合", "不想乱降价，帮我搭一套轻体验+主力服务+续约的服务组合"),
+    ("客户群活跃", "客户微信群发完容易冷场，推荐一周自然活跃和接龙做法"),
+    ("渠道搭档互推", "想找互补行业的个人或渠道搭档做资源互推，怎么自然开口合作"),
+    ("活动复盘", "刚跑完一场分享或推广，帮我做个 5 分钟复盘和下轮优化"),
     ("找新客户", "推荐一个自然不尴尬的个人找新客户办法"),
     ("老客户转介绍", "想让老客户帮忙介绍朋友，推荐一个自然不尴尬、带转发推荐语的做法"),
     ("激活沉默客户", "很久没联系的老客户，怎么按周期自然唤醒重新联系上"),
@@ -246,6 +252,8 @@ def build_scenarios(profile, specs=None, knowledge=()):
             ("客诉安抚", "客户对服务细节不满意有情绪，怎么体面安抚并核实处理？"),
             ("唤醒老客", "很久没联系的老客户，怎么按周期自然唤醒不突兀？"),
             ("自然邀转介绍", "老客户刚夸过满意，怎么自然不尴尬地请他介绍朋友？"),
+            ("群接龙怎么发", "想在客户微信群发一条不招烦的接龙或实用互动消息，怎么写？"),
+            ("谈渠道互推", "想找互补领域的个人或渠道搭档聊资源互推，第一句怎么开口？"),
         ]
         if role == "solo_advisor"
         else [
@@ -254,6 +262,8 @@ def build_scenarios(profile, specs=None, knowledge=()):
             ("差评/客诉", "遇到顾客差评、投诉或不满意，怎么体面灭火并写公开回复？"),
             ("自然邀好评", "顾客刚夸完挺满意，怎么顺口自然地邀请留个真实好评？"),
             ("唤醒老客", "老顾客很久没来了，怎么按消费周期自然唤醒回来复购？"),
+            ("群接龙怎么发", "想在老客微信群发一条不招烦的接龙或群福利消息，怎么写？"),
+            ("谈异业合作", "想找周边互补门店老板聊异业互推合作，第一句怎么开口不尴尬？"),
         ]
     )
     sales = [
@@ -756,11 +766,12 @@ def apply_compliance(card, risk_level, industry="", query="", mode=""):
         for list_k in ("keyPoints", "steps", "actionChecklist"):
             if isinstance(card.get(list_k), list):
                 card[list_k] = [sanitize_efficacy(p) if isinstance(p, str) else p for p in card[list_k]]
-        if isinstance(card.get("followUpCadence"), list):
-            card["followUpCadence"] = [
-                {**step, "text": sanitize_efficacy(step["text"])} if isinstance(step, dict) and isinstance(step.get("text"), str) else step
-                for step in card["followUpCadence"]
-            ]
+        for cadence_k in ("followUpCadence", "groupSchedule"):
+            if isinstance(card.get(cadence_k), list):
+                card[cadence_k] = [
+                    {**step, "text": sanitize_efficacy(step["text"])} if isinstance(step, dict) and isinstance(step.get("text"), str) else step
+                    for step in card[cadence_k]
+                ]
 
     if risk_level == "L3":
         if ins:

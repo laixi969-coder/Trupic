@@ -461,6 +461,28 @@ def register(app, services):
                     "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
                     (title[:28], cid),
                 )
+                sug = card.get("memorySuggestion")
+                if isinstance(sug, dict) and sug.get("name") and sug.get("value"):
+                    cand = context_memory.propose_explicit_candidate(
+                        c,
+                        t,
+                        conv_row["project"] if conv_row else "",
+                        sug["name"],
+                        sug["value"],
+                        kind=sug.get("kind", "preference"),
+                        source_seq=user_seq,
+                    )
+                    if cand:
+                        card["memoryCandidateId"] = cand["id"]
+                        payload["card"] = card
+                        c.execute(
+                            "UPDATE agent_message SET content=? WHERE seq=? AND conversation=?",
+                            (dump(payload), row["assistant_seq"], cid),
+                        )
+                        c.execute(
+                            "UPDATE agent_consult_request SET result=? WHERE user_seq=? AND tenant=?",
+                            (dump(card), user_seq, t),
+                        )
                 context_memory.compact_conversation(c, t, cid)
             if pending_visual and not pending_visual[1]:
                 knowledge_orders.decide(t, pending_visual[0], "free", {})

@@ -104,68 +104,121 @@
     {
       "id": "business_private_group_ops",
       "name": "客户微信群日常活跃与接龙变现",
-      "badge": "微信群运营",
+      "badge": "微信群活跃 · 接龙",
       "category": "经营增长",
       "priority": "P1",
-      "status": "reserve",
-      "version": "0.1.0",
-      "modes": ["playbook"],
-      "roles": ["store_owner", "solo_advisor"],
-      "skillDoc": "",
-      "inputs": ["群人数与行业", "本周主推品与群福利"],
-      "output": "一周微信群节奏、接龙文案与群内防冷场互动模板",
-      "match": [],
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": ["playbook", "sales_coach"],
+      "roles": ["store_owner", "staff_sales", "solo_advisor"],
+      "skillDoc": ".agents/skills/trupic-private-group-ops/SKILL.md",
+      "inputs": ["群内客群与行业", "本周主推品或群福利目标"],
+      "output": "一周微信群 3 节奏活跃安排、可直接复制的群接龙模板与防冷场/防广告提醒",
+      "match": [
+        "微信群", "客户群", "老客群", "社群", "死群", "群活跃", "暖群", "接龙", "群接龙",
+        "群福利", "群秒杀", "群里发", "群互动", "拉群"
+      ],
       "instructions": {
-        "copy": "按一周三节奏安排群内实拍、限时接龙与老客晒单互动，避免刷屏硬广。",
+        "copy": "按一周三节奏安排群内实拍破冰、限时接龙与口碑互动，避免早晚刷屏硬广；提供可直接复制进群的接龙模板与简短暖群话术。未确认具体价格或限量前不得编造具体金额。",
         "image": "",
         "video": "",
-        "qa": "核对群福利限量与截止时间明确。"
+        "qa": "核对群发言自然不骚扰，群福利限量、截止时间与接龙格式清晰且未编造未确认折扣。"
       },
-      "limits": "P1 方法储备，尚未接入自动执行路由。"
+      "limits": "走每日咨询额度（零制作积分）；可一键衔接进群桌牌、群福利海报与朋友圈配文。"
+    },
+    {
+      "id": "business_campaign_postmortem",
+      "name": "5 分钟活动复盘与经验沉淀",
+      "badge": "5 分钟复盘 · 记忆沉淀",
+      "category": "经营增长",
+      "priority": "P1",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": ["playbook"],
+      "roles": ["store_owner", "staff_sales", "solo_advisor"],
+      "skillDoc": ".agents/skills/trupic-campaign-postmortem/SKILL.md",
+      "inputs": ["到店或咨询人数", "成交单数", "实际花费或送出赠品数"],
+      "output": "实数转化率与单客成本测算、卡点诊断、下轮保留/调整清单及待确认的候选长期记忆",
+      "match": [
+        "复盘", "活动复盘", "总结一下", "效果怎么样", "划不划算", "来了几", "成交了", "办了几张卡",
+        "发了多少份", "转化率", "单客成本", "活动结束", "跑完活动", "周末活动"
+      ],
+      "instructions": {
+        "copy": "严格按商家口述或输入的实数计算转化率、单客投入和单单获客成本，指出卡在引流还是成交，给出下轮保留和调整动作；缺少实数时绝不编造行业基准，明确提示补报到店人数、成交单数和总花费。",
+        "image": "",
+        "video": "",
+        "qa": "核对所有转化与成本数字完全来源于商家实数运算，复盘经验仅写入候选记忆等待商家确认，不含临时活动价。"
+      },
+      "limits": "走每日咨询额度（零制作积分）；辅助快速经营复盘，不替代财务做账或自动归因。"
     },
     {
       "id": "business_local_alliance",
       "name": "本地三公里与异业联盟引流",
-      "badge": "异业引流",
+      "badge": "三公里 · 异业互推",
+      "category": "经营增长",
+      "priority": "P1",
+      "status": "integrated",
+      "version": "1.0.0",
+      "modes": ["playbook", "sales_coach"],
+      "roles": ["store_owner", "staff_sales", "solo_advisor"],
+      "skillDoc": ".agents/skills/trupic-local-alliance/SKILL.md",
+      "inputs": ["所在行业与客群", "周边门店或互补搭档类型"],
+      "output": "3 类互补搭档推荐、老板/顾问谈合作现成开场白与联名互推执行步骤",
+      "match": [
+        "异业", "异业联盟", "三公里", "周边门店", "隔壁店", "互推", "联名券", "互放券",
+        "谈合作", "商家合作", "社区团长", "物业合作", "渠道搭档", "资源互换"
+      ],
+      "instructions": {
+        "copy": "按行业挑选客群一致但不抢单的 3 类互补搭档，提供先利他、不尴尬的谈合作开场白与互放体验券执行步骤；个人顾问聚焦互补个人/渠道搭档互推。未确认前不编造具体分成或返佣比例。",
+        "image": "",
+        "video": "",
+        "qa": "核对联名券有效期、核销方式和各自成本边界交代清楚，谈合作话术自然得体不画大饼。"
+      },
+      "limits": "走每日咨询额度（零制作积分）；可一键衔接联名优惠券、店内桌牌与合作海报。"
+    },
+    {
+      "id": "business_seasonal_calendar",
+      "name": "行业生意日历与提前蓄水",
+      "badge": "生意日历",
       "category": "经营增长",
       "priority": "P2",
       "status": "reserve",
       "version": "0.1.0",
       "modes": ["playbook"],
-      "roles": ["store_owner"],
+      "roles": ["store_owner", "solo_advisor"],
       "skillDoc": "",
-      "inputs": ["门店商圈类型", "周边互补业态"],
-      "output": "异业合作选店清单、老板谈合作开场白与联名券核销规则",
+      "inputs": ["行业与所在城市季节特征", "未来 30 天节点"],
+      "output": "提前 2 周蓄水清单、节气/换季/发薪日节点排期与物料准备提醒",
       "match": [],
       "instructions": {
-        "copy": "选择客群重叠但不竞争的周边门店互放体验券，给出老板对谈话术与互惠结算方式。",
+        "copy": "结合节气、换季、发薪日和淡旺季提前 1–2 周规划备货、内容预热与轻活动。",
         "image": "",
         "video": "",
-        "qa": "核对联名券有效期、核销门店与费用分摊清晰。"
+        "qa": "核对活动时间节点准确、提醒节奏不密集打扰。"
       },
       "limits": "P2 方法储备，尚未接入自动执行路由。"
     },
     {
-      "id": "business_campaign_postmortem",
-      "name": "5 分钟语音活动复盘与记忆沉淀",
-      "badge": "轻量复盘",
+      "id": "business_staff_drill",
+      "name": "新人带教与模拟顾客对练",
+      "badge": "新人对练",
       "category": "经营增长",
-      "priority": "P1",
+      "priority": "P2",
       "status": "reserve",
       "version": "0.1.0",
-      "modes": ["playbook"],
-      "roles": ["store_owner", "staff_sales", "solo_advisor"],
+      "modes": ["sales_coach"],
+      "roles": ["store_owner", "staff_sales"],
       "skillDoc": "",
-      "inputs": ["到店/咨询人数", "成交单数", "实际送出赠品或花费"],
-      "output": "单客获客成本测算、卡点诊断与下轮保留/修改清单",
+      "inputs": ["店铺主打卖点", "高频难缠顾客场景"],
+      "output": "新人 3 天上手卡与多轮模拟顾客语音/文字对练点评",
       "match": [],
       "instructions": {
-        "copy": "按商家口述结果算出单客投入和转化环节卡点，把有效做法沉淀为门店长期记忆。",
+        "copy": "模拟真实顾客提问与异议，逐轮给出简短点评和更自然的话术示范。",
         "image": "",
         "video": "",
-        "qa": "仅依据商家口述实数核算，不编造行业转化率基准。"
+        "qa": "核对对练内容严格基于本店已确认的商品和售后边界。"
       },
-      "limits": "P1 方法储备，尚未接入自动执行路由。"
+      "limits": "P2 方法储备，尚未接入自动执行路由。"
     }
   ]
 }

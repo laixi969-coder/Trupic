@@ -3085,8 +3085,43 @@ html[data-large-text="1"] .da-role-card b {
   background: #f6faf7;
   border-style: dashed;
 }
+.da-partner-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.da-partner-chip {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #184e31;
+  background: #eaf4ee;
+  border: 1px solid #cae0cf;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+.da-pm-list {
+  margin-top: 4px;
+  font-size: 13px;
+  color: #243b2d;
+}
+.da-pm-list ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 3px;
+}
+.da-pm-mem-hint {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #165634;
+  background: #e4f3e8;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
 html[data-large-text="1"] .da-biz-box p,
-html[data-large-text="1"] .da-cadence-text {
+html[data-large-text="1"] .da-cadence-text,
+html[data-large-text="1"] .da-pm-list {
   font-size: 17px;
   line-height: 1.65;
 }

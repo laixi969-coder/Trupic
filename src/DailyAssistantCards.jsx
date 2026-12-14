@@ -582,9 +582,39 @@ export function ConsultCard({
             </div>
           )}
 
+          {Array.isArray(card.alliancePartners) && card.alliancePartners.length > 0 && (
+            <div className="da-detail-block">
+              <b>优先找这 3 类互补搭档</b>
+              <div className="da-partner-chips">
+                {card.alliancePartners.map((p, i) => (
+                  <span key={i} className="da-partner-chip">{p}</span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {Array.isArray(card.groupSchedule) && card.groupSchedule.length > 0 && (
+            <div className="da-cadence-box">
+              <div className="da-box-label">一周微信群 3 节奏</div>
+              {card.groupSchedule.map((step, idx) => (
+                <div key={idx} className="da-cadence-row">
+                  <div className="da-cadence-time">{step.timing}</div>
+                  <p className="da-cadence-text">{step.text}</p>
+                  <button
+                    type="button"
+                    className="da-ghost-btn da-compact-btn"
+                    onClick={() => copyAndLog(step.text)}
+                  >
+                    <Copy size={13} /> 复制这句发群里
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
           {card.shareTemplate && (
             <div className="da-say-box da-share-tpl">
-              <div className="da-box-label">替老客写好的转发推荐语</div>
+              <div className="da-box-label">{card.shareTemplateLabel || "替老客写好的转发推荐语"}</div>
               <p className="da-say-text">{card.shareTemplate}</p>
               <div className="da-inline-tools">
                 <button
@@ -592,7 +622,7 @@ export function ConsultCard({
                   className="da-ghost-btn da-compact-btn"
                   onClick={() => copyAndLog(card.shareTemplate)}
                 >
-                  <Copy size={14} /> 复制推荐语
+                  <Copy size={14} /> 一键复制
                 </button>
               </div>
             </div>
@@ -743,9 +773,82 @@ export function ConsultCard({
               )}
             </div>
           )}
+          {card.postmortem && (
+            <div className={"da-biz-box da-econ-" + (card.postmortem.verdict || "need_inputs")}>
+              <div className="da-biz-head">
+                <b>5 分钟实数复盘</b>
+                <span>{card.postmortem.verdictLabel}</span>
+              </div>
+              {Array.isArray(card.postmortem.metrics) && card.postmortem.metrics.length > 0 && (
+                <div className="da-econ-metrics">
+                  {card.postmortem.metrics.map((m, idx) => (
+                    <div key={idx} className="da-econ-chip">
+                      <span>{m.label}</span>
+                      <strong>{m.value}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p>{card.postmortem.summary}</p>
+              {Array.isArray(card.postmortem.keepActions) && card.postmortem.keepActions.length > 0 && (
+                <div className="da-pm-list">
+                  <b>下轮保留：</b>
+                  <ul>
+                    {card.postmortem.keepActions.map((x, i) => <li key={i}>{x}</li>)}
+                  </ul>
+                </div>
+              )}
+              {Array.isArray(card.postmortem.adjustActions) && card.postmortem.adjustActions.length > 0 && (
+                <div className="da-pm-list">
+                  <b>下轮调整：</b>
+                  <ul>
+                    {card.postmortem.adjustActions.map((x, i) => <li key={i}>{x}</li>)}
+                  </ul>
+                </div>
+              )}
+              {Array.isArray(card.postmortem.missingInputs) && card.postmortem.missingInputs.length > 0 && (
+                <p className="da-econ-missing">
+                  补报这些实数可算得更准：{card.postmortem.missingInputs.join("、")}
+                </p>
+              )}
+              {card.memoryCandidateId && (
+                <p className="da-pm-mem-hint">
+                  已为你提炼 1 条复盘经验候选，可在对话上方点「记住」存入长期记忆。
+                </p>
+              )}
+            </div>
+          )}
+          {Array.isArray(card.alliancePartners) && card.alliancePartners.length > 0 && (
+            <div className="da-detail-block">
+              <b>优先找这 3 类互补搭档</b>
+              <div className="da-partner-chips">
+                {card.alliancePartners.map((p, i) => (
+                  <span key={i} className="da-partner-chip">{p}</span>
+                ))}
+              </div>
+            </div>
+          )}
+          {Array.isArray(card.groupSchedule) && card.groupSchedule.length > 0 && (
+            <div className="da-cadence-box">
+              <div className="da-box-label">一周微信群 3 节奏</div>
+              {card.groupSchedule.map((step, idx) => (
+                <div key={idx} className="da-cadence-row">
+                  <div className="da-cadence-time">{step.timing}</div>
+                  <p className="da-cadence-text">{step.text}</p>
+                  <button
+                    type="button"
+                    className="da-ghost-btn da-compact-btn"
+                    onClick={() => copyAndLog(step.text)}
+                  >
+                    <Copy size={13} /> 复制这句发群里
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           {card.shareTemplate && (
             <div className="da-say-box da-share-tpl">
-              <div className="da-box-label">替老客写好的转发推荐语（发给老客直接转）</div>
+              <div className="da-box-label">{card.shareTemplateLabel || "替老客写好的转发推荐语（发给老客直接转）"}</div>
               <p className="da-say-text">{card.shareTemplate}</p>
               <div className="da-inline-tools">
                 <button
@@ -753,7 +856,7 @@ export function ConsultCard({
                   className="da-ghost-btn da-compact-btn"
                   onClick={() => copyAndLog(card.shareTemplate)}
                 >
-                  <Copy size={14} /> 复制推荐语
+                  <Copy size={14} /> 一键复制
                 </button>
               </div>
             </div>

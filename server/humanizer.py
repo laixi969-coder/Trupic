@@ -174,16 +174,17 @@ def humanize_card(card):
                 humanize_text(item) if isinstance(item, str) else item
                 for item in card[list_key]
             ]
-    if isinstance(card.get("followUpCadence"), list):
-        card["followUpCadence"] = [
-            {
-                **step,
-                "text": humanize_text(step["text"]) if isinstance(step.get("text"), str) else step.get("text", ""),
-            }
-            if isinstance(step, dict)
-            else step
-            for step in card["followUpCadence"]
-        ]
+    for cadence_k in ("followUpCadence", "groupSchedule"):
+        if isinstance(card.get(cadence_k), list):
+            card[cadence_k] = [
+                {
+                    **step,
+                    "text": humanize_text(step["text"]) if isinstance(step.get("text"), str) else step.get("text", ""),
+                }
+                if isinstance(step, dict)
+                else step
+                for step in card[cadence_k]
+            ]
     return card
 
 

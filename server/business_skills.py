@@ -26,6 +26,15 @@ INDUSTRY_CYCLES = {
     "保险经纪人": ("季度/年度检视", "家庭成员变动、续保前或政策变化时"),
 }
 
+INDUSTRY_ALLIANCES = {
+    "茶叶 / 普洱": ["高端理发/造型店", "花店/绿植工作室", "商务茶室/书法或器物店"],
+    "按摩 / 针灸 / 养生": ["社区健身房/瑜伽馆", "理发/美甲店", "羽毛球馆/产康母婴店"],
+    "火锅 / 餐饮": ["周边台球/桌游/KTV", "美甲美睫/理发店", "社区便利店/花店"],
+    "保险经纪人": ["财税代理/企业服务顾问", "房产经纪/家装设计师", "早教/亲子活动主理人"],
+}
+GENERIC_STORE_ALLIANCES = ["周边理发/美甲店", "社区咖啡馆/花店", "附近健身/亲子机构"]
+GENERIC_ADVISOR_ALLIANCES = ["互补领域个人顾问", "本地社群/读书会主理人", "同客群工作室主理人"]
+
 _NEGATION_CLAUSE = re.compile(
     r"(?:不要|避免|禁止|不用|别用|不想|不需要|不谈|不聊)([^，,。；;！？\n]*)"
 )
@@ -44,6 +53,22 @@ _NUM_GIFT = re.compile(
 )
 _NUM_CAP = re.compile(
     r"(?:每天限|每日限|限量|每天发|限送|限领|最多送|上限)\s*(?:送|领|发)?\s*(\d+)\s*(?:份|名|位|个|单|桌|次)"
+)
+
+_PM_VISITORS = re.compile(
+    r"(?:来了|进店|到店|参与|参加|咨询|加了|领了|来了大概|来了约)\s*(?:大概|约|一共|总共)?\s*(\d+)\s*(?:个人|人|位|桌|组)"
+)
+_PM_ORDERS = re.compile(
+    r"(?:成交|买了|下单|开单|办卡|办了|转正|转化|签单)\s*(?:了)?\s*(?:大概|约|一共|总共)?\s*(\d+)\s*(?:单|张|位|个|份|笔)"
+)
+_PM_SPEND = re.compile(
+    r"(?:花了|花费|投入|总成本|总花费|支出|预算)\s*(?:了)?\s*(?:大概|约|一共|总共)?\s*(\d+(?:\.\d+)?)\s*(?:元|块)"
+)
+_PM_GIFTS = re.compile(
+    r"(?:送出|送了|发了|领走|核销)\s*(?:了)?\s*(?:大概|约|一共|总共)?\s*(\d+)\s*(?:份|个|张|杯)"
+)
+_PM_REVENUE = re.compile(
+    r"(?:实收|收了|营收|营业额|卖了)\s*(?:了)?\s*(?:大概|约|一共|总共)?\s*(\d+(?:\.\d+)?)\s*(?:元|块)"
 )
 
 
@@ -251,6 +276,150 @@ def compute_economics(query, profile=None):
     }
 
 
+def compute_postmortem(query, profile=None, role="store_owner"):
+    """Compute a fact-grounded 5-minute campaign postmortem strictly from merchant-stated numbers."""
+    text = (query or "").strip()
+    m_vis = _PM_VISITORS.search(text)
+    m_ord = _PM_ORDERS.search(text)
+    m_spend = _PM_SPEND.search(text)
+    m_gifts = _PM_GIFTS.search(text)
+    m_gift_u = _NUM_GIFT.search(text)
+    m_rev = _PM_REVENUE.search(text)
+
+    visitors = int(m_vis.group(1)) if m_vis else None
+    orders = int(m_ord.group(1)) if m_ord else None
+    total_spend = float(m_spend.group(1)) if m_spend else None
+    gift_count = int(m_gifts.group(1)) if m_gifts else None
+    gift_unit = float(m_gift_u.group(1)) if m_gift_u else None
+    revenue = float(m_rev.group(1)) if m_rev else None
+
+    if total_spend is None and gift_count is not None and gift_unit is not None:
+        total_spend = gift_count * gift_unit
+
+    metrics = []
+    if visitors is not None:
+        metrics.append({"label": "到店/咨询", "value": f"{visitors} 人"})
+    if orders is not None:
+        metrics.append({"label": "实际成交", "value": f"{orders} 单"})
+    conv_rate = None
+    if visitors and visitors > 0 and orders is not None and orders <= visitors:
+        conv_rate = round(orders / visitors * 100.0, 1)
+        metrics.append({"label": "成交转化", "value": f"{_fmt_yuan(conv_rate)}%"})
+    if total_spend is not None:
+        metrics.append({"label": "活动总花费", "value": f"{_fmt_yuan(total_spend)} 元"})
+    elif gift_count is not None:
+        metrics.append({"label": "送出赠品", "value": f"{gift_count} 份"})
+    if total_spend is not None and visitors and visitors > 0:
+        metrics.append({"label": "单客触达成本", "value": f"{_fmt_yuan(total_spend / visitors)} 元"})
+    if total_spend is not None and orders and orders > 0:
+        metrics.append({"label": "单单获客成本", "value": f"{_fmt_yuan(total_spend / orders)} 元"})
+    if revenue is not None:
+        metrics.append({"label": "活动实收", "value": f"{_fmt_yuan(revenue)} 元"})
+
+    missing = []
+    if visitors is None:
+        missing.append("到店或咨询人数")
+    if orders is None:
+        missing.append("实际成交单数")
+    if total_spend is None:
+        missing.append("本次总花费（或赠品份数与单价）")
+
+    subj = _subject(profile, role)
+    if visitors is None and orders is None and total_spend is None and revenue is None:
+        return {
+            "verdict": "need_inputs",
+            "verdictLabel": "报 3 个实数，10 秒帮你复盘",
+            "summary": "还没听到这轮活动的实数，我不替您猜效果。直接告诉我「来了几人、成交几单、大概花了多少钱」，马上算清卡在哪一步。",
+            "metrics": metrics,
+            "keepActions": ["把本次最顺手的引流入口先记下来，别凭感觉全盘推翻。"],
+            "adjustActions": ["补报人数、成交单数和花费，先分清是缺流量还是缺转化。"],
+            "missingInputs": missing,
+            "missingInputsText": "、".join(missing),
+            "memorySuggestion": None,
+        }
+
+    if visitors is not None and orders is not None and conv_rate is not None:
+        if orders == 0 or conv_rate < 12.0:
+            verdict, label = "warning", "人来了，但卡在进店转化"
+            summary = (
+                f"本轮来了 {visitors} 人、成交 {orders} 单（转化约 {_fmt_yuan(conv_rate)}%），"
+                "说明引流钩子有吸引力，主要卡在到店承接或体验后过渡不够自然，先别急着加赠品预算。"
+            )
+            keep = ["保留这次能把人吸引进来的主题或小钩子。"]
+            adjust = [
+                "把体验结束后的顺口介绍话术固定下来，明确下一步推荐款。",
+                "先别盲目发更多免费赠品，改成小门槛体验或满额立享。",
+            ]
+            mem_val = f"上次{subj}活动复盘显示引流可行但转化偏弱，下轮优先打磨体验后过渡话术而非加赠品。"
+        elif visitors < 10 and conv_rate >= 20.0:
+            verdict, label = "caution", "转化不错，卡在来人偏少"
+            summary = (
+                f"本轮来了 {visitors} 人就成交 {orders} 单（转化约 {_fmt_yuan(conv_rate)}%），"
+                "说明货和讲解都很扎实，主要缺的是知道这次活动的人数。"
+            )
+            keep = ["保留本次的产品讲解和成交门槛，不要轻易降价。"]
+            adjust = [
+                "下轮提前 3 天在老客微信群和朋友圈预热，扩大触达人数。",
+                "顺手联合周边 1–2 家互补门店或老客转介绍，把进店基数拉大。",
+            ]
+            mem_val = f"上次{subj}活动复盘显示成交转化不错但到店人数偏少，下轮优先提前预热与老客/异业扩流。"
+        else:
+            verdict, label = "healthy", "整体跑得动，值得固定复用"
+            summary = (
+                f"本轮来了 {visitors} 人、成交 {orders} 单（转化约 {_fmt_yuan(conv_rate)}%），"
+                "引流和转化都比较稳，可以把这套玩法固定成每月的常规小活动。"
+            )
+            keep = ["保留本次活动节奏、门槛和每天限量规则，作为常备玩法。"]
+            adjust = [
+                "趁活动热乎劲把进店新客都加到门店微信，顺手安排 7 天回访。",
+                "对本次成交老客递上推荐语，把单次活动接上老带新。",
+            ]
+            mem_val = f"上次{subj}活动引流与转化均表现稳健，可保留该活动节奏并同步做加微回访。"
+        if total_spend is not None and orders > 0:
+            summary += f" 折算每成交一单约花 {_fmt_yuan(total_spend / orders)} 元，对照单单毛利即可确认赚了多少。"
+        return {
+            "verdict": verdict,
+            "verdictLabel": label,
+            "summary": summary,
+            "metrics": metrics,
+            "keepActions": keep,
+            "adjustActions": adjust,
+            "missingInputs": missing,
+            "missingInputsText": "、".join(missing),
+            "memorySuggestion": {
+                "name": f"活动复盘经验（{subj}）",
+                "value": mem_val,
+                "kind": "preference",
+            },
+        }
+
+    # Partial real numbers provided
+    summary = "已按您说的实数算出当前可见指标。补上其余一两项数字，就能精准判断下轮该加流量还是改转化。"
+    if total_spend is not None and orders and orders > 0:
+        summary = f"按实数算，本轮单单获客投入约 {_fmt_yuan(total_spend / orders)} 元。补上到店人数，还能一起看转化卡点。"
+    return {
+        "verdict": "caution",
+        "verdictLabel": "已按现有实数初算，补数更准",
+        "summary": summary,
+        "metrics": metrics,
+        "keepActions": ["把本次实际花费与成交数先留档，作为下次做活动的保本参照。"],
+        "adjustActions": ["补齐未报的实数，方便拆清是进店人少还是成交率低。"],
+        "missingInputs": missing,
+        "missingInputsText": "、".join(missing),
+        "memorySuggestion": None,
+    }
+
+
+def _alliance_partners(profile, role):
+    if role == "solo_advisor":
+        industry = ((profile or {}).get("industry") or "").strip()
+        if industry in INDUSTRY_ALLIANCES and industry == "保险经纪人":
+            return INDUSTRY_ALLIANCES[industry]
+        return GENERIC_ADVISOR_ALLIANCES
+    industry = ((profile or {}).get("industry") or "").strip()
+    return INDUSTRY_ALLIANCES.get(industry, GENERIC_STORE_ALLIANCES)
+
+
 def prompt_guidance(skill, mode, query="", profile=None, role="store_owner"):
     """Return extra system prompt guidance for the selected Business Skill."""
     if not skill:
@@ -283,6 +452,23 @@ def prompt_guidance(skill, mode, query="", profile=None, role="store_owner"):
     elif skill["id"] == "business_retention_referral":
         extra.append(
             "如涉及老带新或转介绍，在 JSON 中额外包含 shareTemplate(30-55字替老客写好、可直接转发给朋友的不尴尬推荐语)。"
+        )
+    elif skill["id"] == "business_private_group_ops":
+        extra.append(
+            "在 JSON 中可额外包含 shareTemplate(可直接发进微信群的简短接龙或福利模板，未确认价格不要编造数字) "
+            "和 groupSchedule(最多3条数组，每条含 timing时间点 和 text20-45字群内发言)。"
+        )
+    elif skill["id"] == "business_campaign_postmortem":
+        pm = compute_postmortem(query, profile, role)
+        if pm.get("metrics"):
+            bits = "，".join(f"{m['label']}{m['value']}" for m in pm["metrics"])
+            extra.append(f"商家口述实数测算（必须严格沿用，不得改动数字）：{bits}。诊断：{pm['summary']}")
+        else:
+            extra.append("商家尚未给出活动实数，严禁编造转化率或花费，直接提示补报到店人数、成交单数与总花费。")
+    elif skill["id"] == "business_local_alliance":
+        partners = "、".join(_alliance_partners(profile, role))
+        extra.append(
+            f"优先结合以下互补搭档给出落地步骤：{partners}；并在 JSON 中额外包含 shareTemplate(35-65字发给对方老板/搭档的先利他谈合作开场白)。"
         )
     if qa:
         extra.append(f"核对要求：{qa}")
@@ -562,6 +748,132 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
             "evidenceNote": f"基于{subj}周期复购唤醒方法生成。",
         }
 
+    if sid == "business_private_group_ops":
+        group_name = "客户交流群" if is_solo else "熟客微信群"
+        solitaire = (
+            f"【群内小接龙】这周整理了一批{subj}实用体验/名额，群里老友优先留位置，需要的直接复制接龙（填昵称即可，不强推）：\n1. "
+            if is_solo
+            else f"【群内接龙】这周刚备好一批{subj}熟客小福利，每天限量、先接先留，需要的群友复制接龙（昵称+份数）：\n1. "
+        )
+        schedule = [
+            {
+                "timing": "周一/周二 · 实拍破冰",
+                "text": f"刚拍了一张今天刚整理好的{subj}实拍，顺手跟群里老友打个招呼，最近有挑货疑问随时问我。",
+            },
+            {
+                "timing": "周四/周五 · 限时接龙",
+                "text": f"这周给{group_name}留了一小批{subj}优先名额，想顺手带的直接群里接龙，截止明晚。",
+            },
+            {
+                "timing": "周末 · 口碑与实用提醒",
+                "text": f"整理了一条大家常问的{subj}避坑小提醒放群里，平时用得上；有老友用过觉得顺手的也欢迎聊聊感受。",
+            },
+        ]
+        if mode == "sales_coach":
+            return {
+                "title": f"{group_name}自然接龙与暖群发言",
+                "sayDirectly": f"群里老友大家好，今天刚到/整理好一批{subj}，先紧着群里熟人留一小批，有需要的直接复制下面接龙就行，不刷屏打扰大家。",
+                "whyExplain": "语气像熟人打招呼，交代「群友优先 + 限量」比群发广告更容易让人接龙。",
+                "followUp": "第一条接龙发完后，可以让熟客或店员先示范接第 1 条，破掉冷场。",
+                "caution": "不要早晚刷屏广告或鸡汤；具体价格、份数和截止时间须按本店实际写清。",
+                "groupSchedule": schedule,
+                "shareTemplateLabel": "可直接发进群的接龙模板",
+                "shareTemplate": solitaire,
+                "diagnosis": {
+                    "stage": f"{group_name}日常活跃",
+                    "bottleneck": "发硬广没人理，发得太勤又容易被退群或免打扰",
+                    "nextMove": "按一周 3 次低频节奏发实拍、接龙和实用提醒",
+                },
+                "evidenceNote": "基于门店/顾问熟客微信群低打扰运营方法生成。",
+            }
+        return {
+            "title": f"{group_name}一周 3 节奏：暖群加接龙",
+            "highlight": f"别早晚刷广告！一周只发实拍、限时接龙和实用提醒 3 次，把{group_name}做成回头客阵地。",
+            "steps": [
+                f"周一/周二发一张{subj}真实随手拍和 1 句自然聊天，不带硬推销链接。",
+                "周四/周五发一条限量群接龙，先让熟客或店员带头接第 1 条破冷场。",
+                "周末发 1 条脱敏老客好评或避坑小提醒，顺手承接私聊咨询和复购。",
+            ],
+            "costEstimate": "日常零额外物料费；群内专属小福利按每天限量控住成本即可。",
+            "safetyAndCompliance": "提前定好群规防外部广告；接龙写清限量、截止时间和自提/交付方式，避免扯皮。",
+            "optionalMaterials": ["群内接龙文案", "进群扫码桌牌", "群福利海报", "朋友圈预告配文"],
+            "groupSchedule": schedule,
+            "shareTemplateLabel": "可直接发进群的接龙模板",
+            "shareTemplate": solitaire,
+            "evidenceNote": "基于客户微信群一周三节奏活跃方法生成。",
+        }
+
+    if sid == "business_campaign_postmortem" and mode == "playbook":
+        pm = compute_postmortem(query, profile, role)
+        card = {
+            "title": f"{subj}活动 5 分钟实数复盘",
+            "highlight": f"不用接复杂系统，按您说的实数 10 秒算清{subj}活动卡在引流还是转化，下轮只改最值的一处。",
+            "steps": [
+                "记清 3 个实数：本次来了几人、成交几单、总共花了多少钱或送出几份。",
+                "对照下面复盘判断：人少转化高就扩预告，人多成交低就改到店过渡话术。",
+                "把本轮跑通的做法一键存进门店记忆，下轮做活动直接沿用少踩坑。",
+            ],
+            "costEstimate": pm["summary"],
+            "safetyAndCompliance": "复盘只依据本店真实数据测算，不拿虚构基准对比；临时活动价不会自动写入长期档案。",
+            "optionalMaterials": ["复盘改进后话术", "下轮活动海报", "朋友圈复购配文"],
+            "postmortem": pm,
+            "evidenceNote": "基于商家实数口述复盘方法生成，未编造转化率或花费。",
+        }
+        if pm.get("memorySuggestion"):
+            card["memorySuggestion"] = pm["memorySuggestion"]
+        return card
+
+    if sid == "business_local_alliance":
+        partners = _alliance_partners(profile, role)
+        partner_str = "、".join(partners)
+        opener = (
+            f"老板/老师您好，我是做{subj}的，咱们平时服务的客户挺重合但完全不抢生意。我想准备几份免费的{subj}小体验/避坑权益，给您用来回馈老客户当顺手人情，不收您费用，方便的话约 5 分钟聊聊互推？"
+            if is_solo
+            else f"邻居老板您好，我是附近做{subj}的，咱两家客群挺像但完全不竞争。我准备了点自家{subj}免费小体验券，放您前台当老客福利给您做顺手人情，您要愿意也可以放您的券在我店里，有空喝杯茶聊聊？"
+        )
+        opener_label = "发给渠道搭档的合作开场白" if is_solo else "发给邻居老板的谈合作开场白"
+        if mode == "sales_coach":
+            return {
+                "title": "找互补搭档谈异业合作开场白",
+                "sayDirectly": opener,
+                "whyExplain": "先给对方老板送顺手人情（帮他回馈老客），不抢单也不提分成，开口最容易成。",
+                "followUp": "您看咱们先小批量互放 20 份试跑两周，有效果再长期合作怎么样？",
+                "caution": "提前说清各自承担的体验成本、有效期和核销方式，不画大饼也不擅自承诺分成。",
+                "alliancePartners": partners,
+                "shareTemplateLabel": opener_label,
+                "shareTemplate": opener,
+                "diagnosis": {
+                    "stage": "异业互推破冰",
+                    "bottleneck": "一上来谈分成或要客户名单容易被拒，需要“先利他、低门槛试跑”",
+                    "nextMove": "先挑周边 3 家客群一致的互补搭档，小批量互放体验券试跑",
+                },
+                "evidenceNote": "基于本地互补异业合作破冰方法生成。",
+            }
+        return {
+            "title": (
+                f"找互补渠道搭档互推{subj}"
+                if is_solo
+                else f"三公里异业互推：{subj}联名体验券"
+            ),
+            "highlight": (
+                f"挑客群一致但不抢单的互补搭档（如{partners[0]}），先送体验权益做顺手人情再互推。"
+                if is_solo
+                else f"找周边不抢单的邻居门店（如{partners[0]}），互放免费小体验券，把对方熟客请进门。"
+            ),
+            "steps": [
+                f"优先挑 3 类客群一致但不竞争的搭档：{partner_str}。",
+                "发下面现成开场白先让利：把自家小体验券给对方回馈老客，降低合作门槛。",
+                "先印 30–50 张带有效期和店铺标记的联名券试跑两周，按到店核销数看效果。",
+            ],
+            "costEstimate": "联名小券或前台桌牌几十元就能印，体验成本按核销份数实付，比发传单更准。",
+            "safetyAndCompliance": "联名券必须写清有效期、适用时段、每日限量和核销方，避免双方客人产生误会。",
+            "optionalMaterials": ["谈合作开场话术", "联名优惠券", "前台合作桌牌", "朋友圈联动配文"],
+            "alliancePartners": partners,
+            "shareTemplateLabel": opener_label,
+            "shareTemplate": opener,
+            "evidenceNote": "基于本地三公里异业联盟引流方法生成。",
+        }
+
     return None
 
 
@@ -591,11 +903,29 @@ def enrich_card(card, skill, mode, query, profile, role, ground_fn=None):
 
     if sid == "business_retention_referral" and _is_referral_query(query) and not out.get("shareTemplate"):
         subj = _subject(profile, role)
+        out["shareTemplateLabel"] = "替老客写好的转发推荐语"
         out["shareTemplate"] = (
             f"我平时常找这位做{subj}的顾问，讲得实在不硬推，你要是最近在了解，可以顺便找他先帮你把把关。"
             if role == "solo_advisor"
             else f"这家做{subj}的店我常去，东西实在也不乱推销，你正好需要的话可以去看看，报我名字就行。"
         )
+
+    if sid == "business_campaign_postmortem" and mode == "playbook":
+        if not out.get("postmortem"):
+            pm = compute_postmortem(query, profile, role)
+            out["postmortem"] = pm
+            if pm.get("memorySuggestion") and not out.get("memorySuggestion"):
+                out["memorySuggestion"] = pm["memorySuggestion"]
+
+    if sid == "business_local_alliance" and not out.get("alliancePartners"):
+        out["alliancePartners"] = _alliance_partners(profile, role)
+        out.setdefault(
+            "shareTemplateLabel",
+            "发给渠道搭档的合作开场白" if role == "solo_advisor" else "发给邻居老板的谈合作开场白",
+        )
+
+    if sid == "business_private_group_ops" and out.get("shareTemplate"):
+        out.setdefault("shareTemplateLabel", "可直接发进群的接龙模板")
 
     if ground_fn and mode in ("sales_coach", "screenshot_reply"):
         if isinstance(out.get("followUpCadence"), list):
@@ -610,6 +940,18 @@ def enrich_card(card, skill, mode, query, profile, role, ground_fn=None):
                 out["followUpCadence"] = cleaned
             else:
                 out.pop("followUpCadence", None)
+        if isinstance(out.get("groupSchedule"), list):
+            cleaned_g = []
+            for step in out["groupSchedule"][:3]:
+                if not isinstance(step, dict) or not step.get("text"):
+                    continue
+                txt = ground_fn(step["text"])
+                if txt:
+                    cleaned_g.append({"timing": str(step.get("timing") or "群节奏")[:24], "text": txt})
+            if cleaned_g:
+                out["groupSchedule"] = cleaned_g
+            else:
+                out.pop("groupSchedule", None)
         if isinstance(out.get("shareTemplate"), str) and out["shareTemplate"]:
             grounded = ground_fn(out["shareTemplate"])
             if grounded:

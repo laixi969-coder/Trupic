@@ -689,6 +689,29 @@ def propose_candidates(c, tenant, project, text, source_seq=None):
     return created
 
 
+def propose_explicit_candidate(c, tenant, project, name, value, kind="preference", source_seq=None):
+    """Record a single structured candidate memory (status='candidate', active=0) for 1-tap confirmation."""
+    clean_name = (name or "").strip()[:60]
+    clean_val, _ = redact_sensitive((value or "").strip()[:200])
+    if not clean_name or not clean_val or kind not in ("fact", "preference"):
+        return None
+    if kind == "fact" and PROMO_PRICE_GUARD.search(clean_val):
+        return None
+    existing = memory_rows(c, tenant, project, include_candidates=True)
+    scope_project = ""
+    if any(r["project"] == scope_project and r["name"] == clean_name for r in existing):
+        return None
+    if any(_normalize(r["value"]) == _normalize(clean_val) for r in existing):
+        return None
+    mid = ident()
+    c.execute(
+        """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status,source_message_id,origin)
+           VALUES(?,?,?,?,?,?,0,1,?,'candidate',?,'candidate')""",
+        (mid, tenant, scope_project, clean_name, clean_val, kind, now(), source_seq),
+    )
+    return dict(id=mid, name=clean_name, value=clean_val, kind=kind, version=1)
+
+
 def compact_conversation(c, tenant, cid, up_to_seq=None):
     """Build or refresh a verified compaction summary when history exceeds budget (PRD §23).
 

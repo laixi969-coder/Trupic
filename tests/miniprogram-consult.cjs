@@ -346,6 +346,36 @@ app.start()
   await agent.copy(click({ seq: fuTurn.seq, text: fuTurn.card.followUpCadence[0].text, kind: "sales_coach" }));
   assert.equal(clipboard, fuTurn.card.followUpCadence[0].text);
 
+  // 7. P1 Business Skills on Native MiniProgram: group ops, local alliance, and 5-min postmortem candidate memory
+  const groupPick = playbookSc.picks.find((p) => p.label === "微信群活跃");
+  assert.ok(groupPick, "group ops quick pick present");
+  await agent.tapScenario(click({ item: playbookSc }));
+  await agent.tapConsultPick(click({ item: groupPick }));
+  const groupTurn = agent.data.turns.at(-1);
+  assert.equal(groupTurn.card.businessSkill.id, "business_private_group_ops");
+  assert.equal(groupTurn.card.groupSchedule.length, 3);
+  assert.ok(groupTurn.card.shareTemplate);
+  await agent.copy(click({ seq: groupTurn.seq, text: groupTurn.card.groupSchedule[0].text, kind: "playbook" }));
+  assert.equal(clipboard, groupTurn.card.groupSchedule[0].text);
+
+  const alliancePick = playbookSc.picks.find((p) => p.label === "异业互推");
+  assert.ok(alliancePick, "local alliance quick pick present");
+  await agent.tapConsultPick(click({ item: alliancePick }));
+  const allianceTurn = agent.data.turns.at(-1);
+  assert.equal(allianceTurn.card.businessSkill.id, "business_local_alliance");
+  assert.equal(allianceTurn.card.alliancePartners.length, 3);
+  assert.ok(allianceTurn.card.shareTemplate);
+
+  await agent.runConsult("playbook", "周末活动来了 30 个人，成交 6 单，花了 240 元，帮我复盘划不划算");
+  const pmTurn = agent.data.turns.at(-1);
+  assert.equal(pmTurn.card.businessSkill.id, "business_campaign_postmortem");
+  assert.equal(pmTurn.card.postmortem.verdict, "healthy");
+  assert.ok(pmTurn.card.memoryCandidateId);
+  assert.ok(
+    agent.data.candidate && agent.data.candidate.id === pmTurn.card.memoryCandidateId,
+    "postmortem candidate memory surfaced for 1-tap confirmation",
+  );
+
   assert.equal((await api.request("state")).credits, balance-4);
   agent.onHide();
 

@@ -31,14 +31,16 @@ class BusinessSkillsTests(TestCase):
             "business_sales_followup",
             "business_reputation_rescue",
             "business_retention_referral",
+            "business_private_group_ops",
+            "business_campaign_postmortem",
+            "business_local_alliance",
         ):
             self.assertIn(sid, by_id)
             self.assertEqual(by_id[sid]["status"], "integrated")
             self.assertEqual(by_id[sid]["category"], "经营增长")
         for rid in (
-            "business_private_group_ops",
-            "business_local_alliance",
-            "business_campaign_postmortem",
+            "business_seasonal_calendar",
+            "business_staff_drill",
         ):
             self.assertIn(rid, by_id)
             self.assertEqual(by_id[rid]["status"], "reserve")
@@ -235,3 +237,100 @@ class BusinessSkillsTests(TestCase):
         finally:
             with db(True) as c:
                 c.execute("DELETE FROM skill_switch WHERE skill=?", ("business_offer_economics",))
+
+    def test_private_group_ops_and_local_alliance_skills(self):
+        grp = post(
+            self.client,
+            "agent/consult",
+            mode="playbook",
+            query="老客微信群发完没人说话，推荐一周活跃和群接龙玩法",
+            requestKey=uuid.uuid4().hex,
+        )
+        self.assertEqual(grp.status_code, 200, grp.json)
+        gcard = grp.json["card"]
+        self.assertEqual(gcard["businessSkill"]["id"], "business_private_group_ops")
+        self.assertEqual(len(gcard.get("groupSchedule") or []), 3)
+        self.assertIn("接龙", gcard.get("shareTemplate", ""))
+        self.assertEqual(gcard.get("shareTemplateLabel"), "可直接发进群的接龙模板")
+
+        grp_talk = post(
+            self.client,
+            "agent/consult",
+            mode="sales_coach",
+            query="想在老客微信群发一条接龙消息，怎么写更自然？",
+            requestKey=uuid.uuid4().hex,
+        )
+        self.assertEqual(grp_talk.status_code, 200)
+        self.assertEqual(grp_talk.json["card"]["businessSkill"]["id"], "business_private_group_ops")
+        self.assertEqual(len(grp_talk.json["card"].get("groupSchedule") or []), 3)
+
+        alliance = post(
+            self.client,
+            "agent/consult",
+            mode="playbook",
+            query="想找周边三公里互补门店做异业联盟互推，怎么谈怎么落地",
+            requestKey=uuid.uuid4().hex,
+        )
+        self.assertEqual(alliance.status_code, 200, alliance.json)
+        acard = alliance.json["card"]
+        self.assertEqual(acard["businessSkill"]["id"], "business_local_alliance")
+        self.assertEqual(len(acard.get("alliancePartners") or []), 3)
+        self.assertIn("理发", acard["alliancePartners"][0])
+        self.assertTrue(acard.get("shareTemplate"))
+        self.assertEqual(acard.get("shareTemplateLabel"), "发给邻居老板的谈合作开场白")
+
+    def test_campaign_postmortem_real_numbers_and_candidate_memory(self):
+        # Missing numbers: never fabricates metrics or creates candidate memory.
+        empty = post(
+            self.client,
+            "agent/consult",
+            mode="playbook",
+            query="活动刚跑完，帮我做个 5 分钟复盘",
+            requestKey=uuid.uuid4().hex,
+        )
+        self.assertEqual(empty.status_code, 200, empty.json)
+        self.assertEqual(empty.json["card"]["businessSkill"]["id"], "business_campaign_postmortem")
+        self.assertEqual(empty.json["card"]["postmortem"]["verdict"], "need_inputs")
+        self.assertNotIn("memoryCandidateId", empty.json["card"])
+
+        # Bottleneck unit tests.
+        low_conv = business_skills.compute_postmortem("周末活动来了 40 个人，成交 2 单，花了 200 元")
+        self.assertEqual(low_conv["verdict"], "warning")
+        self.assertIn("进店转化", low_conv["verdictLabel"])
+
+        low_traffic = business_skills.compute_postmortem("活动来了 6 个人，成交 2 单，花了 60 元")
+        self.assertEqual(low_traffic["verdict"], "caution")
+        self.assertIn("来人偏少", low_traffic["verdictLabel"])
+
+        # Full end-to-end consult with real numbers -> creates candidate memory (active=0 until 1-tap confirm).
+        before_credits = self.client.get("/api/state").json["credits"]
+        res = post(
+            self.client,
+            "agent/consult",
+            mode="playbook",
+            query="周末活动来了 30 个人，成交 6 单，花了 240 元，帮我复盘划不划算",
+            requestKey=uuid.uuid4().hex,
+        )
+        self.assertEqual(res.status_code, 200, res.json)
+        card = res.json["card"]
+        self.assertEqual(card["businessSkill"]["id"], "business_campaign_postmortem")
+        self.assertEqual(card["postmortem"]["verdict"], "healthy")
+        self.assertIn("20%", card["postmortem"]["summary"])
+        self.assertIn("40 元", card["postmortem"]["summary"])
+        cand_id = card.get("memoryCandidateId")
+        self.assertTrue(cand_id)
+        candidates = res.json["conversation"].get("candidates") or []
+        self.assertTrue(any(c["id"] == cand_id for c in candidates))
+
+        # Before confirmation, candidate is inactive (status='candidate'); confirming activates it.
+        entries_before = self.client.get("/api/agent/memory").json["entries"]
+        row_before = next(m for m in entries_before if m["id"] == cand_id)
+        self.assertEqual(row_before["status"], "candidate")
+        self.assertFalse(row_before["active"])
+        confirmed = post(self.client, f"agent/memory/{cand_id}/confirm")
+        self.assertEqual(confirmed.status_code, 200)
+        entries_after = self.client.get("/api/agent/memory").json["entries"]
+        row_after = next(m for m in entries_after if m["id"] == cand_id)
+        self.assertEqual(row_after["status"], "confirmed")
+        self.assertTrue(row_after["active"])
+        self.assertEqual(self.client.get("/api/state").json["credits"], before_credits)

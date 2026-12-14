@@ -157,11 +157,25 @@
             <button class="small-action" data-seq="{{item.seq}}" data-text="{{cad.text}}" data-kind="{{item.card.mode}}" bindtap="copy">复制这句</button>
           </view>
         </view>
+        <view wx:if="{{item.card.mode!=='playbook' && item.card.alliancePartners && item.card.alliancePartners.length}}" class="playbook-block">
+          <view class="playbook-label">优先找这 3 类互补搭档</view>
+          <view class="partner-row">
+            <text wx:for="{{item.card.alliancePartners}}" wx:for-item="ap" wx:key="*this" class="biz-pill">{{ap}}</text>
+          </view>
+        </view>
+        <view wx:if="{{item.card.mode!=='playbook' && item.card.groupSchedule && item.card.groupSchedule.length}}" class="biz-box">
+          <view class="playbook-label">一周微信群 3 节奏</view>
+          <view wx:for="{{item.card.groupSchedule}}" wx:for-item="gs" wx:key="timing" class="cadence-item">
+            <view class="cadence-time">{{gs.timing}}</view>
+            <view class="playbook-text"><text selectable>{{gs.text}}</text></view>
+            <button class="small-action" data-seq="{{item.seq}}" data-text="{{gs.text}}" data-kind="{{item.card.mode}}" bindtap="copy">复制这句发群里</button>
+          </view>
+        </view>
         <view wx:if="{{item.card.mode!=='playbook' && item.card.shareTemplate}}" class="locked-copy">
-          <view class="playbook-label">替老客写好的转发推荐语</view>
+          <view class="playbook-label">{{item.card.shareTemplateLabel || '替老客写好的转发推荐语'}}</view>
           <text selectable>{{item.card.shareTemplate}}</text>
           <view class="quick-row">
-            <button class="small-action" data-seq="{{item.seq}}" data-text="{{item.card.shareTemplate}}" data-kind="{{item.card.mode}}" bindtap="copy">复制推荐语</button>
+            <button class="small-action" data-seq="{{item.seq}}" data-text="{{item.card.shareTemplate}}" data-kind="{{item.card.mode}}" bindtap="copy">一键复制</button>
           </view>
         </view>
         <block wx:if="{{item.card.whyExplain || item.card.followUp}}">
@@ -196,11 +210,48 @@
           <view class="playbook-text">{{item.card.economicsCheck.summary}}</view>
           <view wx:if="{{item.card.economicsCheck.missingInputsText}}" class="sub">补报这些实数可算得更准：{{item.card.economicsCheck.missingInputsText}}</view>
         </view>
+        <view wx:if="{{item.card.postmortem}}" class="biz-box biz-econ-{{item.card.postmortem.verdict || 'need_inputs'}}">
+          <view class="biz-head">
+            <text class="playbook-label">5 分钟实数复盘</text>
+            <text class="biz-pill">{{item.card.postmortem.verdictLabel}}</text>
+          </view>
+          <view wx:if="{{item.card.postmortem.metrics && item.card.postmortem.metrics.length}}" class="econ-metrics">
+            <view wx:for="{{item.card.postmortem.metrics}}" wx:for-item="pm" wx:key="label" class="econ-chip">
+              <text class="sub">{{pm.label}}</text>
+              <text class="econ-val">{{pm.value}}</text>
+            </view>
+          </view>
+          <view class="playbook-text">{{item.card.postmortem.summary}}</view>
+          <view wx:if="{{item.card.postmortem.keepActions && item.card.postmortem.keepActions.length}}" class="playbook-block">
+            <view class="playbook-label">下轮保留</view>
+            <view wx:for="{{item.card.postmortem.keepActions}}" wx:for-item="ka" wx:key="*this" class="playbook-step">· {{ka}}</view>
+          </view>
+          <view wx:if="{{item.card.postmortem.adjustActions && item.card.postmortem.adjustActions.length}}" class="playbook-block">
+            <view class="playbook-label">下轮调整</view>
+            <view wx:for="{{item.card.postmortem.adjustActions}}" wx:for-item="aa" wx:key="*this" class="playbook-step">· {{aa}}</view>
+          </view>
+          <view wx:if="{{item.card.postmortem.missingInputsText}}" class="sub">补报这些实数可算得更准：{{item.card.postmortem.missingInputsText}}</view>
+          <view wx:if="{{item.card.memoryCandidateId}}" class="pm-mem-hint">已提炼 1 条复盘经验候选，可在上方点「记住」存入长期记忆。</view>
+        </view>
+        <view wx:if="{{item.card.alliancePartners && item.card.alliancePartners.length}}" class="playbook-block">
+          <view class="playbook-label">优先找这 3 类互补搭档</view>
+          <view class="partner-row">
+            <text wx:for="{{item.card.alliancePartners}}" wx:for-item="ap" wx:key="*this" class="biz-pill">{{ap}}</text>
+          </view>
+        </view>
+        <view wx:if="{{item.card.groupSchedule && item.card.groupSchedule.length}}" class="biz-box">
+          <view class="playbook-label">一周微信群 3 节奏</view>
+          <view wx:for="{{item.card.groupSchedule}}" wx:for-item="gs" wx:key="timing" class="cadence-item">
+            <view class="cadence-time">{{gs.timing}}</view>
+            <view class="playbook-text"><text selectable>{{gs.text}}</text></view>
+            <button class="small-action" data-seq="{{item.seq}}" data-text="{{gs.text}}" data-kind="playbook" bindtap="copy">复制这句发群里</button>
+          </view>
+        </view>
         <view wx:if="{{item.card.shareTemplate}}" class="locked-copy">
-          <view class="playbook-label">替老客写好的转发推荐语</view>
+          <view class="playbook-label">{{item.card.shareTemplateLabel || '替老客写好的转发推荐语'}}</view>
           <text selectable>{{item.card.shareTemplate}}</text>
           <view class="quick-row">
-            <button class="small-action" data-seq="{{item.seq}}" data-text="{{item.card.shareTemplate}}" data-kind="playbook" bindtap="copy">复制推荐语</button>
+            <button class="small-action" data-seq="{{item.seq}}" data-text="{{item.card.shareTemplate}}" data-kind="playbook" bindtap="copy">一键复制</button>
           </view>
         </view>
         <view wx:if="{{item.card.costEstimate}}" class="playbook-block">
