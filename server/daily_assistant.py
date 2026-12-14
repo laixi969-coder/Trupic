@@ -17,6 +17,7 @@ from pathlib import Path
 from flask import abort
 
 from . import (
+    business_actions,
     business_skills,
     commerce,
     humanizer,
@@ -241,7 +242,7 @@ def subject_phrase(industry="", product="", role=""):
     return (industry or "").strip()
 
 
-def build_scenarios(profile, specs=None, knowledge=()):
+def build_scenarios(profile, specs=None, knowledge=(), overrides=None):
     """Scenario entries with tap-only quick picks so merchants never face an empty input box."""
     profile = profile or {}
     industry = profile.get("industry") or ""
@@ -289,6 +290,11 @@ def build_scenarios(profile, specs=None, knowledge=()):
         "sales": [{"label": label, "query": q} for label, q in sales],
         "playbook": [{"label": label, "query": q} for label, q in playbook],
     }
+    for sid, mode, label, query in reversed(business_actions.PICKS):
+        if (overrides or {}).get(sid, {}).get("enabled") is False:
+            continue
+        target = "sales" if mode == "sales_coach" else "playbook"
+        picks[target].insert(0, dict(label=label, query=query))
     out = []
     for sc in SCENARIOS:
         item = dict(sc)
@@ -772,6 +778,10 @@ def apply_compliance(card, risk_level, industry="", query="", mode=""):
         for list_k in ("keyPoints", "steps", "actionChecklist"):
             if isinstance(card.get(list_k), list):
                 card[list_k] = [sanitize_efficacy(p) if isinstance(p, str) else p for p in card[list_k]]
+        action = card.get("businessAction")
+        if isinstance(action, dict):
+            for line in action.get("scripts", []):
+                line["text"] = sanitize_efficacy(line["text"])
         for cadence_k in ("followUpCadence", "groupSchedule"):
             if isinstance(card.get(cadence_k), list):
                 card[cadence_k] = [
@@ -2320,12 +2330,20 @@ def run_consult(
         else business_skills.select_skill(mode, query, role=role, overrides=overrides)
     )
 
+    action = (active_business_skill or {}).get("action")
+    if action:
+        mode = active_business_skill["preferredMode"]
+        chosen_asset = None
+    # Calculations, private commitments and refusal handling must not be delegated to a model.
+    local_action = action in ("todo", "review", "stop", "slots") or (
+        action == "second" and business_actions.UNUSED.search(query)
+    )
     # Try connected text model first; fall back cleanly to local rewrite, business skill, matched seed asset, or cold-start synthesizer
     supplied = knowledge_visuals.supplied_card(query) if mode == "knowledge" and knowledge_visuals.requested_format(query) else None
     direct = mode == "knowledge" and chosen_asset and chosen_asset["kind"] == "science" and (
         asset_id == chosen_asset["id"] or chosen_asset["id"].startswith("topic-")
     )
-    card = supplied or (None if direct else _try_model_consult(
+    card = supplied or (None if direct or local_action else _try_model_consult(
         mode,
         query,
         profile,
@@ -2388,6 +2406,16 @@ def run_consult(
         if not previous_text and tone_flags:
             card = _apply_tone_habit(card, mode, tone_flags)
 
+    if action and source == "model":
+        # Model prose may personalize the opener. Counts, suggested actions, user choices and
+        # candidate memories are derived locally even if a provider returned additional fields.
+        plan = business_skills.synthesize_card(active_business_skill, mode, query, profile, role, risk)
+        field = "sayDirectly" if mode == "sales_coach" else "highlight"
+        if isinstance(card.get(field), str):
+            line = _ground_sales_text(card[field], query, profile, recalled)
+            if line:
+                plan[field] = line
+        card = plan
     if active_business_skill:
         ground_fn = (
             (lambda text: _ground_sales_text(text, query, profile, recalled))
@@ -2423,11 +2451,30 @@ def run_consult(
         card["historyTurnsUsed"] = len(recent_turns)
     if tone_pref.get("hint") and mode in ("sales_coach", "knowledge"):
         card["learnedHabitHint"] = tone_pref["hint"]
-    if mode in ("knowledge", "playbook") and not card.get("photoPairing"):
+    if not action:
+        card.pop("businessAction", None)
+    if action:
+        if action == "todo":
+            for draft in card["businessAction"]["drafts"]:
+                draft["requestKey"] = ident()
+        card["businessAction"]["canSave"] = overrides.get("business_daily_todos", {}).get("enabled") is not False
+        if action in ("review", "slots", "decision", "leads", "second"):
+            prefix, hint = {
+                "review": ("分段复盘", "咨询几人、预约几人、到店几人、成交几单、花了多少钱？"),
+                "slots": ("空档补位", "可用多少分钟，每单多少分钟，整理多少分钟？"),
+                "decision": ("帮顾客选", "写下顾虑，或按 A款…，B款… 补充两款已核实的信息"),
+                "leads": ("内容获客", "补充渠道和顾客最常问的具体问题"),
+                "second": ("首购回访", "例如办卡后一次都没来，怎么帮忙？"),
+            }[action]
+            card["businessAction"].update(prefix=prefix, hint=hint)
+    if mode in ("knowledge", "playbook") and not action and not card.get("photoPairing"):
         card["photoPairing"] = photo_pairing_for(industry, product, role, mode)
     card = apply_compliance(card, risk, industry=industry, query=query, mode=mode)
     card = humanizer.humanize_card(card)
     card["convertActions"] = convert_actions_for(mode, role, credit_guide(c))
+    if action in ("todo", "stop", "review") or (action == "slots" and not card["businessAction"]["scripts"]):
+        card["convertActions"] = []
+        return card
     if mode == "playbook":
         card["campaignId"] = ident()
         is_jump = "跳远" in (card.get("title", "") + " " + query)
@@ -2595,7 +2642,9 @@ def build_convert_brief(card, target_kind, profile):
         parts.append("核心要点：" + "；".join(card["keyPoints"][:3]))
     if card.get("sayDirectly"):
         parts.append(f"对客核心观点：{card['sayDirectly']}")
-    if card.get("steps"):
+    if card.get("businessAction", {}).get("kind") == "leads" and card.get("socialPost"):
+        parts.append("对外配文：" + card["socialPost"])
+    elif card.get("steps"):
         parts.append("活动步骤：" + "；".join(card["steps"][:3]))
     if card.get("complianceNotice") and card.get("riskLevel") in ("L2", "L3"):
         parts.append(f"合规底线：{card['complianceNotice']}")

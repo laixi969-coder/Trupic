@@ -90,6 +90,7 @@ module.exports = {
     ...emptyDraft,
     homeVerified: false,
     homePending: null,
+    businessTodos: null,
     homePendingState: "loading",
     homeVoiceState: "idle",
     homeVoiceLabel: voiceLabels.idle,
@@ -135,6 +136,9 @@ module.exports = {
   },
   methods: {
     ...style.methods,
+    updateBusinessTodos(e) {
+      if (this.workspace === e.detail.workspace) this.setData({businessTodos:e.detail});
+    },
     homeIsReady() {
       return this.homeVisible && this.data.homeVerified && this.data.personalAgent &&
         !this.data.studio && !this.data.legacyMoment && !this.data.homeNavigating;
@@ -146,7 +150,7 @@ module.exports = {
       this.homeSummaryVersion = (this.homeSummaryVersion || 0) + 1;
       this.setData({ ...emptyDraft, ...industryList([]), homeShowProfile: false, homeNeedsOnboarding: false,
         homeOnboardingDismissed: false, homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
-        homePending: null, homePendingState: "loading", legacyMoment: false });
+        businessTodos:null, homePending: null, homePendingState: "loading", legacyMoment: false });
     },
     startHomeVoiceController() {
       if (!this.homeIsReady() || this.homeVoice) return;
@@ -242,6 +246,7 @@ module.exports = {
         const editing = this.data.homeShowProfile || (this.data.homeNeedsOnboarding && !this.data.homeOnboardingDismissed);
         this.setData({
           homePending,
+          businessTodos:result.businessTodos || null,
           homePendingState: "ready",
           homeLargeText: !!wx.getStorageSync("trupic.largeText"),
           homeIndustry: industry,

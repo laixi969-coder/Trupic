@@ -1,0 +1,135 @@
+const api = require("../../lib/api");
+
+function rows(board, all) {
+  const entries = all ? board.items.concat(board.recent) : board.top;
+  return entries.map((item) => ({
+    ...item,
+    when:
+      (item.due <= board.clock && ["待处理", "等回复"].includes(item.status) ? "已到期 · " : "") +
+      item.due.replace("T", " ") +
+      " · " +
+      item.status,
+  }));
+}
+Component({
+  properties: {
+    summary: { type: Object, value: null },
+    action: { type: Object, value: null },
+  },
+  data: {
+    open: false,
+    all: false,
+    saving: false,
+    error: "",
+    notice: "",
+    board: null,
+    rows: [],
+    draft: null,
+  },
+  lifetimes: {
+    attached() {
+      this.startClock();
+    },
+    detached() {
+      this.closed = true;
+      clearInterval(this.timer);
+    },
+  },
+  pageLifetimes: {
+    show() {
+      this.startClock();
+    },
+    hide() {
+      clearInterval(this.timer);
+    },
+  },
+  methods: {
+    startClock() {
+      clearInterval(this.timer);
+      if (!this.data.action)
+        this.timer = setInterval(() => {
+          if (!this.data.draft && this.data.summary) this.load();
+        }, 60000);
+    },
+    async load(payload, idea) {
+      if (this.data.saving) return;
+      const workspace = this.data.summary.workspace;
+      this.setData({ saving: true, error: "", notice: "" });
+      try {
+        const board = await api.request("agent/business-todos", payload ? "POST" : "GET", payload);
+        if (this.closed || this.data.summary?.workspace !== workspace) return;
+        if (board.workspace !== workspace) throw new Error("工作空间已切换，请重新进入。");
+        const notice = payload ? (payload.delete ? "已删除" : "已保存，可在「全部及近期结果」中查看") : "";
+        this.setData({ board, rows: rows(board, this.data.all), draft: null, notice });
+        this.triggerEvent("changed", {
+          workspace,
+          clock: board.clock,
+          top: board.top,
+          todayCount: board.todayCount,
+          dueCount: board.dueCount,
+        });
+        if (idea) this.begin(idea);
+      } catch (e) {
+        if (!this.closed) this.setData({ error: e.message || "同步失败，请重试。" });
+      } finally {
+        if (!this.closed) this.setData({ saving: false });
+      }
+    },
+    toggle() {
+      const open = !this.data.open;
+      this.setData({ open });
+      if (open && !this.data.draft) return this.load();
+    },
+    more() {
+      this.setData({ all: !this.data.all, rows: rows(this.data.board, !this.data.all) });
+    },
+    idea(e) {
+      this.setData({ open: true });
+      return this.load(null, e.currentTarget.dataset.item);
+    },
+    begin(item) {
+      const board = this.data.board;
+      const draft = {
+        workspace: board.workspace,
+        requestKey: Date.now() + "-" + Math.random().toString(36).slice(2),
+        title: "",
+        due: board.clock,
+        stage: board.stages[0],
+        status: board.statuses[0],
+        contact: board.contacts[0],
+        outcome: "",
+        ...item,
+      };
+      const [day = "", time = "09:00"] = draft.due.split("T");
+      this.setData({ draft, day, time, error: "", notice: "" });
+    },
+    edit(e) {
+      this.begin(e.currentTarget.dataset.item || {});
+    },
+    input(e) {
+      const key = e.currentTarget.dataset.key;
+      const list = e.currentTarget.dataset.list;
+      const value = list ? this.data.board[list][Number(e.detail.value)] : e.detail.value;
+      if (key === "day" || key === "time") {
+        this.setData({ [key]: value });
+        this.setData({ "draft.due": this.data.day ? this.data.day + "T" + this.data.time : "" });
+      } else this.setData({ ["draft." + key]: value });
+    },
+    cancel() {
+      this.setData({ draft: null });
+      return this.load();
+    },
+    save() {
+      return this.load(this.data.draft);
+    },
+    remove() {
+      const draft = this.data.draft;
+      wx.showModal({
+        title: "删除这条待办和处理结果？",
+        success: (res) => {
+          if (res.confirm && !this.closed) this.load({ ...draft, delete: true });
+        },
+      });
+    },
+  },
+});

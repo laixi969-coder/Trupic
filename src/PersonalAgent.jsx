@@ -46,6 +46,7 @@ import {
   DailyRecommendations,
   ContentPlanCard,
   ConsultCard,
+  BusinessDesk,
   KnowledgeCardResult,
   KnowledgeQuote,
   useConsultConversion,
@@ -2068,6 +2069,8 @@ export default function PersonalAgent({
                 </p>
               )}
 
+              {home.businessTodos && <BusinessDesk key={home.workspace} summary={home.businessTodos}
+                onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
               <DailyRecommendations
                 recommendations={home.recommendations}
                 busy={!!busy || !ready}
@@ -2158,6 +2161,8 @@ export default function PersonalAgent({
                         </div>
                         <div className="pa-turn-body">
                           <ConsultCard
+                            todos={home.businessTodos}
+                            onTodosChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}
                             card={m.card}
                             busy={!!busy}
                             onConvert={convertConsult}

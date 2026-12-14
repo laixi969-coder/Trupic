@@ -13,6 +13,7 @@ Design principles (fast/slow separation):
 import json
 import os
 import re
+from . import business_actions
 from .design import visual_requests
 from .knowledge_visuals import requested_format
 from .material_formats import MATERIAL_PATTERN
@@ -217,7 +218,7 @@ def classify_fast(text, *, has_active_task=False):
     if not raw or len(raw) < 3:
         return dict(intent="unknown", mode=None, payload=None, confidence=0.0, source="fast")
 
-    if m := _REMEMBER_COLLOQUIAL.search(raw):
+    if (m := _REMEMBER_COLLOQUIAL.search(raw)) and not business_actions.TODO.search(raw):
         body = m.group(1).strip()
         if body:
             return dict(
@@ -303,6 +304,8 @@ def classify_fast(text, *, has_active_task=False):
                 confidence=0.9,
                 source="fast",
             )
+        if action := business_actions.intent(raw):
+            return dict(intent="fast_consult", mode=action[2], payload=raw, confidence=0.96, source="fast")
         if _SALES_COACH_RE.search(raw):
             return dict(
                 intent="fast_consult",

@@ -35,7 +35,7 @@ app.start()
     cwd: root,
     env: {
       ...process.env,
-      PORT: String(port), TRUPIC_STAFF_PORT: "0",
+      PORT: String(port), TRUPIC_STAFF_PORT: "0", TRUPIC_CONSULT_FREE_DAILY:"50",
       TRUPIC_DATA: temp,
       NO_PROXY: "127.0.0.1,localhost",
       no_proxy: "127.0.0.1,localhost",
@@ -63,7 +63,7 @@ app.start()
 
   const storage = new Map();
   const app = { globalData: {} };
-  let pageDefinition;
+  let pageDefinition, componentDefinition;
   let clipboard = "";
   const uses = [];
   const toasts = [];
@@ -149,7 +149,7 @@ app.start()
       (def) => {
         pageDefinition = def;
       },
-      () => {},
+      def => { componentDefinition = def; },
       () => app,
       console,
       setTimeout,
@@ -396,6 +396,63 @@ app.start()
   const drillTurn = agent.data.turns.at(-1);
   assert.equal(drillTurn.card.businessSkill.id, "business_staff_drill");
   assert.equal(drillTurn.card.drillPack.drillQuestions.length, 3);
+
+  // Native entry and follow-up form use the real API and the page's workspace.
+  for (const [scenario, label, kind] of [
+    [playbookSc,"今日待办","todo"], [playbookSc,"内容获客","leads"],
+    [sales,"帮顾客选","decision"], [sales,"首购到二购","second"],
+    [playbookSc,"空档补位","slots"], [playbookSc,"分段复盘","review"],
+  ]) {
+    const pick = scenario.picks.find(p => p.label === label);
+    assert.ok(pick, label);
+    await agent.tapScenario(click({item:scenario}));
+    await agent.tapConsultPick(click({item:pick}));
+    const turn = agent.data.turns.at(-1);
+    assert.equal(turn.card.businessAction.kind,kind);
+    const script = turn.card.businessAction.scripts[0];
+    if (script) {
+      await agent.copy(click({seq:turn.seq,text:script.text,kind:turn.card.mode}));
+      assert.equal(clipboard,script.text);
+    }
+  }
+  const review = agent.data.turns.at(-1);
+  const event = click({seq:review.seq,mode:review.card.mode,prefix:review.card.businessAction.prefix});
+  event.detail.value = "咨询40人，预约15人，到店10人，成交6单，花了300元";
+  agent.businessInput(event);
+  await agent.businessRefine(event);
+  assert.match(agent.data.turns.at(-1).card.postmortem.summary,/37.5%.*66.7%.*60%/);
+
+  await agent.runConsult("playbook","明天下午3点提醒我给小周发报价");
+  const draft = agent.data.turns.at(-1).card.businessAction.drafts[0];
+  assert.match(draft.due,/T15:00$/);
+  assert.ok(wxml.includes('bindtap="businessRefine"') && wxml.includes('<business-desk'));
+  assert.ok(readFileSync(join(root, "miniprogram/pages/home/home.wxml"),"utf8").includes("<business-desk"));
+  const deskPath = join(root, "miniprogram/components/business-desk/business-desk");
+  load(deskPath+".js");
+  const desk = {...componentDefinition.methods, setData:agent.setData,
+    triggerEvent(name,detail) { assert.equal(name,"changed"); agent.updateBusinessTodos({detail}); },
+    data:{...structuredClone(componentDefinition.data),summary:agent.data.businessTodos}};
+  for (const m of readFileSync(deskPath+".wxml","utf8").matchAll(/bind(?:tap|input|change)="(\w+)"/g)) {
+    assert.equal(typeof desk[m[1]],"function",m[1]);
+  }
+  await desk.idea(click({item:draft}));
+  assert.equal(desk.data.draft.title,draft.title);
+  assert.equal(desk.data.rows.length,0);
+  const input = (key,value,list) => desk.input({...click({key,list}),detail:{value}});
+  input("day",desk.data.board.clock.slice(0,10));
+  input("time","00:00");
+  await desk.save();
+  assert.equal(desk.data.error,"");
+  assert.equal(agent.data.businessTodos.dueCount,1);
+  desk.edit(click({item:desk.data.rows[0]}));
+  input("status",2,"statuses");
+  input("outcome","已发报价");
+  await desk.save();
+  assert.equal(desk.data.rows.length,0);
+  desk.more();
+  assert.equal(desk.data.rows[0].outcome,"已发报价");
+  assert.equal(desk.data.rows[0].status,"已完成");
+  assert.equal((await api.request("agent")).businessTodos.dueCount,0);
 
   assert.equal((await api.request("state")).credits, balance-4);
   agent.onHide();

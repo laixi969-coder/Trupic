@@ -1,1 +1,1 @@
-{ "navigationBarTitleText": "响指出片 Trupic", "usingComponents": { "style-reference": "/components/style-reference/style-reference" } }
+{ "navigationBarTitleText": "响指出片 Trupic", "usingComponents": { "business-desk":"/components/business-desk/business-desk", "style-reference": "/components/style-reference/style-reference" } }

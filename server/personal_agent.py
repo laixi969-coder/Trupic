@@ -15,6 +15,8 @@ from . import (
     agent_dialogue,
     agent_planner as planner,
     agent_qa,
+    business_actions,
+    business_todos,
     context_memory,
     content_use,
     copy_choices,
@@ -317,7 +319,7 @@ def register(app, services):
             card = turn.get("card") or {}
             if turn["kind"] != "consult":
                 continue
-            if card.get("mode") in ("knowledge", "sales_coach"):
+            if card.get("mode") in ("knowledge", "sales_coach") and (card.get("businessAction") or {}).get("kind") != "stop":
                 rates = rates or daily_assistant.credit_guide(c)
                 card["convertActions"] = daily_assistant.convert_actions_for(card.get("mode"), card.get("businessRole"), rates)
             if card.get("mode") == "playbook" and card.get("campaignId"):
@@ -432,7 +434,7 @@ def register(app, services):
                         history=history,
                     )
             payload = {
-                "mode": mode,
+                "mode": card.get("mode") or mode,
                 "card": card,
                 "recalled": [{"id": r["id"], "name": r["name"]} for r in recalled],
             }
@@ -487,6 +489,17 @@ def register(app, services):
             if pending_visual and not pending_visual[1]:
                 knowledge_orders.decide(t, pending_visual[0], "free", {})
             return card
+
+    @app.route("/api/agent/business-todos", methods=["GET", "POST"])
+    def merchant_todos():
+        t = tenant()
+        write = request.method == "POST"
+        with db(write) as c:
+            if skill_library.effective_versions(c, t).get(business_todos.SKILL, {}).get("enabled") is False:
+                abort(403, description="经营待办已暂停。")
+            if write:
+                business_todos.save(c, t, body())
+            return jsonify(business_todos.board(c, t))
 
     @app.get("/api/agent")
     def agent_home():
@@ -601,12 +614,15 @@ def register(app, services):
                 c, services, t, profile, offset=refresh_offset, limit=3
             )
             quota = daily_assistant.consult_quota(c, t)
+            overrides = skill_library.effective_versions(c, t)
             plans = daily_assistant.list_content_plans(c, t, limit=5)
             pref = preferences(c, t)
             tpl_env = (os.getenv("TRUPIC_WX_SUBSCRIBE_TEMPLATES") or "").strip()
             subscribe_tpls = [x.strip() for x in tpl_env.split(",") if x.strip()]
             return jsonify(
                 workspace=t,
+                businessTodos=None if overrides.get(business_todos.SKILL, {}).get("enabled") is False
+                    else business_todos.board(c, t, summary=True),
                 pending={
                     **{key: pending[key] for key in ("task", "conversation", "title", "cost")},
                     "status": run_status(c, pending),
@@ -637,6 +653,7 @@ def register(app, services):
                 scenarios=daily_assistant.build_scenarios(
                     profile, print_material.list_specs(c),
                     daily_assistant.query_assets(c, t, industry, role=profile.get("businessRole"), kinds={"science"}),
+                    overrides=overrides,
                 ),
                 recommendations=content_use.recommendations(t, recommendations),
                 weekStrip=daily_assistant.build_week_strip(c, t, profile, days=7),
@@ -685,6 +702,7 @@ def register(app, services):
                     scenarios=daily_assistant.build_scenarios(
                         profile, print_material.list_specs(c),
                         daily_assistant.query_assets(c, t, industry, role=profile.get("businessRole"), kinds={"science"}),
+                        overrides=skill_library.effective_versions(c, t),
                     ),
                     recommendations=content_use.recommendations(t, recommendations),
                     weekStrip=daily_assistant.build_week_strip(c, t, profile, days=7),
@@ -1952,7 +1970,7 @@ def register(app, services):
 
         command = text.rstrip("，,。.!！?？ ")
         if action == "send" and (
-            context_memory.EXPLICIT_REMEMBER.match(text.strip())
+            (context_memory.EXPLICIT_REMEMBER.match(text.strip()) and not business_actions.TODO.search(text))
             or context_memory.EXPLICIT_FORGET.match(text.strip())
         ):
             user_seq = record()
@@ -2084,9 +2102,10 @@ def register(app, services):
                 )
                 context_memory.touch_memories(c, [r["id"] for r in recalled])
                 user_seq = record()
-                context_memory.propose_candidates(
-                    c, t, conv["project"], text, source_seq=user_seq
-                )
+                if not business_actions.TODO.search(text):
+                    context_memory.propose_candidates(
+                        c, t, conv["project"], text, source_seq=user_seq
+                    )
                 queue_consult(c, t, cid, user_seq, {
                     "mode": consult_mode, "query": text, "profile": profile,
                     "recalled": recalled, "routedBy": routed.get("source", "fast"),

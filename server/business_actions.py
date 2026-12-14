@@ -1,0 +1,349 @@
+"""Recognize the merchant's next action before broad campaign/upsell keywords."""
+
+import re
+
+from . import business_todos
+
+LEADS = "business_content_leads"
+FILL = "business_slot_fill"
+DECIDE = "business_sales_followup"
+RETURN = "business_retention_referral"
+REVIEW = "business_campaign_postmortem"
+
+# These are also regression prompts for the everyday chat entry.
+PICKS = (
+    (business_todos.SKILL, "playbook", "今日待办", "今天该先跟谁？帮我看经营待办"),
+    (LEADS, "playbook", "内容获客", "内容获客，怎么把收藏变成有效咨询？"),
+    (DECIDE, "sales_coach", "帮顾客选", "帮顾客做决定，两款拿不准，回去商量怎么跟？"),
+    (RETURN, "sales_coach", "首购到二购", "新客第一次买完，怎么让她来第二次？"),
+    (FILL, "playbook", "空档补位", "空档补位，怎么安排候补才不用全店打折？"),
+    (REVIEW, "playbook", "分段复盘", "帮我分段复盘咨询、预约、到店和成交"),
+)
+STOP = re.compile(
+    r"拒绝联系|(?:不(?:要|用)再?|不想再)(?:联系|跟进|打扰)|别再?(?:联系|跟进|打扰)|停止联系|不愿(?:被)?联系"
+)
+TODO = re.compile(
+    r"经营待办|今日待办|今天的待办|今日经营|待办[：:]|今天.{0,8}(?:跟谁|先联系谁|先办哪|跟进谁|先做哪)|提醒我.{0,24}(?:联系|跟进|报价|发|回访|补货|确认|打电话|回电|致电|回复|见面|联系|预约)|(?:明天|周[一二三四五六日]|后天).{0,12}(?:再联系|提醒我|给.+报价)|(?:记|加).{0,4}待办|(?:帮我记|记一下).{0,22}(?:回访|再联系|跟进|补货|发报价)"
+)
+UNUSED = re.compile(
+    r"(?:办.{0,2}卡|购卡|买.{0,3}课|领.{0,2}券|已购|买完|买了|付了款).{0,18}(?:没|未|不).{0,4}(?:用|约|来|上|去|激活|核销)|首次使用|首用激活"
+)
+SECOND = re.compile(
+    r"首购|二购|二次(?:消费|到店|购买|复购)|买.{0,4}第二次|第一次(?:买完|消费后|来过|到店后)|新客.{0,15}(?:再来|回来|复购|第二次|留住|回头)|第二单"
+)
+LEAD = re.compile(
+    r"内容获客|内容引流|私信承接|怎么(?:拉新|获客|纳新)[客？?]?$|(?:小红书|抖音|朋友圈|发圈|视频|笔记|收藏|点赞|评论|播放量|浏览量|阅读量|内容).{0,28}(?:没.{0,5}问|没人|咨询|私信|获客|拉新|引流|询盘|到店|转化|来问|留资|问尺码)"
+)
+SLOT = re.compile(
+    r"空[档挡位]|空闲时段|补位|候补|闲时|淡时|放鸽子|爽约|约了不来|临时取消|(?:还空|空着|空了|空余|空出).{0,12}(?:段|档|时|位|桌|名额)|(?:午市|下午|工作日|平日).{0,10}(?:没客|冷清|没人|空桌)"
+)
+DECISION = re.compile(
+    r"帮(?:顾客|客户)(?:选|做决定)|决策辅助|成交决策|怎么(?:促成|促进)成交|怎么让顾客下单|两(?:个|款|套|种).{0,24}(?:选|拿不准|差|犹豫|纠结|对比)|(?:回家|回去|家人|家里|老婆|老公|夫妻|领导|采购|老板|再).{0,6}(?:商量|讨论|拍板|决定)|(?:顾客|客户|客人).{0,14}(?:犹豫|拿不准|选不出|比价|嫌贵|纠结|怎么选|担心.{0,3}尺寸)|报价.{0,10}(?:贵|议价|降价|没回)"
+)
+STAGE_INPUT = re.compile(
+    r"(?:咨询|预约|邀约|到店|成交|签单|实收|花费|花了|复购|二购|首购)\s*(?:了|共|约|人数)?[：:\s]*\d+"
+)
+REVIEW_QUERY = re.compile(r"复盘|转化漏斗|各环节转化|分段转化|转化率")
+
+
+def intent(query):
+    text = (query or "").strip()
+    if STOP.search(text) and re.search(r"顾客|客户|对方|客人|回访|营销|跟进|老客|别再联系|拒绝联系", text):
+        return "stop", DECIDE, "sales_coach"
+    if re.search("投诉|差评|客诉|退卡|退款|不满意", text):
+        return None
+    if TODO.search(text) and not re.search("不用提醒我|不要提醒我", text):
+        return "todo", business_todos.SKILL, "playbook"
+    if re.search(r"不要复盘|不想复盘|不用复盘", text):
+        text = text.replace("复盘", "")
+    if REVIEW_QUERY.search(text) or (
+        len(STAGE_INPUT.findall(text)) >= 2 and re.search("预约|咨询|到店|成交|首购", text)
+    ):
+        return "review", REVIEW, "playbook"
+    text = re.sub(r"(?:不要|避免|别用|不想|不用|不需要|不谈)[^，,。；;！？\n]*", "", text)
+    if UNUSED.search(text) or SECOND.search(text):
+        return "second", RETURN, "sales_coach"
+    if SLOT.search(text):
+        return "slots", FILL, "playbook"
+    if LEAD.search(text):
+        return "leads", LEADS, "playbook"
+    if DECISION.search(text) and not re.search("没下文|已读不回|分节奏跟进", text):
+        return "decision", DECIDE, "sales_coach"
+    return None
+
+
+def lead_plan(query, industry, subject, solo):
+    channel = next((v for v in ("小红书", "抖音", "短视频", "朋友圈", "视频号") if v in query), "朋友圈")
+    if solo:
+        topic, visual, question, next_step = (
+            "第一次咨询该准备什么",
+            "只展示去掉身份信息的空白清单",
+            "您想先了解办理流程，还是需要准备的资料？",
+            "预约一次简短沟通",
+        )
+    elif re.search("服装|服饰|尺码|穿搭|裤子", industry + query):
+        topic, visual, question, next_step = (
+            "坐下会勒还是裤长不合适",
+            "实拍坐下、起身，标出已量过的腰围和裤长",
+            "您更担心腰紧，还是裤长？",
+            "核对现货，再约试穿",
+        )
+    elif re.search("餐饮|火锅|餐厅", industry + query):
+        topic, visual, question, next_step = (
+            "几个人点多少刚刚好",
+            "拍实际份量和菜单，注明单点另收费的项目",
+            "您这次几位，有没有不吃的菜？",
+            "核实时间及桌位",
+        )
+    elif "茶叶" in industry:
+        topic, visual, question, next_step = (
+            "同一款茶怎么泡得淡一点",
+            "同一款茶拍两杯，标出实际投茶量和出汤时间",
+            "您平时用杯子还是盖碗？",
+            "约一次对比试喝",
+        )
+    else:
+        topic, visual, question, next_step = (
+            "第一次选要问清什么",
+            "实拍一个使用细节，标出已核实的规格或服务范围",
+            "您最在意使用效果、时间还是预算？",
+            "核实需求再约体验",
+        )
+    return {
+        "title": f"{channel} · 从一条内容接到咨询",
+        "lead": f"围绕{subject}只讲一个问题，留一句容易回答的话。",
+        "steps": [
+            f"选题「{topic}」。{visual}。",
+            f"评论只回答公开问题。对方愿意继续聊，再私下{next_step}。",
+            "按来源给愿意继续了解且需求匹配的人记代号。同一人只算一次，来源不明另记。",
+        ],
+        "scripts": [
+            (f"{channel}配文", f"今天聊聊{subject}。{topic}？{question}"),
+            ("评论转私信", "我可以把相关细节整理给您。要不要私信发您？"),
+            ("私信接待", f"{question}我先按您的情况核对，合适再约时间。"),
+        ],
+        "watch": "分渠道记录有效咨询人数、约定下一步人数和实际到场人数。收藏与点赞单列。",
+        "guard": "只发已核实的信息。未获同意不转私聊，评论区不收联系方式。",
+        "stage": "内容获客",
+        "todo": f"核对{channel}有效咨询和预约来源",
+    }
+
+
+def slot_plan(query, solo):
+    capacity = ""
+    ranges = re.findall(
+        r"(?<!\d)([01]?\d|2[0-3])[:：]([0-5]\d)\s*[-~—至到]\s*([01]?\d|2[0-3])[:：]([0-5]\d)", query
+    )
+    minutes = 0
+    if len(ranges) == 1:
+        h, m, end_h, end_m = map(int, ranges[0])
+        minutes = (end_h - h) * 60 + end_m - m
+    elif not ranges and (
+        duration_input := re.search(r"(?:空档|空闲|空出|可用|空了|空着)\s*(\d{1,4})\s*(小时|分钟)", query)
+    ):
+        minutes = int(duration_input[1]) * (60 if duration_input[2] == "小时" else 1)
+    if minutes > 0:
+        duration = re.search(r"(?:每单|每次|每人|项目|服务)(?:耗时|需要|时长)?\s*(\d{1,4})\s*分钟", query)
+        gap = re.search(r"(?:整理|间隔|转场|休息)\s*(\d{1,4})\s*分钟", query)
+        if duration and gap and int(duration[1]):
+            each = int(duration[1]) + int(gap[1])
+            capacity = (
+                f"按单人连续空档，每单含整理 {each} 分钟，{minutes} 分钟最多可接 {minutes // each} 单。"
+            )
+            if minutes < each:
+                return {
+                    "title": "时长不足，先不邀约",
+                    "lead": capacity,
+                    "steps": ["确认是否有完整时段。", "已有预约保持不动。", "找到可接时段后再询问候补。"],
+                    "scripts": [],
+                    "watch": "记录实际可接时长。",
+                    "guard": "不要缩短已承诺的服务或占用整理时间。",
+                    "stage": "空档补位",
+                    "todo": "核实可用时段",
+                }
+    activity = "面谈" if solo else "服务"
+    return {
+        "title": f"{activity}空档 · 先问候补，再开放预约",
+        "lead": capacity or "先核对具体空档、每次时长和整理时间，分段算能接多少，别急着全时段降价。",
+        "steps": [
+            f"核对{activity}人员、可用起止时间与转场缓冲，分开的空档不能拼成一单。",
+            "先按顺序询问同意候补的人。每段只留一个确认，已满立即停邀。",
+            "有余位再发公开说明。对方临时有事时提供一次改期选择，没回复就停。",
+        ],
+        "scripts": [
+            ("已同意候补", f"之前您说时间合适可以告诉您。要不要我查一下能约的{activity}时段发您挑？"),
+            (
+                "确认有空位后公开发",
+                f"想约{activity}的朋友，可以告诉我您方便的时间，我核对一下排期，双方确认后再留位。",
+            ),
+            ("改期", "原来的时间不合适的话，需要我帮您看看其他时段吗？"),
+        ],
+        "watch": "补位完成时长 ÷ 原可补时长。原有订单挪期单列，未履约不算补位。",
+        "guard": "每次确认前重新查空位，满档即停。这里不会代约、代发或修改排班。",
+        "stage": "空档补位",
+        "todo": f"核对{activity}余位和候补确认情况",
+    }
+
+
+def decision_plan(query, subject, solo):
+    joint = re.search("家人|夫妻|老婆|老公|商量|拍板|领导|采购|讨论", query)
+    dimensions = re.search("尺寸|沙发|家具|家居|安装|门宽", query + subject)
+    price = re.search("价格|费用|预算|比价|贵|便宜|差价|降价|报价", query)
+    if dimensions:
+        focus, check = "空间与交付", "实测尺寸、入户通道和送装总价"
+        opening = "您更担心放不下，还是搬不进去？我把尺寸和送装条件核对清楚，方便您一起比较。"
+        step = "量好预留位置和门宽，再对照实测尺寸"
+    elif price:
+        focus, check = "预算与报价范围", "必选项、可选项、含附加费用的总价"
+        opening = "您是想把总开支再控制一下，还是两份报价有些项目对不上？我把能省下的部分单独标出来。"
+        step = "先核对报价范围，再看哪些项目可以省"
+    else:
+        focus, check = "需求是否匹配", "适用情形、总费用和服务边界"
+        opening = (
+            f"选{subject}，您最不想将就的是哪一点？我把两种选择的差别列清楚，也说说什么情况下可以省下差价。"
+        )
+        step = "约一次核对资料的时间" if solo else "确认要不要看样或约体验"
+    if joint:
+        opening = f"您回去商量时，大家最想先确认什么？我可以把{check}整理到一起，方便你们一起看。"
+    # Only echo the two options when explicitly named, never invent product facts.
+    supplied = re.search(
+        r"(?:^|[，,；;。\s])(?:A款|方案A|甲款)[：: ]*([^，,；;。\n]{1,50})[，,；;。\s]+(?:B款|方案B|乙款)[：: ]*([^，,；;。\n]{1,50})",
+        query,
+    )
+    scripts = []
+    if supplied:
+        scripts.append(
+            (
+                "按原话整理，核实后转发",
+                f"A 款 · {supplied[1].strip()}\nB 款 · {supplied[2].strip()}\n还需一起确认{check}。",
+            )
+        )
+    scripts.append(
+        (
+            "共同决策清单" if joint else "给顾客的比较清单",
+            f"两款都按这几项看就好：{check}。把必需的放前面，用不上的附加项可以先放一放。",
+        )
+    )
+    return {
+        "title": "一起商量 · 给家人或同事看" if joint else f"帮顾客选 · {focus}",
+        "lead": opening,
+        "focus": focus,
+        "follow": f"您看方便的话，我们先{step}，可以吗？",
+        "steps": [
+            "复述用途，先确认谁用、最看重什么。",
+            f"逐款核实{check}，空缺项标待确认，注明各自不适合的情况。",
+            f"顾客愿意再{step}，确认时间。明确拒绝就结束。",
+        ],
+        "scripts": scripts,
+        "watch": "记录双方同意的下一步和日期，区分已约、已完成与已成交。",
+        "guard": "只比较已核实的事实。缺资料先问，不代替门店承诺价格或名额。",
+        "stage": "报价成交",
+        "todo": f"核实{check}并确认下一步",
+    }
+
+
+def second_plan(query, industry, solo):
+    unused = UNUSED.search(query)
+    if unused:
+        opening = "上次办好以后，您用起来还顺利吗？是时间不合适，还是没找到怎么预约？需要的话我帮您看一下。"
+        service, again = (
+            "核对使用记录和预约入口，先排除时间、操作和服务问题。",
+            "对方愿意时协助完成第一次使用，核实实际使用后再回访",
+        )
+    elif solo:
+        opening = "上次给您的资料，哪一项看起来最费劲？我可以把那一处再说明白些。"
+        service, again = "核实交付内容和未解答的问题。", "对方有需要时约下一次服务检查"
+    elif "茶叶" in industry:
+        opening = (
+            "上次那款茶，您在家泡出来和店里喝的差不多吗？如果偏浓，告诉我杯子大小和放了多少茶，我帮您一起调。"
+        )
+        service, again = "交付时给出这款茶的冲泡说明，等顾客实际喝过再问。", "按实际余量约补货提醒或对比试饮"
+    elif re.search("火锅|餐饮|餐厅", industry):
+        opening = "上次那顿饭，口味和分量还合适吗？下次有想调整的地方，可以提前跟我说。"
+        service, again = "先核对口味、等位和用餐体验。", "有聚餐计划时按人数推荐搭配"
+    else:
+        opening = "上次买回去之后，用得还顺手吗？哪一步不方便，您跟我说，我先帮您看看。"
+        service, again = "先核对是否收到、能否使用和实际感受。", "根据使用进度约补货或下一次服务"
+    follow = (
+        "需要我把使用步骤发给您吗？" if unused else "您希望下次有需要时自己找我，还是约个时间让我提醒您？"
+    )
+    return {
+        "title": "已购未用 · 先帮顾客用起来" if unused else "首购到二购 · 先问第一次体验",
+        "lead": opening,
+        "focus": "使用障碍待确认" if unused else "首次体验待确认",
+        "follow": follow,
+        "steps": [
+            service,
+            "先征询是否愿意回访。遇到不满意就暂停推荐，转为解决原问题。",
+            f"{again}。拒绝就停止联系。",
+        ],
+        "scripts": [("遇到使用问题", "谢谢您告诉我，我先把情况核对一下。您方便说说具体卡在哪一步吗？")],
+        "watch": "同批购卡顾客里看实际首次使用人数。"
+        if unused
+        else "同批首购顾客中，完整观察期内再次付费的人数 ÷ 已满观察期的首购人数。再到店单列。",
+        "guard": "先服务，再根据真实需求决定是否再次购买。没有同意就不催、不群发。",
+        "stage": "首次使用" if unused else "二次购买",
+        "todo": "核对首次使用与服务问题" if unused else "确认首购体验和下次联系意愿",
+    }
+
+
+def card_for(action, mode, query, profile, role, subject):
+    """Shape the same verified plan for both sales and campaign entry points."""
+    solo = role == "solo_advisor"
+    industry = (profile or {}).get("industry", "")
+    if action == "todo":
+        ideas = business_todos.drafts(query, "到期承诺")
+        return {
+            "title": "今天先办哪三件事",
+            "highlight": "先办到期承诺和未解决的售后，再跟进等待确认的订单。",
+            "businessAction": {
+                "kind": action,
+                "drafts": ideas,
+                "scripts": [],
+                "watch": "保存后在首页按北京时间提醒你。只记录代号和必要事项，不会自动联系顾客。",
+            },
+        }
+    if action == "stop":
+        return {
+            "title": "对方已拒绝 · 停止营销联系",
+            "sayDirectly": "好的，收到您的意思了。之后我不会再主动发推广消息。",
+            "whyExplain": "对方明确拒绝后不再推销。仅在当前对话需要确认时回复。",
+            "caution": "已有待办请标为拒绝联系，结束后不再提醒。",
+            "businessAction": {
+                "kind": action,
+                "scripts": [],
+                "drafts": [],
+                "watch": "不要再安排回访或转介绍。",
+            },
+        }
+    if action == "leads":
+        plan = lead_plan(query, industry, subject, solo)
+    elif action == "slots":
+        plan = slot_plan(query, solo)
+    elif action == "decision":
+        plan = decision_plan(query, subject, solo)
+    else:
+        plan = second_plan(query, industry, solo)
+    card = {
+        "title": plan["title"],
+        "businessAction": {
+            "kind": action,
+            "watch": plan["watch"],
+            "drafts": business_todos.drafts(query, plan["stage"], plan["todo"]),
+            "scripts": [{"label": label, "text": text} for label, text in plan["scripts"]],
+        },
+    }
+    if mode == "sales_coach":
+        card.update(
+            sayDirectly=plan["lead"],
+            whyExplain=plan["steps"][0],
+            followUp=plan["follow"],
+            caution=plan["guard"],
+            actionChecklist=plan["steps"],
+            diagnosis={"stage": plan["stage"], "bottleneck": plan["focus"], "nextMove": plan["steps"][-1]},
+        )
+    else:
+        card.update(highlight=plan["lead"], steps=plan["steps"], safetyAndCompliance=plan["guard"])
+        if action == "leads":
+            card["socialPost"] = plan["scripts"][0][1]
+    return card

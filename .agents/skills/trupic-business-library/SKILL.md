@@ -1,6 +1,6 @@
 ---
 name: trupic-business-library
-description: 为 TruPic 商家经营助理路由和执行“懂生意”的商业方法（一句话生意诊断、活动算账与货盘组合、多轮跟进与聊天诊断、好评引导与差评灭火、复购唤醒与低尴尬老带新、微信群日常活跃、本地异业联盟引流、5 分钟活动复盘、行业生意日历、新人模拟对练），并衔接视觉与物料制作。用户描述经营卡点时自动路由，不让用户选择内部技能名。
+description: 为 TruPic 商家经营助理路由和执行“懂生意”的商业方法（今日待办、内容获客、空档补位、顾客决策、首购到二购、分段复盘、一句话生意诊断、活动算账与货盘组合、多轮跟进与聊天诊断、好评引导与差评灭火、复购唤醒与低尴尬老带新、微信群日常活跃、本地异业联盟引流、5 分钟活动复盘、行业生意日历、新人模拟对练），并衔接视觉与物料制作。用户描述经营卡点时自动路由，不让用户选择内部技能名。
 ---
 
 # TruPic 经营方法库（商业大脑 Skill 体系）
@@ -20,15 +20,18 @@ description: 为 TruPic 商家经营助理路由和执行“懂生意”的商�
 3. **L3 视觉与物料衔接（独立报价确认，积分结算）**：
    - 经营方法卡完成后，按商家勾选或点击的转制动作（海报、朋友圈配文、口播短片、桌牌、优惠券、X 展架等），自动带入已确认事实进入报价与制作流。
 
-## 已接入的经营方法（10 项全闭环）
+## 已接入的经营方法（13 项）
 
+- **P0 · 今日经营待办与客户跟进**（[trupic-daily-todos](../trupic-daily-todos/SKILL.md)）
+- **P0 · 内容获客与咨询承接**（[trupic-content-leads](../trupic-content-leads/SKILL.md)）
+- **P0 · 淡时补客与预约补位**（[trupic-slot-fill](../trupic-slot-fill/SKILL.md)）
 - **总路由 · 一句话生意诊断**（[trupic-business-diagnosis](../trupic-business-diagnosis/SKILL.md)）
 - **P0 · 活动算账与货盘组合**（[trupic-offer-economics](../trupic-offer-economics/SKILL.md)）
-- **P0 · 多轮跟进、自然升单与聊天诊断**（[trupic-sales-followup](../trupic-sales-followup/SKILL.md)）
+- **P0 · 决策辅助、多轮跟进、自然升单与聊天诊断**（[trupic-sales-followup](../trupic-sales-followup/SKILL.md)）
 - **P0 · 好评引导与差评/客诉灭火**（[trupic-reputation-rescue](../trupic-reputation-rescue/SKILL.md)）
-- **P0 · 复购周期唤醒与低尴尬老带新**（[trupic-retention-referral](../trupic-retention-referral/SKILL.md)）
+- **P0 · 首购到二购、复购周期唤醒与低尴尬老带新**（[trupic-retention-referral](../trupic-retention-referral/SKILL.md)）
 - **P1 · 客户微信群日常活跃与接龙变现**（[trupic-private-group-ops](../trupic-private-group-ops/SKILL.md)）
-- **P1 · 5 分钟活动实数复盘与候选记忆沉淀**（[trupic-campaign-postmortem](../trupic-campaign-postmortem/SKILL.md)）
+- **P0 · 咨询至二购分段复盘与候选记忆沉淀**（[trupic-campaign-postmortem](../trupic-campaign-postmortem/SKILL.md)）
 - **P1 · 本地三公里与异业联盟引流**（[trupic-local-alliance](../trupic-local-alliance/SKILL.md)）
 - **P2 · 行业生意日历与提前蓄水**（[trupic-seasonal-calendar](../trupic-seasonal-calendar/SKILL.md)）
 - **P2 · 新人带教与模拟顾客对练**（[trupic-staff-drill](../trupic-staff-drill/SKILL.md)）

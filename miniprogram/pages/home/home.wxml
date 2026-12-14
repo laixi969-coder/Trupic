@@ -136,6 +136,7 @@
         </view>
       </view>
 
+      <business-desk wx:if="{{businessTodos}}" summary="{{businessTodos}}" bind:changed="updateBusinessTodos"/>
       <view wx:if="{{homeLeadRec}}" class="rec-section">
         <view class="rec-head">
           <view class="rec-heading">今日推荐</view>

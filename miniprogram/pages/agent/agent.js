@@ -148,6 +148,8 @@ Page({
     recommendations: [],
     scenarios: [],
     consultQuota: null,
+    businessTodos: null,
+    businessInputs: {},
     knowledgeVisualCost: 0,
     generatingTip: "",
     consultMode: "",
@@ -198,6 +200,8 @@ Page({
       const convs = home.conversations || [];
       this.setData({
         history: convs,
+        businessTodos: home.businessTodos || null,
+        businessInputs: {},
         historyGroups: groupHistory(convs, this.data.historyQuery, this.data.historyOnlyWork),
         historyWorkCount: convs.filter((c) => c.hasWork).length,
         showHistory: route.mode === "history",
@@ -386,6 +390,17 @@ Page({
   tapConsultPick(e) {
     const pick = e.currentTarget.dataset.item;
     return this.runConsult(this.data.consultMode, pick.query, pick.assetId || "");
+  },
+  updateBusinessTodos(e) {
+    if (this.workspace === e.detail.workspace) this.setData({businessTodos:e.detail});
+  },
+  businessInput(e) {
+    this.setData({["businessInputs.s"+e.currentTarget.dataset.seq]:e.detail.value});
+  },
+  businessRefine(e) {
+    const {seq,mode,prefix} = e.currentTarget.dataset;
+    const text = (this.data.businessInputs["s"+seq] || "").trim();
+    if (text) return this.runConsult(mode, prefix+"，"+text);
   },
   tapNextPick(e) {
     const pick = e.currentTarget.dataset.item;

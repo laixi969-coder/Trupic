@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
+import { BusinessAction } from "./BusinessDesk.jsx";
+export { BusinessDesk } from "./BusinessDesk.jsx";
 import { copyContent, saveContent } from "./contentUse.js";
 import { api, copyText } from "./ui.jsx";
 import {
@@ -380,6 +382,8 @@ export function ConsultCard({
   onConfirmCampaign,
   onTweak,
   onFollowPick,
+  todos,
+  onTodosChange,
   seq,
   onSpeak,
   speakingKey,
@@ -406,6 +410,7 @@ export function ConsultCard({
     );
 
   const badgeText =
+    card.businessAction && mode === "playbook" ? "经营建议" :
     mode === "screenshot_reply"
       ? "看截图回复"
       : mode === "sales_coach"
@@ -451,7 +456,7 @@ export function ConsultCard({
             </span>
           )}
         </div>
-        <span className="da-free-tag">免费</span>
+        <span className="da-free-tag">{card.businessAction ? "咨询 · 0 制作积分" : "免费"}</span>
       </header>
 
       <h3 className="da-card-title">{card.headline || card.title}</h3>
@@ -1104,11 +1109,16 @@ export function ConsultCard({
         </div>
       )}
 
+      {card.businessAction && (
+        <BusinessAction card={card} busy={busy} onFollowPick={onFollowPick}
+          copy={copyAndLog} todos={todos} onChange={onTodosChange} />
+      )}
+
       {risk !== "L1" && card.complianceNotice && (
         <footer className="da-card-note">{card.complianceNotice}</footer>
       )}
 
-      {onTweak && (mode === "sales_coach" || mode === "knowledge") && (
+      {onTweak && card.businessAction?.kind !== "stop" && (mode === "sales_coach" || mode === "knowledge") && (
         <div className="da-tweak-bar">
           <span>改写</span>
           <div className="da-tweak-chips">

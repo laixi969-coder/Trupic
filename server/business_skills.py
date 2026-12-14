@@ -13,6 +13,8 @@ import math
 import re
 from pathlib import Path
 
+from . import business_actions, business_todos
+
 BUSINESS_CATALOG_PATH = (
     Path(__file__).resolve().parents[1]
     / ".agents/skills/trupic-business-library/references/business_catalog.json"
@@ -56,14 +58,8 @@ _NUM_CAP = re.compile(
     r"(?:每天限|每日限|限量|每天发|限送|限领|最多送|上限)\s*(?:送|领|发)?\s*(\d+)\s*(?:份|名|位|个|单|桌|次)"
 )
 
-_PM_VISITORS = re.compile(
-    r"(?:来了|进店|到店|参与|参加|咨询|加了|领了|来了大概|来了约)\s*(?:大概|约|一共|总共)?\s*(\d+)\s*(?:个人|人|位|桌|组)"
-)
-_PM_ORDERS = re.compile(
-    r"(?:成交|买了|下单|开单|办卡|办了|转正|转化|签单)\s*(?:了)?\s*(?:大概|约|一共|总共)?\s*(\d+)\s*(?:单|张|位|个|份|笔)"
-)
 _PM_SPEND = re.compile(
-    r"(?:花了|花费|投入|总成本|总花费|支出|预算)\s*(?:了)?\s*(?:大概|约|一共|总共)?\s*(\d+(?:\.\d+)?)\s*(?:元|块)"
+    r"(?:花了|花费|投入|总成本|总花费|支出|实际花费)\s*(?:了)?\s*(?:大概|约|一共|总共)?\s*(\d+(?:\.\d+)?)\s*(?:元|块)"
 )
 _PM_GIFTS = re.compile(
     r"(?:送出|送了|发了|领走|核销)\s*(?:了)?\s*(?:大概|约|一共|总共)?\s*(\d+)\s*(?:份|个|张|杯)"
@@ -127,9 +123,18 @@ def select_skill(mode, query, role="store_owner", overrides=None):
     if mode not in ("sales_coach", "playbook") or not text:
         return None
 
+    opportunity = business_actions.intent(text)
+    if opportunity:
+        action, skill_id, preferred_mode = opportunity
+        skill = _effective_skill(skill_id, overrides)
+        if not skill or role not in skill["roles"]:
+            return None
+        return dict(skill, action=action, preferredMode=preferred_mode)
     rejected = _NEGATION_CLAUSE.findall(text)
     best, best_score = None, (0, 0, 0)
     for raw in RAW_SKILLS:
+        if raw["id"] in (business_actions.LEADS, business_actions.FILL, business_todos.SKILL):
+            continue  # These require a specific intent and cannot fall back to a keyword alone.
         if raw.get("status") != "integrated":
             continue
         if mode not in (raw.get("modes") or ()):
@@ -152,6 +157,8 @@ def select_skill(mode, query, role="store_owner", overrides=None):
         score = (len(hits), sum(len(h) for h in hits), specificity)
         if score > best_score:
             best, best_score = skill, score
+    if best and best["id"] == business_actions.REVIEW:
+        return dict(best, action="review", preferredMode="playbook")
     return best
 
 
@@ -278,138 +285,123 @@ def compute_economics(query, profile=None):
     }
 
 
+_STAGES = (
+    ("咨询", "有效咨询|咨询|询盘|加了|领了"),
+    ("预约", "已预约|预约|约到|约了|约好"),
+    ("到店", "到店|进店|到场|到访|面谈|来了|参与|参加"),
+    ("成交", "实际成交|成交|首购|买了|下单|开单|办卡|办了|转正|转化|签单"),
+    ("二购", "二购|复购|再次购买"),
+)
+
+
 def compute_postmortem(query, profile=None, role="store_owner"):
-    """Compute a fact-grounded 5-minute campaign postmortem strictly from merchant-stated numbers."""
-    text = (query or "").strip()
-    m_vis = _PM_VISITORS.search(text)
-    m_ord = _PM_ORDERS.search(text)
-    m_spend = _PM_SPEND.search(text)
-    m_gifts = _PM_GIFTS.search(text)
-    m_gift_u = _NUM_GIFT.search(text)
-    m_rev = _PM_REVENUE.search(text)
+    """Keep denominators separate. A missing step, a zero and a conflicting number differ."""
+    text = query or ""
+    metrics, missing, issues, stages, losses = [], [], [], {}, []
+    for label, pattern in _STAGES:
+        matches = re.findall(
+            rf"(?<![未没不])(?:{pattern})(?:人数|单数|数)?\s*[：:]?\s*(?:了|大概|约|一共|总共|共|是|为)?\s*"
+            r"(\d{1,8})(?![\d.]|\s*[元块%％万千])\s*(个人|人|位|桌|组|单|张|个|份|笔)?",
+            text,
+        )
+        if not matches:
+            continue
+        if len(set(matches)) > 1:
+            issues.append(f"{label}有多组数字，请只报同一批")
+            continue
+        count, unit = matches[0]
+        if unit in ("人", "位", "个人", "个", ""):
+            unit = "人"
+        stages[label] = (int(count), unit)
+        metrics.append(dict(label=label, value=f"{count} {unit}"))
+    amounts = set(_PM_SPEND.findall(text))
+    if len(amounts) > 1:
+        issues.append("有多笔投入，请合并为实际总花费")
+    total = float(amounts.pop()) if len(amounts) == 1 else None
+    gifts, unit = _PM_GIFTS.search(text), _NUM_GIFT.search(text)
+    if not issues and total is None and gifts and unit:
+        total = int(gifts[1]) * float(unit[1])
+    if total is not None:
+        metrics.append(dict(label="活动总花费", value=f"{_fmt_yuan(total)} 元"))
+    elif gifts:
+        metrics.append(dict(label="送出赠品", value=f"{gifts[1]} 份"))
+    if revenue := _PM_REVENUE.search(text):
+        metrics.append(dict(label="活动实收", value=f"{_fmt_yuan(float(revenue[1]))} 元"))
 
-    visitors = int(m_vis.group(1)) if m_vis else None
-    orders = int(m_ord.group(1)) if m_ord else None
-    total_spend = float(m_spend.group(1)) if m_spend else None
-    gift_count = int(m_gifts.group(1)) if m_gifts else None
-    gift_unit = float(m_gift_u.group(1)) if m_gift_u else None
-    revenue = float(m_rev.group(1)) if m_rev else None
-
-    if total_spend is None and gift_count is not None and gift_unit is not None:
-        total_spend = gift_count * gift_unit
-
-    metrics = []
-    if visitors is not None:
-        metrics.append({"label": "到店/咨询", "value": f"{visitors} 人"})
-    if orders is not None:
-        metrics.append({"label": "实际成交", "value": f"{orders} 单"})
-    conv_rate = None
-    if visitors and visitors > 0 and orders is not None and orders <= visitors:
-        conv_rate = round(orders / visitors * 100.0, 1)
-        metrics.append({"label": "成交转化", "value": f"{_fmt_yuan(conv_rate)}%"})
-    if total_spend is not None:
-        metrics.append({"label": "活动总花费", "value": f"{_fmt_yuan(total_spend)} 元"})
-    elif gift_count is not None:
-        metrics.append({"label": "送出赠品", "value": f"{gift_count} 份"})
-    if total_spend is not None and visitors and visitors > 0:
-        metrics.append({"label": "单客触达成本", "value": f"{_fmt_yuan(total_spend / visitors)} 元"})
-    if total_spend is not None and orders and orders > 0:
-        metrics.append({"label": "单单获客成本", "value": f"{_fmt_yuan(total_spend / orders)} 元"})
-    if revenue is not None:
-        metrics.append({"label": "活动实收", "value": f"{_fmt_yuan(revenue)} 元"})
-
-    missing = []
-    if visitors is None:
-        missing.append("到店或咨询人数")
-    if orders is None:
-        missing.append("实际成交单数")
-    if total_spend is None:
-        missing.append("本次总花费（或赠品份数与单价）")
-
-    subj = _subject(profile, role)
-    if visitors is None and orders is None and total_spend is None and revenue is None:
-        return {
-            "verdict": "need_inputs",
-            "verdictLabel": "报 3 个实数，10 秒帮你复盘",
-            "summary": "还没听到这轮活动的实数，我不替您猜效果。直接告诉我「来了几人、成交几单、大概花了多少钱」，马上算清卡在哪一步。",
-            "metrics": metrics,
-            "keepActions": ["把本次最顺手的引流入口先记下来，别凭感觉全盘推翻。"],
-            "adjustActions": ["补报人数、成交单数和花费，先分清是缺流量还是缺转化。"],
-            "missingInputs": missing,
-            "missingInputsText": "、".join(missing),
-            "memorySuggestion": None,
-        }
-
-    if visitors is not None and orders is not None and conv_rate is not None:
-        if orders == 0 or conv_rate < 12.0:
-            verdict, label = "warning", "人来了，但卡在进店转化"
-            summary = (
-                f"本轮来了 {visitors} 人、成交 {orders} 单（转化约 {_fmt_yuan(conv_rate)}%），"
-                "说明引流钩子有吸引力，主要卡在到店承接或体验后过渡不够自然，先别急着加赠品预算。"
-            )
-            keep = ["保留这次能把人吸引进来的主题或小钩子。"]
-            adjust = [
-                "把体验结束后的顺口介绍话术固定下来，明确下一步推荐款。",
-                "先别盲目发更多免费赠品，改成小门槛体验或满额立享。",
-            ]
-            mem_val = f"上次{subj}活动复盘显示引流可行但转化偏弱，下轮优先打磨体验后过渡话术而非加赠品。"
-        elif visitors < 10 and conv_rate >= 20.0:
-            verdict, label = "caution", "转化不错，卡在来人偏少"
-            summary = (
-                f"本轮来了 {visitors} 人就成交 {orders} 单（转化约 {_fmt_yuan(conv_rate)}%），"
-                "说明货和讲解都很扎实，主要缺的是知道这次活动的人数。"
-            )
-            keep = ["保留本次的产品讲解和成交门槛，不要轻易降价。"]
-            adjust = [
-                "下轮提前 3 天在老客微信群和朋友圈预热，扩大触达人数。",
-                "顺手联合周边 1–2 家互补门店或老客转介绍，把进店基数拉大。",
-            ]
-            mem_val = f"上次{subj}活动复盘显示成交转化不错但到店人数偏少，下轮优先提前预热与老客/异业扩流。"
+    detailed = "预约" in stages or "二购" in stages or {"咨询", "到店"} <= stages.keys() or "分段" in text
+    required = ["咨询", "预约", "到店", "成交"] if detailed else ["成交"]
+    missing.extend(k + "人数" for k in required if k not in stages)
+    if not detailed and not ("咨询" in stages or "到店" in stages):
+        missing.insert(0, "咨询或到店人数")
+    if total is None:
+        missing.append("实际总花费")
+    first = next((key for key in ("咨询", "预约", "到店") if key in stages), None)
+    visitors = stages[first][0] if first else None
+    orders = stages.get("成交", (None,))[0]
+    labels = list(stages)
+    rates = []
+    for left, right in zip(labels, labels[1:]):
+        a, au = stages[left]
+        b, bu = stages[right]
+        if au != bu and not (au == "人" and right == "成交" and bu in ("单", "张", "笔", "份")):
+            issues.append(f"{left}与{right}单位不同，请补同口径人数")
+            continue
+        if b > a:
+            issues.append(f"{right}多于{left}，请核对人数、单数和观察期")
+            continue
+        label = f"{left}→{right}"
+        value = f"{_fmt_yuan(round(b / a * 100, 1))}%" if a else "暂无数据"
+        metrics.append(dict(label=label, value=value))
+        if a:
+            rates.append(label + " " + value)
+            losses.append((a - b, left, right))
+    if total is not None and visitors:
+        metrics.append(
+            dict(label=f"每{stages[first][1]}{first}投入", value=f"{_fmt_yuan(total / visitors)} 元")
+        )
+    if total is not None and orders:
+        metrics.append(dict(label="平均成交投入", value=f"{_fmt_yuan(total / orders)} 元"))
+    summary = "，".join(rates) + "。" if rates else "按同一批客户依次报数，分母为零时不计算比例。"
+    if total is not None and orders:
+        summary += f"每笔成交分摊 {_fmt_yuan(total / orders)} 元活动投入。"
+    if "成交" in stages and stages["成交"][1] != "人":
+        summary += "成交按一人一单估算，重复下单请改报去重人数。"
+    summary += "还需核对履约成本、退款与本店往期表现，才能判断是否值得继续。"
+    verdict, label = "need_inputs", "补齐实数再比较"
+    action = "只报同一渠道、同一观察期的数据，暂缺的项目可以跳过。"
+    suggestion = None
+    if issues:
+        verdict, label = "warning", "请核对统计口径"
+        summary = "。".join(issues) + "。" + summary
+    elif losses:
+        check = ""
+        lost, left, right = max(losses, key=lambda loss: loss[0])
+        verdict, label = "caution", "先对照本店同期数据"
+        if lost:
+            check = {
+                "预约": "抽看未预约的咨询，核对是否说清费用和可约时间。",
+                "到店": "核对到场指引、改期和取消记录，再试一次双方同意的提醒。",
+                "成交": "抽看未成交的原话，先查需求、报价范围和下一步是否说清。",
+                "二购": "先了解首次使用体验，再按实际消费周期安排回访。",
+            }[right]
+            action = f"{left}到{right}相差 {lost}，先核实这一步。{check}"
         else:
-            verdict, label = "healthy", "整体跑得动，值得固定复用"
-            summary = (
-                f"本轮来了 {visitors} 人、成交 {orders} 单（转化约 {_fmt_yuan(conv_rate)}%），"
-                "引流和转化都比较稳，可以把这套玩法固定成每月的常规小活动。"
-            )
-            keep = ["保留本次活动节奏、门槛和每天限量规则，作为常备玩法。"]
-            adjust = [
-                "趁活动热乎劲把进店新客都加到门店微信，顺手安排 7 天回访。",
-                "对本次成交老客递上推荐语，把单次活动接上老带新。",
-            ]
-            mem_val = f"上次{subj}活动引流与转化均表现稳健，可保留该活动节奏并同步做加微回访。"
-        if total_spend is not None and orders > 0:
-            summary += f" 折算每成交一单约花 {_fmt_yuan(total_spend / orders)} 元，对照单单毛利即可确认赚了多少。"
-        return {
-            "verdict": verdict,
-            "verdictLabel": label,
-            "summary": summary,
-            "metrics": metrics,
-            "keepActions": keep,
-            "adjustActions": adjust,
-            "missingInputs": missing,
-            "missingInputsText": "、".join(missing),
-            "memorySuggestion": {
-                "name": f"活动复盘经验（{subj}）",
-                "value": mem_val,
-                "kind": "preference",
-            },
-        }
-
-    # Partial real numbers provided
-    summary = "已按您说的实数算出当前可见指标。补上其余一两项数字，就能精准判断下轮该加流量还是改转化。"
-    if total_spend is not None and orders and orders > 0:
-        summary = f"按实数算，本轮单单获客投入约 {_fmt_yuan(total_spend / orders)} 元。补上到店人数，还能一起看转化卡点。"
-    return {
-        "verdict": "caution",
-        "verdictLabel": "已按现有实数初算，补数更准",
-        "summary": summary,
-        "metrics": metrics,
-        "keepActions": ["把本次实际花费与成交数先留档，作为下次做活动的保本参照。"],
-        "adjustActions": ["补齐未报的实数，方便拆清是进店人少还是成交率低。"],
-        "missingInputs": missing,
-        "missingInputsText": "、".join(missing),
-        "memorySuggestion": None,
-    }
+            action = "目前没有观察到人数减少。先核对是否同一批，再与上轮相同渠道比较。"
+        # Preserve the legacy two-count card's presentation states as prompts, not causal conclusions.
+        if not detailed and visitors and orders is not None:
+            if orders / visitors < 0.12:
+                verdict, label = "warning", "优先核实进店转化" if first == "到店" else "优先核实咨询转化"
+            elif visitors < 10:
+                label = "来人偏少，先积累样本" if first == "到店" else "咨询样本少，先观察"
+            else:
+                verdict, label = "healthy", "已算出本轮比例"
+        if visitors and visitors >= 10 and orders is not None and not missing:
+            suggestion = dict(name=f"活动复盘经验（{_subject(profile, role)}）", kind="preference",
+                              value=f"上次活动{left}至{right}的记录可供下次同渠道复核，观察期结束再比较。" + (check if lost else ""))
+    return dict(verdict=verdict, verdictLabel=label, summary=summary, metrics=metrics,
+                keepActions=["保留渠道、时段和活动条件，便于下轮同口径比较。"],
+                adjustActions=[action], missingInputs=missing, missingInputsText="、".join(missing),
+                memorySuggestion=suggestion)
 
 
 def _alliance_partners(profile, role):
@@ -522,7 +514,7 @@ def build_business_diagnosis(query, profile=None, role="store_owner"):
         next_picks = [
             {"label": "按周期唤醒老客", "mode": "sales_coach", "query": "老顾客很久没来了，怎么按消费周期自然唤醒回来复购？"},
             {"label": "暖活老客微信群", "mode": "playbook", "query": "老客微信群发完没人说话，推荐一周活跃和群接龙玩法"},
-            {"label": "做低尴尬老带新", "mode": "playbook", "query": "想让老客带朋友来做老带新，推荐一个自然不尴尬的活动"},
+            {"label": "首购到二购", "mode": "sales_coach", "query": "新客第一次买完，怎么让她来第二次？"},
         ]
     elif re.search(r"不买|成交|签单|转化|问完就走|没下文|嫌贵", text):
         ring_id = "conversion"
@@ -535,24 +527,24 @@ def build_business_diagnosis(query, profile=None, role="store_owner"):
         next_picks = [
             {"label": "学“再想想”3 步跟进", "mode": "sales_coach", "query": "顾客说再想想、回去商量没下文，怎么分节奏跟进不打扰？"},
             {"label": "做 3 分钟模拟对练", "mode": "sales_coach", "query": "帮我出几道难缠顾客模拟题，带新人练对客话术"},
-            {"label": "练体验自然转正价", "mode": "sales_coach", "query": "顾客买完体验团购觉得不错，怎么自然升单转正价或连带加购？"},
+            {"label": "帮顾客选", "mode": "sales_coach", "query": "帮顾客选，两款拿不准，要回去商量"},
         ]
     else:
         ring_id = "traffic"
         ring_label = "优先排查：流量与触达环（含四环自查）"
         summary = (
-            f"觉得生意平淡时，先别急着盲目降价！90% 的小生意卡在「进店/咨询人太少」「问完没跟住」「老客没唤醒」三件事之一。"
+            "先对照本店上周同期，看看是进店或咨询的人少了、问完没买，还是老客没有再来。"
             if not is_solo
-            else f"觉得咨询少、没单子时，先别急着盲目降价！个人顾问通常卡在「新熟人认识太少」「聊完没跟住」「老客户没触发转介绍」三件事之一。"
+            else "先看看最近新咨询、约好下一步和老客主动介绍的数量，哪一项比平时少了？"
         )
         questions = (
             [
-                "本周主动加你微信或向你咨询的人数，有没有超过 5 个？",
+                "本周主动咨询的人数和上周比，变化大吗？",
                 "聊过但没马上定的人里，3 天内有没有自然跟进过第二次？",
             ]
             if is_solo
             else [
-                "这周进店或加微信的新客少，还是人进来了但问完就走不买单？",
+                "这周进店或主动咨询的新客少，还是人进来了但问完就走不买单？",
                 "之前买过的老客，最近一个月有没有主动联系过唤醒复购？",
             ]
         )
@@ -566,7 +558,7 @@ def build_business_diagnosis(query, profile=None, role="store_owner"):
             else [
                 {"label": "做三公里异业互推", "mode": "playbook", "query": "想找周边三公里互补门店做异业联盟互推，怎么谈怎么落地"},
                 {"label": "做下周蓄水生意日历", "mode": "playbook", "query": "结合接下来两周节点，帮我做一份提前蓄水的生意日历"},
-                {"label": "先算账搭赚钱套餐", "mode": "playbook", "query": "不想硬打折，帮我搭一套引流款+利润款+连带款的组合套餐"},
+                {"label": "内容获客", "mode": "playbook", "query": "内容获客，怎么把收藏变成有效咨询？"},
             ]
         )
     return {
@@ -746,6 +738,8 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
     is_solo = role == "solo_advisor"
     sid = skill["id"]
 
+    if skill.get("action") and skill["action"] != "review":
+        return business_actions.card_for(skill["action"], skill["preferredMode"], query, profile, role, subj)
     if sid == "business_offer_economics" and mode == "playbook":
         econ = compute_economics(query, profile)
         if _is_package_query(query):
@@ -1030,16 +1024,10 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
     if sid == "business_campaign_postmortem" and mode == "playbook":
         pm = compute_postmortem(query, profile, role)
         card = {
-            "title": f"{subj}活动 5 分钟实数复盘",
-            "highlight": f"不用接复杂系统，按您说的实数 10 秒算清{subj}活动卡在引流还是转化，下轮只改最值的一处。",
-            "steps": [
-                "记清 3 个实数：本次来了几人、成交几单、总共花了多少钱或送出几份。",
-                "对照下面复盘判断：人少转化高就扩预告，人多成交低就改到店过渡话术。",
-                "把本轮跑通的做法一键存进门店记忆，下轮做活动直接沿用少踩坑。",
-            ],
-            "costEstimate": pm["summary"],
-            "safetyAndCompliance": "复盘只依据本店真实数据测算，不拿虚构基准对比；临时活动价不会自动写入长期档案。",
-            "optionalMaterials": ["复盘改进后话术", "下轮活动海报", "朋友圈复购配文"],
+            "title": f"{subj} · 分段复盘",
+            "highlight": "同一批客户从咨询到二购，按实际发生的环节比较。暂缺的数字留空。",
+            "businessAction": {"kind": "review", "scripts": [], "drafts": [],
+                               "watch": "下轮只改一项，记录到店、实际付款和退款。"},
             "postmortem": pm,
             "evidenceNote": "基于商家实数口述复盘方法生成，未编造转化率或花费。",
         }
@@ -1173,7 +1161,9 @@ def enrich_card(card, skill, mode, query, profile, role, ground_fn=None):
     out["businessSkill"] = {
         "id": skill["id"],
         "name": skill["name"],
-        "badge": skill.get("badge") or skill["name"],
+        "badge": {"decision": "顾客决策", "stop": "停止联系", "second": "首购与二购"}.get(
+            skill.get("action"), skill.get("badge") or skill["name"]),
+        "version": skill["version"],
     }
     sid = skill["id"]
 

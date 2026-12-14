@@ -42,6 +42,13 @@ def initialize():
             cost INTEGER NOT NULL, expires REAL NOT NULL, UNIQUE(tenant,request_key)
         );
         CREATE INDEX IF NOT EXISTS knowledge_running ON knowledge_order(tenant) WHERE status='running';
+        CREATE TABLE IF NOT EXISTS business_todo(
+            id TEXT PRIMARY KEY, tenant TEXT NOT NULL, request_key TEXT NOT NULL, fingerprint TEXT NOT NULL,
+            title TEXT NOT NULL, due TEXT NOT NULL, stage TEXT NOT NULL, contact TEXT NOT NULL,
+            status TEXT NOT NULL, outcome TEXT NOT NULL, revision INTEGER NOT NULL, updated TEXT NOT NULL,
+            UNIQUE(tenant, request_key)
+        );
+        CREATE INDEX IF NOT EXISTS business_todo_due ON business_todo(tenant, status, due);
         CREATE TABLE IF NOT EXISTS agent_consult_request(
             user_seq INTEGER PRIMARY KEY, assistant_seq INTEGER NOT NULL,
             tenant TEXT NOT NULL, conversation TEXT NOT NULL, input TEXT NOT NULL,

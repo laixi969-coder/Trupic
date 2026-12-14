@@ -44,6 +44,7 @@ import AgentTask, { states } from "./AgentTask.jsx";
 import AgentMemory from "./AgentMemory.jsx";
 import {
   ConsultCard,
+  BusinessDesk,
   DailyRecommendations,
   ContentPlanCard,
   KnowledgeCardResult,
@@ -1236,6 +1237,8 @@ export default function MiniProgramPreview({
                       </div>
                     )}
 
+                    {home.businessTodos && <BusinessDesk key={home.workspace} summary={home.businessTodos}
+                      onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
                     <DailyRecommendations
                       recommendations={home.recommendations}
                       busy={!!busy}
@@ -1316,6 +1319,8 @@ export default function MiniProgramPreview({
                   if (m.kind === "consult")
                     return (
                       <ConsultCard
+                        todos={home.businessTodos}
+                        onTodosChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}
                         key={m.seq}
                         card={m.card}
                         busy={!!busy}
