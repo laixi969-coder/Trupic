@@ -1270,8 +1270,8 @@
 }
 
 .bar-logo {
-  width: 250rpx;
-  height: 50rpx;
+  width: 200rpx;
+  height: 40rpx;
 }
 
 .assistant-scroll {
