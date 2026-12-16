@@ -80,6 +80,42 @@ class DailyAssistantV51Tests(TestCase):
         self.assertEqual(second.get("/api/state").json["credits"], other["credits"] - materials[2]["cost"])
         self.assertEqual(second.get(materials[0]["pdfUrl"]).status_code, 404)
 
+    def test_role_home_changes_first_action_and_keeps_local_actions_free(self):
+        before = self.c.get("/api/agent").json
+        self.assertIsNone(before["homeGuide"])
+        credits = self.credits()
+        for role, label, tabs in (
+            ("store_owner", "老板", ["新客到店", "老客复购", "发圈获客"]),
+            ("staff_sales", "店员", ["回顾客", "讲产品", "再跟进"]),
+            ("solo_advisor", "独立创作者", [None] * 3),
+        ):
+            with self.subTest(role=role):
+                saved = post(self.c, "agent/profile/quick", industry="茶叶 / 普洱", businessRole=role).json
+                self.assertEqual(saved["homeGuide"]["role"], label)
+                home = self.c.get("/api/agent").json
+                self.assertEqual(home["homeGuide"], saved["homeGuide"])
+                recs = home["recommendations"]
+                self.assertEqual(recs, saved["recommendations"])
+                self.assertEqual([r.get("tab") for r in recs], tabs)
+                self.assertEqual(len({r["id"] for r in recs}), 3)
+                self.assertTrue(all(r["copyText"] and r["useToken"] for r in recs))
+                if role == "solo_advisor":
+                    for r in recs:
+                        self.assertEqual(r["mode"], "knowledge")
+                        self.assertIn(r["title"], r["posterBrief"])
+                        self.assertIn(r["copyText"], r["videoBrief"])
+                elif role == "staff_sales":
+                    self.assertEqual(recs[0]["copyLabel"], "复制回复")
+                    self.assertEqual(home["scenarios"][0]["id"], "sales")
+                else:
+                    self.assertEqual(recs[0]["copyLabel"], "复制邀约")
+                    self.assertEqual(recs[0]["mode"], "playbook")
+                refreshed = self.c.get("/api/agent?refresh=1").json
+                self.assertEqual([r.get("tab") for r in refreshed["recommendations"]], tabs)
+                self.assertNotEqual(refreshed["recommendations"][0]["id"], recs[0]["id"])
+                self.assertEqual(before["consultQuota"], refreshed["consultQuota"])
+                self.assertEqual(credits, self.credits())
+
     def test_first_visit_skip_is_workspace_scoped_and_switch_preserves_identity(self):
         self.assertTrue(self.c.get("/api/agent").json["needsOnboarding"])
         self.assertFalse(post(self.c, "agent/profile/skip").json["needsOnboarding"])
@@ -96,6 +132,24 @@ class DailyAssistantV51Tests(TestCase):
         post(other, "profile", industry="奶茶 / 果饮", name="测试店")
         self.assertEqual(other.get("/api/agent").json["businessRole"], "staff_sales")
         self.assertFalse(other.get("/api/agent").json["needsOnboarding"])
+
+    def test_home_switch_does_not_reuse_another_industry_product(self):
+        def choose(industry, product="", client=None):
+            return post(client or self.c, "agent/profile/quick", businessRole="store_owner",
+                        industry=industry, product=product).json
+
+        choose("茶叶 / 普洱", "古树熟茶")
+        next_home = choose("社区乐谱修复")
+        self.assertNotIn("古树熟茶", str(next_home["recommendations"]))
+        self.assertIn("社区乐谱修复", next_home["recommendations"][0]["title"])
+        self.assertNotIn("古树熟茶", str(self.c.get("/api/agent").json["scenarios"]))
+        other = studio.app.test_client()
+        other.get("/api/state")
+        self.assertEqual(choose("茶叶 / 普洱", client=other)["product"], "")
+        self.assertEqual(choose("茶叶 / 普洱")["product"], "古树熟茶")
+        self.assertEqual(choose("茶叶 / 普洱")["product"], "古树熟茶")
+        choose("社区乐谱修复")
+        self.assertEqual(choose("茶叶 / 普洱", "新茶")["product"], "新茶")
 
     def test_industry_switch_does_not_wait_for_model_or_apply_a_stale_result(self):
         from server import daily_assistant as da

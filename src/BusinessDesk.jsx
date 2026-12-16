@@ -11,7 +11,7 @@ const line = (item, clock) => {
   return (item.due <= clock ? "已到期 · " : "") + date + " · " + item.status;
 };
 
-export function BusinessDesk({ summary, action, onChange }) {
+export function BusinessDesk({ summary, action, onChange, title = "经营待办" }) {
   const workspace = summary.workspace;
   const [board, setBoard] = useState(null);
   const [open, setOpen] = useState(false);
@@ -105,7 +105,7 @@ export function BusinessDesk({ summary, action, onChange }) {
           }}
         >
           <CalendarCheck size={17} />
-          <b>经营待办</b>
+          <b>{title}</b>
           <span>
             {data.todayCount
               ? "今天 " + data.todayCount + " 件" + (data.dueCount ? " · 到期 " + data.dueCount : "")

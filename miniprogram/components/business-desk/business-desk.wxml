@@ -1,7 +1,7 @@
 <view class="desk" wx:if="{{summary}}">
   <view class="desk-head">
     <button class="heading" bindtap="toggle" disabled="{{saving}}" aria-expanded="{{open}}">
-      <text>经营待办</text><text class="sub">{{summary.todayCount?'今天 '+summary.todayCount+' 件'+(summary.dueCount?' · 到期 '+summary.dueCount:''):''}} {{open?'⌃':'⌄'}}</text>
+      <text>{{heading}}</text><text class="sub">{{summary.todayCount?'今天 '+summary.todayCount+' 件'+(summary.dueCount?' · 到期 '+summary.dueCount:''):''}} {{open?'⌃':'⌄'}}</text>
     </button>
     <button wx:if="{{!open && !draft}}" class="add" bindtap="idea" disabled="{{saving}}">＋ 记一件事</button>
   </view>

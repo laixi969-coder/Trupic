@@ -93,6 +93,10 @@ def initialize():
         CREATE INDEX IF NOT EXISTS agent_context_summary_tenant ON agent_context_summary(tenant);
         CREATE TABLE IF NOT EXISTS agent_option_lease(task TEXT PRIMARY KEY,revision INTEGER NOT NULL,token TEXT NOT NULL,expires REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_preferences(tenant TEXT PRIMARY KEY, weeks INTEGER NOT NULL, last_sent TEXT);
+        CREATE TABLE IF NOT EXISTS agent_industry_product(
+            tenant TEXT NOT NULL, industry TEXT NOT NULL, product TEXT NOT NULL,
+            PRIMARY KEY(tenant, industry)
+        );
         CREATE TABLE IF NOT EXISTS knowledge_asset(
             id TEXT PRIMARY KEY,
             tenant TEXT NOT NULL DEFAULT '',

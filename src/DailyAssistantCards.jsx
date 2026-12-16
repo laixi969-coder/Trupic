@@ -9,6 +9,8 @@ import {
   ArrowLeft,
   Store,
   PenLine,
+  Image as ImageIcon,
+  Video,
   Calendar,
   Camera,
   Check,
@@ -115,11 +117,17 @@ const TWEAK_CHIPS = [
   { kind: "angle", label: "换一个角度", prompt: "换一个完全不同的角度重新给一版" },
 ];
 
-export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen, tip, compact, unlimitedConsults }) {
+export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen, tip, compact, unlimitedConsults,
+  guide, role, onScreenshot, onDraft, children }) {
+  const [selected, setSelected] = useState(0);
   const [copiedId, setCopiedId] = useState("");
-  if (!recommendations?.length) return null;
-  const [lead, ...rest] = recommendations;
-  const copyLabel = lead.mode === "sales_coach" ? "复制回复" : "复制配文";
+  if (!recommendations?.length) return children || null;
+  const creator = guide && role === "solo_advisor";
+  const staff = guide && role === "staff_sales";
+  const lead = recommendations[selected] || recommendations[0];
+  const rest = recommendations.filter(item => item !== lead);
+  const copyLabel = lead.copyLabel || (lead.mode === "sales_coach" ? "复制回复" : "复制配文");
+  const cost = unlimitedConsults ? "" : " · 1 次咨询";
   async function copyLead() {
     try {
       if (!(await copyContent(lead.copyText, { token: lead.useToken }))) throw new Error();
@@ -130,11 +138,59 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
       tip?.("没能复制，请选中上面的文字手动复制");
     }
   }
+  if (guide) {
+    return (
+      <section className={"role-home role-" + role} aria-label={guide.section}>
+        <div className="role-heading">
+          <h1>{guide.heading}</h1>
+          <button type="button" className="da-refresh-btn" disabled={busy} onClick={() => onRefresh(lead.kind)}>
+            <RefreshCw size={14} /> {creator ? "换选题" : "换一批"}
+          </button>
+        </div>
+        {staff && <button type="button" className="role-shot" disabled={busy} onClick={onScreenshot}>
+          <Camera size={19} />传聊天截图，帮我回<span>{!unlimitedConsults && "1 次咨询"}<ChevronRight size={16} /></span>
+        </button>}
+        {!creator && <div className="role-tabs">
+          {recommendations.map((item, index) => (
+            <button type="button" key={item.id} disabled={busy} aria-pressed={item === lead}
+              onClick={() => setSelected(index)}>{item.tab}</button>
+          ))}
+        </div>}
+        <article className="role-lead" aria-live="polite">
+          <div className="role-kicker">{lead.tag}</div>
+          <h2>{lead.title}</h2>
+          {staff && <div className="role-reply">可以这样{lead.mode === "knowledge" ? "讲" : "回"}</div>}
+          <p className="da-rec-preview">{lead.copyText}</p>
+          <div className="role-actions">
+            <button type="button" className="da-rec-copy" disabled={busy} onClick={copyLead}>
+              {copiedId === lead.id ? <Check size={16} /> : <Copy size={16} />}
+              {copiedId === lead.id ? "已复制" : copyLabel}
+            </button>
+            <button type="button" className="da-rec-open" disabled={busy} onClick={() => onOpen(lead)}>
+              {lead.detail}{cost}
+            </button>
+          </div>
+          {creator && <div className="role-formats">
+            <button type="button" disabled={busy} onClick={() => onDraft(lead.posterBrief, "poster")}><ImageIcon size={17}/>做配图</button>
+            <button type="button" disabled={busy} onClick={() => onDraft(lead.videoBrief, "video")}><Video size={18}/>做视频</button>
+          </div>}
+        </article>
+        {creator && <div className="role-topics">
+          <strong>其他选题</strong>
+          {rest.map(item => <button type="button" key={item.id} disabled={busy}
+            onClick={() => setSelected(recommendations.indexOf(item))}>{item.title}<ChevronRight size={16}/></button>)}
+        </div>}
+        {children}
+      </section>
+    );
+  }
   return (
+    <>
+    {children}
     <section className={compact ? "mp-rec-sec" : "da-rec-section"} aria-label="今日推荐">
       <div className="da-rec-head">
         <strong>今日推荐</strong>
-        <button type="button" className="da-refresh-btn" disabled={busy} onClick={onRefresh}>
+        <button type="button" className="da-refresh-btn" disabled={busy} onClick={() => onRefresh(lead.kind)}>
           <RefreshCw size={13} /> 换一批
         </button>
       </div>
@@ -163,6 +219,7 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
         ))}
       </div>}
     </section>
+    </>
   );
 }
 

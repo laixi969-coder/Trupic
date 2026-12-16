@@ -289,7 +289,7 @@ export default function PersonalAgent({
   };
   const { syncHome, editing, setEditing, saveQuickProfile } = useAgentHome({
     live, setHome, tip, refresh, run: perform, offset: refreshOffset,
-    resetScenario: () => { setActiveScenario(""); setRefreshOffset(0); },
+    resetScenario: () => { setActiveScenario(""); setRefreshOffset(0); setCameraMenuOpen(false); setPlusMenuOpen(false); setConsultMode(""); },
   });
   function display(c) {
     current.current = c?.id || null;
@@ -533,15 +533,26 @@ export default function PersonalAgent({
   function sendSignal(signalType, kind = "", meta = {}) {
     api("/agent/signals", "POST", { signalType, kind, meta }).catch(() => {});
   }
-  async function refreshRecommendations() {
+  async function refreshRecommendations(leadKind) {
     const next = refreshOffset + 1;
     setRefreshOffset(next);
-    const leadKind = home.recommendations?.[0]?.kind || "";
     if (leadKind) sendSignal("refresh_skip", leadKind);
     await perform("refresh", async () => {
       await syncHome(next);
     });
   }
+  function prepareCreativeDraft(brief, kind) {
+    if (input.trim() || workRef || options.ownCopy || options.shotClips?.length) return tip?.("请先处理输入框里的草稿或分镜");
+    setActiveScenario("");
+    setConsultMode("");
+    setCameraMenuOpen(false);
+    setPlusMenuOpen(false);
+    change({ kind });
+    setInput(brief);
+    textarea.current?.focus();
+    tip?.("已填入" + (kind === "poster" ? "配图" : "视频") + "需求，编辑后再发送");
+  }
+
   async function runConsult({ mode, query, assetId, previousText, tweakKind }) {
     await perform("send", async () => {
       const body = {
@@ -1148,11 +1159,11 @@ export default function PersonalAgent({
           <div className="da-quick-panel pa-dock-tray">
             <div className="da-quick-head">
               <span>
-                {selectedScenario.id === "sales"
+                {selectedScenario.panelHeading || (selectedScenario.id === "sales"
                   ? "顾客怎么问？"
                   : selectedScenario.id === "playbook"
                     ? "经营问题"
-                    : "顾客常问"}
+                    : "顾客常问")}
               </span>
               <div className="da-quick-head-tools">
                 {selectedScenario.id === "sales" && (
@@ -1384,7 +1395,7 @@ export default function PersonalAgent({
                       : task
                         ? "想改哪里？比如「把19元改为29元」"
                         : showWelcome
-                          ? "说说你的需求…"
+                          ? home.homeGuide?.placeholder || "说说你的需求…"
                           : "继续告诉助理，或说「记住：…」"
               }
               value={input}
@@ -1969,7 +1980,7 @@ export default function PersonalAgent({
                   onSkip={() => home.needsOnboarding ? saveQuickProfile() : setEditing(false)} />
               ) : ready && <>
               <div className="min-hero-head">
-                <AssistantGreeting shopName={data.profile.name} role={home.businessRole} industry={home.industry} />
+                {!home.homeGuide && <AssistantGreeting shopName={data.profile.name} role={home.businessRole} industry={home.industry} />}
                 <div className="da-identity-strip">
                   <button
                     type="button"
@@ -1979,7 +1990,7 @@ export default function PersonalAgent({
                     onClick={() => setEditing(true)}
                   >
                     <span>
-                      {home.industry || "选择行业，推荐更贴合"}
+                      {home.homeGuide && home.homeGuide.role + " · "}{home.industry || "选择行业，推荐更贴合"}
                     </span>
                     {home.industry && <em>切换</em>}
                   </button>
@@ -2015,8 +2026,6 @@ export default function PersonalAgent({
               )}
 
               {!profileOpen && <>
-              {home.businessTodos && <BusinessDesk key={home.workspace} summary={home.businessTodos}
-                onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
               <DailyRecommendations
                 unlimitedConsults={unlimitedConsults}
                 recommendations={home.recommendations}
@@ -2024,7 +2033,15 @@ export default function PersonalAgent({
                 onRefresh={refreshRecommendations}
                 onOpen={runConsult}
                 tip={tip}
-              />
+                key={JSON.stringify([home.businessRole, home.industry])}
+                guide={home.homeGuide}
+                role={home.businessRole}
+                onScreenshot={() => screenshotFile.current?.click()}
+                onDraft={prepareCreativeDraft}
+              >
+                {home.businessTodos && <BusinessDesk title={home.homeGuide?.desk} key={home.workspace} summary={home.businessTodos}
+                  onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
+              </DailyRecommendations>
 
               {home.pending && (
                 <button

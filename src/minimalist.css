@@ -2132,3 +2132,92 @@ html[data-large-text="1"] .assistant-greeting p {
   .da-onboard .da-role-card { padding: 12px; gap: 10px; }
   .da-onboard .da-role-cards { gap: 10px; }
 }
+
+/* The same actions and reading order are used in the phone preview and the workbench. */
+.role-home { width: 100%; min-width: 0; text-align: left; color: var(--ink); }
+.role-heading, .role-shot, .role-shot span, .role-topics button {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+}
+.role-home button { min-height: 44px; }
+.role-heading { margin: 0 2px 12px; }
+.role-heading h1 {
+  margin: 0;
+  font: 700 clamp(22px, 5.9vw, 29px)/1.35 "Songti SC","STSong",serif;
+  letter-spacing: -.02em;
+  color: var(--ink);
+}
+.mp-phone .role-heading h1 { font-size: 23px; }
+.role-heading .da-refresh-btn { flex-shrink: 0; padding: 0 2px 0 6px; font-size: 13px; }
+.role-tabs, .role-formats, .role-actions { display: flex; align-items: center; }
+.role-tabs { gap: 24px; border-bottom: 1px solid var(--line); margin: 0 2px 16px; }
+.role-tabs button {
+  position: relative; font-size: 15px; padding: 0 1px; color: var(--muted);
+}
+.role-tabs [aria-pressed=true] { font-weight: 650; color: var(--ink); }
+.role-tabs [aria-pressed=true]::after {
+  content: ""; position: absolute; bottom: -1px; height: 3px; background: var(--accent);
+  left: 0; right: 0; border-radius: 4px;
+}
+.role-lead { background: #fff7ed; padding: 20px; border-radius: 16px; overflow-wrap: anywhere; }
+.role-kicker, .role-reply, .role-topics strong { font-size: 13px; color: var(--accent-ink); font-weight: 600; }
+.role-lead h2 { margin: 9px 0; font-size: 20px; line-height: 1.45; text-wrap: pretty; }
+.role-lead .da-rec-preview { margin: 0 0 18px; max-height: none; font-size: 16px; line-height: 1.75; color: var(--ink-secondary); }
+.role-actions { gap: 9px; flex-wrap: wrap; }
+.role-actions button, .role-formats button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 14px; font-weight: 560; padding: 0 10px; border-radius: 9px;
+}
+.role-actions .da-rec-copy { flex: 1; background: var(--accent-ink); color: white; white-space: nowrap; }
+.role-actions .da-rec-copy:hover { background: #a53710; }
+.role-actions .da-rec-open { flex: 1.2; background: white; border: 1px solid var(--line-strong); white-space: nowrap; }
+.role-home .biz-desk { margin: 18px 0 4px; }
+.role-shot {
+  width: 100%; background: var(--accent-soft); border-radius: 12px; color: var(--accent-ink);
+  font-size: 15px; font-weight: 560; padding: 15px 14px; gap: 9px; margin: 4px 0 12px;
+}
+.role-shot span { margin-left: auto; font-weight: 450; font-size: 13px; }
+.role-staff_sales .role-lead { background: transparent; padding: 0 2px; }
+.role-staff_sales .role-kicker { color: var(--muted); }
+.role-staff_sales h2 {
+  background: #f3f2ef; font-size: 17px; font-weight: 550; width: fit-content;
+  padding: 12px 16px; border-radius: 2px 16px 16px; margin: 6px 0 18px;
+}
+.role-staff_sales .da-rec-preview { font-size: 17px; margin-top: 6px; color: var(--ink); }
+.role-solo_advisor .role-lead { background: #fff; border: 1px solid var(--line-strong); padding: 16px 18px 4px; }
+.role-solo_advisor h2 { font: 700 22px/1.35 "Songti SC","STSong",serif; }
+.role-formats { margin-top: 10px; border-top: 1px solid var(--line); }
+.role-formats button { flex: 1; color: var(--ink); }
+.role-formats button:hover, .role-topics button:hover, .role-actions .da-rec-open:hover { color: var(--accent-ink); }
+.role-topics { margin: 14px 3px 6px; }
+.role-solo_advisor .biz-desk { margin-top: 12px; }
+.role-topics strong { color: var(--muted); }
+.role-topics button {
+  width: 100%; padding: 8px 0; font-size: 15px; line-height: 1.55; text-align: left;
+  border-bottom: 1px solid var(--line); overflow-wrap: anywhere;
+}
+.role-topics svg { flex-shrink: 0; color: var(--muted); }
+:is(html[data-large-text="1"], .mp-large-text) .role-home :is(.da-rec-preview, .role-tabs button, .role-topics button) { font-size: 18px; }
+:is(html[data-large-text="1"], .mp-large-text) .role-home :is(.role-formats button, .role-actions button) { font-size: 16px; }
+@media (max-width: 370px) {
+  .role-lead { padding: 14px; }
+  .role-heading h1, .mp-phone .role-heading h1 { font-size: 20px; }
+  .role-tabs { gap: 16px; }
+  .role-actions button { padding: 0 7px; }
+}
+@media (max-height: 750px) {
+  .role-heading { margin-bottom: 3px; }
+  .role-tabs { margin-bottom: 10px; }
+  .role-shot { padding-block: 10px; margin-bottom: 5px; }
+  .role-lead .da-rec-preview { margin-bottom: 12px; line-height: 1.6; }
+}
+
+@media (max-height: 650px) and (max-width: 420px) {
+  .role-heading { margin-bottom: 0; }
+  .role-tabs { margin-bottom: 6px; }
+  .role-home .role-kicker, .role-home .role-reply { display: none; }
+  .role-lead { padding: 10px 12px; }
+  .role-lead h2 { margin: 0 0 5px; font-size: 18px; }
+  .role-lead .da-rec-preview { margin: 0 0 9px; font-size: 15px; line-height: 1.5; }
+  .role-staff_sales .role-lead h2 { font-size: 15px; padding: 7px 10px; }
+  .role-shot { margin: 0; }
+}

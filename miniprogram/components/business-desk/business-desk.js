@@ -13,6 +13,7 @@ function rows(board, all) {
 }
 Component({
   properties: {
+    heading: { type: String, value: "经营待办" },
     summary: { type: Object, value: null },
     action: { type: Object, value: null },
   },

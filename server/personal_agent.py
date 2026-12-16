@@ -30,6 +30,7 @@ from . import (
     material_formats,
     pricing,
     print_material,
+    role_home,
     skill_library,
     visual_review,
     wallet,
@@ -663,7 +664,7 @@ def register(app, services):
             industry = (profile.get("industry") or "").strip()
             product = (profile.get("product") or "").strip()
             recommendations = daily_assistant.build_recommendations(
-                c, services, t, profile, offset=refresh_offset, limit=3
+                c, services, t, profile, offset=refresh_offset, for_home=True
             )
             quota = daily_assistant.consult_quota(c, t)
             overrides = skill_library.effective_versions(c, t)
@@ -698,6 +699,7 @@ def register(app, services):
                 candidateCount=cand_count,
                 shopName=profile.get("name") or "",
                 businessRole=role,
+                homeGuide=role_home.guide(profile),
                 industry=industry,
                 product=product,
                 needsOnboarding=bool(merchant["onboarding_pending"] and not industry and not pending and not convs
@@ -741,8 +743,19 @@ def register(app, services):
                     c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
                 )
                 previous_role = profile.get("businessRole")
-                if industry != profile.get("industry"):
+                previous_industry = profile.get("industry")
+                if industry != previous_industry:
                     profile["industryTags"] = [industry]
+                    if previous_industry:
+                        # Keep the active product in the profile and restore it on a return visit.
+                        c.execute("DELETE FROM agent_industry_product WHERE tenant=? AND industry=?", (t, previous_industry))
+                        if profile.get("product"):
+                            c.execute("INSERT INTO agent_industry_product(tenant,industry,product) VALUES(?,?,?)",
+                                      (t, previous_industry, profile["product"]))
+                        saved = c.execute("SELECT product FROM agent_industry_product WHERE tenant=? AND industry=?",
+                                          (t, industry)).fetchone()
+                        profile["product"] = saved["product"] if saved else ""
+                        c.execute("DELETE FROM agent_industry_product WHERE tenant=? AND industry=?", (t, industry))
                 profile["industry"] = industry
                 profile["businessRole"] = role or daily_assistant.infer_role({"industry": industry, "businessRole": previous_role})
                 if product:
@@ -753,11 +766,12 @@ def register(app, services):
                 invalidate_summaries(c, t)
             with db() as c:
                 assets = daily_assistant.query_assets(c, t, industry, role=profile["businessRole"])
-                recommendations = daily_assistant.build_recommendations(c, services, t, profile, offset=0, limit=3)
+                recommendations = daily_assistant.build_recommendations(c, services, t, profile, for_home=True)
                 quota = daily_assistant.consult_quota(c, t)
                 response = jsonify(
                     profile=profile,
                     businessRole=profile["businessRole"],
+                    homeGuide=role_home.guide(profile),
                     industry=profile["industry"],
                     product=profile.get("product", ""),
                     needsOnboarding=False,

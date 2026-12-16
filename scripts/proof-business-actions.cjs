@@ -210,6 +210,42 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
     const updated = await page.evaluate(async () => (await (await fetch("/api/agent")).json()));
     assert.equal(updated.businessRole, "solo_advisor");
     assert.equal(updated.industry, "奶茶 / 果饮");
+    for (const mp of [true, false]) {
+      await page.setViewport({ width: mp ? 390 : 1300, height: 844 });
+      if (!mp) await page.goto(origin + "/");
+      await page.waitForSelector(".role-solo_advisor .role-topics button");
+      const title = await page.$eval(".role-topics button", el => el.textContent);
+      await click(title, ".role-topics button");
+      assert.equal(await page.$eval(".role-lead h2", el => el.textContent), title);
+      const composer = mp ? ".mp-bottom-dock input[type=text]" : ".pa-bottom-dock textarea";
+      await click(mp ? "做视频" : "做配图", ".role-formats button");
+      const draft = await page.$eval(composer, el => el.value);
+      assert.ok(draft.includes(title) && draft.includes(mp ? "短视频" : "海报"));
+      await click(mp ? "做配图" : "做视频", ".role-formats button");
+      assert.equal(await page.$eval(composer, el => el.value), draft);
+    }
+    await page.evaluate(async () => {
+      const res = await fetch("/api/agent/profile/quick", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ industry: "茶叶 / 普洱", businessRole: "staff_sales" }),
+      });
+      if (!res.ok) throw Error(res.statusText);
+    });
+    for (const mp of [false, true]) {
+      await page.setViewport({ width: mp ? 320 : 1300, height: mp ? 568 : 844 });
+      await page.goto(origin + (mp ? "/#mp" : "/"));
+      await page.reload();
+      await page.waitForSelector(".role-staff_sales .role-shot");
+      assert.equal(await page.$(".role-formats"), null);
+      const [chooser] = await Promise.all([page.waitForFileChooser(), click("传聊天截图", ".role-shot")]);
+      await chooser.cancel();
+      await click("讲产品", ".role-tabs button");
+      await click("复制讲解", ".role-actions button");
+      await page.waitForFunction(() => document.querySelector(".da-rec-copy")?.textContent === "已复制");
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
+        await page.$eval(".role-lead p", el => el.textContent));
+      assert.ok(await page.$eval(".role-home", el => el.scrollWidth <= el.clientWidth));
+    }
     await page.goto(origin + "/");
     assert.equal(await used(), 0);
     await page.evaluate(async () => {
@@ -224,6 +260,12 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
       await page.setViewport({ width: mp ? 390 : 1300, height: 844 });
       if (mp) await page.goto(origin + "/#mp");
       await page.reload();
+      await page.waitForSelector(".role-store_owner");
+      await click("老客复购", ".role-tabs button");
+      await page.waitForSelector(".role-tabs [aria-pressed=true]");
+      assert.equal(await page.$eval(".da-rec-copy", el => el.textContent), "复制回访");
+      await click("新客到店", ".role-tabs button");
+      assert.equal(await page.$eval(".da-rec-copy", el => el.textContent), "复制邀约");
       if (!mp) {
         await click("经营待办", ".biz-heading");
         await click("新增待办", ".biz-tools button");

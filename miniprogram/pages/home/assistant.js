@@ -5,6 +5,7 @@ const style = require("../../lib/style-reference");
 
 const emptyDraft = {
   homeText: "",
+  homeDraftFocus: false,
   homeHasText: false,
   homePhoto: "",
   homeAsset: null,
@@ -30,6 +31,14 @@ const pendingLabels = {
   waiting_script: ["待核对脚本", "查看脚本"],
   quoted: ["等待确认", "查看确认"],
 };
+
+function homeCards(recs, index = 0) {
+  const homeLeadRec = recs[index] || recs[0] || null;
+  return {
+    homeRecommendations: recs, homeLeadRec,
+    homeRestRecs: recs.filter(item => item !== homeLeadRec),
+  };
+}
 
 function greetingText(shopName, role, industry) {
   const hour = new Date().getHours();
@@ -129,11 +138,10 @@ module.exports = {
     homeIndustryPresets: [],
     ...industryList([]),
     homeBusinessRoles: [],
-    homeRecommendations: [],
+    homeGuide: null,
+    ...homeCards([]),
     homeWeekStrip: [],
     homeUpcomingNode: null,
-    homeLeadRec: null,
-    homeRestRecs: [],
     homeScenarios: [],
     homeActiveScenario: "",
     homeActivePicks: [],
@@ -169,7 +177,7 @@ module.exports = {
       this.setData({ ...emptyDraft, ...industryList([]), homeShowProfile: false, homeNeedsOnboarding: false,
         homeGreeting: greetingText(), homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
         homeSavingProfile: false, homeRecognizingPhoto: false, homeDraftRole: "", homeDraftRoleLabel: "",
-        homeIndustry: "", homeDraftIndustry: "", homeLeadRec: null, homeRestRecs: [], homeScenarios: [],
+        homeIndustry: "", homeDraftIndustry: "", homeGuide: null, ...homeCards([]), homeScenarios: [],
         businessTodos:null, homePending: null, homePendingState: "loading", legacyMoment: false });
     },
     startHomeVoiceController() {
@@ -283,11 +291,10 @@ module.exports = {
           homeIndustryPresets: presets,
           ...industryList(presets, this.data.homeIndustryCategory, this.data.homeIndustrySearch),
           homeBusinessRoles: result.businessRoles || [],
-          homeRecommendations: recs,
+          homeGuide: result.homeGuide || null, homeRefreshOffset: 0,
+          ...homeCards(recs),
           homeWeekStrip: result.weekStrip || [],
           homeUpcomingNode: null,
-          homeLeadRec: recs[0] || null,
-          homeRestRecs: recs.slice(1),
           homeScenarios: result.scenarios || [],
           homeConsultQuota: result.consultQuota || null,
           homeConversations: convs,
@@ -462,11 +469,10 @@ module.exports = {
           homeNeedsOnboarding: false, homeRefreshOffset: 0, homePendingState: "ready",
           homeShowProfile: false,
           homePhotoRecHint: "",
-          homeRecommendations: recs,
+          homeGuide: res.homeGuide || null,
+          ...homeCards(recs),
           homeWeekStrip: res.weekStrip || this.data.homeWeekStrip,
           homeUpcomingNode: (res.weekStrip || this.data.homeWeekStrip || []).slice(0, 5).find((d) => d.badge && d.badge !== "周末") || null,
-          homeLeadRec: recs[0] || null,
-          homeRestRecs: recs.slice(1),
           homeScenarios: res.scenarios || this.data.homeScenarios,
           homeConsultQuota: res.consultQuota || this.data.homeConsultQuota,
           homeActiveScenario: "",
@@ -488,19 +494,40 @@ module.exports = {
       try {
         const result = await api.request("agent?refresh=" + next);
         if (revision !== this.homeSummaryVersion || result.workspace !== owner || owner !== this.workspace) return;
+        if (result.industry !== this.data.homeIndustry || result.businessRole !== this.data.homeRole) return this.loadHomePending();
         const recs = result.recommendations || [];
+        const tab = this.data.homeLeadRec?.tab;
+        const selected = tab ? recs.findIndex(item => item.tab === tab) : 0;
         this.setData({
           homeRefreshOffset: next,
-          homeRecommendations: recs,
+          ...homeCards(recs, selected),
           homeWeekStrip: result.weekStrip || [],
           homeUpcomingNode: (result.weekStrip || []).slice(0, 5).find((d) => d.badge && d.badge !== "周末") || null,
-          homeLeadRec: recs[0] || null,
-          homeRestRecs: recs.slice(1),
           homeConsultQuota: result.consultQuota || this.data.homeConsultQuota,
         });
       } catch (_) {
         if (revision === this.homeSummaryVersion) this.setData({ homeError: "暂时没换出来，请再点一次。" });
       }
+    },
+    homeSelectRec(e) {
+      const recs = this.data.homeRecommendations;
+      const index = recs.findIndex(item => item.id === e.currentTarget.dataset.id);
+      if (index >= 0) this.setData(homeCards(recs, index));
+    },
+    homeDraftBlur() {
+      this.setData({ homeDraftFocus: false });
+    },
+    homePrepareDraft(e) {
+      const lead = this.data.homeLeadRec;
+      const poster = e.currentTarget.dataset.kind === "poster";
+      const brief = poster ? lead?.posterBrief : lead?.videoBrief;
+      if (!brief || !this.homeIsReady() || this.data.homeVoiceState !== "idle") return;
+      if (this.data.homeText.trim()) return wx.showToast({ title: "请先处理已有草稿", icon: "none" });
+      this.setData({
+        homeText: brief, homeHasText: true, homeError: "", homeDraftFocus: true,
+        homeCameraMenu: false, homePlusMenu: false, homeActiveScenario: "", homeActivePicks: [],
+      });
+      wx.showToast({ title: poster ? "已填入配图需求，编辑后再发送" : "已填入视频需求，编辑后再发送", icon: "none" });
     },
     homeCopyRec(e) {
       const text = e.currentTarget.dataset.text;
@@ -557,6 +584,7 @@ module.exports = {
         homeCameraMenu: false,
         homePlusMenu: false,
         homeActiveScenario: next,
+        homePanelHeading: sc.panelHeading || "",
         homeActivePicks: next ? sc.picks || [] : [],
         homePickGroups: sc.pickGroups || [],
         homeMorePicks:false,

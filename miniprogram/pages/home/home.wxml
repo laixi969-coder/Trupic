@@ -126,43 +126,78 @@
         </view>
       </view>
       <block wx:elif="{{homePendingState!=='loading'}}">
-      <view class="home-greeting">
+      <view wx:if="{{!homeGuide}}" class="home-greeting">
         <view class="home-greeting-title">{{homeGreeting}}</view>
         <view class="home-greeting-sub">我是小行家，懂生意的随身助理。</view>
       </view>
       <view class="home-subbar">
         <button class="identity-pill home-id-chip" bindtap="homeToggleProfile" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
-          <text class="identity-text">{{homeIndustry || '选择行业，推荐更贴合'}}</text>
+          <text class="identity-text">{{homeGuide ? homeGuide.role + ' · ' : ''}}{{homeIndustry || '选择行业，推荐更贴合'}}</text>
           <text wx:if="{{homeIndustry}}" class="identity-edit">换</text>
         </button>
         <text wx:if="{{homeConsultQuota}}" class="quota-pill">{{homeConsultQuota.unlimited ? '每日咨询不限量' : '咨询剩余 ' + homeConsultQuota.remaining + ' 次'}}</text>
       </view>
 
-      <business-desk wx:if="{{businessTodos}}" summary="{{businessTodos}}" bind:changed="updateBusinessTodos"/>
-      <view wx:if="{{homeLeadRec}}" class="rec-section">
-        <view class="rec-head">
-          <view class="rec-heading">今日推荐</view>
-          <button class="rec-refresh" bindtap="homeRefreshRecs" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">换一批</button>
-        </view>
-        <view class="rec-lead-card">
-          <view class="rec-top">
-            <text class="rec-tag">{{homeLeadRec.tag}}</text>
+      <block wx:if="{{homeGuide}}">
+        <view wx:if="{{homeLeadRec}}" class="role-home role-{{homeRole}}">
+          <view class="role-heading">
+            <text>{{homeGuide.heading}}</text>
+            <button class="rec-refresh" bindtap="homeRefreshRecs" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{homeRole==='solo_advisor'?'换选题':'换一批'}}</button>
           </view>
-          <view class="rec-lead-title">{{homeLeadRec.title}}</view>
-          <text wx:if="{{homeLeadRec.copyText || homeLeadRec.preview}}" selectable class="rec-preview">{{homeLeadRec.copyText || homeLeadRec.preview}}</text>
-          <view class="rec-lead-actions">
-            <button wx:if="{{homeLeadRec.copyText}}" class="rec-btn-primary" data-text="{{homeLeadRec.copyText}}" bindtap="homeCopyRec" disabled="{{homeNavigating}}">{{homeLeadRec.mode==='sales_coach'?'复制回复':'复制配文'}}</button>
-            <button class="{{homeLeadRec.copyText?'rec-btn-ghost':'rec-btn-primary'}}" data-item="{{homeLeadRec}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{homeLeadRec.mode==='playbook'?'查看做法':'查看详情'}}{{homeConsultQuota.unlimited?'':' · 1 次咨询'}}</button>
-          </view>
-        </view>
-        <view wx:if="{{homeRestRecs.length}}" class="rec-sub-list">
-          <button wx:for="{{homeRestRecs}}" wx:key="id" class="rec-sub-card" data-item="{{item}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
-            <text class="rec-tag">{{item.tag}}</text>
-            <text class="rec-sub-title">{{item.title}}</text>
-            <text class="rec-sub-arrow">{{homeConsultQuota.unlimited?'':'1 次咨询 '}}›</text>
+          <button wx:if="{{homeRole==='staff_sales'}}" class="role-shot" bindtap="homeScreenshotReply" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
+            <image src="/images/assistant-camera.png" aria-hidden="true"/>传聊天截图，帮我回<text>{{homeConsultQuota.unlimited?'':'1 次咨询 '}}›</text>
           </button>
+          <view wx:if="{{homeRole!=='solo_advisor'}}" class="role-tabs">
+            <button wx:for="{{homeRecommendations}}" wx:key="id" class="{{item.id===homeLeadRec.id?'active':''}}" data-id="{{item.id}}" bindtap="homeSelectRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{item.tab}}</button>
+          </view>
+          <view class="role-lead">
+            <view class="role-kicker">{{homeLeadRec.tag}}</view>
+            <view class="role-title">{{homeLeadRec.title}}</view>
+            <view wx:if="{{homeRole==='staff_sales'}}" class="role-reply">可以这样{{homeLeadRec.mode==='knowledge'?'讲':'回'}}</view>
+            <text class="role-copy" user-select>{{homeLeadRec.copyText}}</text>
+            <view class="role-actions">
+              <button class="rec-btn-primary" data-text="{{homeLeadRec.copyText}}" bindtap="homeCopyRec" disabled="{{homeNavigating}}">{{homeLeadRec.copyLabel}}</button>
+              <button class="rec-btn-ghost" data-item="{{homeLeadRec}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{homeLeadRec.detail}}{{homeConsultQuota.unlimited?'':' · 1 次咨询'}}</button>
+            </view>
+            <view wx:if="{{homeRole==='solo_advisor'}}" class="role-formats">
+              <button data-kind="poster" bindtap="homePrepareDraft" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">做配图</button>
+              <button data-kind="video" bindtap="homePrepareDraft" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">做视频</button>
+            </view>
+          </view>
+          <view wx:if="{{homeRole==='solo_advisor'}}" class="role-topics">
+            <view>其他选题</view>
+            <button wx:for="{{homeRestRecs}}" wx:key="id" data-id="{{item.id}}" bindtap="homeSelectRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}"><text>{{item.title}}</text> ›</button>
+          </view>
         </view>
-      </view>
+        <business-desk wx:if="{{businessTodos}}" heading="{{homeGuide.desk}}" summary="{{businessTodos}}" bind:changed="updateBusinessTodos"/>
+      </block>
+      <block wx:else>
+        <business-desk wx:if="{{businessTodos}}" summary="{{businessTodos}}" bind:changed="updateBusinessTodos"/>
+        <view wx:if="{{homeLeadRec}}" class="rec-section">
+          <view class="rec-head">
+            <view class="rec-heading">今日推荐</view>
+            <button class="rec-refresh" bindtap="homeRefreshRecs" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">换一批</button>
+          </view>
+          <view class="rec-lead-card">
+            <view class="rec-top">
+              <text class="rec-tag">{{homeLeadRec.tag}}</text>
+            </view>
+            <view class="rec-lead-title">{{homeLeadRec.title}}</view>
+            <text wx:if="{{homeLeadRec.copyText || homeLeadRec.preview}}" selectable class="rec-preview">{{homeLeadRec.copyText || homeLeadRec.preview}}</text>
+            <view class="rec-lead-actions">
+              <button wx:if="{{homeLeadRec.copyText}}" class="rec-btn-primary" data-text="{{homeLeadRec.copyText}}" bindtap="homeCopyRec" disabled="{{homeNavigating}}">{{homeLeadRec.mode==='sales_coach'?'复制回复':'复制配文'}}</button>
+              <button class="{{homeLeadRec.copyText?'rec-btn-ghost':'rec-btn-primary'}}" data-item="{{homeLeadRec}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{homeLeadRec.mode==='playbook'?'查看做法':'查看详情'}}{{homeConsultQuota.unlimited?'':' · 1 次咨询'}}</button>
+            </view>
+          </view>
+          <view wx:if="{{homeRestRecs.length}}" class="rec-sub-list">
+            <button wx:for="{{homeRestRecs}}" wx:key="id" class="rec-sub-card" data-item="{{item}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
+              <text class="rec-tag">{{item.tag}}</text>
+              <text class="rec-sub-title">{{item.title}}</text>
+              <text class="rec-sub-arrow">{{homeConsultQuota.unlimited?'':'1 次咨询 '}}›</text>
+            </button>
+          </view>
+        </view>
+      </block>
 
       <view wx:if="{{homePendingState==='ready' && homePending}}" class="home-tasks">
         <view class="task-heading">接着做</view>
@@ -232,7 +267,7 @@
     </view>
     <view wx:elif="{{!homeCameraMenu && !homePlusMenu && homeActivePicks.length}}" class="quick-panel dock-tray">
       <view class="quick-head-row">
-        <text class="quick-head">{{homeActiveScenario==='sales'?'顾客怎么问？':homeActiveScenario==='playbook'?'经营问题':'顾客常问'}}</text>
+        <text class="quick-head">{{homePanelHeading || (homeActiveScenario==='sales'?'顾客怎么问？':homeActiveScenario==='playbook'?'经营问题':'顾客常问')}}</text>
         <button class="tray-close-btn" bindtap="homeCloseDockMenus">×</button>
       </view>
       <scroll-view scroll-y class="dock-tray-scroll">
@@ -270,7 +305,7 @@
       <button class="pill-ico-btn {{homeCameraMenu?'active':''}}" bindtap="homeToggleCameraMenu" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}" aria-label="发图或传顾客截图">
         <image src="/images/assistant-camera.png" aria-hidden="true"/>
       </button>
-      <input class="pill-input" aria-label="推广需求" value="{{homeText}}" maxlength="1200" bindinput="homeInput" bindconfirm="sendHome" confirm-type="send" disabled="{{homeNavigating}}" placeholder="{{homePhoto?'想用这张图做什么？':'说说你的需求…'}}" placeholder-class="assistant-placeholder"/>
+      <input class="pill-input" aria-label="推广需求" value="{{homeText}}" focus="{{homeDraftFocus}}" bindblur="homeDraftBlur" maxlength="1200" bindinput="homeInput" bindconfirm="sendHome" confirm-type="send" disabled="{{homeNavigating}}" placeholder="{{homePhoto?'想用这张图做什么？':(homeGuide.placeholder || '说说你的需求…')}}" placeholder-class="assistant-placeholder"/>
       <button class="pill-ico-btn {{homeVoiceState==='listening'?'is-listening':''}}" bindtap="toggleHomeVoice" bindlongpress="holdHomeVoiceStart" bindtouchend="holdHomeVoiceEnd" disabled="{{homeNavigating || homeVoiceState==='authorizing' || homeVoiceState==='transcribing'}}" aria-label="语音输入">
         <image src="/images/assistant-mic.png" aria-hidden="true"/>
       </button>

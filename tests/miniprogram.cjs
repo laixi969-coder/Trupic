@@ -820,6 +820,36 @@ test(
     assert.equal(assistantHome.data.homeRole, "solo_advisor");
     assert.match(assistantHome.data.homeGreeting, /今天想和客户分享什么？$/);
     assert.equal((await api.request("agent")).industry, "社区乐谱修复");
+    assert.equal(assistantHome.data.homeGuide.role, "独立创作者");
+    const idea = assistantHome.data.homeRestRecs[0];
+    assistantHome.homeSelectRec(click({id: idea.id}));
+    assert.equal(assistantHome.data.homeLeadRec.title, idea.title);
+    assistantHome.homePrepareDraft(click({kind: "video"}));
+    assert.ok(assistantHome.data.homeText.includes(idea.title));
+    assert.match(assistantHome.data.homeText, /短视频/);
+    assistantHome.homePrepareDraft(click({kind: "poster"}));
+    assert.equal(assistantHome.data.homeText, idea.videoBrief);
+    assistantHome.homeInput(input(""));
+    assistantHome.homePrepareDraft(click({kind: "poster"}));
+    assert.equal(assistantHome.data.homeText, idea.posterBrief);
+    assistantHome.homeInput(input(""));
+    for (const [id, tab, copyLabel] of [["staff_sales", "再跟进", "复制回复"], ["store_owner", "老客复购", "复制回访"]]) {
+      assistantHome.homeToggleProfile();
+      assistantHome.homeBackOnboardStep();
+      assistantHome.homePickRole(click({id}));
+      await assistantHome.homePickIndustry(click({label:"茶叶 / 普洱"}));
+      assert.equal(assistantHome.data.homeRole, id);
+      assert.equal(assistantHome.data.homeLeadRec.id, assistantHome.data.homeRecommendations[0].id);
+      const rec = assistantHome.data.homeRecommendations.find(item => item.tab === tab);
+      assistantHome.homeSelectRec(click({id: rec.id}));
+      assert.equal(assistantHome.data.homeLeadRec.copyLabel, copyLabel);
+      await assistantHome.homeCopyRec(click({text: rec.copyText}));
+      assert.equal(clipboard, rec.copyText);
+      await assistantHome.homeRefreshRecs();
+      assert.equal(assistantHome.data.homeLeadRec.tab, tab);
+      assert.notEqual(assistantHome.data.homeLeadRec.id, rec.id);
+    }
+    assert.deepEqual((await api.request("agent")).consultQuota, initialQuota);
     const autoProfile = await api.request("agent/profile/quick", "POST", {industry: "汽车维修 / 保养", businessRole: "store_owner"});
     const science = autoProfile.scenarios.find(s => s.id === "knowledge");
     const tire = science.picks.find(p => p.assetId === "topic-auto_repair-pressure");

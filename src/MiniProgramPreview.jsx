@@ -271,7 +271,7 @@ export default function MiniProgramPreview({
 
   const { syncHome, editing, setEditing, saveQuickProfile } = useAgentHome({
     live, setHome, tip, refresh, run,
-    resetScenario: () => { setActiveScenario(""); setRefreshOffset(0); },
+    resetScenario: () => { setActiveScenario(""); setRefreshOffset(0); setCameraMenuOpen(false); setPlusMenuOpen(false); },
   });
 
   useEffect(() => {
@@ -390,14 +390,23 @@ export default function MiniProgramPreview({
     api("/agent/signals", "POST", { signalType, kind, meta }).catch(() => {});
   }
 
-  async function refreshRecs() {
+  async function refreshRecs(leadKind) {
     const next = refreshOffset + 1;
     setRefreshOffset(next);
-    const leadKind = home.recommendations?.[0]?.kind || "";
     if (leadKind) sendSignal("refresh_skip", leadKind);
     await run("refresh", async () => {
       await syncHome(next);
     });
+  }
+
+  function prepareCreativeDraft(brief, kind) {
+    if (text.trim() || recipeDraft || shotClips.length) return tip?.("请先处理输入框里的草稿或分镜");
+    setActiveScenario("");
+    setCameraMenuOpen(false);
+    setPlusMenuOpen(false);
+    setText(brief);
+    composerRef.current?.focus();
+    tip?.("已填入" + (kind === "poster" ? "配图" : "视频") + "需求，编辑后再发送");
   }
 
   async function runConsult({ mode, query, assetId, previousText, tweakKind }) {
@@ -1380,7 +1389,7 @@ export default function MiniProgramPreview({
                         onRecognizePhoto={recognizeOnboardingPhoto}
                         onSkip={() => home.needsOnboarding ? saveQuickProfile() : setEditing(false)} />
                     ) : home.workspace && <>
-                    <AssistantGreeting shopName={data.profile.name} role={home.businessRole} industry={home.industry} />
+                    {!home.homeGuide && <AssistantGreeting shopName={data.profile.name} role={home.businessRole} industry={home.industry} />}
                     <div className="mp-home-subbar">
                       <button
                         type="button"
@@ -1388,7 +1397,7 @@ export default function MiniProgramPreview({
                         aria-expanded={profileOpen}
                         onClick={() => setEditing(true)}
                       >
-                        <span>{home.industry || "选择行业，推荐更贴合"}</span>
+                        <span>{home.homeGuide && home.homeGuide.role + " · "}{home.industry || "选择行业，推荐更贴合"}</span>
                         {home.industry && <em>换</em>}
                       </button>
                       {home.consultQuota && (
@@ -1398,8 +1407,6 @@ export default function MiniProgramPreview({
                       )}
                     </div>
 
-                    {home.businessTodos && <BusinessDesk key={home.workspace} summary={home.businessTodos}
-                      onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
                     <DailyRecommendations
                       unlimitedConsults={unlimitedConsults}
                       recommendations={home.recommendations}
@@ -1408,7 +1415,15 @@ export default function MiniProgramPreview({
                       onOpen={runConsult}
                       tip={tip}
                       compact
-                    />
+                      key={JSON.stringify([home.businessRole, home.industry])}
+                      guide={home.homeGuide}
+                      role={home.businessRole}
+                      onScreenshot={() => screenshotRef.current?.click()}
+                      onDraft={prepareCreativeDraft}
+                    >
+                      {home.businessTodos && <BusinessDesk title={home.homeGuide?.desk} key={home.workspace} summary={home.businessTodos}
+                        onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
+                    </DailyRecommendations>
 
                     {home.pending && (
                       <div className="mp-resume-section">
@@ -1622,11 +1637,11 @@ export default function MiniProgramPreview({
                             ? "选几天的内容？" + (unlimitedConsults ? "" : "共用 1 次咨询")
                             : selected.action === "material"
                               ? "物料用在哪里？"
-                              : selected.id === "sales"
+                              : selected.panelHeading || (selected.id === "sales"
                                 ? "顾客怎么问？"
                                 : selected.id === "playbook"
                                   ? "经营问题"
-                                  : "顾客常问"}
+                                  : "顾客常问")}
                         </span>
                         <button
                           type="button"
@@ -1792,7 +1807,7 @@ export default function MiniProgramPreview({
                         ? "想用这张图做什么？"
                         : screen === "chat"
                           ? "继续说，或发新需求…"
-                          : "说说你的需求…"
+                          : home.homeGuide?.placeholder || "说说你的需求…"
                     }
                   />
                   <button

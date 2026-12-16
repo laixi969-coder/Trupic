@@ -32,6 +32,7 @@ from . import (
     model,
     pricing,
     print_material,
+    role_home,
     skill_library,
     wallet,
 )
@@ -319,6 +320,7 @@ def build_scenarios(profile, specs=None, knowledge=(), overrides=None):
         picks[target].insert(0, dict(label=label, query=query))
     for mode, pick in business_playbooks.picks(overrides, role):
         picks["sales" if mode == "sales_coach" else "playbook"].append(pick)
+    labels = role_home.SCENARIO_LABELS.get(role, {}) if role_home.guide(profile) else {}
     out = []
     for sc in SCENARIOS:
         item = dict(sc)
@@ -329,10 +331,15 @@ def build_scenarios(profile, specs=None, knowledge=(), overrides=None):
         if role == "solo_advisor" and sc["id"] == "playbook":
             item["label"] = item["shortLabel"] = "找客户"
             item["desc"] = "不尴尬地多认识人"
+        if sc["id"] in labels:
+            item["label"], item["shortLabel"] = labels[sc["id"]]
+            item["panelHeading"] = item["label"]
         if sc["id"] in picks:
             item["picks"] = picks[sc["id"]]
             item["pickGroups"] = list(dict.fromkeys(p["group"] for p in item["picks"] if p.get("group")))
         out.append(item)
+    if role == "staff_sales" and labels:
+        out.sort(key=lambda sc: {"sales": 0, "knowledge": 1}.get(sc["id"], 2))
     return out
 
 L3_PATTERN = re.compile(
@@ -1461,7 +1468,7 @@ def incubate_industry_assets(c, tenant, industry, role="store_owner", product=""
     return inserted
 
 
-def build_recommendations(c, services, tenant, profile, offset=0, limit=3):
+def build_recommendations(c, services, tenant, profile, offset=0, limit=3, *, for_home=False):
     industry = (profile or {}).get("industry") or ""
     product = (profile or {}).get("product") or ""
     role = infer_role(profile)
@@ -1521,6 +1528,11 @@ def build_recommendations(c, services, tenant, profile, offset=0, limit=3):
                     "riskLevel": a["riskLevel"],
                 }
             )
+    # Guided homes need approved, copyable material. Skip weekly history and generic cold starts.
+    if for_home and role_home.guide(profile):
+        subject = subject_phrase(industry, product, role)
+        pool.sort(key=lambda item: (-weights.get(item["kind"], 0), item["id"]))
+        return role_home.select(profile, pool, subject, detect_risk_level(industry, subject), offset)[:limit]
     if len(pool) < limit:
         present_modes = {item["mode"] for item in pool}
         pool.extend(item for item in _cold_start_recommendations(industry, role, product)
