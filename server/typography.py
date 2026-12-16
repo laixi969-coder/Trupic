@@ -44,7 +44,7 @@ def inspect_face(data):
             return {
                 "name": name[:100],
                 "glyphs": len(table),
-                "latin": all(ord(c) in table for c in "Minipro"),
+                "latin": all(ord(c) in table for c in "Abcdefg"),
                 "cjk": any(0x3400 <= c <= 0x9FFF for c in table),
             }
     except Exception as e:

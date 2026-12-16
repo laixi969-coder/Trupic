@@ -1,4 +1,4 @@
-/* 小行家 Minipro */
+/* 搭把手 */
 
 :root {
   --sans:
@@ -1227,7 +1227,7 @@ html[data-large-text="1"] .assistant-greeting p {
 }
 
 /* ==========================================================================
-   4.5 Doubao-Inspired Shell + Minipro Today Canvas & Sticky Thumb Dock
+   4.5 Doubao-Inspired Shell + 搭把手 Today Canvas & Sticky Thumb Dock
    ========================================================================== */
 
 .pa-stage {
@@ -1265,7 +1265,7 @@ html[data-large-text="1"] .assistant-greeting p {
 }
 
 .pa-topbar-center .brand {
-  width: 100px;
+  width: 136px;
 }
 
 .pa-topbar-title-btn,

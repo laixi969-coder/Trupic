@@ -10,7 +10,7 @@
       <view class="agent-menu-lines" aria-hidden="true"><view></view><view></view></view>
     </button>
     <view class="agent-bar-center">
-      <view class="conversation-title">{{chat.title || '小行家'}}</view>
+      <view class="conversation-title">{{chat.title || '搭把手'}}</view>
       <view class="agent-bar-sub">懂生意的随身助理</view>
     </view>
     <view class="agent-bar-right">
@@ -32,7 +32,7 @@
       <button class="agent-drawer-nav" bindtap="goHomeToday">
         <image class="agent-drawer-brand" src="/images/assistant-mark.png" aria-hidden="true"/>
         <view class="agent-drawer-brand-copy">
-          <text class="agent-drawer-brand-title">小行家</text>
+          <text class="agent-drawer-brand-title">搭把手</text>
           <text class="agent-drawer-brand-sub">懂生意的随身助理</text>
         </view>
       </button>
@@ -89,7 +89,7 @@
     <button wx:if="{{foldPicks && !pickGroupName}}" class="scenario-pill" bindtap="toggleMorePicks">{{showMorePicks?'收起':'更多问题'}}</button>
   </view>
   <view wx:for="{{turns}}" wx:key="seq" id="{{item.card && item.card.id ? 'task-' + item.card.id : 'turn-' + item.seq}}" class="turn {{item.role}} {{item.card ? 'task-card' : ''}} {{item.card && item.card.id === focusedTask ? 'focused-card' : ''}}">
-    <image wx:if="{{item.role==='assistant'}}" class="turn-avatar" src="/images/assistant-mark.png" aria-label="小行家"/>
+    <image wx:if="{{item.role==='assistant'}}" class="turn-avatar" src="/images/assistant-mark.png" aria-label="搭把手"/>
     <block wx:if="{{item.kind==='qa'}}">
       <view class="between">
         <view class="card-state">{{item.badge || '问答'}}</view>
@@ -518,7 +518,7 @@
     <block wx:else><text selectable>{{item.text}}</text><view wx:if="{{item.recalledText}}" class="recalled-tag">已参考记忆：{{item.recalledText}}</view></block>
   </view>
   <view wx:if="{{generatingTip}}" class="turn assistant">
-    <image class="turn-avatar" src="/images/assistant-mark.png" aria-label="小行家"/>
+    <image class="turn-avatar" src="/images/assistant-mark.png" aria-label="搭把手"/>
     <view class="sub">{{generatingTip}}</view>
   </view>
   <view wx:if="{{candidate}}" class="candidate-bar">
@@ -554,7 +554,7 @@
             <label>高度（毫米）<input class="mp-field" type="number" maxlength="4" value="{{materialForm.heightMm}}" data-key="heightMm" bindinput="materialInput"/></label>
           </view>
           <view class="material-bar draft-bar">
-            <text>{{materialEditing && !materialVersion?'原稿可直接修改':'小行家拟稿，可直接修改'}}</text>
+            <text>{{materialEditing && !materialVersion?'原稿可直接修改':'搭把手拟稿，可直接修改'}}</text>
             <button wx:if="{{materialCount>1}}" class="link" bindtap="nextMaterialDraft" disabled="{{busy}}">{{materialVersion+1===materialCount?'回到首稿':'换一版'}}</button>
           </view>
           <label class="material-line"><text>主标题</text><input class="mp-field" maxlength="40" value="{{materialForm.title}}" data-key="title" bindinput="materialInput"/></label>

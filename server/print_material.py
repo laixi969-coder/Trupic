@@ -459,7 +459,7 @@ def _build_pdf_bytes(
             f"<< /Title {_encode_pdf_utf16(metadata.get('title', ''))} "
             f"/Subject {_encode_pdf_utf16(metadata.get('subject', ''))} "
             f"/Keywords {_encode_pdf_utf16(metadata.get('keywords', ''))} "
-            f"/Creator {_encode_pdf_utf16('Minipro Commercial Print Engine V5.3')} >>"
+            f"/Creator {_encode_pdf_utf16('搭把手 Commercial Print Engine V5.3')} >>"
         ).encode("ascii"),
     ]
     for _, iw, ih, jpeg_bytes in images:

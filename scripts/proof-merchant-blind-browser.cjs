@@ -1,4 +1,4 @@
-/* Record the live Minipro ballot, or bundle its same React component for a private offline trial. */
+/* Record the live 搭把手 ballot, or bundle its same React component for a private offline trial. */
 const fs = require("node:fs");
 const { createHash } = require("node:crypto");
 const path = require("node:path");
@@ -144,7 +144,7 @@ async function offline(cfg) {
     createRoot(document.getElementById('root')).render(React.createElement(trial));
   `;
   const bundle=await esbuild.build({stdin:{contents:code,loader:"jsx",resolveDir:root},
-    loader:{".svg":"dataurl"},
+    loader:{".svg":"dataurl",".png":"dataurl"},
     bundle:true,minify:true,define:{"process.env.NODE_ENV":'"production"'},write:false,outfile:"local.js"});
   const script=bundle.outputFiles.find(r=>r.path.endsWith(".js")).text.replace(/<\/script/gi,"<\\/script");
   const css=bundle.outputFiles.find(r=>r.path.endsWith(".css"))?.text||"";

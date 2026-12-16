@@ -1766,7 +1766,7 @@ export default function PersonalAgent({
                 setRailOpen(false);
               }}
             >
-              <img src="/favicon.svg" alt="" />
+              <img src="/favicon.png" alt="" />
               <span>回到今日推荐</span>
             </button>
           </div>
@@ -1914,7 +1914,7 @@ export default function PersonalAgent({
               <Brand />
             ) : (
               <div className="pa-topbar-title-row">
-                <strong>{chat?.title || "小行家"}</strong>
+                <strong>{chat?.title || "搭把手"}</strong>
                 {projectName &&
                   projectName !== chat?.title &&
                   !chat?.title?.startsWith(projectName.slice(0, 12)) && (
@@ -1932,7 +1932,7 @@ export default function PersonalAgent({
               <span className="pa-topbar-disclaimer">
                 {unlimitedConsults && <span className="mobile-only">每日咨询不限量</span>}
                 <span className={unlimitedConsults ? "desktop-only" : undefined}>
-                  小行家 · {tagline}
+                  搭把手 · {tagline}
                 </span>
               </span>
             )}
@@ -2083,7 +2083,7 @@ export default function PersonalAgent({
                       t && (
                         <div className="pa-turn assistant" key={m.seq}>
                           <div className="pa-turn-mark">
-                            <img src="/favicon.svg" alt="" />
+                            <img src="/favicon.png" alt="" />
                           </div>
                           <div className="pa-turn-body">
                             <AgentTask
@@ -2105,7 +2105,7 @@ export default function PersonalAgent({
                     return (
                       <div className="pa-turn assistant" key={m.seq}>
                         <div className="pa-turn-mark">
-                          <img src="/favicon.svg" alt="" />
+                          <img src="/favicon.png" alt="" />
                         </div>
                         <div className="pa-turn-body">
                           <QaCard
@@ -2122,7 +2122,7 @@ export default function PersonalAgent({
                     return (
                       <div className="pa-turn assistant" key={m.seq}>
                         <div className="pa-turn-mark">
-                          <img src="/favicon.svg" alt="" />
+                          <img src="/favicon.png" alt="" />
                         </div>
                         <div className="pa-turn-body">
                           <ConsultCard
@@ -2169,7 +2169,7 @@ export default function PersonalAgent({
                   if (m.kind === "knowledge_quote")
                     return (
                       <div className="pa-turn assistant" key={m.seq}>
-                        <div className="pa-turn-mark"><img src="/favicon.svg" alt="" /></div>
+                        <div className="pa-turn-mark"><img src="/favicon.png" alt="" /></div>
                         <div className="pa-turn-body">
                           <KnowledgeQuote turn={m} latest={m === messages.at(-1)} busy={!!busy} run={perform}
                             onResult={async (result) => {
@@ -2186,7 +2186,7 @@ export default function PersonalAgent({
                     return (
                       <div className="pa-turn assistant" key={m.seq}>
                         <div className="pa-turn-mark">
-                          <img src="/favicon.svg" alt="" />
+                          <img src="/favicon.png" alt="" />
                         </div>
                         <div className="pa-turn-body">
                           <KnowledgeCardResult
@@ -2206,7 +2206,7 @@ export default function PersonalAgent({
                     return (
                       <div className="pa-turn assistant" key={m.seq}>
                         <div className="pa-turn-mark">
-                          <img src="/favicon.svg" alt="" />
+                          <img src="/favicon.png" alt="" />
                         </div>
                         <div className="pa-turn-body">
                           <MaterialQuoteCard
@@ -2223,7 +2223,7 @@ export default function PersonalAgent({
                     return (
                       <div className="pa-turn assistant" key={m.seq}>
                         <div className="pa-turn-mark">
-                          <img src="/favicon.svg" alt="" />
+                          <img src="/favicon.png" alt="" />
                         </div>
                         <div className="pa-turn-body">
                           <MaterialResultCard material={m.material} seq={m.seq} />
@@ -2234,7 +2234,7 @@ export default function PersonalAgent({
                     return (
                       <div className="pa-turn assistant" key={m.seq}>
                         <div className="pa-turn-mark">
-                          <img src="/favicon.svg" alt="" />
+                          <img src="/favicon.png" alt="" />
                         </div>
                         <div className="pa-turn-body">
                           <ContentPlanCard
@@ -2250,7 +2250,7 @@ export default function PersonalAgent({
                     return (
                       <div className="pa-turn assistant" key={m.seq}>
                         <div className="pa-turn-mark">
-                          <img src="/favicon.svg" alt="" />
+                          <img src="/favicon.png" alt="" />
                         </div>
                         <div className="pa-turn-body">{topicCards(m)}</div>
                       </div>
@@ -2259,7 +2259,7 @@ export default function PersonalAgent({
                     return (
                       <div className="pa-turn assistant" key={m.seq}>
                         <div className="pa-turn-mark">
-                          <img src="/favicon.svg" alt="" />
+                          <img src="/favicon.png" alt="" />
                         </div>
                         <div className="pa-turn-body">
                           <div className="pa-prose">{m.text}</div>
@@ -2293,7 +2293,7 @@ export default function PersonalAgent({
                     return (
                       <div className="pa-turn assistant" key={m.seq}>
                         <div className="pa-turn-mark">
-                          <img src="/favicon.svg" alt="" />
+                          <img src="/favicon.png" alt="" />
                         </div>
                         <div className="pa-turn-body">
                           <div className="pa-prose">
@@ -2340,7 +2340,7 @@ export default function PersonalAgent({
                   return (
                     <div className="pa-turn assistant" key={m.seq}>
                       <div className="pa-turn-mark">
-                        <img src="/favicon.svg" alt="" />
+                        <img src="/favicon.png" alt="" />
                       </div>
                       <div className="pa-turn-body">
                         <div className="pa-prose">{m.text}</div>
@@ -2371,7 +2371,7 @@ export default function PersonalAgent({
                 {convertingLabel && (
                   <div className="pa-turn assistant" role="status" aria-live="polite">
                     <div className="pa-turn-mark">
-                      <img src="/favicon.svg" alt="" />
+                      <img src="/favicon.png" alt="" />
                     </div>
                     <div className="pa-turn-body">
                       <div className="pa-prose">

@@ -1,4 +1,4 @@
-"""Minipro adapter for the bundled hiccai-wenan writing and review skill."""
+"""搭把手 adapter for the bundled hiccai-wenan writing and review skill."""
 
 import re
 from pathlib import Path
@@ -142,7 +142,7 @@ def broadcast_error(title, brief=""):
 
 SHARING = "社交货币与自传播"
 FORMATS[SHARING] = (ROOT / "references/social-currency.md").read_text(encoding="utf-8")
-CLOSING = "小行家海报补写与行动钩子"
+CLOSING = "搭把手海报补写与行动钩子"
 FORMATS[CLOSING] = CLOSING_HOOK
 SOURCE_REVISION = "8fcef7540b51017cbbdda13e7c30a49539b917e3"
 
@@ -508,7 +508,7 @@ def write_template_copy(template, brief):
     slots_desc = "\n".join(f'- "{k}"（{label}，最多 {limit} 字，示例：{template.get(k, "")}）'
                            for k, label, limit in template["fields"])
     system = (
-        "你是小行家的商业海报文案总监，严格执行 hiccai-wenan 商业文案标准。\n"
+        "你是搭把手的商业海报文案总监，严格执行 hiccai-wenan 商业文案标准。\n"
         f"本次原型：{arch['label']}（{arch['copyGuide']}）\n"
         "硬性规则：\n"
         "1. 只输出一个合法 JSON 对象，键名与给定槽位完全一致，不要任何解释或代码块标记。\n"

@@ -15,7 +15,7 @@
     "pages/blind/blind"
   ],
   "window": {
-    "navigationBarTitleText": "小行家",
+    "navigationBarTitleText": "搭把手",
     "navigationBarBackgroundColor": "#ffffff",
     "navigationBarTextStyle": "black",
     "backgroundColor": "#ffffff"

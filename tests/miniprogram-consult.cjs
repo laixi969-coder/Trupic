@@ -11,6 +11,19 @@ const { createServer } = require("node:net");
 const { setTimeout: delay } = require("node:timers/promises");
 const vm = require("node:vm");
 
+test("小程序标题、启动页、首页和对话使用搭把手标志", () => {
+  const read = (path) => readFileSync(join(__dirname, "../miniprogram", path), "utf8");
+  assert.equal(JSON.parse(read("app.json")).window.navigationBarTitleText, "搭把手");
+  assert.equal(JSON.parse(read("pages/home/home.json")).navigationBarTitleText, "搭把手");
+  const home = read("pages/home/home.wxml");
+  assert.match(home, /我是搭把手，懂生意的随身助理。/);
+  for (const name of ["connection-logo", "bar-logo"]) {
+    const logo = home.match(new RegExp('<image [^>]*class="' + name + '"[^>]*>'))?.[0];
+    assert.ok(logo?.includes('src="/images/brand.png"') && logo.includes('aria-label="搭把手"'), name);
+  }
+  assert.match(read("pages/agent/agent.wxml"), /class="turn-avatar"[^>]*assistant-mark\.png[^>]*aria-label="搭把手"/);
+});
+
 test("小程序科普图确认、经营场景、图片检查、分组咨询、待办和发布前检查", { timeout: 60000 }, async (t) => {
   const root = resolve(__dirname, "..");
   const temp = mkdtempSync(join(tmpdir(), "trupic-wx-consult-"));

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import logo from "./minipro.svg";
+import logo from "../miniprogram/images/brand.png";
 import {
   Image as ImageIcon,
   FileText,
@@ -68,7 +68,7 @@ export async function copyText(text) {
   return ok;
 }
 export function Brand() {
-  return <img className="brand" src={logo} alt="小行家 Minipro" width="150" height="49" />;
+  return <img className="brand" src={logo} alt="搭把手" width="150" height="30" />;
 }
 export const tagline = "懂生意的随身助理";
 
@@ -80,9 +80,9 @@ export function scenarioLabel(scenario) {
 export function AssistantIdentity() {
   return (
     <span className="assistant-identity">
-      <img src="/favicon.svg" alt="" width="36" height="36" />
+      <img src="/favicon.png" alt="" width="36" height="36" />
       <span>
-        <b>小行家</b>
+        <b>搭把手</b>
         <span>{tagline}</span>
       </span>
     </span>
@@ -110,7 +110,7 @@ export function AssistantGreeting({ shopName, role, industry }) {
   return (
     <div className="assistant-greeting">
       <h1>{greetingText(shopName, role, industry)}</h1>
-      <p>我是小行家，{tagline}。</p>
+      <p>我是搭把手，{tagline}。</p>
     </div>
   );
 }

@@ -377,7 +377,7 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
             routing = ("按商家指定版式或参考优先，自动版式自由决定画面主体、文字关系、用色和留白。" if model_layout else
                        f"method 选 moment/question/invite，style 选 {'/'.join(TREATMENTS)}，pace 选 steady/quiet/brisk。优先明确要求与已选版式。")
             result, name = model.ask(
-                "你是小行家的创作提示词策划。理解商家口语，区分真实卖点、目标受众和表现手法。根据素材和媒介选择执行方向。"
+                "你是搭把手的创作提示词策划。理解商家口语，区分真实卖点、目标受众和表现手法。根据素材和媒介选择执行方向。"
                 "只输出 JSON。product、audience、focus、visual 分别逐字摘取原文中的商品、受众、想突出的事实或动作、视觉约束，保留否定和限定词；不确定留空。"
                 + routing + "返回 directions 对象，只填写媒介需要的 copy/image/video 键。用商家可以直接执行的指令表达取舍，省去内部方法名称、来源和版本。构思 image 时先比较从实物动作和从材质入手的两种画面，只交与商品及标题关系更紧的一种。点名观众第一眼看见的事件、机位与光向、标题借哪条轮廓或留白落位、主标题体量及色彩明暗分工。原图观察是视觉依据，不可用来添加经营声明。video 交代在哪个动作或形状上切镜、下一镜多看见什么。遵守指定版式和禁区，不写示例广告语。只在商家明确指定标题时要求逐字照抄标题，给出的品名或片名可在正文呈现。"
                 + (visual_vocabulary.PLANNER_VISUAL_CRAFT if kind == "poster" else ""),

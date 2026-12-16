@@ -1036,7 +1036,7 @@ export default function MiniProgramPreview({
   return (
     <div className="mp-stage">
       <div className="mp-desktop-bar">
-        <span>小行家 Minipro 小程序体验 · 390×844 实时后端</span>
+        <span>搭把手小程序体验 · 390×844 实时后端</span>
         <button type="button" onClick={() => onGo("home")}>
           切换到桌面网页版
         </button>
@@ -1045,7 +1045,7 @@ export default function MiniProgramPreview({
       <div
         className={"mp-phone" + (largeText ? " mp-large-text" : "")}
         role="application"
-        aria-label="小行家小程序"
+        aria-label="搭把手小程序"
       >
         {/* Authentic WeChat Mini Program Nav Bar */}
         <header className="mp-wx-nav">
@@ -1085,7 +1085,7 @@ export default function MiniProgramPreview({
               "我的"
             ) : screen === "chat" ? (
               <span className="mp-wx-brand-stack">
-                <b>{chat?.title || "小行家"}</b>
+                <b>{chat?.title || "搭把手"}</b>
                 <small>{tagline}</small>
               </span>
             ) : (
@@ -1304,7 +1304,7 @@ export default function MiniProgramPreview({
                   setTab("home");
                 }}
               >
-                <img src="/favicon.svg" alt="" />
+                <img src="/favicon.png" alt="" />
                 <span>回到今日推荐</span>
               </button>
             </div>
@@ -1465,7 +1465,7 @@ export default function MiniProgramPreview({
                           <React.Fragment key={m.seq}>{turn}</React.Fragment>
                         ) : (
                           <div className="mp-assistant-turn" key={m.seq}>
-                            <img src="/favicon.svg" alt="小行家" width="24" height="24" />
+                            <img src="/favicon.png" alt="搭把手" width="24" height="24" />
                             {turn}
                           </div>
                         );

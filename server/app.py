@@ -2048,7 +2048,7 @@ def output(id, n, mode):
     if mode == "edit-source":
         path = downloadable_edit(path)
     suffix = "-OpenDesign.zip" if mode == "open-design-source" else path.suffix
-    filename = "小行家-" + stored_copy["title"] + ("-透明标题" if mode == "title-layer" else "") + suffix
+    filename = "搭把手-" + stored_copy["title"] + ("-透明标题" if mode == "title-layer" else "") + suffix
     signed = None
     if mode in ("download","title-layer","design-source","edit-source","open-design-source","subtitles") and request.headers.get("X-Trupic-Native") != "1":
         with db() as c:
@@ -2705,7 +2705,7 @@ def start():
     from waitress import create_server
 
     port = int(os.getenv("PORT", 7341))
-    print(f"小行家 Minipro  http://127.0.0.1:{port}", flush=True)
+    print(f"搭把手  http://127.0.0.1:{port}", flush=True)
     proxy = {"trusted_proxy": "127.0.0.1", "trusted_proxy_headers": {"x-forwarded-for", "x-forwarded-proto"}} if os.getenv("TRUPIC_TRUST_PROXY") == "1" else {}
     staff_api = create_server(restricted_surface(app, staff=True), host="127.0.0.1",
                              port=int(os.getenv("TRUPIC_STAFF_PORT", 7346)), threads=4, **proxy)

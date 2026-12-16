@@ -148,6 +148,8 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
           const canvas = getComputedStyle(heading.closest(".mp-phone, .pa-stage"));
           return {
             alt: img.alt,
+            logoRatio: box.width / box.height,
+            title: document.title,
             offset: Math.abs(box.left + box.width / 2 - innerWidth / 2),
             padding: Math.min(box.top - bar.top, bar.bottom - box.bottom),
             headerText: img.closest("header").innerText,
@@ -159,8 +161,10 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
               tagline.getBoundingClientRect().bottom < innerHeight,
           };
         });
-        assert.equal(layout.alt, "小行家 Minipro");
-        assert.equal(layout.tagline, "我是小行家，懂生意的随身助理。");
+        assert.equal(layout.alt, "搭把手");
+        assert.ok(Math.abs(layout.logoRatio - 5) < 0.05, JSON.stringify(layout));
+        assert.match(layout.title, /^搭把手 · /);
+        assert.equal(layout.tagline, "我是搭把手，懂生意的随身助理。");
         assert.equal(layout.backgroundColor, "rgb(255, 255, 255)");
         assert.equal(layout.backgroundImage, "none");
         assert.doesNotMatch(layout.headerText, /懂生意的随身助理/);

@@ -211,7 +211,7 @@ def poster(
         img = screen_ink(img, art)
     paint = ImageDraw.Draw(img)
     recipe = plan.get("posterRecipe") or {}
-    brand = plan["profile"].get("name") or ("" if recipe else "小行家 Minipro")
+    brand = plan["profile"].get("name") or ("" if recipe else "搭把手")
     subject = (
         plan.get("promptBrief", {}).get("reading", {}).get("product")
         or plan["profile"].get("product")
