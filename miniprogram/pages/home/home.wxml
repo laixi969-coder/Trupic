@@ -11,7 +11,7 @@
     </button>
     <image class="bar-logo" src="/images/minipro.png" mode="aspectFit" aria-label="小行家 Minipro"/>
     <view class="bar-right">
-      <button class="bar-ico-btn" bindtap="homeCall" aria-label="连续语音对话" disabled="{{homeNavigating || homeVoiceState !== 'idle' || homeUploading || (homePhoto && !homeAsset)}}">
+      <button wx:if="{{!homeShowProfile}}" class="bar-ico-btn" bindtap="homeCall" aria-label="连续语音对话" disabled="{{homeNavigating || homeVoiceState !== 'idle' || homeUploading || (homePhoto && !homeAsset)}}">
         <text class="bar-call-glyph" aria-hidden="true">☎</text>
       </button>
     </view>
@@ -88,6 +88,44 @@
 
   <scroll-view scroll-y class="assistant-scroll">
     <view class="assistant-content">
+      <view wx:if="{{homeShowProfile}}" class="onboard-card">
+        <view class="onboard-head onboard-step2-head">
+          <text wx:if="{{homeOnboardStep===1}}">第一步 · 选身份</text>
+          <button wx:else class="onboard-back role-back" bindtap="homeBackOnboardStep" disabled="{{homeSavingProfile || homeRecognizingPhoto}}">← {{homeDraftRoleLabel}} · 换身份</button>
+          <button class="onboard-back" bindtap="homeSkipOnboarding" disabled="{{homeSavingProfile || homeRecognizingPhoto}}">{{homeIndustry?'取消':'先不选'}}</button>
+        </view>
+        <view wx:if="{{homeOnboardStep===1}}">
+          <view class="onboard-title">你平时做什么工作？</view>
+          <view class="onboard-hint">选个最像你的，看看小行家能帮你做什么。</view>
+          <view class="role-stack">
+            <button wx:for="{{homeBusinessRoles}}" wx:key="id" class="role-card {{homeDraftRole===item.id?'active':''}}" data-id="{{item.id}}" bindtap="homePickRole" disabled="{{homeSavingProfile}}">
+              <view>
+                <view class="role-card-title">{{item.intro || item.label}}</view>
+                <view class="role-card-desc">{{item.example || item.desc}}</view>
+              </view>
+              <text aria-hidden="true">›</text>
+            </button>
+          </view>
+        </view>
+        <view wx:else>
+          <view class="onboard-title">你做哪个行业？</view>
+          <view class="onboard-hint" aria-live="polite">{{homeSavingProfile && homeDraftIndustry ? '正在更新「' + homeDraftIndustry + '」的推荐…' : '选好后，直接看适合你的内容。'}}</view>
+          <view class="industry-filters">
+            <input disabled="{{homeSavingProfile || homeRecognizingPhoto}}" class="onboard-input" value="{{homeIndustrySearch}}" maxlength="80" placeholder="{{homeDraftRole==='solo_advisor'?'搜行业或填职业':'搜行业或自己填'}}" aria-label="搜索或填写行业" confirm-type="search" bindinput="homeInputIndustry" bindconfirm="homeConfirmIndustry"/>
+            <picker disabled="{{homeSavingProfile || homeRecognizingPhoto}}" mode="selector" range="{{homeIndustryCategories}}" value="{{homeCategoryIndex}}" bindchange="homePickIndustryCategory" aria-label="按类别浏览行业">
+              <view class="industry-category">{{homeIndustryCategory || '更多行业'}} ▾</view>
+            </picker>
+          </view>
+          <view wx:if="{{homeSearchLabel}}" class="industry-count">{{homeIndustryResults.length ? '找到 ' + homeIndustryResults.length + ' 个行业' : '未找到匹配行业'}}</view>
+          <view class="industry-results">
+            <button wx:for="{{homeIndustryResults}}" wx:key="id" class="pick-chip {{homeDraftIndustry===item.label?'active':''}}" data-label="{{item.label}}" disabled="{{homeSavingProfile || homeRecognizingPhoto}}" bindtap="homePickIndustry">{{item.label}}</button>
+          </view>
+          <button wx:if="{{homeSearchLabel && !homeIndustryExact}}" disabled="{{homeSavingProfile || homeRecognizingPhoto}}" class="use-industry" bindtap="homeUseTypedIndustry">使用“{{homeSearchLabel}}”</button>
+          <button class="photo-rec-btn" bindtap="homeRecognizePhoto" disabled="{{homeSavingProfile || homeRecognizingPhoto}}">{{homeRecognizingPhoto?'正在看图识别行业…':'拍照识别行业'}}</button>
+          <view wx:if="{{homePhotoRecHint}}" class="photo-rec-hint">{{homePhotoRecHint}}</view>
+        </view>
+      </view>
+      <block wx:elif="{{homePendingState!=='loading'}}">
       <view class="home-greeting">
         <view class="home-greeting-title">{{homeGreeting}}</view>
         <view class="home-greeting-sub">我是小行家，懂生意的随身助理。</view>
@@ -98,41 +136,6 @@
           <text wx:if="{{homeIndustry}}" class="identity-edit">换</text>
         </button>
         <text wx:if="{{homeConsultQuota}}" class="quota-pill">{{homeConsultQuota.unlimited ? '每日咨询不限量' : '咨询剩余 ' + homeConsultQuota.remaining + ' 次'}}</text>
-      </view>
-
-      <view wx:if="{{homeShowProfile}}" class="onboard-card">
-        <view wx:if="{{homeOnboardStep===1}}">
-          <view class="onboard-head onboard-step2-head">
-            <text>你是做什么生意的？</text>
-            <button class="onboard-back" bindtap="homeSkipOnboarding">先不选</button>
-          </view>
-          <view class="industry-filters">
-            <input class="onboard-input" value="{{homeIndustrySearch}}" maxlength="80" placeholder="搜行业，如奶茶、汽修" aria-label="搜索或填写行业" confirm-type="search" bindinput="homeInputIndustry" bindconfirm="homeConfirmIndustry"/>
-            <picker mode="selector" range="{{homeIndustryCategories}}" value="{{homeCategoryIndex}}" bindchange="homePickIndustryCategory" aria-label="按类别浏览行业">
-              <view class="industry-category">{{homeIndustryCategory || '更多行业'}} ▾</view>
-            </picker>
-          </view>
-          <view wx:if="{{homeSearchLabel}}" class="industry-count">{{homeIndustryResults.length ? '找到 ' + homeIndustryResults.length + ' 个行业' : '未找到匹配行业'}}</view>
-          <view class="industry-results">
-            <button wx:for="{{homeIndustryResults}}" wx:key="id" class="pick-chip {{homeDraftIndustry===item.label?'active':''}}" data-label="{{item.label}}" data-role="{{item.defaultRole}}" bindtap="homePickIndustry">{{item.label}}</button>
-          </view>
-          <button wx:if="{{homeSearchLabel && !homeIndustryExact}}" class="use-industry" bindtap="homeUseTypedIndustry">使用“{{homeSearchLabel}}”</button>
-          <button class="photo-rec-btn" bindtap="homeRecognizePhoto" disabled="{{homeRecognizingPhoto}}">{{homeRecognizingPhoto?'正在看图识别行业…':'拍照识别行业'}}</button>
-          <view wx:if="{{homePhotoRecHint}}" class="photo-rec-hint">{{homePhotoRecHint}}</view>
-        </view>
-        <view wx:else>
-          <view class="onboard-head onboard-step2-head">
-            <text>{{homeDraftIndustry}} · 你的身份</text>
-            <button class="onboard-back" bindtap="homeBackOnboardStep">重选</button>
-          </view>
-          <view wx:if="{{homePhotoRecHint}}" class="photo-rec-hint">{{homePhotoRecHint}}</view>
-          <view class="role-stack">
-            <button wx:for="{{homeBusinessRoles}}" wx:key="id" class="role-card {{homeDraftRole===item.id?'active':''}}" data-id="{{item.id}}" bindtap="homePickRole" disabled="{{homeSavingProfile}}">
-              <view class="role-card-title">{{item.label}}</view>
-            </button>
-          </view>
-          <view wx:if="{{homeSavingProfile}}" class="onboard-saving">正在保存…</view>
-        </view>
       </view>
 
       <business-desk wx:if="{{businessTodos}}" summary="{{businessTodos}}" bind:changed="updateBusinessTodos"/>
@@ -170,11 +173,12 @@
       </view>
       <view wx:elif="{{homePendingState==='error'}}" class="pending-empty"><text>待办暂时无法加载</text><button bindtap="loadHomePending">重试</button></view>
 
+      </block>
       <view wx:if="{{homeError}}" class="assistant-error" aria-live="polite">{{homeError}}</view>
     </view>
   </scroll-view>
 
-  <view class="assistant-dock">
+  <view wx:if="{{!homeShowProfile && homePendingState!=='loading'}}" class="assistant-dock">
     <view wx:if="{{homeCameraMenu}}" class="dock-popover left">
       <button class="dock-pop-item" bindtap="homeOpenShotClips" disabled="{{homeNavigating || homeUploading || homeVoiceState !== 'idle'}}">
         <view class="dock-pop-title">实拍分镜</view><view class="dock-pop-sub">选一段视频剪入指定镜头</view>

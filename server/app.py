@@ -566,11 +566,13 @@ def profile():
         previous = json.loads(
             c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
         )
+        if previous.get("businessRole"):
+            p["businessRole"] = previous["businessRole"]
         font_id = string(v.get("brandFont", previous.get("brandFont", "")), 64)
         if font_id:
             owner(c, "brand_font", font_id, t)
         p["brandFont"] = font_id
-        c.execute("UPDATE merchant SET profile=? WHERE id=?", (dump(p), t))
+        c.execute("UPDATE merchant SET profile=?, onboarding_pending=0 WHERE id=?", (dump(p), t))
     return jsonify(ok=True)
 
 

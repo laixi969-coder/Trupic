@@ -3,6 +3,7 @@
 import os
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -78,6 +79,70 @@ class DailyAssistantV51Tests(TestCase):
         self.assertEqual(self.credits(), self.state["credits"] - materials[0]["cost"])
         self.assertEqual(second.get("/api/state").json["credits"], other["credits"] - materials[2]["cost"])
         self.assertEqual(second.get(materials[0]["pdfUrl"]).status_code, 404)
+
+    def test_first_visit_skip_is_workspace_scoped_and_switch_preserves_identity(self):
+        self.assertTrue(self.c.get("/api/agent").json["needsOnboarding"])
+        self.assertFalse(post(self.c, "agent/profile/skip").json["needsOnboarding"])
+        self.assertFalse(self.c.get("/api/agent").json["needsOnboarding"])
+        self.assertEqual(self.c.get("/api/state").json["profile"], self.state["profile"])
+        other = studio.app.test_client()
+        self.assertTrue(other.get("/api/agent").json["needsOnboarding"])
+        data = post(other, "agent/profile/quick", industry="茶叶 / 普洱", businessRole="staff_sales").json
+        self.assertEqual(data["businessRole"], "staff_sales")
+        self.assertEqual(data["recommendations"][0]["mode"], "sales_coach")
+        data = post(other, "agent/profile/quick", industry="奶茶 / 果饮").json
+        self.assertEqual(data["businessRole"], "staff_sales")
+        self.assertEqual(data["profile"]["industryTags"], ["奶茶 / 果饮"])
+        post(other, "profile", industry="奶茶 / 果饮", name="测试店")
+        self.assertEqual(other.get("/api/agent").json["businessRole"], "staff_sales")
+        self.assertFalse(other.get("/api/agent").json["needsOnboarding"])
+
+    def test_industry_switch_does_not_wait_for_model_or_apply_a_stale_result(self):
+        from server import daily_assistant as da
+        started, release = Event(), Event()
+        industry = "社区乐谱修复"
+
+        def delayed(*args, **kwargs):
+            started.set()
+            if not release.wait(4):
+                return {}, "timed out"
+            return {"items": [{"kind": "science", "title": "修补谱页", "payload": {"socialPost": "乐谱修复"}}]}, "stub"
+
+        with ThreadPoolExecutor(max_workers=2) as pool, patch.object(da, "_industry_pool", pool), \
+                patch.object(da.model, "route", return_value={"url": "local", "model": "stub"}), \
+                patch.object(da.model, "ask", side_effect=delayed) as ask:
+            try:
+                saved = post(self.c, "agent/profile/quick", industry=industry, businessRole="staff_sales").json
+                self.assertTrue(started.wait(2))
+                self.assertTrue(saved["recommendations"])
+                self.assertIn(industry, str(saved["recommendations"]))
+                post(self.c, "agent/profile/quick", industry=industry, businessRole="staff_sales")
+                switched = post(self.c, "agent/profile/quick", industry="茶叶 / 普洱", businessRole="staff_sales").json
+                self.assertEqual(switched["industry"], "茶叶 / 普洱")
+                self.assertNotIn(industry, str(switched["recommendations"]))
+                self.assertEqual(switched["recommendations"][0]["assetId"], "seed-tea-script-price")
+                self.assertEqual(ask.call_count, 1)
+            finally:
+                release.set()
+                pool.shutdown(wait=True)
+        self.assertEqual(self.c.get("/api/agent").json["industry"], "茶叶 / 普洱")
+        with studio.db() as c:
+            self.assertEqual(da.query_assets(c, self.tenant, industry), [])
+
+    def test_new_industry_background_assets_appear_on_refresh_in_same_workspace_only(self):
+        from server import daily_assistant as da
+        industry = "胶片修复工作室"
+        answer = {"items": [{"kind": "science", "title": "如何收纳底片", "payload": {"socialPost": "底片分袋存放。"}}]}
+        with patch.object(da.model, "route", return_value={"url": "local", "model": "stub"}), \
+                patch.object(da.model, "ask", return_value=(answer, "stub")), \
+                ThreadPoolExecutor(max_workers=1) as pool, patch.object(da, "_industry_pool", pool):
+            saved = post(self.c, "agent/profile/quick", industry=industry, businessRole="store_owner").json
+            self.assertTrue(saved["recommendations"])
+        home = self.c.get("/api/agent").json
+        self.assertIn("如何收纳底片", str(home["recommendations"]))
+        self.assertEqual(home["consultQuota"], saved["consultQuota"])
+        with studio.db() as c:
+            self.assertEqual(da.query_assets(c, "other", industry), [])
 
     def test_industry_picker_keeps_selected_trade_and_custom_domain(self):
         from server import daily_assistant

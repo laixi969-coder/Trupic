@@ -10,9 +10,12 @@ import base64
 import datetime as dt
 import io
 import json
+import logging
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Lock
 
 from flask import abort
 
@@ -33,21 +36,28 @@ from . import (
     wallet,
 )
 from .industries import INDUSTRY_PRESETS, find_industry
-from .store import dump, ident, now
+from .store import db, dump, ident, model_origin, now
 
 BUSINESS_ROLES = [
     {
         "id": "store_owner",
+        "intro": "我是老板",
+        "example": "发朋友圈、策划到店活动",
         "label": "门店老板",
         "desc": "日常发圈、引流活动、线下展架与海报",
     },
     {
         "id": "staff_sales",
+        "intro": "我是店员",
+        "example": "回顾客消息，讲清产品卖点",
         "label": "店长 / 销售",
         "desc": "现场对客话术、产品讲解、异议应对",
     },
     {
         "id": "solo_advisor",
+        "intro": "我是独立创作者",
+        "category": "文化与创作",
+        "example": "找选题、写文案、晒作品",
         "label": "独立从业者 / 个人顾问",
         "desc": "自己接单、创作，或提供专业咨询",
     },
@@ -1313,6 +1323,48 @@ def _cold_start_recommendations(industry, role, product):
     ]
 
 
+# Optional enrichment must never occupy a production worker or hold the consultation lock.
+_industry_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="industry")
+_industry_lock = Lock()
+_industry_pending = set()
+
+
+def schedule_industry_assets(tenant, profile):
+    # Do not queue work from offline sessions that may see a later provider change.
+    try:
+        cfg = model.route("text")
+    except Exception:
+        logging.exception("Industry model configuration unavailable")
+        return
+    if not (cfg.get("url") and cfg.get("model")):
+        return
+    key = (tenant, profile["industry"], profile["businessRole"], profile.get("product", ""))
+    with _industry_lock:
+        if key in _industry_pending or len(_industry_pending) >= 32:
+            return
+        _industry_pending.add(key)
+
+    def run():
+        token = model_origin.set("production")
+        try:
+            with db() as c:
+                row = c.execute("SELECT profile FROM merchant WHERE id=?", (tenant,)).fetchone()
+                if row and json.loads(row["profile"]) == profile:
+                    incubate_industry_assets(c, *key)
+        except Exception:
+            logging.exception("Could not prepare industry recommendations")
+        finally:
+            model_origin.reset(token)
+            with _industry_lock:
+                _industry_pending.discard(key)
+
+    try:
+        _industry_pool.submit(run)
+    except RuntimeError:  # Worker shutdown must not turn a saved profile into a failed response.
+        with _industry_lock:
+            _industry_pending.discard(key)
+
+
 def incubate_industry_assets(c, tenant, industry, role="store_owner", product=""):
     """When a merchant picks ANY custom industry and a text model is connected, incubate 6
     industry-authentic assets (with real jargon, pain points, and ready-to-copy posts) into
@@ -1350,6 +1402,14 @@ def incubate_industry_assets(c, tenant, industry, role="store_owner", product=""
         return 0
     items = result.get("items") if isinstance(result, dict) else None
     if not isinstance(items, list):
+        return 0
+    # Recheck after inference, including concurrent saves from another server process.
+    c.execute("BEGIN IMMEDIATE")
+    row = c.execute("SELECT profile FROM merchant WHERE id=?", (tenant,)).fetchone()
+    current = json.loads(row["profile"]) if row else {}
+    if (current.get("industry"), current.get("businessRole"), current.get("product", "")) != (ind, role, product):
+        return 0
+    if len(query_assets(c, tenant, industry=ind, role=role)) >= 4:
         return 0
     inserted = 0
     ts = now()
@@ -1491,7 +1551,13 @@ def build_recommendations(c, services, tenant, profile, offset=0, limit=3):
         pass
 
     # Balance preferred kind + exploration diversity (never lock into one single kind)
-    pool.sort(key=lambda x: (-weights.get(x["kind"], 0), not bool(x.get("assetId")), x["id"]))
+    # Prefer a ready-to-send reply for staff when preference scores are tied.
+    pool.sort(key=lambda x: (
+        -weights.get(x["kind"], 0),
+        not bool(x.get("assetId")),
+        role == "staff_sales" and not (x["mode"] == "sales_coach" and x["copyText"]),
+        x["id"],
+    ))
     if len(pool) > 1 and offset:
         shift = offset % len(pool)
         pool = pool[shift:] + pool[:shift]

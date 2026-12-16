@@ -148,6 +148,7 @@ def init():
         CREATE INDEX IF NOT EXISTS trial_grant_source ON trial_grant(source,created);
         """)
         for table, column, datatype in (
+            ("merchant", "onboarding_pending", "INTEGER NOT NULL DEFAULT 0"),
             ("merchant", "bound_at", "TEXT"),
             ("merchant", "bound_surface", "TEXT"),
             ("job", "run_count", "INTEGER NOT NULL DEFAULT 0"),
@@ -258,7 +259,7 @@ def grant_trial(c, tenant, source):
 def tenant_new(c, tenant, source=None):
     """Open a workspace, optionally issuing its trial within the current transaction."""
     c.execute(
-        "INSERT INTO merchant(id,profile,credits,created)VALUES(?,?,?,?)", (tenant, "{}", 0, now())
+        "INSERT INTO merchant(id,profile,credits,created,onboarding_pending) VALUES(?,?,?,?,1)", (tenant, "{}", 0, now())
     )
     if source is not None:
         grant_trial(c, tenant, source)

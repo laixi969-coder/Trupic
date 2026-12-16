@@ -93,6 +93,12 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
     };
     const credits = () => page.evaluate(async () => (await (await fetch("/api/state")).json()).credits);
     await page.goto(origin + "/");
+    await page.waitForSelector(".da-role-card");
+    assert.equal(await page.$(".da-industry-tile, .da-rec-copy, .biz-heading, .pa-bottom-dock"), null);
+    await click("我是老板", ".da-role-card");
+    await page.waitForSelector(".da-industry-tile");
+    await click("换身份", ".da-onboard button");
+    await click("先不选", ".da-onboard button");
     await page.waitForSelector(".biz-heading");
     const before = await credits();
     await browser
@@ -167,6 +173,7 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
       await page.waitForFunction(() => document.querySelector(".da-rec-copy")?.textContent === "已复制");
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), copy);
       await click("选择行业", ".da-identity-pill, .mp-id-pill");
+      await click("我是店员", ".da-role-card");
       await page.waitForSelector(".da-onboard .da-industry-tile");
       await click("先不选", ".da-onboard button");
       await page.waitForSelector(".da-onboard", { hidden: true });
@@ -187,6 +194,23 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
         await click("今天", ".mp-tabbar button");
       }
     }
+    await click("选择行业", ".da-identity-pill");
+    await click("我是独立创作者", ".da-role-card");
+    assert.match(await page.$eval(".da-industry-grid", n => n.innerText), /自媒体/);
+    await page.type(".da-onboard input[type=search]", "补胎");
+    await click("汽车维修", ".da-industry-tile");
+    await page.waitForSelector(".da-rec-copy");
+    await page.goto(origin + "/#mp");
+    await click("汽车维修", ".mp-id-pill");
+    await page.waitForSelector(".da-industry-tile");
+    assert.match(await page.$eval(".da-onboard-head", n => n.innerText), /我是独立创作者/);
+    await page.type(".da-onboard input[type=search]", "奶茶");
+    await click("奶茶", ".da-industry-tile");
+    await page.waitForSelector(".da-rec-copy");
+    const updated = await page.evaluate(async () => (await (await fetch("/api/agent")).json()));
+    assert.equal(updated.businessRole, "solo_advisor");
+    assert.equal(updated.industry, "奶茶 / 果饮");
+    await page.goto(origin + "/");
     assert.equal(await used(), 0);
     await page.evaluate(async () => {
       const res = await fetch("/api/agent/profile/quick", {

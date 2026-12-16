@@ -53,6 +53,7 @@ import {
   MaterialResultCard,
   QaCard,
   QuickOnboardingCard,
+  useAgentHome,
   groupConversations,
 } from "./DailyAssistantCards.jsx";
 import "./mp.css";
@@ -65,8 +66,8 @@ const uid = () =>
 
 const roleLabels = {
   store_owner: "门店老板",
-  staff_sales: "店长/销售",
-  solo_advisor: "个人顾问",
+  staff_sales: "店员",
+  solo_advisor: "独立创作者",
 };
 
 export default function MiniProgramPreview({
@@ -121,7 +122,6 @@ export default function MiniProgramPreview({
   const [historyOnlyWork, setHistoryOnlyWork] = useState(false);
   const [historyMatches, setHistoryMatches] = useState(null);
   const [showMemory, setShowMemory] = useState(false);
-  const [showProfileEdit, setShowProfileEdit] = useState(false);
   const [workFilter, setWorkFilter] = useState("all");
   const [selectedWork, setSelectedWork] = useState(null);
   const [loadingWork, setLoadingWork] = useState(false);
@@ -269,11 +269,10 @@ export default function MiniProgramPreview({
     }
   }
 
-  const syncHome = async (offset = 0) => {
-    const h = await api("/agent" + (offset ? `?refresh=${offset}` : ""));
-    if (live.current) setHome(h);
-    return h;
-  };
+  const { syncHome, editing, setEditing, saveQuickProfile } = useAgentHome({
+    live, setHome, tip, refresh, run,
+    resetScenario: () => { setActiveScenario(""); setRefreshOffset(0); },
+  });
 
   useEffect(() => {
     live.current = true;
@@ -376,26 +375,6 @@ export default function MiniProgramPreview({
       setShowHistory(false);
       setScreen("chat");
       await syncHome();
-    });
-  }
-
-  async function saveQuickProfile(payload) {
-    await run("send", async () => {
-      const res = await api("/agent/profile/quick", "POST", payload);
-      setHome((h) => ({
-        ...h,
-        businessRole: res.businessRole,
-        industry: res.industry,
-        product: res.product,
-        needsOnboarding: false,
-        scenarios: res.scenarios || h.scenarios,
-        recommendations: res.recommendations,
-        weekStrip: res.weekStrip || h.weekStrip,
-        consultQuota: res.consultQuota,
-      }));
-      setShowProfileEdit(false);
-      await refresh();
-      tip?.("已更新行业与今日推荐");
     });
   }
 
@@ -1044,6 +1023,7 @@ export default function MiniProgramPreview({
     );
   }
 
+  const profileOpen = screen === "home" && (editing || home.needsOnboarding);
   return (
     <div className="mp-stage">
       <div className="mp-desktop-bar">
@@ -1104,7 +1084,7 @@ export default function MiniProgramPreview({
             )}
           </div>
           <div className="mp-wx-right-group">
-            {tab === "home" && (
+            {tab === "home" && !profileOpen && (
               <button
                 type="button"
                 className={"mp-icon-nav-btn" + (callMode || recording ? " active" : "")}
@@ -1395,13 +1375,18 @@ export default function MiniProgramPreview({
               <div ref={stageScrollRef} className="mp-stage-scroll">
                 {screen === "home" ? (
                   <div className="mp-home">
+                    {profileOpen ? (
+                      <QuickOnboardingCard home={home} busy={!!busy} onSubmit={saveQuickProfile}
+                        onRecognizePhoto={recognizeOnboardingPhoto}
+                        onSkip={() => home.needsOnboarding ? saveQuickProfile() : setEditing(false)} />
+                    ) : home.workspace && <>
                     <AssistantGreeting shopName={data.profile.name} role={home.businessRole} industry={home.industry} />
                     <div className="mp-home-subbar">
                       <button
                         type="button"
                         className="mp-id-pill mp-id-chip"
-                        aria-expanded={showProfileEdit}
-                        onClick={() => setShowProfileEdit((v) => !v)}
+                        aria-expanded={profileOpen}
+                        onClick={() => setEditing(true)}
                       >
                         <span>{home.industry || "选择行业，推荐更贴合"}</span>
                         {home.industry && <em>换</em>}
@@ -1412,23 +1397,6 @@ export default function MiniProgramPreview({
                         </span>
                       )}
                     </div>
-
-                    {showProfileEdit && (
-                      <div className="mp-onboard-wrap">
-                        <QuickOnboardingCard
-                          industryPresets={home.industryPresets}
-                          businessRoles={home.businessRoles}
-                          initialIndustry={home.industry}
-                          initialRole={home.businessRole}
-                          busy={!!busy}
-                          onSubmit={saveQuickProfile}
-                          onRecognizePhoto={recognizeOnboardingPhoto}
-                          onSkip={() => {
-                            setShowProfileEdit(false);
-                          }}
-                        />
-                      </div>
-                    )}
 
                     {home.businessTodos && <BusinessDesk key={home.workspace} summary={home.businessTodos}
                       onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
@@ -1469,6 +1437,7 @@ export default function MiniProgramPreview({
                       </div>
                     )}
 
+                    </>}
                     {error && <p className="mp-error">{error}</p>}
                   </div>
                 ) : (
@@ -1552,7 +1521,7 @@ export default function MiniProgramPreview({
               </div>
 
               {/* Sticky Doubao-style Thumb Dock inside `今天` tab (always above TabBar) */}
-              <div className="mp-bottom-dock">
+              {!profileOpen && home.workspace && <div className="mp-bottom-dock">
                 {cameraMenuOpen && (
                   <div className="mp-dock-popover left" role="menu">
                     <button type="button" disabled={!!busy} onClick={() => {
@@ -1864,7 +1833,7 @@ export default function MiniProgramPreview({
                     </button>
                   )}
                 </div>
-              </div>
+              </div>}
             </div>
           )}
 
@@ -2140,7 +2109,7 @@ export default function MiniProgramPreview({
                   onClick={() => {
                     setTab("home");
                     setScreen("home");
-                    setShowProfileEdit(true);
+                    setEditing(true);
                   }}
                 >
                   <span>店铺资料与行业标签</span>

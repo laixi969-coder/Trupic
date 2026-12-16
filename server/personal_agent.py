@@ -656,9 +656,8 @@ def register(app, services):
                 "SELECT COUNT(*) FROM agent_memory WHERE tenant=? AND status='candidate'",
                 (t,),
             ).fetchone()[0]
-            profile = json.loads(
-                c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
-            )
+            merchant = c.execute("SELECT profile,onboarding_pending FROM merchant WHERE id=?", (t,)).fetchone()
+            profile = json.loads(merchant["profile"])
             refresh_offset = request.args.get("refresh", 0, type=int) or 0
             role = daily_assistant.infer_role(profile)
             industry = (profile.get("industry") or "").strip()
@@ -701,7 +700,8 @@ def register(app, services):
                 businessRole=role,
                 industry=industry,
                 product=product,
-                needsOnboarding=not bool(industry),
+                needsOnboarding=bool(merchant["onboarding_pending"] and not industry and not pending and not convs
+                                     and not c.execute("SELECT 1 FROM work WHERE tenant=? LIMIT 1", (t,)).fetchone()),
                 businessRoles=daily_assistant.BUSINESS_ROLES,
                 industryPresets=[{**p, "riskLevel": daily_assistant.detect_risk_level(p["label"])}
                                  for p in daily_assistant.INDUSTRY_PRESETS],
@@ -716,6 +716,13 @@ def register(app, services):
                 consultQuota=quota,
                 contentPlans=plans,
             )
+
+    @app.post("/api/agent/profile/skip")
+    def skip_onboarding():
+        t = tenant()
+        with db(True) as c:
+            c.execute("UPDATE merchant SET onboarding_pending=0 WHERE id=?", (t,))
+        return jsonify(needsOnboarding=False)
 
     @app.post("/api/agent/profile/quick")
     def agent_quick_profile():
@@ -733,22 +740,22 @@ def register(app, services):
                 profile = json.loads(
                     c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
                 )
-                previous_role = profile.get("businessRole") if industry == profile.get("industry") else None
+                previous_role = profile.get("businessRole")
+                if industry != profile.get("industry"):
+                    profile["industryTags"] = [industry]
                 profile["industry"] = industry
                 profile["businessRole"] = role or daily_assistant.infer_role({"industry": industry, "businessRole": previous_role})
                 if product:
                     profile["product"] = product
                 if name:
                     profile["name"] = name
-                c.execute("UPDATE merchant SET profile=? WHERE id=?", (dump(profile), t))
+                c.execute("UPDATE merchant SET profile=?, onboarding_pending=0 WHERE id=?", (dump(profile), t))
                 invalidate_summaries(c, t)
             with db() as c:
-                daily_assistant.incubate_industry_assets(
-                    c, t, industry, role=profile["businessRole"], product=profile.get("product", "")
-                )
+                assets = daily_assistant.query_assets(c, t, industry, role=profile["businessRole"])
                 recommendations = daily_assistant.build_recommendations(c, services, t, profile, offset=0, limit=3)
                 quota = daily_assistant.consult_quota(c, t)
-                return jsonify(
+                response = jsonify(
                     profile=profile,
                     businessRole=profile["businessRole"],
                     industry=profile["industry"],
@@ -756,13 +763,16 @@ def register(app, services):
                     needsOnboarding=False,
                     scenarios=daily_assistant.build_scenarios(
                         profile, print_material.list_specs(c),
-                        daily_assistant.query_assets(c, t, industry, role=profile.get("businessRole"), kinds={"science"}),
+                        [asset for asset in assets if asset["kind"] == "science"],
                         overrides=skill_library.effective_versions(c, t),
                     ),
                     recommendations=content_use.recommendations(t, recommendations),
                     weekStrip=daily_assistant.build_week_strip(c, t, profile, days=7),
                     consultQuota=quota,
                 )
+        if len(assets) < 4:
+            daily_assistant.schedule_industry_assets(t, profile)
+        return response
 
     @app.post("/api/agent/recognize-photo")
     def agent_recognize_photo():

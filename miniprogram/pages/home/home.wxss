@@ -374,24 +374,28 @@
 }
 
 /* Onboarding Card */
-.onboard-card {
-  margin: 4rpx 0 22rpx;
-  padding: 26rpx 26rpx 24rpx;
-  background: var(--surface-glass);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-glass);
-  border-radius: var(--r-card);
-}
-
+.onboard-card { padding: 24rpx 10rpx; }
 .onboard-head {
-  font-size: 29rpx;
-  font-weight: 680;
-  letter-spacing: -0.4rpx;
-  color: var(--ink);
-  margin-bottom: 18rpx;
+  color: var(--accent-ink);
+  font-size: 27rpx;
+  font-weight: 550;
+  margin-bottom: 54rpx;
 }
+.onboard-title {
+  font-family: "Songti SC", "STSong", serif;
+  font-size: 48rpx;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.onboard-hint {
+  margin: 16rpx 0 44rpx;
+  font-size: 27rpx;
+  color: var(--muted);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.onboard-head .onboard-back { margin: 0; padding: 0; min-height: 84rpx; font-size: 27rpx; }
+.onboard-head .role-back { color: var(--accent-ink); }
 
 .onboard-step2-head {
   display: flex;
@@ -514,38 +518,26 @@
 .role-stack {
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
+  gap: 24rpx;
 }
-
 .role-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
   text-align: left;
-  padding: 22rpx 24rpx;
-  border-radius: var(--r-input);
-  border: 1px solid var(--line);
-  background: var(--surface);
-}
-
-.role-card.active {
-  border-color: var(--cta);
-  background: var(--cta);
-}
-
-.role-card-title {
-  font-size: 29rpx;
-  font-weight: 650;
-  color: var(--ink);
-}
-
-.role-card.active .role-card-title {
-  color: var(--cta-ink);
-}
-
-.onboard-saving {
-  margin-top: 14rpx;
-  font-size: 25rpx;
+  padding: 38rpx 32rpx;
+  border-radius: 28rpx;
+  border: 1px solid var(--line-strong);
   color: var(--accent-ink);
-  font-weight: 580;
+  font-size: 40rpx;
+  line-height: 1.5;
+  background: var(--bg);
 }
+.role-card.active { border-color: var(--accent-ink); }
+.role-card-title { font-size: 35rpx; font-weight: 650; color: var(--ink); }
+.role-card-desc { font-size: 26rpx; margin-top: 8rpx; color: var(--muted); }
+.large-text .role-card-desc, .large-text .onboard-hint { font-size: 31rpx; }
 
 .onboard-custom {
   display: flex;

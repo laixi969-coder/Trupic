@@ -2062,3 +2062,73 @@ html[data-large-text="1"] .assistant-greeting p {
   .material-scroll .da-spec-summary, .material-draft-bar { margin-top: -4px; }
   .material-footer { padding-block: 6px; }
 }
+
+/* Keep the first decision separate from the everyday workbench. */
+.da-onboard {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: clamp(6px, 3vh, 30px) 5px 20px;
+  gap: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.da-onboard .da-onboard-head {
+  align-items: center;
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 550;
+  margin-bottom: clamp(12px, 4vh, 38px);
+}
+.da-onboard .da-link-muted {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  min-height: 44px;
+  color: inherit;
+  font-size: 14px;
+}
+.da-onboard .da-link-muted:last-child { color: var(--muted); }
+.da-onboard h1 {
+  font: 700 clamp(24px, 6.5vw, 30px)/1.4 "Songti SC", "STSong", serif;
+  color: var(--ink);
+  margin: 0;
+}
+.da-onboard > p {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 8px 0 22px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.da-onboard .da-role-cards { grid-template-columns: 1fr; gap: 13px; }
+.da-onboard .da-role-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 13px;
+  padding: clamp(14px, 2.5vh, 24px) 15px;
+  color: var(--accent-ink);
+  border: 1px solid var(--line-strong);
+  border-radius: 15px;
+}
+.da-onboard .da-role-card b { font-size: 18px; color: var(--ink); }
+.da-onboard .da-role-card small { display: block; color: var(--muted); font-size: 13px; margin-top: 5px; }
+.da-onboard .da-role-card svg:last-child { color: var(--muted); }
+.da-onboard .da-role-card:is(:hover, .active) { background: var(--accent-soft); border-color: var(--accent-border); }
+.da-onboard .da-role-card svg:first-child { color: var(--accent-ink); }
+.da-onboard .da-industry-filters { margin-bottom: 16px; }
+.da-onboard .da-category-select { background: var(--surface-subtle); border-color: var(--line); color: var(--ink); }
+.da-onboard .da-industry-tile { min-height: 46px; padding: 10px; color: var(--ink); }
+.da-onboard .da-industry-tile b { white-space: normal; }
+.da-onboard .da-industry-tile.active { background: var(--accent-ink); border-color: var(--accent-ink); }
+.da-onboard .da-use-industry { min-height: 44px; color: var(--accent-ink); }
+.da-onboard .da-photo-rec-row { margin-top: 14px; flex-wrap: wrap; }
+@media (max-height: 675px) {
+  .da-onboard { padding-top: 0; }
+  .da-onboard .da-onboard-head { margin-bottom: 8px; }
+  .da-onboard .da-role-card { padding: 12px; gap: 10px; }
+  .da-onboard .da-role-cards { gap: 10px; }
+}

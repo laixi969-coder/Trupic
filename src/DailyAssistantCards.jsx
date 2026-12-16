@@ -7,6 +7,8 @@ import { api, copyText } from "./ui.jsx";
 import {
   AlertTriangle,
   ArrowLeft,
+  Store,
+  PenLine,
   Calendar,
   Camera,
   Check,
@@ -104,11 +106,7 @@ async function speakText(text) {
   } catch {}
 }
 
-const ROLE_FRIENDLY = {
-  store_owner: "我是老板",
-  staff_sales: "我在店里卖货",
-  solo_advisor: "我独立接单 / 创作",
-};
+const roleIcons = { store_owner: Store, staff_sales: MessageCircle, solo_advisor: PenLine };
 
 const TWEAK_CHIPS = [
   { kind: "softer", label: "说软一点", prompt: "把上面这段改得更温和、客气一点，不要像推销" },
@@ -168,27 +166,47 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
   );
 }
 
-export function QuickOnboardingCard({
-  industryPresets = [],
-  businessRoles = [],
-  initialIndustry = "",
-  initialRole = "store_owner",
-  busy,
-  onSubmit,
-  onSkip,
-  onRecognizePhoto,
-}) {
-  const [step, setStep] = useState(1);
+// Ignore home requests started before a later profile change.
+export function useAgentHome({ live, setHome, run, tip, refresh, offset = 0, resetScenario }) {
+  const version = useRef(0);
+  const [editing, setEditing] = useState(false);
+  async function syncHome(next = offset) {
+    const request = ++version.current;
+    const h = await api("/agent" + (next ? "?refresh=" + next : ""));
+    if (live.current && request === version.current) setHome(h);
+    return h;
+  }
+  function saveQuickProfile(payload) {
+    return run("profile", async () => {
+      const result = await api("/agent/profile/" + (payload ? "quick" : "skip"), "POST", payload || {});
+      if (!live.current) return;
+      version.current++;
+      setHome(h => ({ ...h, ...result }));
+      setEditing(false);
+      if (payload) {
+        resetScenario();
+        tip?.("已更新行业与今日推荐");
+        // The response already includes the new scenarios and recommendations.
+        refresh().catch(() => tip?.("行业已更新，其他工作台资料稍后同步"));
+      }
+    });
+  }
+  return { syncHome, editing, setEditing, saveQuickProfile };
+}
+
+export function QuickOnboardingCard({ home, busy, onSubmit, onSkip, onRecognizePhoto }) {
+  const { industryPresets, businessRoles, industry: initialIndustry, businessRole: initialRole } = home;
+  const [step, setStep] = useState(initialIndustry ? 2 : 1);
   const [industry, setIndustry] = useState(initialIndustry || "");
   const initialPreset = industryPresets.find((p) => p.label === initialIndustry);
-  const [category, setCategory] = useState(initialPreset?.category || "");
+  const [category, setCategory] = useState("");
   const [search, setSearch] = useState(initialPreset ? "" : initialIndustry);
-  const [role, setRole] = useState(initialRole || "store_owner");
+  const [role, setRole] = useState(initialIndustry ? initialRole : "");
   const [detectedProduct, setDetectedProduct] = useState("");
   const [recognizing, setRecognizing] = useState(false);
   const [photoHint, setPhotoHint] = useState("");
   const photoInputRef = useRef(null);
-
+  const disabled = busy || recognizing;
   const categories = [...new Set(industryPresets.map((p) => p.category).filter(Boolean))];
   const query = search.trim().toLowerCase();
   const presets = industryPresets.filter((p) =>
@@ -196,32 +214,15 @@ export function QuickOnboardingCard({
       category ? p.category === category : p.featured || !p.category,
   );
   const exactMatch = query && presets.find((p) => p.label.toLowerCase() === query);
-  const pickIndustry = (label, defaultRole) => {
-    if (!label || busy) return;
-    if (industry !== label) {
+  const pickIndustry = (label) => {
+    if (!label || !role || disabled) return;
+    setIndustry(label);
+    const product = label === industry ? detectedProduct : "";
+    if (label !== industry) {
       setDetectedProduct("");
       setPhotoHint("");
-      setRole(defaultRole || initialRole || "store_owner");
     }
-    setIndustry(label);
-    setStep(2);
-  };
-  const roles = businessRoles.length
-    ? businessRoles
-    : [
-        { id: "store_owner", label: "门店老板" },
-        { id: "staff_sales", label: "店长 / 销售" },
-        { id: "solo_advisor", label: "个人顾问" },
-      ];
-
-  const finishWith = (pickedRole) => {
-    if (!industry || busy) return;
-    setRole(pickedRole);
-    onSubmit({
-      industry,
-      businessRole: pickedRole,
-      product: detectedProduct,
-    });
+    onSubmit({ industry: label, businessRole: role, product });
   };
 
   const handlePhotoFile = async (e) => {
@@ -238,7 +239,6 @@ export function QuickOnboardingCard({
         setCategory(preset?.category || "");
         setSearch(preset ? "" : res.industry);
         setDetectedProduct(res.product || "");
-        if (res.businessRole) setRole(res.businessRole);
         setPhotoHint(res.summary || `看图猜你在做「${res.industry}」`);
         setStep(2);
       } else {
@@ -252,53 +252,57 @@ export function QuickOnboardingCard({
   };
 
   return (
-    <section className="da-onboard" aria-label="选择行业与身份">
+    <section className="da-onboard" aria-label="选择身份与行业">
       <div className="da-onboard-head">
-        <strong>
-          {step === 1
-            ? "你是做什么生意的？"
-            : `${industry} · 你的身份`}
-        </strong>
-        <div className="da-onboard-head-right">
-          {step === 2 && (
-            <button
-              type="button"
-              className="da-link-muted"
-              disabled={busy}
-              onClick={() => setStep(1)}
-            >
-              <ArrowLeft size={13} /> 重选行业
-            </button>
-          )}
-          {onSkip && (
-            <button
-              type="button"
-              className="da-link-muted"
-              disabled={busy}
-              onClick={onSkip}
-            >
-              先不选
-            </button>
-          )}
-        </div>
+        {step === 1 ? <span>第一步 · 选身份</span> : (
+          <button type="button" className="da-link-muted" disabled={disabled} onClick={() => setStep(1)}>
+            <ArrowLeft size={16} /> {businessRoles.find(r => r.id === role)?.intro} · 换身份
+          </button>
+        )}
+        <button type="button" className="da-link-muted" disabled={disabled} onClick={onSkip}>
+          {initialIndustry ? "取消" : "先不选"}
+        </button>
       </div>
-
       {step === 1 ? (
         <>
+          <h1>你平时做什么工作？</h1>
+          <p>选个最像你的，看看小行家能帮你做什么。</p>
+          <div className="da-role-cards">
+            {businessRoles.map(r => {
+              const Icon = roleIcons[r.id] || Store;
+              return (
+                <button key={r.id} type="button" className={"da-role-card" + (role === r.id ? " active" : "")}
+                  disabled={disabled} onClick={() => {
+                    if (!industry && !query) setCategory(r.category || "");
+                    setRole(r.id);
+                    setStep(2);
+                  }}>
+                  <Icon size={25} strokeWidth={1.7} />
+                  <span><b>{r.intro || r.label}</b><small>{r.example || r.desc}</small></span>
+                  <ChevronRight size={18} />
+                </button>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <>
+          <h1>你做哪个行业？</h1>
+          <p role="status">{busy && industry ? `正在更新「${industry}」的推荐…` : "选好后，直接看适合你的内容。"}</p>
           <div className="da-industry-filters">
             <input
-              type="search" className="da-text-input" maxLength={80} disabled={busy}
-              aria-label="搜索或填写行业" placeholder="搜行业，如奶茶、汽修"
+              type="search" className="da-text-input" maxLength={80} disabled={disabled}
+              aria-label="搜索或填写行业" placeholder={role === "solo_advisor" ? "搜行业或填职业" : "搜行业或自己填"}
               value={search} onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && query && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                   e.preventDefault();
                   const match = exactMatch || (presets.length === 1 ? presets[0] : null);
-                  pickIndustry(match?.label || search.trim(), match?.defaultRole);
+                  pickIndustry(match?.label || search.trim());
                 }
               }}
             />
-            <select aria-label="按类别浏览行业" className="da-category-select" disabled={busy}
+            <select aria-label="按类别浏览行业" className="da-category-select" disabled={disabled}
               value={category} onChange={(e) => { setCategory(e.target.value); setSearch(""); }}>
               <option value="">更多行业</option>
               {categories.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -315,8 +319,8 @@ export function QuickOnboardingCard({
                   key={p.id}
                   type="button"
                   className={"da-industry-tile" + (active ? " active" : "")}
-                  disabled={busy}
-                  onClick={() => pickIndustry(p.label, p.defaultRole)}
+                  disabled={disabled}
+                  onClick={() => pickIndustry(p.label)}
                 >
                   <b>{p.label}</b>
                   {active && <Check size={15} aria-hidden="true" />}
@@ -326,7 +330,7 @@ export function QuickOnboardingCard({
           </div>
 
           {query && !exactMatch && (
-            <button type="button" className="da-use-industry" disabled={busy}
+            <button type="button" className="da-use-industry" disabled={disabled}
               onClick={() => pickIndustry(search.trim())}>使用“{search.trim()}”</button>
           )}
 
@@ -342,7 +346,7 @@ export function QuickOnboardingCard({
               <button
                 type="button"
                 className="da-photo-rec-btn"
-                disabled={busy || recognizing}
+                disabled={disabled}
                 onClick={() => photoInputRef.current?.click()}
               >
                 <Camera size={15} />
@@ -351,28 +355,6 @@ export function QuickOnboardingCard({
               {photoHint && <span className="da-photo-rec-hint">{photoHint}</span>}
             </div>
           )}
-        </>
-      ) : (
-        <>
-          {photoHint && <p className="da-photo-rec-hint">{photoHint}</p>}
-          <div className="da-role-cards">
-            {roles.map((r) => {
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  className={"da-role-card" + (role === r.id ? " active" : "")}
-                  disabled={busy}
-                  onClick={() => finishWith(r.id)}
-                >
-                  <b>{ROLE_FRIENDLY[r.id] || r.label}</b>
-                </button>
-              );
-            })}
-            {busy && (
-              <p className="da-onboard-loading">正在保存…</p>
-            )}
-          </div>
         </>
       )}
     </section>

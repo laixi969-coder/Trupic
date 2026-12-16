@@ -57,6 +57,7 @@ import {
   MaterialResultCard,
   QaCard,
   QuickOnboardingCard,
+  useAgentHome,
   groupConversations,
 } from "./DailyAssistantCards.jsx";
 import "./agent.css";
@@ -121,7 +122,6 @@ export default function PersonalAgent({
   const unlimitedConsults = home.consultQuota?.unlimited ?? data.unlimitedConsults;
   const [consultMode, setConsultMode] = useState("");
   const [refreshOffset, setRefreshOffset] = useState(0);
-  const [editingQuickProfile, setEditingQuickProfile] = useState(false);
   const [activeScenario, setActiveScenario] = useState("");
   const [cameraMenuOpen, setCameraMenuOpen] = useState(false);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
@@ -287,11 +287,10 @@ export default function PersonalAgent({
       sessionStorage.setItem("trupic.assetRights", checked ? "1" : "0");
     } catch {}
   };
-  const syncHome = async (offset = refreshOffset) => {
-    const h = await api("/agent" + (offset ? "?refresh=" + offset : ""));
-    if (live.current) setHome(h);
-    return h;
-  };
+  const { syncHome, editing, setEditing, saveQuickProfile } = useAgentHome({
+    live, setHome, tip, refresh, run: perform, offset: refreshOffset,
+    resetScenario: () => { setActiveScenario(""); setRefreshOffset(0); },
+  });
   function display(c) {
     current.current = c?.id || null;
     setChat(c);
@@ -524,26 +523,6 @@ export default function PersonalAgent({
     } catch {}
   }, [largeText]);
 
-  async function saveQuickProfile(payload) {
-    await perform("send", async () => {
-      const res = await api("/agent/profile/quick", "POST", payload);
-      if (!live.current) return;
-      setHome((h) => ({
-        ...h,
-        businessRole: res.businessRole,
-        industry: res.industry,
-        product: res.product,
-        needsOnboarding: false,
-        scenarios: res.scenarios || h.scenarios,
-        recommendations: res.recommendations,
-        weekStrip: res.weekStrip || h.weekStrip,
-        consultQuota: res.consultQuota,
-      }));
-      setEditingQuickProfile(false);
-      await refresh();
-      tip?.("已更新你的行业与今日推荐");
-    });
-  }
   async function recognizeOnboardingPhoto(fileObj) {
     const fd = new FormData();
     fd.append("image", fileObj);
@@ -987,6 +966,7 @@ export default function PersonalAgent({
     chat?.candidates?.length || 0,
   );
 
+  const profileOpen = showWelcome && (editing || (home.needsOnboarding && !seed && !input && !options.blindBriefId));
   const scenarioList = home.scenarios?.length
     ? home.scenarios
     : [
@@ -1948,12 +1928,12 @@ export default function PersonalAgent({
           </div>
 
           <div className="pa-topbar-right">
-            {home.consultQuota && (
+            {!profileOpen && home.consultQuota && (
               <span className="da-quota-badge desktop-only">
                 {unlimitedConsults ? "每日咨询不限量" : <>咨询剩余 <b>{home.consultQuota.remaining}</b> 次</>}
               </span>
             )}
-            {canRecord && (
+            {!profileOpen && canRecord && (
               <button
                 type="button"
                 className={"pa-icon-btn pa-call-icon-btn" + (recording ? " recording" : "")}
@@ -1983,6 +1963,11 @@ export default function PersonalAgent({
         {showWelcome ? (
           <div className="pa-welcome-wrap pa-doubao-canvas">
             <div className="pa-welcome-inner">
+              {profileOpen ? (
+                <QuickOnboardingCard home={home} busy={!!busy || !ready} onSubmit={saveQuickProfile}
+                  onRecognizePhoto={recognizeOnboardingPhoto}
+                  onSkip={() => home.needsOnboarding ? saveQuickProfile() : setEditing(false)} />
+              ) : ready && <>
               <div className="min-hero-head">
                 <AssistantGreeting shopName={data.profile.name} role={home.businessRole} industry={home.industry} />
                 <div className="da-identity-strip">
@@ -1990,8 +1975,8 @@ export default function PersonalAgent({
                     type="button"
                     className="da-identity-pill"
                     disabled={!!busy || !ready}
-                    aria-expanded={editingQuickProfile}
-                    onClick={() => setEditingQuickProfile((v) => !v)}
+                    aria-expanded={profileOpen}
+                    onClick={() => setEditing(true)}
                   >
                     <span>
                       {home.industry || "选择行业，推荐更贴合"}
@@ -2006,23 +1991,8 @@ export default function PersonalAgent({
                 </div>
               </div>
 
-              {editingQuickProfile && (
-                <QuickOnboardingCard
-                  industryPresets={home.industryPresets}
-                  businessRoles={home.businessRoles}
-                  initialIndustry={home.industry}
-                  initialRole={home.businessRole}
-                  initialProduct={home.product}
-                  busy={!!busy || !ready}
-                  onSubmit={saveQuickProfile}
-                  onRecognizePhoto={recognizeOnboardingPhoto}
-                  onSkip={() => {
-                    setEditingQuickProfile(false);
-                  }}
-                />
-              )}
-
-              {busy && (
+              </>}
+              {busy && !profileOpen && (
                 <p className="agent-feedback" role="status">
                   {busy === "send"
                     ? "助理正在整理…"
@@ -2044,6 +2014,7 @@ export default function PersonalAgent({
                 </p>
               )}
 
+              {!profileOpen && <>
               {home.businessTodos && <BusinessDesk key={home.workspace} summary={home.businessTodos}
                 onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
               <DailyRecommendations
@@ -2081,6 +2052,7 @@ export default function PersonalAgent({
                   </div>
                 </button>
               )}
+              </>}
             </div>
           </div>
         ) : (
@@ -2397,7 +2369,7 @@ export default function PersonalAgent({
             </div>
         )}
 
-        <div className="pa-dock pa-doubao-dock">
+        {!profileOpen && ready && <div className="pa-dock pa-doubao-dock">
           <div className="pa-dock-inner">
             {!showWelcome && pendingCandidate && (
               <div className="agent-candidate-bar" role="status">
@@ -2443,7 +2415,7 @@ export default function PersonalAgent({
             )}
             {bottomDockEl}
           </div>
-        </div>
+        </div>}
       </section>
 
       {panel === "project" && (
