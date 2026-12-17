@@ -6,7 +6,7 @@
       "name": "静态海报精修",
       "category": "基础设计",
       "status": "integrated",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "source": {"title": "审美外挂·轻量版 v1", "url": "https://github.com/laixi969-coder/Trupic/blob/main/.agents/skills/aesthetic-upgrade/SKILL.md", "kind": "商家提供的技能包，静态海报适配", "definitionAvailable": true},
       "inputs": ["定稿与补充文案", "原稿或商品", "展示尺寸"],
       "output": "海报主视觉与手机缩略图复核",
@@ -74,7 +74,7 @@
       "name": "海报风格探索（日式留白等）",
       "category": "基础设计",
       "status": "integrated",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "source": {"title": "Poster Generator Skill", "url": "https://github.com/howardz27/poster-generator-skill", "kind": "开源方法本地适配", "definitionAvailable": true, "observed": "2026-12-01"},
       "inputs": ["活动或品牌内容", "风格方向（如日式留白）", "投放画幅"],
       "output": "风格统一、主标题突出的商业海报",
@@ -82,7 +82,7 @@
         "copy": "提炼清晰的主标题、支持信息与必要元信息；行动语只从原始需求提取，来源未提供时绝不编造「立即选购」「敬请期待」等套话。",
         "image": "只执行一种成体系的视觉风格（如日式留白以大面积呼吸负空间托出主标题与单一主体，减少一切无关装饰线与贴纸）；所有文字作为静态平面排版呈现，严禁画成网页按钮或假 UI 标签。",
         "video": "",
-        "qa": "核对主标题是否为第一眼绝对主角、风格是否纯粹统一、装饰是否克制，并确认没有凭空出现的假按钮或未确认行动语。"
+        "qa": "核对第一眼是否符合本稿阅读顺序，主标题能否读清，风格是否统一，装饰是否克制，并确认没有虚构的按钮或行动语。"
       },
       "limits": "沿用搭两把手的本地版式和整图模型，不编造未确认活动信息。",
       "match": [],

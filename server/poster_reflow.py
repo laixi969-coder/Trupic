@@ -1,6 +1,7 @@
 """Art direction shared by poster planning, raster generation and visual review."""
 
 from .art_direction import poster_reading
+from .design_methods import intent
 
 FRAMING = {
     "square": "方版重新安排商品与字区。标题与署名收进方形内边距，给两者各留完整的一行或一组；只裁外围背景。",
@@ -21,6 +22,12 @@ def framing(plan):
 def reading_goal(plan, copy):
     selected = (plan.get("design") or {}).get("readingOrder")
     if not selected and plan.get("original"):
+        # An explicit style can skip automatic reflow, but still has a reading goal.
+        brief = intent(plan["original"])
+        if any(phrase in brief for phrase in ("商品优先", "照片优先", "先看商品", "先看照片")):
+            return "先看商品或照片中的主体，再读主标题。"
+        if copy.get("offer") and any(phrase in brief for phrase in ("价格优先", "先看价格", "先读价格", "价格主视觉")):
+            return "先读已确认的价格与适用条件，再看商品。"
         selected = poster_reading(plan, copy)
     if selected and selected.get("direction"):
         return selected["direction"]
@@ -40,8 +47,22 @@ def layout_guidance(plan):
     return aesthetic.get("layout", "")
 
 
+def layout_targets(plan, copy):
+    """Use the same approved reading order and protected details for planning and review."""
+    targets = recognition(plan)
+    if copy is not None:
+        targets += "预期阅读顺序：" + reading_goal(plan, copy)
+        if copy.get("offer") and copy.get("terms"):
+            targets += "价格和适用条件同组，缩略图能一起读清。"
+    if color := (plan.get("brandKit") or {}).get("color"):
+        targets += f"保留指定品牌色 {color}，用色面积服从品牌要求。"
+    if reason := ((plan.get("design") or {}).get("readingOrder") or {}).get("layoutReason"):
+        targets += reason
+    return targets
+
+
 def review_brief(plan, copy):
-    return (framing(plan) + recognition(plan) + "预期阅读顺序：" + reading_goal(plan, copy)
+    return (framing(plan) + layout_targets(plan, copy)
             + "观察手机缩略图，指出第一眼实际落在哪里、接着看到什么。"
               "若装饰抢走焦点、关键特征被裁或主标题难辨，指出具体位置和一项修法。"
             + layout_guidance(plan))

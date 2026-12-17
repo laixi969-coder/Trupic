@@ -401,9 +401,9 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
                                     "核对背景主色、局部强调色和字区留白，确认商品原色与标识清楚。" if style else ""))),
     }
     if (guide := haibao.selected(plan)) and plan.get("posterOutput") == "model":
-        review_spec["visual"] = " ".join(filter(None, (guide["image"], copy.get("visualIdea"),
-            (skill_plan.get("study") or {}).get("direction"), craft.get("visual"), reference_style.direction(style) if style else "")))
-        review_spec["qa"] = guide.get("qa") or "核对商品与定稿文字。"
+        # The art brief augments the product and style checks that were selected for this job.
+        review_spec["visual"] = " ".join(filter(None, (guide["image"], copy.get("visualIdea"), review_spec["visual"])))
+        review_spec["qa"] = " ".join(filter(None, (guide.get("qa"), review_spec["qa"]))) or "核对商品与定稿文字。"
     if aesthetic := skill_plan.get("posterAesthetic"):
         review_spec["visual"] += " " + aesthetic["image"]
         review_spec["qa"] += " " + aesthetic["qa"]
@@ -417,6 +417,9 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
                             "请从成图指出实际落点。清晰偏离要求或遮住商品才返修；同一字形风格可有光学调整。")
         review_spec["thumbnailReview"] = True
     if not region:
+        if concept := (plan.get("posterArt") or {}).get("modelConcept"):
+            if concept in prompt and concept not in review_spec["visual"]:
+                review_spec["visual"] += " 本稿排版与取景：" + concept
         review_spec["qa"] += " " + review_brief(plan, copy)
         review_spec["thumbnailReview"] = True
     from . import poster_blueprint

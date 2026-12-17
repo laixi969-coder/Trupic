@@ -174,7 +174,7 @@ def full_poster_prompt(plan, copy):
             brief.append("未提供行动句或卖点的区域克制留白，不编造底部按钮或多余装饰字。")
         craft = (plan.get("skillPlan") or {}).get("visualCraft") or {}
         if craft.get("id") == "poster_style_explore":
-            brief.append("主标题为第一视觉，减少多余装饰；严禁把文字画成网页按钮、胶囊或假标签，不编造未提供的行动语。")
+            brief.append("遵循本次阅读顺序，主标题清晰，减少多余装饰。严禁把文字画成网页按钮、胶囊或假标签，不编造未提供的行动语。")
         elif craft.get("id") == "canvas_design_art":
             brief.append("先确立统一的视觉理念（空间、色彩、肌理与比例），以 90% 视觉表达承载 10% 精炼文字，克制留白、杜绝堆砌。")
         elif craft.get("id") == "yingzao_photo_redesign":
@@ -254,7 +254,7 @@ def full_poster_prompt(plan, copy):
         if craft_visual not in (idea or "") and craft_visual not in (method or ""):
             brief.append(f"视觉质感标准（{craft.get('label', '')}）：{craft_visual}")
     if craft.get("id") == "poster_style_explore":
-        brief.append("主标题为第一视觉，减少多余装饰；严禁把文字画成网页按钮、胶囊或假标签，不编造未提供的行动语。")
+        brief.append("遵循本次阅读顺序，主标题清晰，减少多余装饰。严禁把文字画成网页按钮、胶囊或假标签，不编造未提供的行动语。")
     elif craft.get("id") == "canvas_design_art":
         brief.append("先确立统一的视觉理念（空间、色彩、肌理与比例），以 90% 视觉表达承载 10% 精炼文字，克制留白、杜绝堆砌。")
     elif craft.get("id") == "yingzao_photo_redesign":
@@ -378,6 +378,16 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
             *(str(v) for v in plan["profile"].values() if v),
         ]
         try:
+            layout_inputs = {}
+            if kind == "poster" and (layout := poster_reflow.layout_guidance(plan)):
+                layout_inputs = {
+                    "排版判断": layout,
+                    "排版目标": poster_reflow.layout_targets(plan, approved_copy),
+                }
+                if style := reference_style.from_plan(plan):
+                    layout_inputs["参考图配色与留白"] = reference_style.direction(style)
+                if photo := plan.get("photoFeatures"):
+                    layout_inputs["原片低纹理区"] = {k: photo[k] for k in ("calmArea", "quietX", "quietY") if k in photo}
             routing = ("按商家指定版式或参考优先，自动版式自由决定画面主体、文字关系、用色和留白。" if model_layout else
                        f"method 选 moment/question/invite，style 选 {'/'.join(TREATMENTS)}，pace 选 steady/quiet/brisk。优先明确要求与已选版式。")
             result, name = model.ask(
@@ -404,7 +414,7 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
                                     else plan.get("design")),
                     "输出规格": plan.get("output"),
                     **({"画幅安排": poster_reflow.framing(plan)} if kind == "poster" else {}),
-                    **({"排版判断": layout} if kind == "poster" and (layout := poster_reflow.layout_guidance(plan)) else {}),
+                    **layout_inputs,
                     **({"自动匹配版式参考": {k: v for k, v in plan["autoBlueprint"].items() if k in ("name", "tag", "structure")}}
                        if kind == "poster" and plan.get("autoBlueprint") else {}),
                     "初步分析": reading,

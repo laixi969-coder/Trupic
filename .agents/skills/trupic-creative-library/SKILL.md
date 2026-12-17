@@ -13,7 +13,7 @@ description: 为 Trupic 商家创作选择海报、商品图、广告、社交�
 
 每个条目的 `source` 记录参考入口和观察日期。这些是 Trupic 编写的本地适配方法，未取得 Lovart 内部定义，不是原版技能包。没有拷贝示例图片、私人项目或作者未公开的提示词。不调用 Lovart API。
 
-海报任务使用 [海报设计](../trupic-poster-design/SKILL.md)，商品保真与排版执行规则使用 [商业海报](../trupic-commercial-poster/SKILL.md)。列表套图用 ecommerce_listing，详情长页用 detail_page，品牌规范、应用卡和横幅用 brand。其他业务按目录中的交付规格和适用范围选择。
+海报任务使用 [海报设计](../trupic-poster-design/SKILL.md)，由[视觉排版](../trupic-visual-layout/SKILL.md)综合定稿、商品保护区、字阶与风格决定改法，商品保真与排版执行规则使用 [商业海报](../trupic-commercial-poster/SKILL.md)。列表套图用 ecommerce_listing，详情长页用 detail_page，品牌规范、应用卡和横幅用 brand。其他业务按目录中的交付规格和适用范围选择。
 
 安排商品布光、电商套图、品牌系列或广告海报时，使用商业视觉制作 Skill。它按交付物选择选稿、取景及验收要求，再按媒介、简报和商家标注选取课例。白底图、列表主图和品牌规范卡按各自的交付规格制作。适用的布光与原图特写也控制分层排版器。[商业视觉制作](../trupic-commercial-visuals/SKILL.md) · [课例索引](../trupic-commercial-visuals/references/cases.json) · [学习手册与实测](../../../docs/research/super-i-commercial-visuals.md)
 

@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from PIL import Image
 from test_workflows import post, studio, submit_with_copy
-from server import haibao, model_poster, poster_reflow, skill_library
+from server import haibao, model_poster, poster_reflow, prompt_agent, skill_library
 from server.formats import RATIOS, output_spec
 from server.agent_planner import revision_request
 from server.gallery_layout import compose
@@ -16,6 +16,58 @@ from server.visual_studies import prepare, requested
 
 
 class PosterReflowTests(unittest.TestCase):
+    def test_layout_uses_the_same_product_copy_and_style_constraints_through_review(self):
+        style = dict(palette=[{"hex": "#F0EEDA", "percent": 100}], quietX="right", quietY=None,
+                     calmArea=.6, brightness=190, tonalRange=80, accent=None)
+        plan = dict(original="抹茶拿铁促销海报，日式留白，价格优先，中文排版，跨幅重排。不要装饰线。",
+                    profile={"product": "抹茶拿铁"}, subject="抹茶拿铁", audience="到店顾客",
+                    method="moment", goal="促销", output=output_spec("poster", "portrait"),
+                    posterOutput="model", visualSource="photograph", brandKit={"color": "#164B40"},
+                    markedDetail={"label": "杯口抹茶泡沫"}, photoFeatures={"quietX": "left", "calmArea": .4},
+                    references=[{"role": "style", "styleProfile": style}])
+        copy = dict(title="午后抹茶", offer="18元", terms="仅限周五", visualIdea="暖光照杯沿。")
+        selected = skill_library.attach(plan, "poster")
+        concept = "价格和条件排在左侧同一字组，避开右侧杯口。"
+        with patch.object(prompt_agent.model, "engine_name", return_value="test"), patch.object(
+            prompt_agent.model, "ask", side_effect=[({"directions": {"image": concept}}, "test"), ({"ok": True}, "test")]
+        ) as asked:
+            prompt_agent.optimize(dict(plan=plan, asset="tea", kind="poster"), approved_copy=copy)
+        inputs = asked.call_args_list[0].args[1]
+        self.assertEqual(inputs["原片低纹理区"]["quietX"], "left")
+        self.assertIn("#F0EEDA", inputs["参考图配色与留白"])
+        self.assertEqual(inputs["排版判断"], haibao.VISUAL_LAYOUT)
+        guides = inputs["本地创作技能"]["image"]
+        for name in ("commercialVisuals", "visualCraft"):
+            self.assertIn(selected[name]["visual"], guides)
+        self.assertEqual(len(selected["designMethods"]), 2)
+        prompt = copy["fullPosterPrompt"] = full_poster_prompt(plan, copy)
+        self.assertNotIn(haibao.VISUAL_LAYOUT, prompt)
+        self.assertNotIn("主标题为第一视觉", prompt)
+        self.assertIn("不要装饰线", prompt)
+        for item in selected["designMethods"]:
+            self.assertIn(item["guide"], guides)
+            self.assertEqual(prompt.count(item["guide"]), 1)
+
+        def draw(folder, *_):
+            folder.mkdir()
+            Image.new("RGB", (100, 150)).save(folder / "model-poster.png")
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(model_poster, "render_draft", side_effect=draw), patch.object(
+            model_poster, "review_words", return_value={"status": "matched", "reason": "一致"}
+        ), patch.object(model_poster, "review_appearance", return_value={"status": "pass"}) as checked:
+            result = model_poster.deliver(Path(tmp), {}, plan, copy, None)
+        self.assertEqual(result["attempts"], 1)
+        review = checked.call_args.args[2]
+        for field in ("杯口抹茶泡沫", "#164B40", "先读已确认的价格"):
+            self.assertIn(field, inputs["排版目标"])
+            self.assertIn(field, prompt)
+            self.assertIn(field, review["qa"])
+        for item in [selected[k] for k in ("commercialVisuals", "visualCraft", "posterDesign")] + selected["designMethods"]:
+            self.assertIn(item["qa"], review["qa"])
+        self.assertIn(concept, prompt)
+        self.assertIn(concept, review["visual"])
+        self.assertIn("#F0EEDA", review["visual"])
+
     def test_generation_and_review_share_size_and_first_read(self):
         for ratio in RATIOS:
             with self.subTest(ratio=ratio):

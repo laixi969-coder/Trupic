@@ -29,14 +29,19 @@ VISUAL_LAYOUT = section("SKILL.md", "按画面选法", ROOT.parent / "trupic-vis
 
 def planner_guidance(plan):
     guidance = [direction(plan), PLANNING, LAYOUT, COLOR, MECHANISMS]
+    skills = plan["skillPlan"]
     if plan.get("artTitleModel") or (plan.get("posterRecipe") and plan.get("visualSource") == "photograph"):
         guidance.append(PHOTO_LETTERING)
     if re.search(r"杂志|编辑风|概念\s*(?:海报|KV)|展览|时装封面", plan["original"], re.I):
         guidance.append(EDITORIAL)
-    if aesthetic := plan["skillPlan"].get("posterAesthetic"):
+    if aesthetic := skills.get("posterAesthetic"):
         guidance.extend((aesthetic["image"], SKETCH, POSTER_BRIEF))
-    guidance.extend(m["guide"] for m in plan["skillPlan"].get("designMethods", []))
-    return guidance
+        if aesthetic.get("layout"):
+            for key in ("commercialVisuals", "visualCraft"):
+                if visual := (skills.get(key) or {}).get("visual"):
+                    guidance.append(visual)
+    guidance.extend(m["guide"] for m in skills.get("designMethods", []))
+    return list(dict.fromkeys(guidance))
 
 
 def selected(plan):

@@ -1,4 +1,4 @@
 interface:
   display_name: "TruPic 视觉排版"
-  short_description: "看海报、封面和商品图，按拥挤、失衡或焦点分散等问题选择排版手法"
+  short_description: "看图诊断海报、封面和商品图的阅读问题，按画面约束比较多种排法并择优改稿"
   default_prompt: "用 $trupic-visual-layout 看这张图，找出最影响阅读的一处，保留文案和主体特征，优化后对比缩略图。"

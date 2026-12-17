@@ -19,4 +19,4 @@ description: 为 Trupic 从传播命题、文案和构图到交付设计完整�
 
 交付检查真实成图：缩略图主诉求、原尺寸字形和数字、商品轮廓与包装标识、活动条件、PNG 尺寸以及适用的 SVG 图层。失败项局部重做并复检。运行时条目为 `poster_design`，由一句话海报流程自动选用，完整定义见 [方法目录](../trupic-creative-library/references/catalog.json)。
 
-首稿和改稿的阅读顺序、取景与文字容量由 [layout-grid](../layout-grid/SKILL.md) 统一执行。
+首稿和改稿先把传播目标、文案和实物保护区交给[视觉排版](../trupic-visual-layout/SKILL.md)比较排法，再由 [layout-grid](../layout-grid/SKILL.md) 核对阅读顺序、取景与文字容量。
