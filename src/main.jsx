@@ -553,7 +553,7 @@ function App() {
           <button
             className="brandbtn"
             onClick={() => go("home")}
-            aria-label="搭把手首页"
+            aria-label="搭两把手首页"
           >
             <AssistantIdentity />
           </button>
@@ -1071,7 +1071,7 @@ function App() {
                       />
                     ) : work.kind === "copy" ? (
                       <article className="copy-sheet">
-                        <span>搭把手 / COPY</span>
+                        <span>搭两把手 / COPY</span>
                         <h2>{versionData.title}</h2>
                         <p>{versionData.body}</p>
                         <b>{versionData.cta}</b>

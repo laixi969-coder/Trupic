@@ -114,7 +114,7 @@ def encode(plates, folder, audio, dims, shots, move, titles, pace, dynamic=False
             render_master(master, audio, project / "assets", tmp / "video.mp4", ffmpeg, codec, shots, captions)
         timeline = []
         subtitles = []
-        edl = ["TITLE: 搭把手", "FCM: NON-DROP FRAME", ""]
+        edl = ["TITLE: 搭两把手", "FCM: NON-DROP FRAME", ""]
         for i, shot in enumerate(shots, 1):
             purpose = SHOT_DIRECTIONS[0 if i == 1 else 2 if i == len(shots) else 1]
             start, end = shot["start"], shot["end"]

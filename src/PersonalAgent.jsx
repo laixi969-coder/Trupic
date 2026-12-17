@@ -1922,7 +1922,7 @@ export default function PersonalAgent({
               <Brand />
             ) : (
               <div className="pa-topbar-title-row">
-                <strong>{chat?.title || "搭把手"}</strong>
+                <strong>{chat?.title || "搭两把手"}</strong>
                 {projectName &&
                   projectName !== chat?.title &&
                   !chat?.title?.startsWith(projectName.slice(0, 12)) && (
@@ -1940,7 +1940,7 @@ export default function PersonalAgent({
               <span className="pa-topbar-disclaimer">
                 {unlimitedConsults && <span className="mobile-only">每日咨询不限量</span>}
                 <span className={unlimitedConsults ? "desktop-only" : undefined}>
-                  搭把手 · {tagline}
+                  搭两把手 · {tagline}
                 </span>
               </span>
             )}

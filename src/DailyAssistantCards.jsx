@@ -324,7 +324,7 @@ export function QuickOnboardingCard({ home, busy, onSubmit, onSkip, onRecognizeP
       {step === 1 ? (
         <>
           <h1>你平时做什么工作？</h1>
-          <p>选个最像你的，看看搭把手能帮你做什么。</p>
+          <p>选个最像你的，看看搭两把手能帮你做什么。</p>
           <div className="da-role-cards">
             {businessRoles.map(r => {
               const Icon = roleIcons[r.id] || Store;
@@ -1866,7 +1866,7 @@ export function MaterialBuilderForm({
           </div>
         )}
         <div className="material-draft-bar">
-          <span><Sparkles size={15} />{initialParams && specKind === initialKind && !index ? "原稿可直接修改" : "搭把手拟稿，可直接修改"}</span>
+          <span><Sparkles size={15} />{initialParams && specKind === initialKind && !index ? "原稿可直接修改" : "搭两把手拟稿，可直接修改"}</span>
           {versions.length > 1 && <button type="button" disabled={busy}
             onClick={() => update({index: (index + 1) % versions.length})}>
             <RefreshCw size={13}/>{index + 1 === versions.length ? "回到首稿" : "换一版"}

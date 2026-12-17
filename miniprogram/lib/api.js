@@ -149,7 +149,7 @@ async function speakVoice(text) {
 }
 function message(e) {
   wx.showModal({
-    title: "搭把手",
+    title: "搭两把手",
     content: e.message || "请重试",
     showCancel: false,
   });

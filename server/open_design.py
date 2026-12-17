@@ -103,7 +103,7 @@ def composition(folder, dims, plates, titles, shots, audio, pace, captions=(), n
   <meta name="od-motion-output" content="video">
   <meta name="od-motion-audio" content="required">
   <link rel="alternate" type="video/mp4" href="video.mp4">
-  <title>搭把手</title>
+  <title>搭两把手</title>
   <script src="{gsap_url}"></script>
   <style>
     html, body {{ margin: 0; width: {width}px; height: {height}px; overflow: hidden; background: #000; }}
@@ -146,7 +146,7 @@ def composition(folder, dims, plates, titles, shots, audio, pace, captions=(), n
         encoding="utf-8",
     )
     write_json(folder / "hyperframes.json", {"paths": {"assets": "assets"}})
-    write_json(folder / "meta.json", {"id": "trupic", "name": "搭把手"})
+    write_json(folder / "meta.json", {"id": "trupic", "name": "搭两把手"})
 
 
 def write_json(path, content):

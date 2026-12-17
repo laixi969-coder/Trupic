@@ -82,7 +82,7 @@ def frame(plan, shot, index, asset, size, variant, background, ts):
             d, value, bounds, scale * min(w, h) / 1080, role, "#fff9ea", align, "middle"
         )
 
-    brand = plan["profile"].get("name") or "搭把手"
+    brand = plan["profile"].get("name") or "搭两把手"
     text(
         brand,
         (

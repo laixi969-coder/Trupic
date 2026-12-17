@@ -24,7 +24,7 @@ def generate(cfg, prompt, size, reference=None):
     if cfg["imageModel"] not in MODELS:
         raise ValueError("请选择支持同步 PNG 返回的 Qwen-Image 3.0 模型。")
     if not cfg["imageUrl"] or not cfg["imageKey"]:
-        raise ValueError("请在搭把手的图像生成设置中填写百炼图像接口与 API Key。")
+        raise ValueError("请在搭两把手的图像生成设置中填写百炼图像接口与 API Key。")
     if not prompt.strip():
         raise ValueError("整张海报提示词为空。")
     width, height = map(int, size.split("x"))
@@ -76,7 +76,7 @@ def main():
         # A DashScope key is only ever sent to the workspace's official endpoint.
         workspace = os.getenv("DASHSCOPE_WORKSPACE_ID", "")
         if not re.fullmatch(r"[a-zA-Z0-9-]+", workspace):
-            parser.exit(2, "请配置搭把手的百炼图像服务，或提供北京地域 DASHSCOPE_WORKSPACE_ID 和 DASHSCOPE_API_KEY。\n")
+            parser.exit(2, "请配置搭两把手的百炼图像服务，或提供北京地域 DASHSCOPE_WORKSPACE_ID 和 DASHSCOPE_API_KEY。\n")
         cfg.update(imageModel=MODELS[0], imageKey=os.getenv("DASHSCOPE_API_KEY", ""),
                    imageUrl=f"https://{workspace}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/images/generations")
     try:

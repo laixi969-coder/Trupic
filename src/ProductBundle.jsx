@@ -327,7 +327,7 @@ export default function ProductBundle({
               value={form.template}
               onChange={(e) => patch({ template: e.target.value })}
             >
-              <option value="">选择用搭把手制作的九秒短片</option>
+              <option value="">选择用搭两把手制作的九秒短片</option>
               {works
                 .filter((w) => w.kind === "video")
                 .map((w) => (

@@ -1,4 +1,4 @@
-"""Runtime router and deterministic helpers for 搭把手's Business Skills library.
+"""Runtime router and deterministic helpers for 搭两把手's Business Skills library.
 
 Business Skills run on Track A (daily consult allowance, zero production credits) and cover
 commercial strategy, unit-economics checks, multi-round sales follow-up, reputation/complaint
@@ -77,7 +77,7 @@ def catalog_entries():
                 "status": item["status"],
                 "version": item["version"],
                 "source": {
-                    "title": f"搭把手经营方法库 · {item.get('priority', 'P0')}",
+                    "title": f"搭两把手经营方法库 · {item.get('priority', 'P0')}",
                     "kind": "项目内经营 Skill",
                     "definitionAvailable": item["status"] == "integrated",
                     "observed": "2026-12-13",

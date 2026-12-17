@@ -1,4 +1,4 @@
-/* Record the live 搭把手 ballot, or bundle its same React component for a private offline trial. */
+/* Record the live 搭两把手 ballot, or bundle its same React component for a private offline trial. */
 const fs = require("node:fs");
 const { createHash } = require("node:crypto");
 const path = require("node:path");

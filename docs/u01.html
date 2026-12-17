@@ -2,12 +2,12 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>搭把手 · 首次答客观察</title>
+<title>搭两把手 · 首次答客观察</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;padding:24px 16px 64px;max-width:890px;background:#f4f6f2;color:#142e29;font:16px/1.65 system-ui,sans-serif}header{border-bottom:1px solid #b9ccc4;padding-bottom:14px}h1{font-size:28px;line-height:1.25;margin:6px 0 14px}h2{font-size:18px;margin:0}small{color:#47675a}p{margin:8px 0}strong{color:#08594c}section{background:white;border:1px solid #d8e1db;padding:18px;border-radius:16px;margin:16px 0}button,select,input{font:inherit;min-height:44px;border:1px solid #a3b7ad;border-radius:9px;color:inherit;background:white;padding:7px 10px;max-width:100%}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button.start,#export{background:#075949;color:white;border-color:#075949}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #efa03e}article{display:flex;align-items:center;flex-wrap:wrap;gap:8px;border-top:1px solid #e4ece7;padding:12px 0}article b{width:30px}output{font-variant-numeric:tabular-nums;color:#086154;font-weight:600}label{display:flex;gap:6px;align-items:center}input[type=checkbox]{width:20px;min-height:20px}footer{padding:12px 0}#decision{font-weight:bold}summary{cursor:pointer}button.reset{border:none;color:#567268}article output{min-width:75px}section>output{display:block;margin:8px 0}
 </style>
 <header>
-<small>搭把手　/　U01　·　观察员记录</small>
+<small>搭两把手　/　U01　·　观察员记录</small>
 <h1>首次答客需要多久？</h1>
 <p>给 5 位没有 AI 使用经验的商家同一句任务。每人用独立的新工作空间，在微信真机操作，全程不提示入口。</p>
 <p><strong>“请找一条能回复顾客的话，并把它复制下来。”</strong></p>
@@ -92,7 +92,7 @@ function update() {
 document.getElementById("export").onclick=()=>{
   const data=update(), link=document.createElement("a");
   link.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
-  link.download="搭把手-U01.json";
+  link.download="搭两把手-U01.json";
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 };

@@ -68,7 +68,7 @@ export async function copyText(text) {
   return ok;
 }
 export function Brand() {
-  return <img className="brand" src={logo} alt="搭把手" width="150" height="30" />;
+  return <img className="brand" src={logo} alt="搭两把手" width="150" height="30" />;
 }
 export const tagline = "懂生意的随身助理";
 
@@ -82,7 +82,7 @@ export function AssistantIdentity() {
     <span className="assistant-identity">
       <img src="/favicon.png" alt="" width="36" height="36" />
       <span>
-        <b>搭把手</b>
+        <b>搭两把手</b>
         <span>{tagline}</span>
       </span>
     </span>
@@ -110,7 +110,7 @@ export function AssistantGreeting({ shopName, role, industry }) {
   return (
     <div className="assistant-greeting">
       <h1>{greetingText(shopName, role, industry)}</h1>
-      <p>我是搭把手，{tagline}。</p>
+      <p>我是搭两把手，{tagline}。</p>
     </div>
   );
 }

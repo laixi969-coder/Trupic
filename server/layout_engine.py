@@ -630,7 +630,7 @@ def _draw_split_coupon(draw, ts, label, price_tag, pal, unit, anchor_x, anchor_y
     return (x0, y0, x0 + total_w, y0 + bh)
 
 
-def _draw_barcode(draw, x0, y0, bw, bh, color_rgb, seed_text="搭把手"):
+def _draw_barcode(draw, x0, y0, bw, bh, color_rgb, seed_text="搭两把手"):
     """Authentic vector commercial barcode strip (inspired by LINLEE / SEIKO / 感官觉醒)."""
     digest = hashlib.sha256(seed_text.encode("utf-8")).digest()
     x = x0
@@ -1868,7 +1868,7 @@ def compose_editorial_poster(
             _draw_price_badge(draw, ts, price_tag, pal, unit, w - margin, top_pad, align="right", scale=0.90)
 
     elif arch == "diptych_focus":
-        # 搭把手 Exclusive Lookbook Diptych: hero product frame + zoomed macro texture detail panel + calm editorial zone
+        # 搭两把手 Exclusive Lookbook Diptych: hero product frame + zoomed macro texture detail panel + calm editorial zone
         gutter = max(8, round(unit * 0.016))
         if wide:
             p_h = h - 2 * margin

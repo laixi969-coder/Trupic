@@ -161,10 +161,10 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
               tagline.getBoundingClientRect().bottom < innerHeight,
           };
         });
-        assert.equal(layout.alt, "搭把手");
+        assert.equal(layout.alt, "搭两把手");
         assert.ok(Math.abs(layout.logoRatio - 5) < 0.05, JSON.stringify(layout));
-        assert.match(layout.title, /^搭把手 · /);
-        assert.equal(layout.tagline, "我是搭把手，懂生意的随身助理。");
+        assert.match(layout.title, /^搭两把手 · /);
+        assert.equal(layout.tagline, "我是搭两把手，懂生意的随身助理。");
         assert.equal(layout.backgroundColor, "rgb(255, 255, 255)");
         assert.equal(layout.backgroundImage, "none");
         assert.doesNotMatch(layout.headerText, /懂生意的随身助理/);

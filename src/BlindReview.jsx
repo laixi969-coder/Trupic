@@ -165,7 +165,7 @@ function ReviewIndex({preselected, onStart, onUse, submitting}) {
         {brief && <div className="br-brief"><strong>{brief.title}</strong><p>{brief.brief}</p><p>{brief.assetNote}</p>
           <details><summary>经营事实与创作限制</summary><p>{brief.facts.product} · {brief.facts.offer}</p>
             <p>{brief.facts.conditions.join("；")}</p><p>避免使用　{brief.avoid.join("；")}</p></details>
-          <small>搭把手编写的试评简报，使用前请核对本店资料。</small>
+          <small>搭两把手编写的试评简报，使用前请核对本店资料。</small>
           <button type="button" onClick={()=>onUse(brief)}>带入营销助理创作</button></div>}
         <h2>选择本店作品</h2>
         {data.candidates.length ? <><label>作品<select value={work} onChange={e=>{

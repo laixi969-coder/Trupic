@@ -1,6 +1,6 @@
 {
-  "description": "搭把手商家小程序",
-  "projectname": "搭把手",
+  "description": "搭两把手商家小程序",
+  "projectname": "搭两把手",
   "appid": "touristappid",
   "compileType": "miniprogram",
   "miniprogramRoot": "miniprogram/",

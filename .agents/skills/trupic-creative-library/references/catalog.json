@@ -84,7 +84,7 @@
         "video": "",
         "qa": "核对主标题是否为第一眼绝对主角、风格是否纯粹统一、装饰是否克制，并确认没有凭空出现的假按钮或未确认行动语。"
       },
-      "limits": "沿用搭把手的本地版式和整图模型，不编造未确认活动信息。",
+      "limits": "沿用搭两把手的本地版式和整图模型，不编造未确认活动信息。",
       "match": [],
       "workflow": null
     },
@@ -169,7 +169,7 @@
       "source": {"title": "Excalidraw 场景与图元", "url": "https://github.com/excalidraw/excalidraw", "kind": "开放文件格式的本地适配", "definitionAvailable": true, "observed": "2026-12-01"},
       "inputs": ["顾客问题", "已确认的科普要点"], "output": "漫画分格或关联图解、PNG 和 Excalidraw 源文件",
       "instructions": {"copy": "提问使用顾客疑问，各格解释保留知识卡原意。", "image": "漫画先提出问题，再用人物对话与实物特写逐格解释。图解用独立插图和标注对应各个要点。", "video": "", "qa": "逐格核对阅读顺序、原文和插图对应关系，保留虚构情景及适用范围说明。"},
-      "limits": "使用搭把手原创图元与本地排版。", "match": [], "workflow": null
+      "limits": "使用搭两把手原创图元与本地排版。", "match": [], "workflow": null
     },
     {
       "id": "knowledge_vector", "name": "可编辑科普插图", "category": "图画科普", "status": "integrated", "version": "1.0.0",
@@ -194,11 +194,11 @@
     },
     {
       "id": "trupic-commercial-visuals",
-      "name": "搭把手商业视觉制作",
+      "name": "搭两把手商业视觉制作",
       "category": "商业视觉",
       "status": "integrated",
       "version": "1.0.0",
-      "source": {"title": "搭把手商业视觉学习手册", "kind": "项目内 Skill", "definitionAvailable": true, "observed": "2026-12-01"},
+      "source": {"title": "搭两把手商业视觉学习手册", "kind": "项目内 Skill", "definitionAvailable": true, "observed": "2026-12-01"},
       "inputs": ["交付目标", "商品或品牌资料", "相应实拍或参考"],
       "output": "按用途选择的制作方法、画面与复核指令",
       "instructions": {"copy": "", "image": "", "video": "", "qa": "按实际投放大小读第一眼信息，按原尺寸核对实物细节与定稿文字。"},
@@ -212,7 +212,7 @@
       "category": "商家社交",
       "status": "integrated",
       "version": "2.0.0",
-      "source": {"title": "搭把手 · 朋友圈实拍出稿标准", "kind": "项目内工作流", "definitionAvailable": true, "observed": "2026-11-23"},
+      "source": {"title": "搭两把手 · 朋友圈实拍出稿标准", "kind": "项目内工作流", "definitionAvailable": true, "observed": "2026-11-23"},
       "inputs": ["一张实拍", "老板的可选补充", "竖版画幅"],
       "output": "一张竖版海报和可复制的朋友圈配文",
       "instructions": {
@@ -498,17 +498,17 @@
         "observed": "2026-11-22"
       },
       "inputs": [
-        "已用搭把手制作的短片",
+        "已用搭两把手制作的短片",
         "新商品图和文案"
       ],
-      "output": "选择用搭把手制作的九秒短片，沿用画幅与版式，替换商品和文案。",
+      "output": "选择用搭两把手制作的九秒短片，沿用画幅与版式，替换商品和文案。",
       "instructions": {
         "copy": "继承表达结构，替换商品相关事实和字幕；旧商品声明不能残留。",
         "image": "沿用参考短片画幅和版式，替换商品后复核完整轮廓。",
         "video": "",
         "qa": "核对替换前后画幅、字幕、旧信息残留及最终 MP4。"
       },
-      "limits": "只支持搭把手现有的九秒模板，不复刻任意上传视频。",
+      "limits": "只支持搭两把手现有的九秒模板，不复刻任意上传视频。",
       "match": [],
       "workflow": "remake"
     },
@@ -662,7 +662,7 @@
         "video": "0–3 秒交代主体，3–6 秒对准原图中支撑字幕的细节，只做一次缓推，6–9 秒回到完整商品并定住。各镜沿用原图的颜色、结构与标识。",
         "qa": "检查中镜首、中、尾帧能否看清字幕所指的部位。在相邻镜头的切点对照朝向、开合状态与配件数量，让变化对应实际动作。核对标识、交易条件、音轨和时长。"
       },
-      "limits": "适配搭把手九秒短片；完整电视广告制作方法仅作扩展参考。",
+      "limits": "适配搭两把手九秒短片；完整电视广告制作方法仅作扩展参考。",
       "match": [],
       "workflow": null
     },
@@ -704,9 +704,9 @@
       "version": "2.0.0",
       "source": {
         "url": "",
-        "title": "搭把手商家场景补充",
+        "title": "搭两把手商家场景补充",
         "additionalReference": "刺猬星球《音箱详情页》 https://www.super-i.cn/info-2333.html",
-        "kind": "搭把手自有方法",
+        "kind": "搭两把手自有方法",
         "definitionAvailable": false,
         "observed": "2026-11-22"
       },

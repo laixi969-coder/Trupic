@@ -1,5 +1,5 @@
 <view wx:if="{{!homeVerified}}" class="page home-connection">
-  <image class="connection-logo" src="/images/brand.png" mode="aspectFit" aria-label="搭把手"/>
+  <image class="connection-logo" src="/images/brand.png" mode="aspectFit" aria-label="搭两把手"/>
   <view class="sub">懂生意的随身助理</view>
   <view class="note" aria-live="polite">{{momentError || '正在连接工作区…'}}</view>
   <button wx:if="{{momentError}}" class="secondary" bindtap="onShow">重新连接</button>
@@ -9,7 +9,7 @@
     <button class="bar-ico-btn" bindtap="homeOpenDrawer" aria-label="打开侧边菜单" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
       <view class="bar-menu-lines" aria-hidden="true"><view></view><view></view></view>
     </button>
-    <image class="bar-logo" src="/images/brand.png" mode="aspectFit" aria-label="搭把手"/>
+    <image class="bar-logo" src="/images/brand.png" mode="aspectFit" aria-label="搭两把手"/>
     <view class="bar-right">
       <button wx:if="{{!homeShowProfile}}" class="bar-ico-btn" bindtap="homeCall" aria-label="连续语音对话" disabled="{{homeNavigating || homeVoiceState !== 'idle' || homeUploading || (homePhoto && !homeAsset)}}">
         <text class="bar-call-glyph" aria-hidden="true">☎</text>
@@ -30,7 +30,7 @@
       <button class="drawer-nav active" bindtap="homeCloseDrawer">
         <image class="drawer-brand-ico" src="/images/assistant-mark.png" aria-hidden="true"/>
         <view class="drawer-brand-copy">
-          <text class="drawer-brand-title">搭把手</text>
+          <text class="drawer-brand-title">搭两把手</text>
           <text class="drawer-brand-sub">懂生意的随身助理</text>
         </view>
       </button>
@@ -96,7 +96,7 @@
         </view>
         <view wx:if="{{homeOnboardStep===1}}">
           <view class="onboard-title">你平时做什么工作？</view>
-          <view class="onboard-hint">选个最像你的，看看搭把手能帮你做什么。</view>
+          <view class="onboard-hint">选个最像你的，看看搭两把手能帮你做什么。</view>
           <view class="role-stack">
             <button wx:for="{{homeBusinessRoles}}" wx:key="id" class="role-card {{homeDraftRole===item.id?'active':''}}" data-id="{{item.id}}" bindtap="homePickRole" disabled="{{homeSavingProfile}}">
               <view>
@@ -128,7 +128,7 @@
       <block wx:elif="{{homePendingState!=='loading'}}">
       <view wx:if="{{!homeGuide}}" class="home-greeting">
         <view class="home-greeting-title">{{homeGreeting}}</view>
-        <view class="home-greeting-sub">我是搭把手，懂生意的随身助理。</view>
+        <view class="home-greeting-sub">我是搭两把手，懂生意的随身助理。</view>
       </view>
       <view class="home-subbar">
         <button class="identity-pill home-id-chip" bindtap="homeToggleProfile" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">

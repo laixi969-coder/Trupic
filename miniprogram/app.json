@@ -15,7 +15,7 @@
     "pages/blind/blind"
   ],
   "window": {
-    "navigationBarTitleText": "搭把手",
+    "navigationBarTitleText": "搭两把手",
     "navigationBarBackgroundColor": "#ffffff",
     "navigationBarTextStyle": "black",
     "backgroundColor": "#ffffff"

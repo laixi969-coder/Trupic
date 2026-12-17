@@ -224,7 +224,7 @@ def card_content(card):
     question = field("painPoint", 400) or field("customerConcern", 400) or field("title", 180) or title
     notice = field("complianceNotice", 350)
     src = field("sourceCaption", 220)
-    if src in ("搭把手行业实务整理", "TruPic 行业实务整理"):
+    if src in ("搭两把手行业实务整理", "搭把手行业实务整理", "TruPic 行业实务整理"):
         src = ""
     if notice == MERCHANT_NOTE:
         notice = src

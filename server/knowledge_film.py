@@ -280,7 +280,7 @@ def render(folder, plan, copy, custom_font=None):
         (tmp / "film.mp4").replace(folder / "video.mp4")
     return {
         "frames": frames,
-        "videoRenderer": "搭把手手绘分镜 · FFmpeg",
+        "videoRenderer": "搭两把手手绘分镜 · FFmpeg",
         "fonts": sorted(types.used),
         "fallback": types.fallback_used,
         "poster": "poster.png",

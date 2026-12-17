@@ -1,4 +1,4 @@
-"""Grounded, read-only Q&A engine for 搭把手 Personal Agent.
+"""Grounded, read-only Q&A engine for 搭两把手 Personal Agent.
 
 Handles all non-production merchant questions safely without consuming credits
 or mutating active tasks:
@@ -336,19 +336,19 @@ def _build_account_help(c, tenant, mode, question, packet):
 
     elif mode == "product":
         if re.search(r"不同|区别|差异|哪个好|不一样|优势", question):
-            title = "搭把手和普通修图工具的区别"
+            title = "搭两把手和普通修图工具的区别"
             lines = [
                 "像美图秀秀、醒图这类工具主打手动修图、加滤镜和套模板，需要你自己想卖点、写文案、排版和反复检查；",
-                "搭把手是专门给实体门店和商家做的 AI 营销助理，核心区别有三点：",
+                "搭两把手是专门给实体门店和商家做的 AI 营销助理，核心区别有三点：",
                 "1. 先懂店再出稿：能记住你的招牌产品、门店地址和品牌风格，顺手还能答复顾客嫌贵话术、出门店引流玩法（日常问答每天有免费额度）。",
                 "2. 先核对再开始：海报、带货短片和印刷物料都会先出方案让你看，点「确认制作」才扣积分，失败项自动退回。",
                 "3. 成品自动把关：活动价海报和口播视频交付前会自动核对画面文字、字幕和语音里的商品与价格，减少写错价、漏字的问题。",
             ]
             fallback = "\n".join(lines)
         else:
-            title = "搭把手能做什么"
+            title = "搭两把手能做什么"
             fallback = (
-                "我是搭把手，你的门店经营助理。可以帮你回复顾客、写朋友圈文案、策划活动，也能做海报和短片。"
+                "我是搭两把手，你的门店经营助理。可以帮你回复顾客、写朋友圈文案、策划活动，也能做海报和短片。"
                 "比如你可以问我「顾客说网上更便宜，我怎么回？」"
             )
         actions = [
@@ -393,7 +393,7 @@ def _build_account_help(c, tenant, mode, question, packet):
         fallback = "\n".join(lines)
 
     sys_prompt = (
-        "你是搭把手商家营销助理。根据提供的真实账号数据与产品规则回答商家的账户/计费/产品问题。\n"
+        "你是搭两把手商家营销助理。根据提供的真实账号数据与产品规则回答商家的账户/计费/产品问题。\n"
         "严格要求：只能引用提供的真实数字和事实，绝不编造价格、套餐或承诺；保持简短自然中文（220字内）；"
         "本轮为只读问答，不扣积分也不创建任务。只返回 JSON：{\"reply\": \"...\"}。"
     )
@@ -552,7 +552,7 @@ def _build_work_status(c, tenant, cid, mode, question, packet):
         actions.append({"type": "send_prompt", "label": "做一张门店海报", "prompt": "帮我做一张海报"})
 
     sys_prompt = (
-        "你是搭把手商家营销助理，正在帮商家排查作品和任务状态。\n"
+        "你是搭两把手商家营销助理，正在帮商家排查作品和任务状态。\n"
         "严格要求：只能根据提供的真实作品、任务、音轨与报错记录回答，绝不编造不存在的原因；"
         "简短清楚（220字内），只读不扣积分。只返回 JSON：{\"reply\": \"...\"}。"
     )
@@ -738,7 +738,7 @@ def _build_general_qa(c, tenant, mode, question, packet):
         context["当前任务快照"] = active_task
 
     sys_prompt = (
-        "你是搭把手，商家的经营与营销助理。请结合近期对话、前期对话摘要、店铺记忆和当前任务快照，用简短自然的中文回答本轮问题。\n"
+        "你是搭两把手，商家的经营与营销助理。请结合近期对话、前期对话摘要、店铺记忆和当前任务快照，用简短自然的中文回答本轮问题。\n"
         "严格要求：1) 如果商家在追问上文（如「刚才那个再说详细点」），必须紧扣近期对话中的上一轮内容展开具体细节；"
         "2) 如果当前存在未完成任务，回答疑问但不要修改任务或催扣积分；"
         "3) 建议与已确认经营事实分开，不编造不存在的店铺数据；"
