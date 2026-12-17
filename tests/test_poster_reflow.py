@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from PIL import Image
 from test_workflows import post, studio, submit_with_copy
-from server import model_poster, poster_reflow
+from server import haibao, model_poster, poster_reflow, skill_library
 from server.formats import RATIOS, output_spec
 from server.agent_planner import revision_request
 from server.gallery_layout import compose
@@ -145,10 +145,35 @@ class PosterReflowTests(unittest.TestCase):
         self.assertEqual(sum(v["type"] == "image_url" for v in content), 4)
         self.assertIsNone(merchant_model_sample({**plan, "posterRecipe": {"id": "style-editorial"}}))
 
+    def test_layout_diagnosis_respects_scope_switch_and_historical_snapshots(self):
+        for kind, extra, switches in (
+            ("copy", {}, {}), ("video", {}, {}), ("poster", {"knowledgeVisual": True}, {}),
+            ("poster", {}, {haibao.AESTHETIC: {"enabled": False}}),
+        ):
+            with self.subTest(kind=kind, extra=extra, switches=switches):
+                plan = dict(original="这张画面太挤了", **extra)
+                skill_library.attach(plan, kind, overrides=switches)
+                self.assertFalse(poster_reflow.layout_guidance(plan))
+        old = {"skillPlan": {"posterAesthetic": {"version": "1.0.0"}}}
+        self.assertNotIn(haibao.VISUAL_LAYOUT, poster_reflow.review_brief(old, {}))
+
+    def test_photo_keeps_selected_layout_alongside_the_approved_lighting_idea(self):
+        layout = "把日期紧贴左侧标题下缘，留出右侧杯身。"
+        plan = dict(original="给咖啡店做商品海报，突出杯身原色", subject="拿铁", profile={},
+                    visualSource="photograph", posterOutput="model", output=output_spec("poster", "portrait"),
+                    posterArt={"modelConcept": layout})
+        skill_library.attach(plan, "poster")
+        for idea in ("暖光照亮咖啡杯", "暖光照亮咖啡杯。" + layout):
+            prompt = full_poster_prompt(plan, {"title": "今日咖啡", "visualIdea": idea})
+            self.assertIn(idea, prompt)
+            self.assertEqual(prompt.count(layout), 1)
+            self.assertNotIn(haibao.VISUAL_LAYOUT, prompt)
+
     def test_thumbnail_repair_is_actionable_on_a_plain_model_poster(self):
         plan = dict(original="宣传周末书市", profile={}, output=output_spec("poster", "square", 720))
+        skill_library.attach(plan, "poster")
         copy = dict(title="来逛书市", fullPosterPrompt="按原图制作。")
-        issue = "右上贴纸抢走第一眼，缩小贴纸。"
+        issue = "书市日期分散到右下角，移到展名下方左对齐，保留人物大小。"
         def draw(folder, *args):
             folder.mkdir()
             Image.new("RGB", (720,720), "white").save(folder / "model-poster.png")
@@ -161,6 +186,8 @@ class PosterReflowTests(unittest.TestCase):
         self.assertEqual(result["appearance"]["status"], "pass")
         self.assertEqual(result["attempts"], 2)
         self.assertIn(issue, render.call_args.args[2])
+        self.assertNotIn(haibao.VISUAL_LAYOUT, render.call_args.args[2])
         content = review.call_args.args[1][-1]["content"]
+        self.assertIn(haibao.VISUAL_LAYOUT, content[0]["text"])
         self.assertIn("第一眼实际落在哪里", content[0]["text"])
         self.assertEqual(sum(item["type"] == "image_url" for item in content), 2)

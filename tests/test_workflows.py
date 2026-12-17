@@ -4577,9 +4577,11 @@ class WorkflowTests(unittest.TestCase):
         payload = asked.call_args_list[0].args[1]
         self.assertIn(haibao.EDITORIAL, payload["本地创作技能"]["image"])
         self.assertIn(haibao.POSTER_BRIEF, payload["本地创作技能"]["image"])
+        self.assertEqual(payload["排版判断"], haibao.VISUAL_LAYOUT)
         self.assertIn(plan["skillPlan"]["posterAesthetic"]["image"], prompt_agent.full_poster_prompt(plan, cp))
         self.assertEqual(payload["上图定稿"], prompt_agent.poster_words(plan, cp))
         prompt = prompt_agent.full_poster_prompt(plan, cp)
+        self.assertNotIn(haibao.VISUAL_LAYOUT, prompt)
         for text in (title, "19元", "仅限周六", cp["visualIdea"], concept):
             self.assertIn(text, prompt)
         self.assertNotIn("0.5pt", prompt)

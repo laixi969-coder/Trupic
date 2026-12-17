@@ -24,6 +24,7 @@ MECHANISMS = (ROOT / "references/mechanisms.md").read_text(encoding="utf-8")
 EDITORIAL = section("references/editorial-kv.md", "1. 按主题选一种编辑原型（不混搭、不复刻上一轮）")
 SKETCH = section("references/directions.md", "选择构图", ROOT.parent / AESTHETIC)
 POSTER_BRIEF = section("references/posters.md", "生图提示词骨架", ROOT.parent / AESTHETIC)
+VISUAL_LAYOUT = section("SKILL.md", "按画面选法", ROOT.parent / "trupic-visual-layout")
 
 
 def planner_guidance(plan):

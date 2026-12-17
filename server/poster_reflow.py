@@ -35,7 +35,13 @@ def recognition(plan):
             else "保留主体最能辨认的轮廓、动作及已有标识。")
 
 
+def layout_guidance(plan):
+    aesthetic = (plan.get("skillPlan") or {}).get("posterAesthetic") or {}
+    return aesthetic.get("layout", "")
+
+
 def review_brief(plan, copy):
     return (framing(plan) + recognition(plan) + "预期阅读顺序：" + reading_goal(plan, copy)
             + "观察手机缩略图，指出第一眼实际落在哪里、接着看到什么。"
-              "若装饰抢走焦点、关键特征被裁或主标题难辨，指出具体位置和一项修法。")
+              "若装饰抢走焦点、关键特征被裁或主标题难辨，指出具体位置和一项修法。"
+            + layout_guidance(plan))

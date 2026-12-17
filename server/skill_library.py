@@ -525,7 +525,7 @@ def attach(plan, kind, workflow=None, overrides=None):
     if haibao.AESTHETIC in chosen_ids:
         item = library[haibao.AESTHETIC]
         chosen["posterAesthetic"] = dict(id=item["id"], version=item["version"], image=item["instructions"]["image"],
-                                         qa=item["instructions"]["qa"])
+                                         qa=item["instructions"]["qa"], layout=haibao.VISUAL_LAYOUT)
     if haibao.ID in chosen_ids:
         guide = library[haibao.ID]["instructions"]
         chosen["posterDesign"] = dict(

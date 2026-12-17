@@ -366,8 +366,12 @@ def review_appearance(target, original, method):
              "只要未遮挡商品识别特征或妨碍读字，不得以「多余装饰」为由要求移除。"
              "直接说明画面中看得见的依据，省去内部方法名称和出处。有确切偏差时返回 repair，reason 点明位置、依据和应调整的外观。"
              '通过时返回 pass 并描述所见。顾客看到的文字已另行核对。只返回一个 JSON 对象，格式为 {"status":"pass 或 repair","reason":"中文观察"}。')
+    compact = compact_local_vision(cfg)
+    if compact and method.get("thumbnailReview"):
+        # Ask after the pixels so the small model reports the image instead of echoing the brief.
+        content.append({"type": "text", "text": "看成图，标题在哪？下一个看见什么实物或细节？reason 只写一句中文，30字以内。有明确问题才返修，写清位置和一项改法。"})
     messages = [{"role": "system", "content": task}, {"role": "user", "content": content}]
-    settings = review_schema(cfg, "status") if compact_local_vision(cfg) else cfg
+    settings = review_schema(cfg, "status") if compact else cfg
     try:
         try:
             result, engine = model.routed_chat(settings, messages, 768, "vision")

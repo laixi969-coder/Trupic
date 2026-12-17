@@ -6,7 +6,7 @@
       "name": "静态海报精修",
       "category": "基础设计",
       "status": "integrated",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "source": {"title": "审美外挂·轻量版 v1", "url": "https://github.com/laixi969-coder/Trupic/blob/main/.agents/skills/aesthetic-upgrade/SKILL.md", "kind": "商家提供的技能包，静态海报适配", "definitionAvailable": true},
       "inputs": ["定稿与补充文案", "原稿或商品", "展示尺寸"],
       "output": "海报主视觉与手机缩略图复核",

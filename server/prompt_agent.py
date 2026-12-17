@@ -158,10 +158,12 @@ def full_poster_prompt(plan, copy):
             brief.append("桌面、器皿与背景整洁明亮，无杂物或脏旧痕迹。")
         if copy.get("offer") and copy.get("terms"):
             brief.append("价格紧邻适用条件，在手机上能一起读清。")
-        composition = art.get("modelConcept") or reading.get("visual") or reading.get("focus")
+        composition = art.get("modelConcept")
         if idea:
             brief.append("取景与光影细节参考：" + idea)
-        elif composition:
+        else:
+            composition = composition or reading.get("visual") or reading.get("focus")
+        if composition and composition not in (idea or "") and (not idea or poster_reflow.layout_guidance(plan)):
             brief.append("画面导演指令：" + composition)
         if emphasis := (copy.get("emphasis") or "").strip():
             brief.append(f"排版视觉重音：主标题中重点放大或用对比色强调「{emphasis}」，形成鲜明的字号与字重反差。")
@@ -402,6 +404,7 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
                                     else plan.get("design")),
                     "输出规格": plan.get("output"),
                     **({"画幅安排": poster_reflow.framing(plan)} if kind == "poster" else {}),
+                    **({"排版判断": layout} if kind == "poster" and (layout := poster_reflow.layout_guidance(plan)) else {}),
                     **({"自动匹配版式参考": {k: v for k, v in plan["autoBlueprint"].items() if k in ("name", "tag", "structure")}}
                        if kind == "poster" and plan.get("autoBlueprint") else {}),
                     "初步分析": reading,
