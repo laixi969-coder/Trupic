@@ -41,7 +41,7 @@ app.start()
         PORT: String(port),
         TRUPIC_STAFF_PORT: String(staffPort),
         TRUPIC_ADMIN_KEY: "business-fixture-admin",
-        TRUPIC_CONSULT_FREE_DAILY: "80",
+        TRUPIC_CONSULT_FREE_DAILY: "90",
         TRUPIC_DATA: temp,
       },
       stdio: "ignore",
@@ -535,6 +535,29 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
           assert.ok(await card.$(".da-points"));
         }
       }
+      const designQuota = await used();
+      for (const [index, label] of ["界面状态审查", "可编辑文字层"].entries()) {
+        await click("搞个活动");
+        await click("设计校样", ".biz-groups button");
+        await click(label, ".da-pick-chip");
+        const composer = mp ? ".mp-bottom-dock input[type=text]" : ".pa-bottom-dock textarea";
+        assert.ok((await page.$eval(composer, el => el.value)).startsWith(label));
+        assert.equal(await used(), designQuota + index);
+        await click("", mp ? '[aria-label="发送"]' : '[aria-label="发送消息"]');
+        await page.waitForFunction(n => document.querySelectorAll(".design-review").length === n, {}, index+1);
+        const report = (await page.$$(".design-review")).at(-1);
+        if (!index) {
+          assert.equal((await report.$$("li")).length, 6);
+          assert.match(await report.evaluate(el => el.innerText), /键盘验收[\s\S]+窄屏验收/);
+        } else {
+          await report.$eval("img", el => el.decode());
+          const [svg, json] = await report.$$eval("a[download]", links => links.map(el => decodeURIComponent(el.href.split(",")[1])));
+          assert.equal((svg.match(/<text /g) || []).length, 3);
+          assert.equal(JSON.parse(json).layers.at(-1).text, "¥28");
+        }
+        assert.ok(await report.evaluate(el => el.scrollWidth <= el.clientWidth));
+      }
+      assert.equal(await used(), designQuota + 2);
       await click("今天发啥");
       const quota = await used();
       await click("30 天", ".da-pick-chip");
@@ -689,7 +712,7 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
           const badge = mp ? ".mp-quota-pill" : ".da-quota-badge";
           await page.waitForSelector(badge, { visible: true });
           const label = await page.$eval(badge, (e) => e.textContent.trim());
-          assert.equal(label, bind ? "每日咨询不限量" : "咨询剩余 " + (80 - metered) + " 次");
+          assert.equal(label, bind ? "每日咨询不限量" : "咨询剩余 " + (90 - metered) + " 次");
           await page.waitForSelector(".da-rec-open");
           assert.equal(await page.evaluate(() => document.body.innerText.includes("1 次咨询")), !bind);
           if (!bind) continue;

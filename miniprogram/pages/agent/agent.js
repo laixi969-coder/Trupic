@@ -48,6 +48,15 @@ function turns(chat, seriesPage = {}) {
       }
       if (m.kind === "consult" && m.card) {
         const c = m.card;
+        if (c.design) {
+          const {layout, sections, states, checks} = c.design;
+          const scale = layout && Math.min(535 / layout.width, 750 / layout.height);
+          return {...m, proofScale:scale || 0, reviewText:[
+            ...sections.map(pair => pair.join("\n")),
+            ...(states || []).map(s => [s.name,s.trigger,s.button,s.repeat,s.focus].join(" · ")),
+            ...(checks || []).map(pair => pair.join("\n")),
+          ].join("\n\n")};
+        }
         return {
           ...m,
           canRewrite: !c.practice && !c.businessAction?.internal && c.businessAction?.kind !== "stop" &&
@@ -418,6 +427,11 @@ Page({
   },
   tapConsultPick(e) {
     const pick = e.currentTarget.dataset.item;
+    if (pick.draft) {
+      if (this.data.text.trim() || this.data.shotClips?.length) return wx.showToast({title:"请先处理已有草稿", icon:"none"});
+      this.setData({text:pick.query, consultMode:"", error:""});
+      return wx.showToast({title:"已填示例，请编辑后发送" + (this.data.consultQuota?.unlimited ? "" : " · 1 次咨询"), icon:"none"});
+    }
     return this.runConsult(this.data.consultMode, pick.query, pick.assetId || "");
   },
   updateBusinessTodos(e) {
@@ -1275,6 +1289,27 @@ Page({
     wx.navigateTo({
       url: "/pages/result/result?id=" + e.currentTarget.dataset.id,
     });
+  },
+  exportProof(e) {
+    const {seq, format} = e.currentTarget.dataset;
+    const design = this.data.turns.find(m => m.seq === seq)?.card?.design;
+    if (!design?.layout || !["svg", "json"].includes(format)) return;
+    const content = format === "svg" ? design.svg : JSON.stringify(design.layout, null, 2);
+    if (typeof wx.shareFileMessage !== "function") return uptake.copy(content);
+    const fs = wx.getFileSystemManager();
+    const filePath = wx.env.USER_DATA_PATH + "/proof-" + key() + "." + format;
+    try {
+      fs.writeFileSync(filePath, content, "utf8");
+      wx.shareFileMessage({
+        filePath, fileName: "文字排样." + format,
+        fail: err => {
+          if (!/cancel/i.test(err.errMsg || "")) wx.showToast({title:"文件导出失败，请重试", icon:"none"});
+        },
+        complete: () => fs.unlink({filePath}),
+      });
+    } catch {
+      wx.showToast({title:"无法导出，请检查存储空间", icon:"none"});
+    }
   },
   copy(e) {
     const data = e.currentTarget.dataset;

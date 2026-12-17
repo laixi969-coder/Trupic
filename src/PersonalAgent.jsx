@@ -1207,6 +1207,14 @@ export default function PersonalAgent({
               <BusinessPicks key={selectedScenario.id} scenario={selectedScenario} busy={!!busy || !ready}
                 onPick={(pick) => {
                   setActiveScenario("");
+                  if (pick.draft) {
+                    setConsultMode("");
+                    if (input.trim() || workRef || options.ownCopy || options.shotClips?.length)
+                      return tip?.("请先处理已有草稿");
+                    setInput(pick.query);
+                    requestAnimationFrame(() => textarea.current?.focus());
+                    return tip?.("已填入示例，请编辑后发送" + (unlimitedConsults ? "" : " · 1 次咨询"));
+                  }
                   runConsult({mode:selectedScenario.mode, query:pick.query, assetId:pick.assetId});
                 }} />
             </div>

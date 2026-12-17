@@ -34,6 +34,7 @@ def planner_guidance(plan):
         guidance.append(EDITORIAL)
     if aesthetic := plan["skillPlan"].get("posterAesthetic"):
         guidance.extend((aesthetic["image"], SKETCH, POSTER_BRIEF))
+    guidance.extend(m["guide"] for m in plan["skillPlan"].get("designMethods", []))
     return guidance
 
 

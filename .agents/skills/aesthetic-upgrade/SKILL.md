@@ -13,4 +13,6 @@ metadata:
 
 在手机预览尺寸先看懂品类和主标题，再打开原图检查中文笔画、边缘、遮挡和动作是否可信。反馈指出具体区域和最小修正。多稿对照看主体与文字的面积和形状，单纯换色不能构成另一个方向。
 
+按需使用[设计校样 01、04](../trupic-creative-library/references/design/README.md)。单点精修对照目标阅读路径和干扰位置，只改变一个变量并在投放宽度复核。审美定向用同一份简报比较结构秩序、情绪色彩和东方留白，按识别、品牌和容字空间选一项。已指定方向时直接深化。
+
 参考 [构图选择](references/directions.md)、[静态海报与透视](references/posters.md)和[定向精修](references/refinement.md)。

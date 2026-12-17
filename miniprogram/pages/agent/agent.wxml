@@ -105,6 +105,31 @@
         <button wx:for="{{item.actions}}" wx:for-item="act" wx:key="label" class="{{index===0 ? 'primary' : 'small-action'}}" data-action="{{act}}" bindtap="tapQaAction" disabled="{{busy}}">{{act.label}}</button>
       </view>
     </block>
+    <block wx:elif="{{item.kind==='consult' && item.card.design}}">
+      <view class="between"><view class="card-state">{{item.card.source==='vision'?'看图审查':item.card.source==='model'?'设计建议':'本地校样'}}</view><text class="sub">0 制作积分</text></view>
+      <view class="request-line">{{item.card.title}}</view>
+      <view class="proof-note" wx:for="{{item.card.design.sections}}" wx:for-item="part" wx:key="index">
+        <view class="card-state">{{part[0]}}</view><text selectable>{{part[1]}}</text>
+      </view>
+      <view wx:if="{{item.card.design.states}}" class="request-line">状态表 · 建议方案</view>
+      <view class="proof-note" wx:for="{{item.card.design.states}}" wx:for-item="row" wx:key="name">
+        <view class="card-state">{{row.name}}　「{{row.button}}」</view>
+        <view>{{row.trigger}} · {{row.repeat}}</view><view>{{row.focus}}</view>
+      </view>
+      <view class="proof-note" wx:for="{{item.card.design.checks}}" wx:for-item="part" wx:key="index">
+        <view class="card-state">{{part[0]}}</view><text selectable>{{part[1]}}</text>
+      </view>
+      <block wx:if="{{item.card.design.layout}}">
+        <view class="proof-sheet" style="width:{{item.card.design.layout.width*item.proofScale}}rpx;height:{{item.card.design.layout.height*item.proofScale}}rpx;background:{{item.card.design.layout.background}}">
+          <text wx:for="{{item.card.design.layout.layers}}" wx:for-item="line" wx:key="index" style="left:{{line.x*item.proofScale}}rpx;top:{{line.y*item.proofScale}}rpx;font-size:{{line.size*item.proofScale}}rpx;color:{{line.color}}">{{line.text}}</text>
+        </view>
+        <view class="quick-row">
+          <button class="primary" data-seq="{{item.seq}}" data-format="svg" bindtap="exportProof">导出 SVG</button>
+          <button class="small-action" data-seq="{{item.seq}}" data-format="json" bindtap="exportProof">导出图层 JSON</button>
+        </view>
+      </block>
+      <button wx:else class="small-action" data-text="{{item.reviewText}}" bindtap="copy">复制检查结果</button>
+    </block>
     <block wx:elif="{{item.kind==='consult' && item.card}}">
       <view wx:if="{{!item.card.practice}}" class="between">
         <view class="card-state">{{item.card.mode==='screenshot_reply' ? '看截图回复' : item.card.mode==='sales_coach' ? '对客话术' : item.card.mode==='playbook' ? (item.card.businessAction?'经营建议':'门店玩法') : item.card.isFictionalCase ? '虚构情景示例' : '教顾客懂行'}}</view>

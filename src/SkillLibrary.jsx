@@ -54,7 +54,7 @@ export default function SkillLibrary({ skills = [], busy, act }) {
   const rows = skills.filter(
     (skill) =>
       (!status || skill.status === status) &&
-      `${skill.name} ${skill.category} ${skill.output}`
+      `${skill.name} ${skill.category} ${skill.output} ${skill.designMethods?.map(m => m.name).join(" ") || ""}`
         .toLowerCase()
         .includes(query.toLowerCase().trim()),
   );
@@ -110,6 +110,11 @@ export default function SkillLibrary({ skills = [], busy, act }) {
             </span>
           </summary>
           <p>{skill.output}</p>
+          {skill.designMethods?.map(m => <details key={m.name}>
+            <summary>按需启用 · {m.name}</summary>
+            <p>匹配词　{m.match.join("、")}</p>
+            <p>{m.review}</p><p>{m.qa}</p>
+          </details>)}
           <p>
             <strong>输入：</strong>
             {skill.inputs.join("、")}

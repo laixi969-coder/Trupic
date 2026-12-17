@@ -1690,6 +1690,12 @@ export default function MiniProgramPreview({
                         <BusinessPicks key={selected.id} scenario={selected} busy={!!busy}
                           onPick={(pick) => {
                             setActiveScenario("");
+                            if (pick.draft) {
+                              if (text.trim() || recipeDraft || shotClips.length) return tip?.("请先处理已有草稿");
+                              setText(pick.query);
+                              requestAnimationFrame(() => composerRef.current?.focus());
+                              return tip?.("已填入示例，请编辑后发送" + (unlimitedConsults ? "" : " · 1 次咨询"));
+                            }
                             runConsult({mode:selected.mode, query:pick.query, assetId:pick.assetId});
                           }}>
                         {selected.id === "sales" && (

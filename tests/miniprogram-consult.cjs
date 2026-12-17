@@ -649,6 +649,47 @@ app.start()
   assert.equal(savedPlan.items[0].title, plan.items[0].title);
   assert.equal((await api.request("agent")).consultQuota.used, used+3);
   assert.equal((await api.request("state")).credits, balance-4);
+  const designs = playbookSc.picks.filter(p => p.group === "设计校样");
+  assert.equal(designs.length, 7);
+  for (const item of designs.slice(-2)) {
+    home.setData({homeText:""});
+    home.homeTapScenario(click({item:playbookSc}));
+    home.homePickGroup(click({group:item.group}));
+    home.homeTapPick(click({item}));
+    assert.equal(home.data.homeText, item.query);
+    agent.setData({text:""});
+    agent.tapScenario(click({item:playbookSc}));
+    agent.tapConsultPick(click({item}));
+    assert.equal(agent.data.consultMode, "");
+    assert.equal(agent.data.text, item.query);
+    await agent.send();
+    const turn = agent.data.turns.at(-1);
+    const report = turn.card.design;
+    if (report.states) {
+      assert.equal(report.states.length, 6);
+      assert.match(turn.reviewText, /键盘验收/);
+    } else {
+      assert.ok(turn.proofScale > 0);
+      let fileText, cleaned;
+      wx.env = {USER_DATA_PATH:temp};
+      wx.getFileSystemManager = () => ({
+        writeFileSync: (file, text) => { fileText = text; },
+        unlink: ({filePath}) => { cleaned = filePath; },
+      });
+      wx.shareFileMessage = o => {
+        assert.match(o.fileName, /\.svg$/);
+        o.complete();
+        assert.equal(cleaned, o.filePath);
+      };
+      agent.exportProof(click({seq:turn.seq,format:"svg"}));
+      assert.match(fileText, /<text [^>]+>¥28<\/text>/);
+      delete wx.shareFileMessage;
+      await agent.exportProof(click({seq:turn.seq,format:"json"}));
+      assert.equal(JSON.parse(clipboard).layers.at(-1).text, "¥28");
+    }
+  }
+  assert.equal((await api.request("agent")).consultQuota.used, used+5);
+  assert.equal((await api.request("state")).credits, balance-4);
   agent.onHide();
 
   // Exercise the native ballot controls separately from the server-side eligibility tests.

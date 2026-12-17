@@ -26,6 +26,7 @@ from . import (
     business_practice,
     business_skills,
     commerce,
+    design_methods,
     humanizer,
     knowledge_visuals,
     material_formats,
@@ -320,6 +321,7 @@ def build_scenarios(profile, specs=None, knowledge=(), overrides=None):
         picks[target].insert(0, dict(label=label, query=query))
     for mode, pick in business_playbooks.picks(overrides, role):
         picks["sales" if mode == "sales_coach" else "playbook"].append(pick)
+    picks["playbook"].extend(design_methods.picks(overrides))
     labels = role_home.SCENARIO_LABELS.get(role, {}) if role_home.guide(profile) else {}
     out = []
     for sc in SCENARIOS:

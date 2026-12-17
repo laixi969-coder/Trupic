@@ -663,6 +663,12 @@ module.exports = {
     homeTapPick(e) {
       const pick = e.currentTarget.dataset.item;
       if (!pick) return;
+      if (pick.draft) {
+        if (this.data.homeText.trim()) return wx.showToast({title:"请先处理已有草稿", icon:"none"});
+        this.setData({homeText:pick.query, homeHasText:true, homeDraftFocus:true, homeActiveScenario:"",
+          homeActivePicks:[], homeActiveMode:"", homeError:""});
+        return wx.showToast({title:"已填示例，请编辑后发送" + (this.data.homeConsultQuota?.unlimited ? "" : " · 1 次咨询"), icon:"none"});
+      }
       this.setData({ homeActiveScenario: "", homeActivePicks: [] });
       this.openHomeAgent("mode=new", {
         workspace: this.workspace,

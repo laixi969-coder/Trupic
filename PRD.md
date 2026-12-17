@@ -95,6 +95,12 @@
 - 检查夸张比价、功效或结果承诺、数据资质、导流和互动、推广标识及促销条件。单组原价、折扣和现价有出入时给出试算提示。建议稿只删部分夸张措辞，不擅改事实。修改、换平台、对照原稿和复查都在原卡完成，仍有建议修改项时不展示一键复制。
 - 打开空卡不扣次数，首次有效检查计一次咨询，同卡复查不另计次，零制作积分。原稿和最近结果随对话保存。正文不作为指令执行，不写入记忆，不提交平台、不自动发布。停用时隐藏入口，原卡只可查阅，服务端拒绝新检查。
 
+#### 设计校样（TP-02、TP-06、TP-09、TP-10）
+
+三端沿用活动场景中的「设计校样」分组与首页对话。七个示例只预填草稿。有效请求按现有额度计一次咨询，不提交制作任务。原文、否定指令和通用的「设计」「海报」不触发额外方法。海报制作按需保存指导和验收规则，沿用原报价和确认。
+
+界面状态审查可附截图。可见事实单列，六态建议涵盖触发、按钮、能否重复、焦点、内容保留与恢复。附高代价操作、减少动态、键盘和窄屏验收。可编辑文字层按原文和画布先校验再交付 SVG 与图层 JSON。与检查报告一起保存在当前工作空间。停用归属技能时隐藏对应入口，保留历史结果。
+
 #### 三端日常操作（TP-01 至 TP-07）
 
 - 已有工作区及跳过引导的用户直接进入首页，可复制推荐配文或回复。点行业入口可补选或更改身份与行业。切换后先返回行业现有内容或本地示例，后台补充的素材在下一次刷新推荐时可用。点击正文不触发咨询，查看详情和其他推荐题目前标明咨询次数。
@@ -197,6 +203,7 @@ quoted → 商家确认 → queued → running → reviewing（如需审核）�
 | AC-16 · TP-01/02/03/04/05/07 | 三端直接复制首页推荐、记待办、连续提问、切换改写与制作、展开计划第 3 天、预览桌上菜单 | 复制与展开不计次。五个场景在手机上一次可见。计划只展开一天，重新打开仍保留最新操作。预览不扣制作积分 | [网页及预览](scripts/proof-business-actions.cjs)、[原生首页](tests/miniprogram.cjs)、[原生对话](tests/miniprogram-consult.cjs)、[计划历史](tests/test_v5_daily_assistant.py) |
 | AC-17 · TP-17/19 | 验证绑定、跨端读余额、零余额确认制作、错误报价、失败重试、制作中解绑，再以普通账号提交 | 仅绑定账号可不限量制作。已确认任务按原权益完成，错误报价仍拦截，普通账号余额不足仍拦截。商家端不获管理权限 | [登录隔离与印刷](tests/test_deployment_surfaces.py)、[创作交付](tests/test_personal_agent.py)、[科普图](tests/test_knowledge_orders.py) |
 | AC-18 · TP-17/19 | 当日额度用完后绑定，跨端多次咨询，检查另一商家的订阅额度后解绑 | 仅绑定账号显示每日咨询不限量。咨询不占普通次数，解绑后仍保留绑定前已用次数。免费和订阅商家超限返回 429，不转扣制作积分 | [计次与隔离](tests/test_v5_daily_assistant.py)、[网页与预览](scripts/proof-business-actions.cjs)、[原生](tests/miniprogram.cjs) |
+| AC-19 · TP-02/06/09/10 | 逐项试用设计校样，复查截图、文字层、停用和重复发送 | 328 宽扣去双侧 16、价格 64 和间隙 12 后余 220。1080 宽、双侧 72、六列、沟宽 24 时跨三列为 456。批量导出失败只重试失败项。校样逐字一致，无越界、重叠、遮挡。重复请求不重复计次 | [行为测试](tests/test_design_methods.py)、[模型实测](scripts/proof-design.py)、[网页与预览](scripts/proof-business-actions.cjs)、[原生](tests/miniprogram-consult.cjs) |
 
 ### 质量与上线边界
 
@@ -254,6 +261,7 @@ P0 已完成本地实现与验证。P1 已提供观察工具、取用周报和�
 | 咨询、计划、活动、记忆 | [助理接口](server/personal_agent.py)、[问答](server/agent_qa.py) | [日常经营](server/daily_assistant.py)、[经营 Skill](server/business_skills.py)、[任务状态](server/agent_store.py)、[上下文](server/context_memory.py) |
 | 六项日常经营动作 | [目录](.agents/skills/trupic-business-library/references/business_catalog.json)、[场景识别与行动建议](server/business_actions.py)、[待办](server/business_todos.py) | [网页与预览共用组件](src/BusinessDesk.jsx)、[原生组件](miniprogram/components/business-desk/business-desk.js)。先更新服务端，启动时创建 `business_todo` 表。首页返回摘要，`GET/POST /api/agent/business-todos` 读写详情，受经营待办技能开关控制 |
 | P1 经营场景 | [场景与分组](server/business_playbooks.py)、[计算和分类](server/business_metrics.py)、[图像检查](server/daily_assistant.py) | 先更新服务端和技能目录。沿用咨询接口，图片检查通过 `/api/agent/consult/screenshot` 的 `photoKind` 区分门头与团购页。无此字段仍走聊天截图回复。无需新表 |
+| 设计校样 | [方法与复验](.agents/skills/trupic-creative-library/references/design/README.md)、[路由](server/design_methods.py)、[状态表](server/design_review.py)、[排样](server/design_proof.py) | [网页版与预览](src/DesignReview.jsx)、[原生会话](miniprogram/pages/agent/agent.wxml)。校验器依赖 Node.js 18+ |
 | P2 经营实操 | [日历、对练与保存](server/business_practice.py)、[网页与预览](src/BusinessPractice.jsx)、[原生交互](miniprogram/pages/agent/practice.js) | 原咨询返回 `practice`。通过 `POST /api/agent/business-practice` 操作当前商家的原回复，携带 `workspace`、`seq`、`revision` 和 `op`。支持 `plan`、`save` 和 `answer`。沿用对话与待办表 |
 | P3 发布前检查 | [检查规则](server/business_audit.py)、[咨询记录](server/personal_agent.py)、[网页与预览](src/CopyAudit.jsx)、[小程序](miniprogram/pages/agent/practice.wxml) | 沿用原咨询及 `POST /api/agent/business-practice`。提交 `op=audit`、`text` 和 `channel`，校验工作空间与卡片版本。首次检查与计次在同一事务完成 |
 | 生产、审核、交付 | [策划](server/agent_planner.py)、[一键制作](server/auto_creation.py)、[生产与作品](server/app.py) | [视觉复核](server/visual_review.py)、[科普图报价](server/knowledge_orders.py)、[剧情图](server/knowledge_model_art.py)、[印刷](server/print_material.py)、[实拍](server/montage.py)、[活动事实](server/merchant_offer.py) |
@@ -326,5 +334,6 @@ PYTHONPATH=tests .venv/bin/python -m unittest test_v5_daily_assistant test_sales
 | 2026-12-13 | P3 发布前检查接入网页、小程序和网页预览，增加 AC-15 | [技能](.agents/skills/trupic-compliance-audit/SKILL.md)、[验收](tests/test_business_audit.py) |
 | 2026-12-13 | 三端简化首页、对话、待办、计划和物料流程，增加超级管理员自用创作积分与 AC-16、AC-17 | [入口复验](scripts/proof-business-actions.cjs)、[积分结算](server/wallet.py)、[权限隔离](tests/test_deployment_surfaces.py) |
 | 2026-12-13 | 超级管理员绑定的创作账号同时享有不限量每日咨询，三端同步更新提示，增加 AC-18 | [咨询额度](server/daily_assistant.py)、[账户问答](server/agent_qa.py) |
+| 2026-12-16 | 七项设计方法按需合并，三端增加界面状态审查与可编辑文字层，增加 AC-19 | [方法归属](.agents/skills/trupic-creative-library/references/design/README.md)、[行为测试](tests/test_design_methods.py) |
 | 2026-12-14 | 网页、微信小程序和网页预览的首页居中展示组合标，标语保留在侧栏。 | [窄屏布局验证](scripts/proof-business-actions.cjs) |
 | 2026-12-16 | 产品更名为「搭把手」。首页与启动页使用横版标志，侧栏、助理头像和网站图标使用方形标志。既有账号、工作空间与草稿沿用原标识。 | [横版标志](miniprogram/images/brand.png)、[方形标志](miniprogram/images/assistant-mark.png)、[原生首页](miniprogram/pages/home/home.wxml)、[产品问答](tests/test_agent_qa_and_history.py) |

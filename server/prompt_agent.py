@@ -93,6 +93,7 @@ def full_poster_prompt(plan, copy):
     reading = plan.get("promptBrief", {}).get("reading", {})
     ratio = RATIO_NAMES.get(output.get("ratio") or plan.get("ratio"), "")
     subject = reading.get("product") or plan["subject"]
+    methods = [m["guide"] for m in (plan.get("skillPlan") or {}).get("designMethods", [])]
     if plan.get("artTitleModel"):
         from .gallery_layout import split_heading
         from .title_art import prompt as art_prompt
@@ -101,8 +102,9 @@ def full_poster_prompt(plan, copy):
         parts = split_heading(copy["title"], recipe["typesetting"]["title"])
         face = (plan.get("design") or {}).get("titleFace") or recipe["titleFace"]
         design = art_prompt(parts, face, surface.get("relation") or recipe.get("layout", ""), paired_lead(plan, face))
-        return design + "\n" + poster_reflow.framing(plan) + "\n合成阶段按实物、留白和所选画幅定位。以真实字体排印其余定稿：\n" + "\n".join(w for w in poster_words(plan, copy) if w != copy["title"])
+        return "\n".join([design, *methods]) + "\n" + poster_reflow.framing(plan) + "\n合成阶段按实物、留白和所选画幅定位。以真实字体排印其余定稿：\n" + "\n".join(w for w in poster_words(plan, copy) if w != copy["title"])
     brief = [f"为「{subject}」设计一张完整的中文广告海报，{ratio}，目标尺寸 {output['width']} × {output['height']}。"]
+    brief.extend(methods)
     from .poster_recipes import merchant_model_sample
     if merchant_model_sample(plan):
         brief.extend((
@@ -608,7 +610,8 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
     for channel in prompts:
         if guidance := skill_plan["instructions"].get(channel):
             if channel == "image" and model_layout:
-                guidance = haibao.selected(plan).get("additional", [])
+                guidance = [*haibao.selected(plan).get("additional", []),
+                            *(m["guide"] for m in skill_plan.get("designMethods", []))]
             if guidance:
                 prompts[channel] += " 执行方法：" + "；".join(guidance)
         if retrieved := plan.get("retrievedMethod"):

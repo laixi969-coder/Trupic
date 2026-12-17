@@ -24,6 +24,8 @@ from . import (
     content_use,
     copy_choices,
     daily_assistant,
+    design_methods,
+    design_review,
     intent_router,
     knowledge_orders,
     knowledge_visuals,
@@ -387,6 +389,12 @@ def register(app, services):
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
 
+    def audit_requested(text):
+        # A verbatim layer can itself say “发布前检查”. Only the instruction selects a tool.
+        if design_methods.matches(text):
+            text = design_methods.COPY.split(text, 1)[0]
+        return business_audit.requested(text)
+
     def record_audit(c, t, cid, query, key):
         # A local review completes in the same transaction as billing. The user bubble, history
         # summary and memory candidates never treat quoted marketing claims as merchant facts.
@@ -405,6 +413,21 @@ def register(app, services):
         )
         c.execute("UPDATE conversation SET title=? WHERE id=? AND title='新对话'", (card["title"], cid))
         return user_seq
+
+    def record_design(c, t, cid, query, key, methods, asset=None):
+        overrides = skill_library.effective_versions(c, t)
+        if any(not design_methods.enabled(k, overrides) for k in methods):
+            abort(403, description="此设计方法已暂停。")
+        if asset:
+            if not isinstance(asset, str):
+                raise ValueError("素材标识无效。")
+            owner(c, "asset", asset, t)
+        daily_assistant.consume_consult(c, t)
+        review = design_review.prepare(methods, query, overrides)
+        message(c, cid, "user", "text", {"text": query, **({"asset": asset} if asset else {})}, key=key)
+        seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
+        queue_consult(c, t, cid, seq, dict(mode="design", query=query, design=review, assetId=asset))
+        return seq
 
     def queue_consult(c, t, cid, user_seq, values):
         message(c, cid, "assistant", "text", {"text": "正在准备回复，请稍候。"})
@@ -454,12 +477,18 @@ def register(app, services):
                     "SELECT * FROM conversation WHERE id=? AND tenant=?", (cid, t)
                 ).fetchone()
                 history = None
-                if conv_row:
+                if conv_row and mode != "design":
                     pkt = context_memory.build_context_packet(
                         c, t, conv_row, question=values.get("query", ""), up_to_seq=user_seq, write_summary=False
                     )
                     history = pkt["layers"]["ephemeral"]
-                if mode == "screenshot_reply":
+                if mode == "design":
+                    image = None
+                    if values.get("assetId"):
+                        asset = owner(c, "asset", values["assetId"], t)
+                        image = DATA / t / "assets" / asset["id"] / "original.png"
+                    card = design_review.finish(values["design"], values["query"], image)
+                elif mode == "screenshot_reply":
                     asset = owner(c, "asset", values["assetId"], t)
                     image_path = str(DATA / t / "assets" / asset["id"] / "original.png")
                     if values.get("photoKind"):
@@ -839,8 +868,10 @@ def register(app, services):
                 if not queued:
                     return jsonify(conversation=detail(c, cid, t), consultQuota=daily_assistant.consult_quota(c, t))
                 user_seq = old["seq"]
-            elif not asset_id and not previous_text and business_audit.requested(query):
+            elif not asset_id and not previous_text and audit_requested(query):
                 user_seq = record_audit(c, t, cid, query, key)
+            elif not asset_id and not previous_text and (design := design_methods.review_request(query)):
+                user_seq = record_design(c, t, cid, query, key, design)
             else:
                 daily_assistant.consume_consult(c, t)
                 profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
@@ -890,6 +921,8 @@ def register(app, services):
                 if not queued:
                     return jsonify(conversation=detail(c, cid, t), consultQuota=daily_assistant.consult_quota(c, t))
                 user_seq = old["seq"]
+            elif not photo and (design := design_methods.review_request(note)):
+                user_seq = record_design(c, t, cid, note, key, design, asset_id)
             else:
                 daily_assistant.consume_consult(c, t)
                 profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
@@ -2061,8 +2094,11 @@ def register(app, services):
             )
             return cid, {"qa": qa_seq}
 
-        if action == "send" and not options.get("asset") and business_audit.requested(text):
+        if action == "send" and not options.get("asset") and audit_requested(text):
             return cid, {"consult": record_audit(c, t, cid, text, key)}
+
+        if action == "send" and (design := design_methods.review_request(text, options.get("kind"))):
+            return cid, {"consult": record_design(c, t, cid, text, key, design, options.get("asset"))}
 
         command = text.rstrip("，,。.!！?？ ")
         if action == "send" and (

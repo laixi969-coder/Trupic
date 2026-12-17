@@ -1243,3 +1243,7 @@
 .material-footer .primary { background: var(--accent-ink); margin: 0; width: auto; padding: 0 32rpx; font-size: 28rpx; }
 .material-footer .error { max-height: 12vh; overflow: auto; margin: 0 0 8rpx; }
 .large-text .material-builder .mp-field, .large-text .material-builder .link { font-size: 32rpx; }
+
+.proof-note { padding: 16rpx 0; border-bottom: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 27rpx; line-height: 1.6; }
+.proof-sheet { margin: 24rpx auto; position: relative; overflow: hidden; }
+.proof-sheet text { position: absolute; font-weight: 600; line-height: 1.2; white-space: pre; }

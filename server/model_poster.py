@@ -454,6 +454,9 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
                "忽略因文案替换、省略未提供的促销标签/副文案/说明文字及适配画幅产生的差别。"
                "正当的细线、角标、色带或画框构件应予以保留，不要判为多余装饰；但若退化成原图未裁切、只浮两行小字或明显丢失版式层级时应返修。",
         )
+    for method in skill_plan.get("designMethods", []):
+        review_spec["qa"] += " " + method["qa"]
+        review_spec["thumbnailReview"] = True
     draft_prompt = prompt
     attempts = []
     for pass_name in ("draft", "repair"):

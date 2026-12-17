@@ -65,7 +65,7 @@ class MerchantPlaybooks(TestCase):
 
     def test_catalog_and_all_entry_points(self):
         home = self.client.get("/api/agent").json
-        groups = [(s["mode"], p) for s in home["scenarios"] for p in s.get("picks", []) if p.get("group")]
+        groups = [(s["mode"], p) for s in home["scenarios"] for p in s.get("picks", []) if p.get("group") and not p.get("draft")]
         self.assertEqual(len(groups), 18)
         self.assertEqual(set(plans.CASES), set(QUESTIONS))
         self.assertEqual(len(plans.DEDICATED), 10)

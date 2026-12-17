@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import DesignReview from "./DesignReview.jsx";
 import { BusinessPractice } from "./BusinessPractice.jsx";
 import { BusinessAction } from "./BusinessDesk.jsx";
 export { BusinessDesk, BusinessPicks } from "./BusinessDesk.jsx";
@@ -463,6 +464,8 @@ export function ConsultCard({
   }
   const [pairingOpen, setPairingOpen] = useState(false);
   const hasPoints = Array.isArray(card.keyPoints) && card.keyPoints.length > 0;
+
+  if (card.design) return <DesignReview card={card} tip={tip} />;
 
   const toggleMat = (id) =>
     setSelectedMats((old) =>

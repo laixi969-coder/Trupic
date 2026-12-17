@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from . import business_skills, haibao
+from . import business_skills, design_methods, design_proof, haibao
 from .design import KEEP_SOURCE_LIGHT, direction, visual_requests
 
 CATALOG_PATH = (
@@ -14,6 +14,7 @@ CATALOG_PATH = (
 )
 CATALOG = (
     json.loads(CATALOG_PATH.read_text())["skills"]
+    + [design_methods.interface_skill()]
     + business_skills.catalog_entries()
 )
 BY_ID = {item["id"]: item for item in CATALOG}
@@ -141,6 +142,9 @@ def import_package(c, actor, package):
             "文件应包含技能标识、名称、媒介、匹配词、依赖、四项指导与修订原因。"
         )
     skill, name, kind = (package[k] for k in ("id", "name", "kind"))
+    if isinstance(skill, str) and skill in design_methods.METHODS:
+        owner = BY_ID[design_methods.METHODS[skill]["owner"]]["name"]
+        raise ValueError(f"此方法已并入「{owner}」，无需重复上传。")
     if not isinstance(skill, str) or not re.fullmatch(r"custom_[a-z0-9_]{1,48}", skill):
         raise ValueError("技能标识须以 custom_ 开头，使用小写字母、数字和下划线。")
     if (
@@ -197,6 +201,11 @@ def import_package(c, actor, package):
 
 def catalog(c=None, *, public=False):
     items = copy.deepcopy(CATALOG)
+    if not public:
+        for item in items:
+            related = [m for m in design_methods.METHODS.values() if m["owner"] == item["id"]]
+            if related:
+                item["designMethods"] = copy.deepcopy(related)
     if c is not None:
         items.extend(packages(c).values())
         disabled = {
@@ -475,7 +484,25 @@ def attach(plan, kind, workflow=None, overrides=None):
         ids.append(COMMERCIAL_SKILL)
     if kind == "poster" and not plan.get("knowledgeVisual") and not plan.get("bundleRole"):
         ids.extend((haibao.ID, haibao.AESTHETIC))
+    methods = []
+    if kind in ("poster", "copy") and not plan.get("knowledgeVisual"):
+        for key in design_methods.matches(plan.get("original", ""), kind):
+            if not design_methods.enabled(key, overrides):
+                continue
+            item = design_methods.METHODS[key]
+            ids.append(item["owner"])
+            if kind == "poster":
+                ids.append("poster_design")
+                measured = design_proof.production_hint(key, plan["original"])
+                guide = item["guide"] + (" 排版依据，勿印到图上。" + measured if measured else "")
+                qa, version = item["qa"], design_methods.VERSION
+            else:
+                ui = (overrides or {}).get(item["owner"], BY_ID[item["owner"]])
+                guide, qa, version = ui["instructions"]["copy"], ui["instructions"]["qa"], ui["version"]
+            methods.append(dict(id=key, name=item["name"], version=version, guide=guide, qa=qa))
     for item in (overrides or {}).values():
+        if item.get("id") in design_methods.METHODS:
+            continue
         if (
             item.get("enabled", True)
             and item.get("media") == kind
@@ -487,6 +514,12 @@ def attach(plan, kind, workflow=None, overrides=None):
         ):
             ids.extend([*item["requires"], item["id"]])
     chosen = snapshot(ids, overrides)
+    if methods:
+        # Copy guidance belongs to the independently versioned interface skill.
+        if kind == "poster":
+            chosen["instructions"]["image"].extend(m["guide"] for m in methods)
+            chosen["instructions"]["qa"].extend(m["qa"] for m in methods)
+        chosen["designMethods"] = methods
     chosen_ids = [item["id"] for item in chosen["skills"]]
     library = BY_ID | (overrides or {})
     if haibao.AESTHETIC in chosen_ids:
