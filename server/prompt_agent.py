@@ -149,13 +149,14 @@ def full_poster_prompt(plan, copy):
         palette = "" if poster_reflow.brand_background(plan) else visual_vocabulary.color_division(
             plan.get("original"), sector, (plan.get("brandKit") or {}).get("color") or "")
     if blueprint and plan.get("visualSource") in ("photograph", "cutout"):
+        arrangement = poster_reflow.photo_arrangement(plan, copy)
         brief.extend((
             poster_reflow.framing(plan),
             poster_reflow.recognition(plan),
-            f"参考商业版式骨架（{blueprint['name']}）：{blueprint['structure']}",
+            arrangement or f"参考商业版式骨架（{blueprint['name']}）：{blueprint['structure']}",
             "以参考原图为准，保留商品的真实外形、材质、原色、包装与原有标识；按目标版式重新取景裁切并统一光影与色温，严禁把原图硬贴成廉价相册或 PPT 卡片。",
             visual_vocabulary.mood_evidence(plan.get("original"), sector, archetype["id"]),
-            palette,
+            "以原片颜色和明暗为准，字色在实际落点保持对比。" if arrangement else palette,
             "商家要求：" + plan["original"],
             plan.get("revisionInstruction") or "",
             reference_style.direction(style) if (style := reference_style.from_plan(plan)) else "",
@@ -194,6 +195,8 @@ def full_poster_prompt(plan, copy):
         brief.append("本次阅读顺序：" + poster_reflow.reading_goal(plan, copy) + priorities)
         if constraints := plan.get("promptBrief", {}).get("visualConstraints"):
             brief.append("商家要求为「" + "」「".join(constraints) + "」。")
+        if arrangement:
+            brief.append("原片的净空与上述图文安排优先于通用风格。没有定稿的眉标、外文、系列号和署名都省略。")
         if words:
             brief.append("仅在画面中印下列定稿，各写一次。保留标点，不印外框引号，不另造列表之外的标语、英文、图注、尺寸或角标。逐字保留：\n"
                          + "\n".join("「" + word + "」" for word in words))
@@ -396,6 +399,10 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
                     layout_inputs["原片低纹理区"] = {k: photo[k] for k in ("calmArea", "quietX", "quietY") if k in photo}
             routing = ("按商家指定版式或参考优先，自动版式自由决定画面主体、文字关系、用色和留白。" if model_layout else
                        f"method 选 moment/question/invite，style 选 {'/'.join(TREATMENTS)}，pace 选 steady/quiet/brisk。优先明确要求与已选版式。")
+            adaptive = kind == "poster" and poster_reflow.photo_space(plan)
+            if adaptive:
+                routing += ("先看原片净空并按排版目标确定字区。保留原片构图特征，行业参考仅借用质感。"
+                            "directions.image 限 240 字，写一段可执行的画面安排。不要添加定稿外的眉标、英文或编号。")
             result, name = model.ask(
                 "你是搭两把手的创作提示词策划。理解商家口语，区分真实卖点、目标受众和表现手法。根据素材和媒介选择执行方向。"
                 "只输出 JSON。product、audience、focus、visual 分别逐字摘取原文中的商品、受众、想突出的事实或动作、视觉约束，保留否定和限定词；不确定留空。"
@@ -422,7 +429,7 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
                     **({"画幅安排": poster_reflow.framing(plan)} if kind == "poster" else {}),
                     **layout_inputs,
                     **({"自动匹配版式参考": {k: v for k, v in plan["autoBlueprint"].items() if k in ("name", "tag", "structure")}}
-                       if kind == "poster" and plan.get("autoBlueprint") else {}),
+                       if kind == "poster" and plan.get("autoBlueprint") and not adaptive else {}),
                     "初步分析": reading,
                     "有商品图": bool(spec["asset"]),
                     **({"同款美术指导": {k: v for k, v in plan["posterRecipe"].items()

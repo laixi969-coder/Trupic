@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from PIL import Image
 from test_workflows import post, studio, submit_with_copy
-from server import haibao, model_poster, poster_reflow, prompt_agent, skill_library
+from server import haibao, media, model_poster, poster_blueprint, poster_reflow, prompt_agent, skill_library
 from server.formats import RATIOS, output_spec
 from server.agent_planner import revision_request
 from server.gallery_layout import compose
@@ -16,6 +16,45 @@ from server.visual_studies import prepare, requested
 
 
 class PosterReflowTests(unittest.TestCase):
+    def test_same_promotion_responds_to_the_photo_even_without_a_planner(self):
+        plan = dict(original="黄油可颂促销，价格优先，中文排版。", profile={}, subject="黄油可颂",
+                    posterOutput="model", visualSource="photograph", output=output_spec("poster", "portrait"))
+        copy = dict(title="趁热咬一口", posterDeck="黄油可颂", offer="12元", terms="仅限早市")
+        skill_library.attach(plan, "poster")
+        bp = poster_blueprint.ensure_blueprint(plan, copy)
+        for asset, instruction in (("bakery.webp", "局部实色承字"), ("gallery/case-bakery.webp", "上方的平静背景")):
+            photo = Path("server/scenes") / asset
+            plan["photoFeatures"] = media.photo_layout_features(photo)
+            prompt = copy["fullPosterPrompt"] = full_poster_prompt(plan, copy)
+            self.assertIn(instruction, prompt)
+            self.assertIn(instruction, poster_reflow.review_brief(plan, copy))
+            self.assertNotIn(bp["structure"], prompt)
+            self.assertIn("12元", prompt)
+            self.assertIn("仅限早市", prompt)
+
+            def draw(folder, selection, text, source, output):
+                self.assertEqual(source, photo)
+                self.assertNotIn("右图为高审美", text)
+                folder.mkdir()
+                Image.new("RGB", (120, 160)).save(folder / "model-poster.png")
+
+            with tempfile.TemporaryDirectory() as tmp, patch.object(model_poster, "render_draft", side_effect=draw), patch.object(
+                model_poster, "review_words", return_value={"status":"matched", "reason":"文案齐全"}
+            ), patch.object(model_poster, "review_appearance", return_value={"status":"pass"}):
+                model_poster.deliver(Path(tmp), {}, plan, copy, photo)
+
+    def test_side_space_and_explicit_layout_have_distinct_priority(self):
+        plan = dict(original="为耳机做商业海报", profile={}, subject="耳机", posterOutput="model",
+                    visualSource="photograph", output=output_spec("poster", "portrait"),
+                    photoFeatures=media.photo_layout_features(Path("server/scenes/commerce.webp")))
+        skill_library.attach(plan, "poster")
+        bp = poster_blueprint.ensure_blueprint(plan)
+        copy = dict(title="听见弧度")
+        self.assertIn("左侧较空", full_poster_prompt(plan, copy))
+        for change in (dict(original="为耳机做商业海报，标题居中"), dict(layoutOverride=True),
+                       dict(revisionInstruction="改用指定版式"), dict(photoFeatures={}), dict(original="禁止遮挡")):
+            self.assertIn(bp["structure"], full_poster_prompt({**plan, **change}, copy))
+
     def test_layout_uses_the_same_product_copy_and_style_constraints_through_review(self):
         style = dict(palette=[{"hex": "#F0EEDA", "percent": 100}], quietX="right", quietY=None,
                      calmArea=.6, brightness=190, tonalRange=80, accent=None)

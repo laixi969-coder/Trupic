@@ -123,8 +123,11 @@ def overlap(a, b):
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
-def local_box(box):
+def local_box(box, reason=""):
     if not normalized_box(box):
+        return False
+    # A defect can be local while its remedy moves the entire subject.
+    if re.search(r"整体(?:缩|放|移|调)|重新(?:构图|取景)|平移|(?:商品|主体).{0,8}(?:缩小|移位|移动|裁切)", reason):
         return False
     x, y, r, b = box
     return .0001 <= (r-x)*(b-y) <= .25

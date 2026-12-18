@@ -3,6 +3,7 @@
 import re
 
 from .art_direction import poster_reading
+from .design import requested_style
 from .design_methods import intent
 
 FRAMING = {
@@ -14,10 +15,55 @@ FRAMING = {
 }
 
 
+def photo_space(plan):
+    """Only override an automatic suggestion when the source gives a usable spatial cue."""
+    photo = plan.get("photoFeatures") or {}
+    if (not photo or not plan.get("autoBlueprint") or not layout_guidance(plan)
+            or plan.get("visualSource") != "photograph" or plan.get("layoutOverride")
+            or plan.get("revisionInstruction") or plan.get("posterRecipe") or plan.get("references")
+            or (plan.get("design") or {}).get("selection", "auto") != "auto"):
+        return ""
+    brief = plan.get("original", "")
+    if requested_style(brief) or re.search(
+        r"(?:标题|文字|文案|字组|商品|主体).{0,5}(?:居中|靠[左右]|[左右]对齐|[横竖]排|[上下左右]方|[上下左右]角|顶部|底部)"
+        r"|左图右文|左文右图|上图下文|上文下图|(?:不要|禁止|避免|不用).{0,5}(?:裁切|遮挡|色块|色面|分栏|错行)",
+        brief,
+    ):
+        return ""
+    # Fewer than one row's worth of calm tiles in the 8 × 8 source analysis.
+    if photo.get("calmArea", 1) < 1 / 8:
+        return "dense"
+    side = photo.get("quietX") or photo.get("quietY")
+    return side if side in ("left", "right", "top", "bottom") else ""
+
+
+def photo_arrangement(plan, copy):
+    space = photo_space(plan)
+    if not space:
+        return ""
+    if space == "dense":
+        return ("原片没有足够平静的字区。保留照片细节和环境，从一侧边缘切入一块局部实色承字，"
+                "形状呼应商品轮廓，字组在色面内共边。勿遮挡实物，避免把照片统一缩成底部卡片。")
+    if space in ("left", "right"):
+        side = "左" if space == "left" else "右"
+        return (f"原片{side}侧较空，把文字收进这一侧，保留实物原有偏心构图。"
+                "短标题可沿商品的弧线或折角错行，让行端呼应轮廓。不要改成顶部居中横排。")
+    side = "上" if space == "top" else "下"
+    if copy and price_first(plan, copy):
+        move = "让金额和条件在原景里组成高对比字组，标题退一级。保留连续场景，不另加色块和画框。"
+    elif copy and (copy.get("cta") or "\n" in (copy.get("posterDeck") or "")):
+        move = "让标题顺着主体长边展开，时间、地点和行动信息中已有的项目合成一条连续信息带。"
+    else:
+        move = "短标题可从一端起笔，呼应主体直边或投影的方向，副标贴近标题。保留另一侧的大片空白。"
+    return f"借原片{side}方的平静背景直接排字。" + move
+
+
 def framing(plan):
     output = plan.get("output") or {}
     ratio = output.get("ratio") or plan.get("ratio")
     guidance = FRAMING.get(ratio, "按交付尺寸重新分配主体与字区，四边保留安全距离。")
+    if ratio == "portrait" and photo_space(plan):
+        guidance = "3:4 竖版保留商品识别区与文字安全边距，依原片净空安排图文。"
     return guidance + "同系列沿用原色、材质和光向。具体字位以商家指定为先；仅为已定稿的文字留位。"
 
 
@@ -82,9 +128,11 @@ def layout_targets(plan, copy):
     targets = recognition(plan)
     if copy is not None:
         targets += "预期阅读顺序：" + reading_goal(plan, copy)
-        targets += print_priorities(plan, copy)
+        targets += print_priorities(plan, copy) + photo_arrangement(plan, copy)
         if copy.get("offer") and copy.get("terms"):
             targets += "价格和适用条件同组，缩略图能一起读清。"
+    else:
+        targets += photo_arrangement(plan, copy)
     if color := (plan.get("brandKit") or {}).get("color"):
         targets += f"保留指定品牌色 {color}，用色面积服从品牌要求。"
     if reason := ((plan.get("design") or {}).get("readingOrder") or {}).get("layoutReason"):

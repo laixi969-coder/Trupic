@@ -17,7 +17,7 @@ from . import haibao, atlas_image, model, model_admission, poster_quality, provi
 from .background import request_generation
 from .design import visual_requests
 from .region_edit import request_edit
-from .poster_reflow import review_brief
+from .poster_reflow import photo_space, review_brief
 from .prompt_agent import poster_words
 from .store import db, now
 
@@ -253,6 +253,23 @@ def text_columns(rows):
     return ["".join(r["text"] for r in column) for column in columns]
 
 
+def inline_amounts(rows):
+    """A large number and its smaller unit can straddle another column in OCR order."""
+    for number in rows:
+        value = unicodedata.normalize("NFKC", number["text"]).strip()
+        if not re.fullmatch(r"\d+(?:\.\d+)?", value):
+            continue
+        left, top, right, bottom = number["box"]
+        for unit in rows:
+            if unit["text"].strip() != "元":
+                continue
+            x, y, r, b = unit["box"]
+            height = b - y
+            if (x > (left + right) / 2 and -height / 2 <= x - right <= height
+                    and top <= (y + b) / 2 <= bottom and abs(bottom - b) <= height / 2):
+                yield value + "元"
+
+
 def review_words(target, original, expected):
     from .merchant_offer import _ocr
 
@@ -270,7 +287,9 @@ def review_words(target, original, expected):
     visible = [row["text"] for row in recognized]
     read = "".join(clean(line) for line in visible)
     columns = [clean(block) for block in text_columns(recognized)]
-    missing = [line for line in expected if clean(line) not in read and not any(clean(line) in block for block in columns)]
+    amounts = set(inline_amounts(recognized))
+    missing = [line for line in expected if clean(line) not in read and clean(line) not in amounts
+               and not any(clean(line) in block for block in columns)]
     recovered = []
     if missing and Path(target).is_file():
         # Oversized editorial display glyphs (>200px tall) can exceed mobile OCR detector receptive fields;
@@ -285,10 +304,11 @@ def review_words(target, original, expected):
                     if scaled_rows:
                         scaled_read = "".join(clean(row["text"]) for row in scaled_rows)
                         scaled_cols = [clean(block) for block in text_columns(scaled_rows)]
+                        scaled_amounts = set(inline_amounts(scaled_rows))
                         still_missing = []
                         for line in missing:
                             needle = clean(line)
-                            if needle in scaled_read or any(needle in block for block in scaled_cols):
+                            if needle in scaled_read or needle in scaled_amounts or any(needle in block for block in scaled_cols):
                                 recovered.extend(dict(row, box=[2*v for v in row["box"]])
                                                  for row in scaled_rows if clean(row["text"]) in needle)
                                 if line not in visible:
@@ -385,11 +405,12 @@ def review_appearance(target, original, method):
             if original else "这是依简报制作的概念海报。根据可见的主体、光影与文字位置审核构图。")
     task += ("先按手机图报告最突出的字和商品位置，再对照指定主次。若明确要求价格优先，金额退居标题之后应判为偏差。禁止的装饰、条件远离金额也应指出。"
              "有返修前首稿时逐项比较，若改动破坏了原本清楚的商品、字级、构图或配色，返回 repair 并点明退步。"
-             "未被禁止的分割线、取景角标、色带、留白画框、排版装饰以及简报明确指定的贴纸或视觉元素均属正当平面设计构件，"
+             "未被禁止的分割线、取景角标、色带、留白画框、排版装饰以及简报明确指定的贴纸或视觉元素均属正当平面设计构件（定稿外文字除外），"
              "只要未遮挡商品识别特征或妨碍读字，不得以「多余装饰」为由要求移除。"
              "直接说明画面中看得见的依据，省去内部方法名称和出处。有确切偏差时返回 repair，reason 点明位置、依据和应调整的外观。"
              '通过时返回 pass 并描述所见。顾客看到的文字已另行核对。只返回一个 JSON 对象，格式为 {"status":"pass 或 repair","reason":"中文观察"}。'
-             '若只有局部缺陷，另给 box 字段，按成图宽高归一化到0至1的[左,上,右,下]，完整包住修补区。无法定位则省略。')
+             '若只有局部缺陷，另给 box 字段，按成图宽高归一化到0至1的[左,上,右,下]，完整包住修补区。'
+             '涉及主体裁切、整体缩放、移位或重新取景时，省略 box，避免拼接错位。')
     compact = compact_local_vision(cfg)
     if compact and method.get("thumbnailReview"):
         # Ask after the pixels so the small model reports the image instead of echoing the brief.
@@ -406,7 +427,7 @@ def review_appearance(target, original, method):
         if result.get("status") not in ("pass", "repair") or not isinstance(result.get("reason"), str) or not result["reason"].strip():
             raise model.InvalidModelOutput("缺少画面对照结果。")
         review = dict(status=result["status"], reason=result["reason"][:240], model=engine)
-        if result["status"] == "repair" and poster_quality.local_box(result.get("box")):
+        if result["status"] == "repair" and poster_quality.local_box(result.get("box"), result["reason"]):
             review["box"] = result["box"]
         return review
     except (OSError, ValueError) as exc:
@@ -463,7 +484,8 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
         review_spec.update(gallerySample=sample, visual=plan["original"],
                            qa="对照商品原图核对实物与包装，检查有无虚构商标；再对照样张核对主体在照片框内的占比、标题的字重、主次与分区。"
                               "忽略因文案替换、省略未提供的信息及适配画幅产生的差别。明显丢失样张的主要视觉特征时返修。")
-    elif product_reference and original and not region and not layout_reference and (bp_sample := poster_blueprint.active_blueprint_sample(plan)):
+    elif (product_reference and original and not region and not layout_reference and not photo_space(plan)
+          and (bp_sample := poster_blueprint.active_blueprint_sample(plan))):
         render_input = gallery_input(folder, original, bp_sample)
         bp = plan.get("autoBlueprint") or {}
         bleed_note = (

@@ -95,3 +95,19 @@ class PosterRepairTests(unittest.TestCase):
             self.assertIsNone(poster_reflow.brand_background(dict(self.plan, original=brief)))
         for box in (None, [.8,0,.1,.2], [0,0,1,1], ["1",0,1,1], [0,0,1,2]):
             self.assertFalse(poster_quality.local_box(box))
+
+    def test_amount_and_unit_stay_together_across_columns_at_half_scale(self):
+        path = self.folder / "proof.png"
+        Image.new("RGB", (1080, 1440), "white").save(path)
+        for x, expected in ((175, "matched"), (450, "review")):
+            rows = [dict(text=t, box=b, confidence=.99) for t, b in (
+                ("12", [28, 40, 197, 168]), ("趁热咬一口", [271, 51, 511, 109]),
+                ("元", [x, 96, x+73, 160]), ("仅限早市", [42, 162, 228, 219]))]
+            with patch("server.merchant_offer._ocr", side_effect=[[[]], [rows]]):
+                report = model_poster.review_words(path, None, ["趁热咬一口", "12元", "仅限早市"])
+            self.assertEqual(report["status"], expected)
+
+    def test_reframing_the_product_is_not_a_local_patch(self):
+        box = [.65, .1, 1., .7]
+        self.assertTrue(poster_quality.local_box(box, "清理右侧污渍"))
+        self.assertFalse(poster_quality.local_box(box, "右侧耳罩被裁切，整体缩小耳机或向左平移构图"))

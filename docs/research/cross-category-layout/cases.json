@@ -1,0 +1,181 @@
+[
+  {
+    "case": "格纹可颂",
+    "brief": "为黄油可颂做一张商业海报，中文排版。早餐促销，价格优先。保留可颂的弧形外轮廓和起酥层次。定稿只用「趁热咬一口」「黄油可颂」「12元」「仅限早市」，每项一次。",
+    "photoFeatures": {
+      "aspect": 1.0,
+      "calmArea": 0.0,
+      "quietX": null,
+      "quietY": null,
+      "edgeDensity": 0.454,
+      "tonalRange": 122.0,
+      "brightness": 122.5
+    },
+    "planning": "qwen3.8-flash",
+    "initialBlueprint": "mega-discount",
+    "firstPromptSHA256": "c3530b8ac8be32e3521466907a049db0e720fbbc67e5923e272cd66e95176127",
+    "secondPromptSHA256": "ee8929190507f84d16e59d49ea07910c4f4349352e1db1ac817746c2eced5a7d",
+    "layout": "原片没有足够平静的字区。保留照片细节和环境，从一侧边缘切入一块局部实色承字，形状呼应商品轮廓，字组在色面内共边。勿遮挡实物，避免把照片统一缩成底部卡片。",
+    "selected": "model-draft",
+    "selectedFileSHA256": "f9c9dd5ae5a0230febfbfdb0c4b9ddd3b73e01c3b372d49b448857ecd3e59b19",
+    "review": "海报成图完全符合简报要求。商品可颂的弧形外轮廓和起酥层次清晰可见，未被遮挡；右下角深焦糖色块边缘呈弧形呼应商品轮廓，内部文字排版正确（「仅限早市」、「12元」、「黄油可颂」、「趁热咬一口」），价格字号突出且对比强烈，阅读顺序顺畅。",
+    "readback": [
+      "仅限早市",
+      "12",
+      "元",
+      "黄油可颂",
+      "趁热咬一口"
+    ],
+    "chargesUSD": [
+      [
+        "0.0301",
+        "0.0301"
+      ],
+      [
+        "0.0301"
+      ]
+    ]
+  },
+  {
+    "case": "窗边可颂",
+    "brief": "为黄油可颂做一张商业海报，中文排版。早餐促销，价格优先。保留可颂的弧形外轮廓和起酥层次。定稿只用「趁热咬一口」「黄油可颂」「12元」「仅限早市」，每项一次。",
+    "photoFeatures": {
+      "aspect": 0.75,
+      "calmArea": 0.219,
+      "quietX": null,
+      "quietY": "top",
+      "edgeDensity": 0.354,
+      "tonalRange": 134.0,
+      "brightness": 168.5
+    },
+    "planning": "本地提示词规则",
+    "initialBlueprint": "mega-discount",
+    "firstPromptSHA256": "c3530b8ac8be32e3521466907a049db0e720fbbc67e5923e272cd66e95176127",
+    "secondPromptSHA256": "71cbd8ea6b7f9355ead32e1a168e6e1647ad9584d1a969a0ef5c950a90286e0f",
+    "layout": "借原片上方的平静背景直接排字。让金额和条件在原景里组成高对比字组，标题退一级。保留连续场景，不另加色块和画框。",
+    "selected": "model-draft",
+    "selectedFileSHA256": "b58087bfee7d76a12ba83c321207f0c6bab9f92f7b19e9f981c132cf6ed43f9b",
+    "review": "海报成图准确还原了原图中可颂的弧形外轮廓和起酥层次，商品主体完整且未被文字遮挡。在手机缩略图视角下，第一眼能清晰读取最大字号的金额“12元”及紧随其后的适用条件“仅限早市”，随后视线自然过渡到右侧标题“趁热咬一口 黄油可颂”并落回下方的商品实物。价格与条件组合紧密，层级分明，符合简报要求的阅读顺序与视觉重点。",
+    "readback": [
+      "趁热咬一口",
+      "元",
+      "黄油可颂",
+      "仅限早市",
+      "12元"
+    ],
+    "chargesUSD": [
+      [
+        "0.0301"
+      ],
+      [
+        "0.0301",
+        "0.0301"
+      ]
+    ]
+  },
+  {
+    "case": "琥珀香水",
+    "brief": "为琥珀香水做一张商业海报，中文排版。新品主视觉，商品优先，传递入夜的气氛。保留深色瓶盖、方形玻璃瓶的切面和琥珀色透光。定稿只用「夜色入瓶」「琥珀香水」，每项一次。",
+    "photoFeatures": {
+      "aspect": 0.667,
+      "calmArea": 0.625,
+      "quietX": null,
+      "quietY": "top",
+      "edgeDensity": 0.144,
+      "tonalRange": 57.0,
+      "brightness": 35.0
+    },
+    "planning": "qwen3.8-flash",
+    "initialBlueprint": "industry-beauty",
+    "firstPromptSHA256": "afb975aca497ca5ec8a4c0e0f231b3cbe3d683fee45fbb0ae1ebf4a4d422b541",
+    "secondPromptSHA256": "bcaae99c5e824136d701e27187524da283bfeb266af0177be8070e8cea0fdd00",
+    "layout": "借原片上方的平静背景直接排字。短标题可从一端起笔，呼应主体直边或投影的方向，副标贴近标题。保留另一侧的大片空白。",
+    "selected": "model-draft",
+    "selectedFileSHA256": "6d5516e0a7bab7cba579838e8c8819e39be6cf08a8b8ded10757df93c7f8145b",
+    "review": "成图忠实还原了原图的深红黑背景与暖光氛围，方形玻璃瓶的切面折射、琥珀色液体透光感及深色瓶盖轮廓清晰可见，未被文字遮挡。主标题「夜色入瓶」与副标「琥珀香水」位于右上留白区，纯白色极细衬线体在暗背景下对比强烈，手机端缩略图中依然醒目易读。构图上视线由明亮的商品自然引向文字，符合阅读逻辑，整体质感高级且无多余干扰元素。",
+    "readback": [
+      "夜色入瓶",
+      "琥珀香水"
+    ],
+    "chargesUSD": [
+      [
+        "0.0301"
+      ],
+      [
+        "0.0301"
+      ]
+    ]
+  },
+  {
+    "case": "头戴式耳机",
+    "brief": "为头戴式耳机做一张商业海报，中文排版。新品海报，突出耳机的弧度和包裹感。保留黑色头梁、两只耳罩和转轴的连接关系。定稿只用「听见弧度」「头戴式耳机」，每项一次。",
+    "photoFeatures": {
+      "aspect": 0.667,
+      "calmArea": 0.562,
+      "quietX": "left",
+      "quietY": "top",
+      "edgeDensity": 0.104,
+      "tonalRange": 67.0,
+      "brightness": 90.0
+    },
+    "planning": "本地提示词规则",
+    "initialBlueprint": "product",
+    "firstPromptSHA256": "cd7c95491c0492ce8adabec3dc96ad2f2b689c5c2d3111b95b92962cfa6c061e",
+    "secondPromptSHA256": "2192529409be078d276539240aed24ea4f0dca0d9932de8b4569c57a4c1a6e81",
+    "layout": "原片左侧较空，把文字收进这一侧，保留实物原有偏心构图。短标题可沿商品的弧线或折角错行，让行端呼应轮廓。不要改成顶部居中横排。",
+    "selected": "model-repair",
+    "selectedFileSHA256": "2ad6078a38eb053283088d4261cda1908ca2c37dc04767114d76ba775b8dae8f",
+    "review": "海报成图中，耳机主体完整显示在画面内，右侧耳罩边缘及头梁连接处未被裁切，能够清晰辨识黑色头梁、两只耳罩和转轴的连接关系。文字位于左侧留白区，未遮挡商品特征，构图符合简报要求。",
+    "readback": [
+      "听见",
+      "弧度",
+      "头戴式耳机"
+    ],
+    "chargesUSD": [
+      [
+        "0.0301",
+        "0.0301"
+      ],
+      [
+        "0.0301",
+        "0.0301"
+      ]
+    ]
+  },
+  {
+    "case": "银色轿跑",
+    "brief": "为银色轿跑做一张商业海报，中文排版。周末试驾邀约，顾客要看清是什么活动、何时参加和如何预约。保留银色车身侧面、两只可见车轮和完整车顶线条。定稿只用「周末试驾」「银色轿跑」「周六至周日」「到店预约」，每项一次。",
+    "photoFeatures": {
+      "aspect": 0.667,
+      "calmArea": 0.594,
+      "quietX": null,
+      "quietY": "top",
+      "edgeDensity": 0.107,
+      "tonalRange": 94.0,
+      "brightness": 48.0
+    },
+    "planning": "本地提示词规则",
+    "initialBlueprint": "industry-auto",
+    "firstPromptSHA256": "4c6755d20c5ea0a89aac2ab078c3f436303792350377cbabe2f74002e60f8e92",
+    "secondPromptSHA256": "9cb1a7c95beb3e20424c8ae236bd030affaf4d4d56ff30b430a071b4c81e0656",
+    "layout": "借原片上方的平静背景直接排字。让标题顺着主体长边展开，时间、地点和行动信息中已有的项目合成一条连续信息带。",
+    "selected": "model-draft",
+    "selectedFileSHA256": "7318bcad161e2d9c49fb4a9f8f05017d0385e335f815c040c5cff41f5f66775a",
+    "review": "成图准确还原了原图中银色轿跑的核心特征，包括完整的车身侧面轮廓、两只可见的车轮以及流畅的车顶线条。文字排版利用了原图上方的夜空净空区域，“周末试驾”作为主标题醒目且对比度高，副标题“银色轿跑”紧随其后，视线引导自然。底部的活动信息条（周六至周日/到店预约）位于地面暗部，既保证了可读性又未干扰主体识别。整体构图符合简报要求的阅读顺序和视觉层级，无明显偏差。",
+    "readback": [
+      "周末试驾",
+      "银色轿跑",
+      "周六至周日",
+      "到店预约"
+    ],
+    "chargesUSD": [
+      [
+        "0.0301",
+        "0.0301"
+      ],
+      [
+        "0.0301"
+      ]
+    ]
+  }
+]
