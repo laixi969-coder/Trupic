@@ -1,10 +1,15 @@
 """Art direction shared by poster planning, raster generation and visual review."""
 
+import json
 import re
+from pathlib import Path
 
 from .art_direction import poster_reading
-from .design import requested_style
+from .design import KEEP_SOURCE_LIGHT, requested_style
 from .design_methods import intent
+
+SCENE_FILE = Path(__file__).resolve().parents[1] / ".agents/skills/trupic-visual-layout/references/scene-type.json"
+SCENE_TYPE = json.loads(SCENE_FILE.read_text(encoding="utf-8"))
 
 FRAMING = {
     "square": "方版重新安排商品与字区。标题与署名收进方形内边距，给两者各留完整的一行或一组；只裁外围背景。",
@@ -37,25 +42,48 @@ def photo_space(plan):
     return side if side in ("left", "right", "top", "bottom") else ""
 
 
-def photo_arrangement(plan, copy):
+def photo_arrangement(plan):
     space = photo_space(plan)
     if not space:
         return ""
     if space == "dense":
-        return ("原片没有足够平静的字区。保留照片细节和环境，从一侧边缘切入一块局部实色承字，"
-                "形状呼应商品轮廓，字组在色面内共边。勿遮挡实物，避免把照片统一缩成底部卡片。")
-    if space in ("left", "right"):
-        side = "左" if space == "left" else "右"
-        return (f"原片{side}侧较空，把文字收进这一侧，保留实物原有偏心构图。"
-                "短标题可沿商品的弧线或折角错行，让行端呼应轮廓。不要改成顶部居中横排。")
-    side = "上" if space == "top" else "下"
-    if copy and price_first(plan, copy):
-        move = "让金额和条件在原景里组成高对比字组，标题退一级。保留连续场景，不另加色块和画框。"
-    elif copy and (copy.get("cta") or "\n" in (copy.get("posterDeck") or "")):
-        move = "让标题顺着主体长边展开，时间、地点和行动信息中已有的项目合成一条连续信息带。"
-    else:
-        move = "短标题可从一端起笔，呼应主体直边或投影的方向，副标贴近标题。保留另一侧的大片空白。"
-    return f"借原片{side}方的平静背景直接排字。" + move
+        return "原片纹理密集，可用局部实色承字或从边缘留出干净纸面，勿遮挡商品。"
+    side = {"left": "左", "right": "右", "top": "上", "bottom": "下"}[space]
+    cue = f"{side}侧较空" if space in ("left", "right") else f"{side}方的平静背景可承字"
+    return f"原片{cue}，仅供试排，字位服从实物和构图。"
+
+
+def photo_constraint(plan, copy):
+    """Keep a source lock or a price composition intact across planning and generation."""
+    space = photo_space(plan)
+    if not space:
+        return ""
+    brief = plan.get("original", "")
+    if brand_background(plan):
+        return "服从指定背景色，用字重和尺度塑造层级。"
+    if (KEEP_SOURCE_LIGHT.search(brief)
+            or re.search(r"(?:保留|保持|沿用|不改|不换|不要|禁止|只用|原有).{0,8}(?:原景|背景|场景|布景|原图|原片|光影)"
+                         r"|(?:背景|场景|光影|原图|原片).{0,4}(?:不变|不动|不改)|只(?:加|改|排)字", brief)):
+        return "锁定原景和光影，沿已有明暗分界用字距和尺度形成呼应。"
+    if copy and not copy.get("visualIdea") and price_first(plan, copy):
+        if space == "dense":
+            return SCENE_TYPE["密纹促销"]
+        return SCENE_TYPE["侧向促销" if space in ("left", "right") else "明暗促销"]
+    return ""
+
+
+def scene_direction(plan):
+    """Offer the planner one idea based on visible evidence, also usable without a planner."""
+    detail = plan.get("markedDetail") or (plan.get("sourceReview") or {}).get("visualDetail") or {}
+    for feature in (detail.get("label"), plan.get("subject")):
+        for pattern, key in ((r"流线|车顶|车身|车轮|轿跑", "流线"),
+                             (r"折射|透光|水晶|玻璃|透明", "透光"),
+                             (r"头梁|耳罩|提手|圆环|拱形|弧形|圆弧", "环抱"),
+                             (r"针织|编织|织物|褶皱|纤维|布纹", "织理"),
+                             (r"腾空|飞溅|拉丝动作|奔跑|跳跃", "动作")):
+            if re.search(pattern, feature or ""):
+                return SCENE_TYPE[key]
+    return SCENE_TYPE["轮廓"]
 
 
 def framing(plan):
@@ -63,7 +91,7 @@ def framing(plan):
     ratio = output.get("ratio") or plan.get("ratio")
     guidance = FRAMING.get(ratio, "按交付尺寸重新分配主体与字区，四边保留安全距离。")
     if ratio == "portrait" and photo_space(plan):
-        guidance = "3:4 竖版保留商品识别区与文字安全边距，依原片净空安排图文。"
+        guidance = "3:4 竖版保留商品识别区与文字安全边距，让字形与主体或光影相接。"
     return guidance + "同系列沿用原色、材质和光向。具体字位以商家指定为先；仅为已定稿的文字留位。"
 
 
@@ -128,11 +156,10 @@ def layout_targets(plan, copy):
     targets = recognition(plan)
     if copy is not None:
         targets += "预期阅读顺序：" + reading_goal(plan, copy)
-        targets += print_priorities(plan, copy) + photo_arrangement(plan, copy)
+        targets += print_priorities(plan, copy)
         if copy.get("offer") and copy.get("terms"):
             targets += "价格和适用条件同组，缩略图能一起读清。"
-    else:
-        targets += photo_arrangement(plan, copy)
+    targets += photo_arrangement(plan)
     if color := (plan.get("brandKit") or {}).get("color"):
         targets += f"保留指定品牌色 {color}，用色面积服从品牌要求。"
     if reason := ((plan.get("design") or {}).get("readingOrder") or {}).get("layoutReason"):
@@ -142,6 +169,6 @@ def layout_targets(plan, copy):
 
 def review_brief(plan, copy):
     return (framing(plan) + layout_targets(plan, copy)
-            + "观察手机缩略图，指出第一眼实际落在哪里、接着看到什么。"
+            + "先指明值得保留的图文关系和光影，建议字位不是验收条件。观察手机缩略图，指出第一眼实际落在哪里、接着看到什么。"
               "若装饰抢走焦点、关键特征被裁或主标题难辨，指出具体位置和一项修法。"
             + layout_guidance(plan))

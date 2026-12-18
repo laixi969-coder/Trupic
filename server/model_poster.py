@@ -273,6 +273,9 @@ def inline_amounts(rows):
 def review_words(target, original, expected):
     from .merchant_offer import _ocr
 
+    def line_height(row):
+        return row.get("lineHeight", row["box"][3] - row["box"][1])
+
     def clean(text):
         norm = unicodedata.normalize("NFKC", text)
         # Bold sans-serif Chinese numeral 一 is occasionally read as a hyphen next to CJK glyphs.
@@ -309,8 +312,10 @@ def review_words(target, original, expected):
                         for line in missing:
                             needle = clean(line)
                             if needle in scaled_read or needle in scaled_amounts or any(needle in block for block in scaled_cols):
-                                recovered.extend(dict(row, box=[2*v for v in row["box"]])
-                                                 for row in scaled_rows if clean(row["text"]) in needle)
+                                for row in scaled_rows:
+                                    if clean(row["text"]) in needle:
+                                        recovered.append(dict(row, box=[2*v for v in row["box"]],
+                                                              lineHeight=2 * line_height(row)))
                                 if line not in visible:
                                     visible.append(line)
                             else:
@@ -360,7 +365,9 @@ def review_words(target, original, expected):
         # Quoting an unwanted sign here can make an image model typeset it again.
         corrections.append(f"上一稿{area}部出现额外文字。清除未列入定稿的字样，只保留定稿和参考实物已有的标识；新道具表面保持无字。")
     with Image.open(target) as image:
-        regions = [{"text": row["text"], "box": [round(v / image.size[i % 2], 5) for i, v in enumerate(row["box"])]}
+        regions = [{"text": row["text"],
+                    "lineHeight": round(line_height(row) / image.height, 5),
+                    "box": [round(v / image.size[i % 2], 5) for i, v in enumerate(row["box"])]}
                    for row in recognized + recovered]
     extra = {}
     if len(repeated) == 1 and not missing and not extras:
@@ -404,7 +411,7 @@ def review_appearance(target, original, method):
     task = ("对照原图与海报，沿商品轮廓逐段核对零部件、孔位与标记的数量、形状和位置。允许背景、取景和光线变化。"
             if original else "这是依简报制作的概念海报。根据可见的主体、光影与文字位置审核构图。")
     task += ("先按手机图报告最突出的字和商品位置，再对照指定主次。若明确要求价格优先，金额退居标题之后应判为偏差。禁止的装饰、条件远离金额也应指出。"
-             "有返修前首稿时逐项比较，若改动破坏了原本清楚的商品、字级、构图或配色，返回 repair 并点明退步。"
+             "只按最后一张本次成图判断缺陷是否仍在，指出字与实物现在是否相交，勿复述旧问题。有返修前首稿时逐项比较，若改动破坏了原本清楚的商品、字级、构图、字形与轮廓的呼应、光影或配色，返回 repair 并点明退步。"
              "未被禁止的分割线、取景角标、色带、留白画框、排版装饰以及简报明确指定的贴纸或视觉元素均属正当平面设计构件（定稿外文字除外），"
              "只要未遮挡商品识别特征或妨碍读字，不得以「多余装饰」为由要求移除。"
              "直接说明画面中看得见的依据，省去内部方法名称和出处。有确切偏差时返回 repair，reason 点明位置、依据和应调整的外观。"
@@ -465,7 +472,11 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
                             "请从成图指出实际落点。清晰偏离要求或遮住商品才返修；同一字形风格可有光学调整。")
         review_spec["thumbnailReview"] = True
     if not region:
-        if concept := (plan.get("posterArt") or {}).get("modelConcept"):
+        if photo_space(plan):
+            # The planner's invented type style is not a merchant requirement.
+            review_spec["visual"] += " 商家原始要求：" + plan.get("original", "")
+            review_spec["qa"] += " 自动构图允许调整字重和装饰。核对实物数量与识别区域，勿新增商品或在商品上加字。"
+        elif concept := (plan.get("posterArt") or {}).get("modelConcept"):
             if concept in prompt and concept not in review_spec["visual"]:
                 review_spec["visual"] += " 本稿排版与取景：" + concept
         review_spec["qa"] += " " + review_brief(plan, copy)
@@ -533,7 +544,7 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
                         path = stage / "local.png"
             # render_draft verifies the quoted provider/model before sending any pixels.
             render_input = before
-            prompt = ("输入是已完成的首稿。仅按末尾返修要求修补，不重新设计。保留其他字的位置、字号、"
+            prompt = ("输入是已完成的首稿。仅按末尾返修要求修补，不重新设计。保留其他字的位置、字号、笔势及与实物的对齐关系、"
                       "金额与条件、品牌色、商品轮廓、材质、光影与裁切。以下是原稿约束，勿重新排版。\n"
                       + copy["fullPosterPrompt"])
             if patch_box:

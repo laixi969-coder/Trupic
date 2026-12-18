@@ -46,10 +46,13 @@ def inspect_layout(path, plan, copy, report):
     if not price_first(plan, copy):
         return result
 
+    def height(region):
+        return region.get("lineHeight", region["box"][3] - region["box"][1])
+
     def line(*words):
         wanted = {re.sub(r"\s", "", word) for word in words if word}
-        boxes = [r["box"] for r in report.get("regions", []) if re.sub(r"\s", "", r["text"]) in wanted]
-        return max(boxes, key=lambda box: box[3] - box[1], default=None)
+        matches = (r for r in report.get("regions", []) if re.sub(r"\s", "", r["text"]) in wanted)
+        return max(matches, key=height, default=None)
 
     # Avoid guessing which number is the price in multi-buy offers or price ranges.
     amounts = re.findall(r"\d+(?:\.\d+)?", copy["offer"])
@@ -58,13 +61,14 @@ def inspect_layout(path, plan, copy, report):
     price = line(amounts[0], amounts[0] + "元", copy["offer"])
     title = line(copy.get("title"))
     terms = line(copy.get("terms"))
-    if price and title and title[3] > title[1]:
-        result["priceHeight"] = round(price[3] - price[1], 4)
-        result["priceToTitle"] = round((price[3] - price[1]) / (title[3] - title[1]), 2)
+    if price and title and height(title) > 0:
+        result["priceHeight"] = round(height(price), 4)
+        result["priceToTitle"] = round(height(price) / height(title), 2)
         if result["priceToTitle"] < MIN_PRICE_RATIO:
             result["issues"].append("价格优先但金额字高接近或小于标题，只加强金额字级，条件紧邻，保留其他字组位置。")
     if price and terms:
         # Allow either a stacked label or a shared baseline. Flag only a clear intervening gap.
+        price, terms = price["box"], terms["box"]
         gap = max(terms[0] - price[2], price[0] - terms[2], terms[1] - price[3], price[1] - terms[3], 0)
         if gap > .12:
             result["issues"].append("金额与适用条件相隔过远，只把条件移到金额旁边。")

@@ -149,23 +149,27 @@ def full_poster_prompt(plan, copy):
         palette = "" if poster_reflow.brand_background(plan) else visual_vocabulary.color_division(
             plan.get("original"), sector, (plan.get("brandKit") or {}).get("color") or "")
     if blueprint and plan.get("visualSource") in ("photograph", "cutout"):
-        arrangement = poster_reflow.photo_arrangement(plan, copy)
+        arrangement = poster_reflow.photo_arrangement(plan)
+        constraint = poster_reflow.photo_constraint(plan, copy)
         brief.extend((
             poster_reflow.framing(plan),
             poster_reflow.recognition(plan),
+            constraint,
             arrangement or f"参考商业版式骨架（{blueprint['name']}）：{blueprint['structure']}",
             "以参考原图为准，保留商品的真实外形、材质、原色、包装与原有标识；按目标版式重新取景裁切并统一光影与色温，严禁把原图硬贴成廉价相册或 PPT 卡片。",
-            visual_vocabulary.mood_evidence(plan.get("original"), sector, archetype["id"]),
-            "以原片颜色和明暗为准，字色在实际落点保持对比。" if arrangement else palette,
+            "" if arrangement else visual_vocabulary.mood_evidence(plan.get("original"), sector, archetype["id"]),
+            "商品保持原色，背景和字色按构图形成明暗反差。" if arrangement else palette,
             "商家要求：" + plan["original"],
             plan.get("revisionInstruction") or "",
             reference_style.direction(style) if (style := reference_style.from_plan(plan)) else "",
         ))
-        if not _DISTRESSED_OPT_IN_RE.search(plan.get("original") or ""):
+        if not arrangement and not _DISTRESSED_OPT_IN_RE.search(plan.get("original") or ""):
             brief.append("桌面、器皿与背景整洁明亮，无杂物或脏旧痕迹。")
         if copy.get("offer") and copy.get("terms"):
             brief.append("价格紧邻适用条件，在手机上能一起读清。")
         composition = art.get("modelConcept")
+        if arrangement and not (constraint or composition or idea):
+            composition = poster_reflow.scene_direction(plan)
         if idea:
             brief.append("取景与光影细节参考：" + idea)
         else:
@@ -196,7 +200,7 @@ def full_poster_prompt(plan, copy):
         if constraints := plan.get("promptBrief", {}).get("visualConstraints"):
             brief.append("商家要求为「" + "」「".join(constraints) + "」。")
         if arrangement:
-            brief.append("原片的净空与上述图文安排优先于通用风格。没有定稿的眉标、外文、系列号和署名都省略。")
+            brief.append("按商家限制和指定字体执行，注意字形的表现力。没有定稿的眉标、外文、系列号和署名都省略。")
         if words:
             brief.append("仅在画面中印下列定稿，各写一次。保留标点，不印外框引号，不另造列表之外的标语、英文、图注、尺寸或角标。逐字保留：\n"
                          + "\n".join("「" + word + "」" for word in words))
@@ -401,13 +405,19 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
                        f"method 选 moment/question/invite，style 选 {'/'.join(TREATMENTS)}，pace 选 steady/quiet/brisk。优先明确要求与已选版式。")
             adaptive = kind == "poster" and poster_reflow.photo_space(plan)
             if adaptive:
-                routing += ("先看原片净空并按排版目标确定字区。保留原片构图特征，行业参考仅借用质感。"
-                            "directions.image 限 240 字，写一段可执行的画面安排。不要添加定稿外的眉标、英文或编号。")
+                if constraint := poster_reflow.photo_constraint(plan, approved_copy):
+                    layout_inputs["已定构图"] = constraint
+                    routing += "沿用已定构图，directions.image 只补充符合构图的机位、材质与实物细节，勿重新安排文字。"
+                else:
+                    layout_inputs["从实物出发的候选构思"] = poster_reflow.scene_direction(plan)
+                    routing += "比较候选构思和另一种空间、字形明显不同的方案。"
+                routing += ("净空仅供试排，明确要求的原景、光向和字体必须保留。"
+                            "directions.image 限 240 字，只交一种具体构图。不要添加定稿外的眉标、英文或编号。")
             result, name = model.ask(
                 "你是搭两把手的创作提示词策划。理解商家口语，区分真实卖点、目标受众和表现手法。根据素材和媒介选择执行方向。"
                 "只输出 JSON。product、audience、focus、visual 分别逐字摘取原文中的商品、受众、想突出的事实或动作、视觉约束，保留否定和限定词；不确定留空。"
                 + routing + "返回 directions 对象，只填写媒介需要的 copy/image/video 键。用商家可以直接执行的指令表达取舍，省去内部方法名称、来源和版本。构思 image 时先比较从实物动作和从材质入手的两种画面，只交与商品及标题关系更紧的一种。点名观众第一眼看见的事件、机位与光向、标题借哪条轮廓或留白落位、主标题体量及色彩明暗分工。原图观察是视觉依据，不可用来添加经营声明。video 交代在哪个动作或形状上切镜、下一镜多看见什么。遵守指定版式和禁区，不写示例广告语。只在商家明确指定标题时要求逐字照抄标题，给出的品名或片名可在正文呈现。"
-                + (visual_vocabulary.PLANNER_VISUAL_CRAFT if kind == "poster" else ""),
+                + (visual_vocabulary.PLANNER_VISUAL_CRAFT if kind == "poster" and not adaptive else ""),
                 {
                     "需求": plan["original"],
                     "档案": {

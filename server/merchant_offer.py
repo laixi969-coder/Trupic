@@ -1,5 +1,6 @@
 """Signed weekday offers and readback of the merchant's actual deliverables."""
 
+import math
 import os
 import re
 import threading
@@ -383,6 +384,9 @@ def _ocr(images):
                     {
                         "text": txt,
                         "confidence": round(float(score), 4),
+                        # Top-left, top-right, bottom-right, bottom-left. A tilted
+                        # baseline adds vertical travel to the enclosing crop.
+                        "lineHeight": (math.dist(box[0], box[3]) + math.dist(box[1], box[2])) / 2,
                         "box": [
                             int(box[:, 0].min()),
                             int(box[:, 1].min()),

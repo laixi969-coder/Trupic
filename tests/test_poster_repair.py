@@ -67,6 +67,21 @@ class PosterRepairTests(unittest.TestCase):
         with Image.open(self.folder / "model-draft/model-poster.png") as before, Image.open(self.folder / "model-poster.png") as after:
             self.assertEqual(ImageChops.difference(before, after).getbbox(), (480, 40, 570, 120))
 
+    def test_slanted_baseline_does_not_inflate_type_size_or_shrink_the_crop(self):
+        path = self.folder / "draft.png"
+        Image.new("RGB", (1080, 1440)).save(path)
+        # Actual detector measurements from the curved caption and its price.
+        rows = [{"text": "趁热咬一口", "box": [17, 404, 451, 642], "lineHeight": 154, "confidence": .99},
+                {"text": "12元", "box": [693, 71, 956, 271], "lineHeight": 196, "confidence": .99}]
+        copy = dict(title="趁热咬一口", offer="12元")
+        for size, should_repair in ((196, False), (130, True)):
+            rows[1]["lineHeight"] = size
+            with patch("server.merchant_offer._ocr", return_value=[rows]):
+                report = model_poster.review_words(path, None, list(copy.values()))
+            self.assertAlmostEqual(report["regions"][0]["box"][1], 404/1440, places=5)
+            layout = poster_quality.inspect_layout(path, dict(original="价格优先"), copy, report)
+            self.assertEqual(bool(layout["issues"]), should_repair)
+
     def test_a_vision_pass_does_not_override_price_or_color_regressions(self):
         for case in ("price", "color", "terms", "tie"):
             with self.subTest(case=case):

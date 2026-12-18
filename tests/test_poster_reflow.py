@@ -27,6 +27,8 @@ class PosterReflowTests(unittest.TestCase):
             plan["photoFeatures"] = media.photo_layout_features(photo)
             prompt = copy["fullPosterPrompt"] = full_poster_prompt(plan, copy)
             self.assertIn(instruction, prompt)
+            self.assertIn("价印" if asset == "bakery.webp" else "投影共边", prompt)
+            self.assertNotIn("投影共边" if asset == "bakery.webp" else "价印", prompt)
             self.assertIn(instruction, poster_reflow.review_brief(plan, copy))
             self.assertNotIn(bp["structure"], prompt)
             self.assertIn("12元", prompt)
@@ -42,6 +44,54 @@ class PosterReflowTests(unittest.TestCase):
                 model_poster, "review_words", return_value={"status":"matched", "reason":"文案齐全"}
             ), patch.object(model_poster, "review_appearance", return_value={"status":"pass"}):
                 model_poster.deliver(Path(tmp), {}, plan, copy, photo)
+
+    def test_same_quiet_area_does_not_decide_the_concept(self):
+        plan = dict(original="新品亮相", profile={}, subject="手袋", posterOutput="model",
+                    visualSource="photograph", photoFeatures=dict(quietY="top", calmArea=0.6),
+                    output=output_spec("poster", "portrait"))
+        skill_library.attach(plan, "poster")
+        copy = dict(title="在手边")
+        for feature, effect in (("透明切面", "折射"), ("拱形提手", "环形"), ("手工编织", "掠射光")):
+            plan["markedDetail"] = dict(label=feature)
+            prompt = full_poster_prompt(plan, copy)
+            self.assertIn(effect, prompt)
+            self.assertIn(feature, prompt)
+            self.assertNotIn(effect, poster_reflow.review_brief(plan, copy))
+        for constraint in ("背景保持不变", "保留原片光影", "不要改光", "只加字"):
+            prompt = full_poster_prompt(dict(plan, original=constraint), copy)
+            self.assertNotIn("掠射光", prompt)
+            self.assertIn("锁定原景", prompt)
+
+    def test_planner_selects_one_concept_without_stacking_the_fallback(self):
+        plan = dict(original="新品亮相", profile={}, subject="手袋", posterOutput="model",
+                    audience="顾客", goal="新品", markedDetail=dict(label="拱形提手"), method="moment", visualSource="photograph",
+                    photoFeatures=dict(quietY="top"), output=output_spec("poster", "portrait"))
+        copy = dict(title="在手边")
+        skill_library.attach(plan, "poster")
+        poster_blueprint.ensure_blueprint(plan, copy)
+        concept = "用提手与桌面的投影框住一行标题。"
+        with patch.object(prompt_agent.model, "engine_name", return_value="test"), patch.object(
+            prompt_agent.model, "ask", side_effect=[({"directions": {"image": concept}}, "test"), ({"ok": True}, "test")]
+        ) as asked:
+            prompt_agent.optimize(dict(plan=plan, asset="bag", kind="poster"), approved_copy=copy)
+        self.assertIn("环形", asked.call_args_list[0].args[1]["从实物出发的候选构思"])
+        prompt = full_poster_prompt(plan, copy)
+        self.assertEqual(prompt.count(concept), 1)
+        self.assertNotIn("环形", prompt)
+        copy["fullPosterPrompt"] = prompt
+
+        def draw(folder, *_):
+            folder.mkdir()
+            Image.new("RGB", (100, 150)).save(folder / "model-poster.png")
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(model_poster, "render_draft", side_effect=draw), patch.object(
+            model_poster, "review_words", return_value={"status": "matched", "reason": "一致"}
+        ), patch.object(model_poster, "review_appearance", return_value={"status": "pass"}) as review:
+            model_poster.deliver(Path(tmp), {}, plan, copy, None)
+        criteria = review.call_args.args[2]
+        self.assertNotIn(concept, criteria["visual"])
+        self.assertIn(plan["original"], criteria["visual"])
+        self.assertIn("拱形提手", criteria["qa"])
 
     def test_side_space_and_explicit_layout_have_distinct_priority(self):
         plan = dict(original="为耳机做商业海报", profile={}, subject="耳机", posterOutput="model",
