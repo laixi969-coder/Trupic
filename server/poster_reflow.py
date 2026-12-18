@@ -1,5 +1,7 @@
 """Art direction shared by poster planning, raster generation and visual review."""
 
+import re
+
 from .art_direction import poster_reading
 from .design_methods import intent
 
@@ -19,21 +21,49 @@ def framing(plan):
     return guidance + "同系列沿用原色、材质和光向。具体字位以商家指定为先；仅为已定稿的文字留位。"
 
 
-def reading_goal(plan, copy):
+def _reading_order(plan, copy):
     selected = (plan.get("design") or {}).get("readingOrder")
     if not selected and plan.get("original"):
         # An explicit style can skip automatic reflow, but still has a reading goal.
         brief = intent(plan["original"])
         if any(phrase in brief for phrase in ("商品优先", "照片优先", "先看商品", "先看照片")):
-            return "先看商品或照片中的主体，再读主标题。"
+            return "product", "先看商品或照片中的主体，再读主标题。"
         if copy.get("offer") and any(phrase in brief for phrase in ("价格优先", "先看价格", "先读价格", "价格主视觉")):
-            return "先读已确认的价格与适用条件，再看商品。"
+            return "offer", "先读已确认的价格与适用条件，再看商品。"
         selected = poster_reading(plan, copy)
     if selected and selected.get("direction"):
-        return selected["direction"]
+        return selected.get("first"), selected["direction"]
     if copy.get("offer") and (plan.get("design") or {}).get("id") == "swiss":
-        return "先读已确认的价格与适用条件，再看商品。"
-    return "先读主标题，再看支撑这句话的商品或场景细节。"
+        return "offer", "先读已确认的价格与适用条件，再看商品。"
+    return "title", "先读主标题，再看支撑这句话的商品或场景细节。"
+
+
+def reading_goal(plan, copy):
+    return _reading_order(plan, copy)[1]
+
+
+def brand_background(plan):
+    """A palette alone does not authorize changing a photographic background."""
+    color = (plan.get("brandKit") or {}).get("color") or ""
+    if re.fullmatch(r"#[0-9a-fA-F]{6}", color) and re.search(
+        r"品牌(?:底色|背景色?)|品牌色(?:作为|用作|做|为|铺|打)(?:大面积)?(?:底|背景)|(?:背景|底色)(?:色)?(?:使用|采用|沿用|保留|用|为|是)?品牌色",
+        intent(plan.get("original", "")),
+    ):
+        return color
+
+
+def price_first(plan, copy):
+    offer = copy.get("offer")
+    return bool(offer and offer not in (copy.get("title") or "") and _reading_order(plan, copy)[0] == "offer")
+
+
+def print_priorities(plan, copy):
+    rules = []
+    if price_first(plan, copy):
+        rules.append("价格是最大、最醒目的字组，金额数字字高明显大于标题，单位紧随，适用条件紧贴金额。品名与标题退一级。")
+    if color := brand_background(plan):
+        rules.append(f"背景大面积底色严格用 sRGB {color}，文字周围保留连续的标准色面。背景只做同色明暗变化，环境反光不染底色，商品与肤色保持原色。")
+    return "".join(rules)
 
 
 def recognition(plan):
@@ -52,6 +82,7 @@ def layout_targets(plan, copy):
     targets = recognition(plan)
     if copy is not None:
         targets += "预期阅读顺序：" + reading_goal(plan, copy)
+        targets += print_priorities(plan, copy)
         if copy.get("offer") and copy.get("terms"):
             targets += "价格和适用条件同组，缩略图能一起读清。"
     if color := (plan.get("brandKit") or {}).get("color"):

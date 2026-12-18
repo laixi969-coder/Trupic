@@ -112,7 +112,8 @@ class SkillLayoutTests(unittest.TestCase):
             ) as reviewed:
                 report = model_poster.deliver(folder, {}, plan, copy, photo)
             content = reviewed.call_args.args[1][-1]["content"]
-            self.assertEqual(len([v for v in content if v["type"] == "image_url"]), 3)
+            self.assertEqual(len([v for v in content if v["type"] == "image_url"]), 4)
+            self.assertTrue(any("返修前首稿" in v.get("text", "") for v in content))
             self.assertTrue(any("手机列表缩略图" in v.get("text", "") for v in content))
             self.assertIn(plan["skillPlan"]["posterAesthetic"]["qa"], content[0]["text"])
             self.assertIn(method["qa"], content[0]["text"])

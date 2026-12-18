@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageOps, PngImagePlugin
 
-from . import haibao, atlas_image, model, model_admission, providers, qwen_image, reference_style
+from . import haibao, atlas_image, model, model_admission, poster_quality, providers, qwen_image, reference_style
 from .background import request_generation
 from .design import visual_requests
 from .region_edit import request_edit
@@ -163,7 +163,10 @@ def plan_draft(spec):
 def render_draft(folder, selection, prompt, original, output):
     """Retries reuse the actual raster; an accepted Atlas request has its own checkpoint."""
     width, height = output["width"], output["height"]
-    signature = hashlib.sha256(json.dumps([selection, prompt, str(original), width, height, output["dpi"]], sort_keys=True).encode()).hexdigest()
+    source = str(original)
+    if original and folder.name == "model-repair":
+        source = hashlib.sha256(Path(original).read_bytes()).hexdigest()
+    signature = hashlib.sha256(json.dumps([selection, prompt, source, width, height, output["dpi"]], sort_keys=True).encode()).hexdigest()
     target = folder / "model-poster.png"
     if target.is_file():
         try:
@@ -268,6 +271,7 @@ def review_words(target, original, expected):
     read = "".join(clean(line) for line in visible)
     columns = [clean(block) for block in text_columns(recognized)]
     missing = [line for line in expected if clean(line) not in read and not any(clean(line) in block for block in columns)]
+    recovered = []
     if missing and Path(target).is_file():
         # Oversized editorial display glyphs (>200px tall) can exceed mobile OCR detector receptive fields;
         # a 0.5x downscale pass recovers them cleanly without lowering accuracy.
@@ -285,6 +289,8 @@ def review_words(target, original, expected):
                         for line in missing:
                             needle = clean(line)
                             if needle in scaled_read or any(needle in block for block in scaled_cols):
+                                recovered.extend(dict(row, box=[2*v for v in row["box"]])
+                                                 for row in scaled_rows if clean(row["text"]) in needle)
                                 if line not in visible:
                                     visible.append(line)
                             else:
@@ -321,10 +327,10 @@ def review_words(target, original, expected):
     corrections = []
     if missing:
         issues.append("未完整读到「" + "」「".join(missing) + "」")
-        corrections.append("给所有定稿文字更清楚的笔画和间距，并逐字补齐。")
+        corrections.append("只核对并补齐「" + "」「".join(missing) + "」，不要改变其他文字。")
     if repeated:
         issues.append("重复排印了「" + "」「".join(repeated) + "」")
-        corrections.append("每句定稿仅保留一处。行动句使用一个读区，移除画面中重复的那组字。")
+        corrections.append("只移除重复的一组「" + "」「".join(repeated) + "」，每句定稿保留一处。")
     if extras:
         issues.append("读到需要核对的额外文字「" + "」「".join(row["text"] for row in extras[:4]) + "」")
         with Image.open(target) as image:
@@ -335,9 +341,20 @@ def review_words(target, original, expected):
         corrections.append(f"上一稿{area}部出现额外文字。清除未列入定稿的字样，只保留定稿和参考实物已有的标识；新道具表面保持无字。")
     with Image.open(target) as image:
         regions = [{"text": row["text"], "box": [round(v / image.size[i % 2], 5) for i, v in enumerate(row["box"])]}
-                   for row in rows[0] if row["confidence"] >= .75]
+                   for row in recognized + recovered]
+    extra = {}
+    if len(repeated) == 1 and not missing and not extras:
+        word = clean(repeated[0])
+        lines = [r for r in regions if clean(r["text"]) == word]
+        # Only standalone duplicates, never writing present on the actual product.
+        if len(lines) == 2 and sum(item.count(word) for item in allowed) == 1:
+            box = min(lines, key=lambda r: r["box"][3] - r["box"][1])["box"]
+            if poster_quality.local_box(box) and not any(
+                r["box"] is not box and poster_quality.overlap(r["box"], box) for r in regions
+            ):
+                extra["duplicateBox"] = box
     return dict(status="review" if issues else "matched", reason="。".join(issues) or "已从成图读到确认文案。",
-                correction="".join(corrections), readback=visible, regions=regions)
+                correction="".join(corrections), readback=visible, regions=regions, **extra)
 
 
 def review_appearance(target, original, method):
@@ -354,6 +371,10 @@ def review_appearance(target, original, method):
         sample_label = method.get("gallerySampleLabel") or "商家选定的版式样张，核对大标题、图文比例和装饰位置"
         with Image.open(sample) as image:
             content.extend(image_message(sample_label, image))
+    if prior := method.get("beforeRepair"):
+        with Image.open(prior) as image:
+            image.thumbnail((280, 360), Image.Resampling.LANCZOS)
+            content.extend(image_message("返修前首稿，仅对照保留项。此次只修：" + method["changes"], image))
     with Image.open(target) as image:
         if method.get("thumbnailReview"):
             preview = image.copy()
@@ -362,10 +383,13 @@ def review_appearance(target, original, method):
         content.extend(image_message("本次模型海报成图", image))
     task = ("对照原图与海报，沿商品轮廓逐段核对零部件、孔位与标记的数量、形状和位置。允许背景、取景和光线变化。"
             if original else "这是依简报制作的概念海报。根据可见的主体、光影与文字位置审核构图。")
-    task += ("分割线、取景角标、色带、留白画框、排版装饰以及简报明确指定的贴纸或视觉元素均属正当平面设计构件，"
+    task += ("先按手机图报告最突出的字和商品位置，再对照指定主次。若明确要求价格优先，金额退居标题之后应判为偏差。禁止的装饰、条件远离金额也应指出。"
+             "有返修前首稿时逐项比较，若改动破坏了原本清楚的商品、字级、构图或配色，返回 repair 并点明退步。"
+             "未被禁止的分割线、取景角标、色带、留白画框、排版装饰以及简报明确指定的贴纸或视觉元素均属正当平面设计构件，"
              "只要未遮挡商品识别特征或妨碍读字，不得以「多余装饰」为由要求移除。"
              "直接说明画面中看得见的依据，省去内部方法名称和出处。有确切偏差时返回 repair，reason 点明位置、依据和应调整的外观。"
-             '通过时返回 pass 并描述所见。顾客看到的文字已另行核对。只返回一个 JSON 对象，格式为 {"status":"pass 或 repair","reason":"中文观察"}。')
+             '通过时返回 pass 并描述所见。顾客看到的文字已另行核对。只返回一个 JSON 对象，格式为 {"status":"pass 或 repair","reason":"中文观察"}。'
+             '若只有局部缺陷，另给 box 字段，按成图宽高归一化到0至1的[左,上,右,下]，完整包住修补区。无法定位则省略。')
     compact = compact_local_vision(cfg)
     if compact and method.get("thumbnailReview"):
         # Ask after the pixels so the small model reports the image instead of echoing the brief.
@@ -381,7 +405,10 @@ def review_appearance(target, original, method):
             result, engine = model.routed_chat(settings, messages, 768, "vision")
         if result.get("status") not in ("pass", "repair") or not isinstance(result.get("reason"), str) or not result["reason"].strip():
             raise model.InvalidModelOutput("缺少画面对照结果。")
-        return dict(status=result["status"], reason=result["reason"][:240], model=engine)
+        review = dict(status=result["status"], reason=result["reason"][:240], model=engine)
+        if result["status"] == "repair" and poster_quality.local_box(result.get("box")):
+            review["box"] = result["box"]
+        return review
     except (OSError, ValueError) as exc:
         return dict(status="unavailable", reason=model.vision_failure_message(exc))
 
@@ -464,12 +491,35 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
     for method in skill_plan.get("designMethods", []):
         review_spec["qa"] += " " + method["qa"]
         review_spec["thumbnailReview"] = True
-    draft_prompt = prompt
-    attempts = []
+    attempts, paths = [], []
+    patch_box = None
     for pass_name in ("draft", "repair"):
         stage = folder / ("model-" + pass_name)
+        path = stage / "model-poster.png"
+        local = False
+        if attempts:
+            first = attempts[0]
+            before = paths[0]
+            changes = " ".join(corrections)
+            review_spec.update(beforeRepair=before, changes=changes)
+            if not region and len(corrections) == 1:
+                patch_box = first.get("duplicateBox") or first.get("appearance", {}).get("box")
+                if first.get("duplicateBox"):
+                    stage.mkdir(exist_ok=True)
+                    local = poster_quality.erase_duplicate(before, stage / "local.png", patch_box)
+                    if local:
+                        path = stage / "local.png"
+            # render_draft verifies the quoted provider/model before sending any pixels.
+            render_input = before
+            prompt = ("输入是已完成的首稿。仅按末尾返修要求修补，不重新设计。保留其他字的位置、字号、"
+                      "金额与条件、品牌色、商品轮廓、材质、光影与裁切。以下是原稿约束，勿重新排版。\n"
+                      + copy["fullPosterPrompt"])
+            if patch_box:
+                prompt += f"\n只在此归一化坐标框内修补（左上右下）{patch_box}，与原图边缘连续。"
+            prompt += "\n返修要求：" + changes
         try:
-            render_draft(stage, selection, prompt, render_input, output)
+            if not local:
+                render_draft(stage, selection, prompt, render_input, output)
         except atlas_image.PendingImage:
             raise
         except (OSError, ValueError):
@@ -477,7 +527,9 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
                 raise
             attempts[0]["reason"] += "。自动返修未取得新画面，保留首稿供核对。"
             break
-        path = stage / "model-poster.png"
+        if patch_box and not local:
+            poster_quality.keep_outside(paths[0], path, stage / "patch.png", patch_box)
+            path = stage / "patch.png"
         if region:
             # Only take model-generated pixels inside the merchant's selection.
             with Image.open(path) as generated, Image.open(original) as base:
@@ -489,8 +541,10 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
                 merged.paste(patch, box)
                 path = stage / "model-region.png"
                 merged.save(path, dpi=(output["dpi"], output["dpi"]))
-        report = review_words(path, None if region or layout_reference else original, words)
+        report = dict(review_words(path, None if region or layout_reference else original, words))
         corrections = [report["correction"]] if report["status"] == "review" else []
+        report["layout"] = {"issues": []} if region else poster_quality.inspect_layout(path, plan, copy, report)
+        corrections.extend(report["layout"]["issues"])
         if not region or method or craft or style or aesthetic or haibao.selected(plan):
             appearance = review_appearance(path, original, review_spec)
             if appearance:
@@ -498,22 +552,18 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
                 if appearance["status"] == "repair":
                     corrections.append(appearance["reason"])
         attempts.append(report)
+        paths.append(path)
         if not corrections:
             break
-        prompt = draft_prompt + "\n返修要求：" + "\n".join(corrections)
-    def outstanding(index):
-        attempt = attempts[index]
-        visual = attempt.get("appearance", {}).get("status")
-        return (int(attempt["status"] != "matched") + int(visual in ("repair", "unavailable")),
-                attempt["status"] != "matched", -index)
-
-    chosen = min(range(len(attempts)), key=outstanding)
-    stage = folder / ("model-draft" if chosen == 0 else "model-repair")
+    chosen, why = poster_quality.choose(attempts)
     pending = folder / "model-final.tmp"
     pending.unlink(missing_ok=True)
-    os.link(stage / ("model-region.png" if region else "model-poster.png"), pending)
+    os.link(paths[chosen], pending)
     pending.replace(folder / "model-poster.png")
     result = {**attempts[chosen], "attempts": len(attempts), "firstReview": attempts[0]["reason"]}
+    if len(attempts) == 2:
+        result["comparison"] = dict(selected="repair" if chosen else "draft", reason=why,
+                                    scope=patch_box or "full", layouts=[a["layout"] for a in attempts])
     if "appearance" in attempts[0]:
         result["firstAppearance"] = attempts[0]["appearance"]
     return result
@@ -531,8 +581,11 @@ def deliver_primary(folder, plan, copy, reference, edit=None, *, layout_referenc
         issues.append("模型海报文字未通过核对。" + report["reason"])
     if appearance.get("status") == "repair" or (plan.get("identityRegion") and appearance.get("status") != "pass"):
         issues.append("模型海报的原图复核未通过。" + appearance.get("reason", "请启用商品与成品视觉审核。"))
-    visual = dict(status="blocked" if issues else "repaired" if report["attempts"] > 1 else "passed",
-                  attempts=[{"issues": issues, "repair": report["attempts"] > 1}], modelReview=report)
+    issues.extend(report.get("layout", {}).get("issues", []))
+    comparison = report.get("comparison")
+    repaired = bool(comparison and comparison["selected"] == "repair")
+    visual = dict(status="blocked" if issues else "repaired" if repaired else "passed",
+                  attempts=[{"issues": issues, "repair": repaired}], modelReview=report)
     if issues:
         return [], visual
     model_name = selection["model"]
@@ -551,4 +604,6 @@ def deliver_primary(folder, plan, copy, reference, edit=None, *, layout_referenc
               dict(label="成图文字核对", detail=report["reason"])]
     if appearance:
         checks.append(dict(label="成图画面对照", detail=appearance["reason"]))
+    if comparison:
+        checks.append(dict(label="返修对照", detail=comparison["reason"]))
     return checks, visual

@@ -174,6 +174,11 @@ class PosterReflowTests(unittest.TestCase):
         self.assertEqual(sample.name, "industry-tea.webp")
 
         def render(stage, selection, prompt, combined, output):
+            if stage.name == "model-repair":
+                self.assertEqual(combined, stage.parent / "model-draft/model-poster.png")
+                stage.mkdir()
+                Image.new("RGB", (540, 720), "navy").save(stage / "model-poster.png")
+                return
             with Image.open(combined) as sheet:
                 self.assertEqual(sheet.getpixel((10, sheet.height // 2)), (80, 40, 20))
                 with Image.open(sample) as cover:
@@ -191,10 +196,12 @@ class PosterReflowTests(unittest.TestCase):
             Image.new("RGB", (120, 180), (80, 40, 20)).save(product)
             result = model_poster.deliver(Path(tmp), {}, plan, copy, product)
         self.assertEqual(result["attempts"], 2)
-        self.assertIn("左图为商品原图", draws.call_args.args[2])
+        self.assertIn("左图为商品原图", draws.call_args_list[0].args[2])
+        self.assertNotIn("左图为商品原图", draws.call_args.args[2])
+        self.assertEqual(result["comparison"]["selected"], "repair")
         self.assertIn("字重不符", draws.call_args.args[2])
         content = checked.call_args.args[1][-1]["content"]
-        self.assertEqual(sum(v["type"] == "image_url" for v in content), 4)
+        self.assertEqual(sum(v["type"] == "image_url" for v in content), 5)
         self.assertIsNone(merchant_model_sample({**plan, "posterRecipe": {"id": "style-editorial"}}))
 
     def test_layout_diagnosis_respects_scope_switch_and_historical_snapshots(self):
@@ -242,4 +249,4 @@ class PosterReflowTests(unittest.TestCase):
         content = review.call_args.args[1][-1]["content"]
         self.assertIn(haibao.VISUAL_LAYOUT, content[0]["text"])
         self.assertIn("第一眼实际落在哪里", content[0]["text"])
-        self.assertEqual(sum(item["type"] == "image_url" for item in content), 2)
+        self.assertEqual(sum(item["type"] == "image_url" for item in content), 3)
