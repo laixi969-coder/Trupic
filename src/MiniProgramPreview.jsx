@@ -1,3 +1,4 @@
+import { postAgentMessage, useAgentDraft, useReplyScroll } from "./agentConversation.js";
 import { copyContent as copyResult, saveContent } from "./contentUse.js";
 import ShotClips, { clipInputs } from "./ShotClips.jsx";
 import { Promotion } from "./Growth.jsx";
@@ -100,14 +101,16 @@ export default function MiniProgramPreview({
     consultQuota: null,
   });
   const [chat, setChat] = useState(null);
+  const [editor, setEditor] = useAgentDraft(data.workspace, home.industry, home.businessRole, {});
   const unlimitedConsults = home.consultQuota?.unlimited ?? data.unlimitedConsults;
-  const [text, setText] = useState("");
-  const [asset, setAsset] = useState(null);
-  const [references, setReferences] = useState([]);
-  const [shotClips, setShotClips] = useState([]);
+  const draftId = screen === "home" ? null : chat?.id;
+  const [text, setText, homeText] = useAgentDraft(data.workspace, draftId, "text", "");
+  const [asset, setAsset] = useAgentDraft(data.workspace, draftId, "asset", null);
+  const [references, setReferences] = useAgentDraft(data.workspace, draftId, "references", []);
+  const [shotClips, setShotClips] = useAgentDraft(data.workspace, draftId, "clips", []);
   const [showShotClips, setShowShotClips] = useState(false);
   const [recipePreview, setRecipePreview] = useState(null);
-  const [recipeDraft, setRecipeDraft] = useState(null);
+  const [recipeDraft, setRecipeDraft] = useAgentDraft(data.workspace, draftId, "recipe", null);
   const composerRef = useRef(null);
   const bodyRef = useRef(null);
   const stageScrollRef = useRef(null);
@@ -270,7 +273,7 @@ export default function MiniProgramPreview({
   }
 
   const { syncHome, editing, setEditing, saveQuickProfile } = useAgentHome({
-    live, setHome, tip, refresh, run,
+    live, setHome, tip, refresh, run, offset: refreshOffset,
     resetScenario: () => { setActiveScenario(""); setRefreshOffset(0); setCameraMenuOpen(false); setPlusMenuOpen(false); },
   });
 
@@ -294,14 +297,7 @@ export default function MiniProgramPreview({
     }
   }, [screen, tab]);
 
-  const latestTurn = chat?.messages?.at(-1);
-  useEffect(() => {
-    if (screen !== "chat" || tab !== "home" || !["consult", "content_plan", "material_quote"].includes(latestTurn?.kind)) return;
-    const frame = requestAnimationFrame(() => {
-      endRef.current?.previousElementSibling?.scrollIntoView({ block: "start" });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [screen, tab, latestTurn?.seq, latestTurn?.kind]);
+  const reviewTarget = useReplyScroll(endRef, screen === "chat" && tab === "home" ? chat?.messages?.at(-1) : null);
 
   const chatId = chat?.id;
   const hasRunning = (chat?.tasks || []).some((t) =>
@@ -353,8 +349,6 @@ export default function MiniProgramPreview({
     await run("open", async () => {
       const c = await api(root + "/" + id + "/visit", "POST", {});
       setChat(c);
-      setReferences([]);
-      setShotClips([]);
       setShowShotClips(false);
       setShowHistory(false);
       setScreen("chat");
@@ -366,11 +360,6 @@ export default function MiniProgramPreview({
     await run("new", async () => {
       const c = await api(root, "POST", {});
       setChat(c);
-      setText("");
-      setRecipeDraft(null);
-      setAsset(null);
-      setReferences([]);
-      setShotClips([]);
       setShowShotClips(false);
       setShowHistory(false);
       setScreen("chat");
@@ -406,12 +395,13 @@ export default function MiniProgramPreview({
     setPlusMenuOpen(false);
     setText(brief);
     composerRef.current?.focus();
-    tip?.("已填入" + (kind === "poster" ? "配图" : "视频") + "需求，编辑后再发送");
+    tip?.("已填入" + (kind === "poster" ? "配图" : "视频") + "需求，尚未制作");
   }
 
-  async function runConsult({ mode, query, assetId, previousText, tweakKind }) {
+  async function runConsult({ mode, query, assetId, previousText, tweakKind, homeKey, homeOffset, reviewConversation, reviewSeq }) {
     await run("send", async () => {
       const res = await api("/agent/consult", "POST", {
+        ...(screen === "home" && homeKey ? { homeKey, homeOffset, reviewConversation } : {}),
         mode: mode || "knowledge",
         query: (query || "").trim(),
         assetId: assetId || "",
@@ -421,6 +411,7 @@ export default function MiniProgramPreview({
         requestKey: uid(),
       });
       setChat(res.conversation);
+      reviewTarget.current = reviewSeq;
       setHome((h) => ({
         ...h,
         consultQuota: res.consultQuota || h.consultQuota,
@@ -443,11 +434,11 @@ export default function MiniProgramPreview({
       const res = await api("/agent/consult/screenshot", "POST", {
         asset: uploaded.id,
         photoKind,
-        note: photoKind ? details : text.trim(),
+        note: photoKind ? details : screen === "chat" ? text.trim() : "",
         conversation: screen === "chat" ? chat?.id || null : null,
         requestKey: uid(),
       });
-      if (!photoKind) setText("");
+      if (screen === "chat" && !photoKind) setText(value => value === text ? "" : value);
       setActiveScenario("");
       setChat(res.conversation);
       if (res.consultQuota) setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
@@ -680,28 +671,29 @@ export default function MiniProgramPreview({
     const finalText = content || (shotClips.length ? "用实拍素材制作商品短片" : asset ? "用这张商品图做一张海报" : "");
     if (!finalText) return;
     await run("send", async () => {
-      const c =
-        screen === "chat" && chat ? chat : await api(root, "POST", {});
+      const c = screen === "chat" ? chat : null;
       const opts =
-        customOpts ??
+        customOpts ?? (rawText == null ?
         { ...(asset ? { asset: asset.id, assetMode: "original" } : {}), ...(references.length ? {references} : {}),
           ...(shotClips.length ? {kind: "video", shotClips: clipInputs(shotClips)}
-            : rawText == null && recipeDraft && screen === "home" ? {kind: "poster", recipeId: recipeDraft.id, fontId: recipeDraft.fontId} : {}) };
-      const body = { text: finalText, options: opts, requestKey: uid(), ...extra };
-      if (!extra.action && c.tasks?.length) {
+            : recipeDraft && screen === "home" ? {kind: "poster", recipeId: recipeDraft.id, fontId: recipeDraft.fontId} : {}) } : {});
+      const body = { text: finalText, options: opts, ...extra };
+      if (!extra.action && c?.tasks?.length) {
         const latest = c.tasks.at(-1);
         body.task = latest.id;
         body.revision = latest.revision;
       }
-      const reply = await api(root + "/" + c.id + "/messages", "POST", body);
+      const reply = await postAgentMessage(data.workspace, c?.id, null, body, uid);
       setChat(reply);
       setScreen("chat");
-      setText("");
-      setAsset(null);
-      setReferences([]);
-      setShotClips([]);
-      setShowShotClips(false);
-      setRecipeDraft(null);
+      if (rawText == null) {
+        setText(value => value === text ? "" : value);
+        setAsset(null);
+        setReferences([]);
+        setShotClips([]);
+        setShowShotClips(false);
+        setRecipeDraft(null);
+      }
       await syncHome();
       if (!["consult", "content_plan", "material_quote"].includes(reply.messages?.at(-1)?.kind)) {
         requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: "smooth" }));
@@ -1407,24 +1399,6 @@ export default function MiniProgramPreview({
                       )}
                     </div>
 
-                    <DailyRecommendations
-                      unlimitedConsults={unlimitedConsults}
-                      recommendations={home.recommendations}
-                      busy={!!busy}
-                      onRefresh={refreshRecs}
-                      onOpen={runConsult}
-                      tip={tip}
-                      compact
-                      key={JSON.stringify([home.businessRole, home.industry])}
-                      guide={home.homeGuide}
-                      role={home.businessRole}
-                      onScreenshot={() => screenshotRef.current?.click()}
-                      onDraft={prepareCreativeDraft}
-                    >
-                      {home.businessTodos && <BusinessDesk title={home.homeGuide?.desk} key={home.workspace} summary={home.businessTodos}
-                        onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
-                    </DailyRecommendations>
-
                     {home.pending && (
                       <div className="mp-resume-section">
                         <h2>接着做</h2>
@@ -1451,6 +1425,25 @@ export default function MiniProgramPreview({
                         </button>
                       </div>
                     )}
+                    <DailyRecommendations
+                      unlimitedConsults={unlimitedConsults}
+                      recommendations={home.recommendations}
+                      busy={!!busy}
+                      onRefresh={refreshRecs}
+                      onOpen={runConsult}
+                      tip={tip}
+                      compact
+                      key={JSON.stringify([home.businessRole, home.industry])}
+                      shop={home.shopName || data.profile.name}
+                      editor={editor} setEditor={setEditor}
+                      guide={home.homeGuide}
+                      role={home.businessRole}
+                      onScreenshot={() => screenshotRef.current?.click()}
+                      onDraft={prepareCreativeDraft}
+                    >
+                      {home.businessTodos && <BusinessDesk title={home.homeGuide?.desk} key={home.workspace} summary={home.businessTodos}
+                        onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
+                    </DailyRecommendations>
 
                     </>}
                     {error && <p className="mp-error">{error}</p>}
@@ -2194,8 +2187,9 @@ export default function MiniProgramPreview({
       {recipePreview && <PosterRecipeDialog recipe={recipePreview} onClose={() => setRecipePreview(null)}
         onUse={recipe => {
           setRecipePreview(null);
-          setRecipeDraft(recipe);
-          setText(recipe.brief);
+          if (homeText.trim()) return tip?.("请先处理首页已有草稿");
+          setRecipeDraft(recipe, null);
+          setText(recipe.brief, null);
           setChat(null);
           setActiveScenario("");
           setScreen("home");

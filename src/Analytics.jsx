@@ -42,7 +42,7 @@ const names = {
   sales_script: "答客脚本", science: "科普", pain_point: "消费疑问", fictional_case: "情景示例",
   package: "整套交付", bundle: "商品套图", plan: "计划转制作",
   task: "助理交付", work: "作品详情", creation: "一键创作", recommendation: "今日推荐",
-  consult: "快答", material_result: "印刷物料", success: "成功", denied: "拒绝", demo: "演示",
+  consult: "快答", follow_reply: "顾客接话", material_result: "印刷物料", success: "成功", denied: "拒绝", demo: "演示",
   food: "餐饮", retail: "零售", bright: "轻快明亮", warm: "温暖亲切",
   model_total: "按模型出账",
   merchant: "商家邀请",
@@ -1085,8 +1085,11 @@ function DeliveryReport({ d }) {
         note="同一行业每版取首次反馈，排除演示和事实变化。自由填写的原因仅显示分类。"
         cols={[["行业", r => r.sector === "service" ? "到店服务" : name(r.sector)], ["退稿原因", r => r.reason], ["版本数","count"]]} />
       <Table title="每周取用内容的商家" rows={d.weeklyUse || []}
-        note="按 UTC 周一分组，仅含所选日期。跨端去重，演示和测试除外。浏览器无法确认的下载列为未知。"
-        cols={[["周一", r => r.week], ["商家", "merchants"], ["不同结果", "results"], ["点击", "attempts"], ["成功", "successes"], ["失败", "failed"], ["取消", "cancelled"], ["拒绝", "denied"], ["未知", "unresolved"]]} />
+        note="按 UTC 周一分组，仅含所选日期。跨端去重，排除演示和测试。复用商家指一周内至少两天成功取用的商家。无法确认的下载列为未知。"
+        cols={[["周一", r => r.week], ["商家", "merchants"], ["复用商家", "repeatMerchants"], ["不同结果", "results"], ["点击", "attempts"], ["成功", "successes"], ["失败", "failed"], ["取消", "cancelled"], ["拒绝", "denied"], ["未知", "unresolved"]]} />
+      <Table title="每周按身份和入口看取用" rows={d.weeklyUseByRole || []}
+        note="仅统计确认成功的操作。按操作时的身份分组，历史身份缺失时列为未记录。同一商家可能出现在多组。"
+        cols={[["周一", "week"], ["身份", r => r.role ? name(r.role) : "未记录"], col("入口", "entry"), ["商家", "merchants"], ["复制", "copies"], ["保存或分享", "saves"]]} />
       <Table title="取用明细" rows={d.useBreakdown || []} note="按入口核对操作结果，未回传结果的点击归入未知。"
         cols={[col("端", "surface"), col("入口", "entry"), col("内容", "kind"), ["操作", r => r.action === "copy" ? "复制" : "保存或分享"], ["结果", r => r.result === "unknown" ? "未知" : name(r.result)], ["来源", r => r.source === "merchant" ? "正式" : name(r.source)], ["次数", "attempts"]]} />
       <Panel

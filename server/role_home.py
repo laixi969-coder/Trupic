@@ -1,5 +1,9 @@
 """Free, role-specific starting points. Paid details still use the normal consultation API."""
 
+import hashlib
+import json
+
+
 GUIDES = {
     "store_owner": dict(
         role="老板", heading="今天怎么多做一笔生意？", desk="经营待办",
@@ -68,7 +72,7 @@ def select(profile, pool, subject, risk, offset):
             if len(topics) >= 4:
                 break
             topics.append(_sample(f"idea-{len(topics)}-{key}", "knowledge", title, lead, title, risk))
-        return [dict(r, tag="创作选题", copyLabel="复制文案", detail="展开选题",
+        return [dict(r, tag="创作选题", copyLabel="复制文案", detail="看创作要点",
                      posterBrief=f"请做一张竖版海报，主题是「{r['title']}」。参考文案：{r['copyText']}"[:1200],
                      videoBrief=f"请做一条15秒竖屏短视频，主题是「{r['title']}」。参考口播：{r['copyText']}"[:1200])
                 for r in _choices(topics, offset)[:3]]
@@ -97,8 +101,8 @@ def select(profile, pool, subject, risk, offset):
             ("我先回去跟家里人商量。", "好呀，家里人比较关心哪一点？我可以把那部分整理一下，您也好跟他们说。"),
         ], offset)[0]
         return [
-            dict(_choices(replies, offset)[0], tab="回顾客", tag="顾客说", copyLabel="复制回复", detail="看看怎么聊"),
-            dict(topic, tab="讲产品", tag="常见问题", copyLabel="复制讲解", detail="查看要点"),
+            dict(_choices(replies, offset)[0], tab="回顾客", tag="顾客说", copyLabel="复制回复", detail="看下一句"),
+            dict(topic, tab="讲产品", tag="常见问题", copyLabel="复制讲解", detail="看讲解要点"),
             dict(_sample(f"follow-{offset % 2}-{key}", "sales_coach", *follow,
                          f"顾客了解{subject}后说「{follow[0]}」，怎么自然跟进？", risk),
                  tab="再跟进", tag="顾客说", copyLabel="复制回复", detail="跟进建议"),
@@ -130,5 +134,71 @@ def select(profile, pool, subject, risk, offset):
         dict(_sample(f"return-{offset % 2}-{key}", "sales_coach", *repeat,
                      f"新客第一次买完{subject}，怎么自然回访促成复购？", risk),
              tab="老客复购", tag="回访消息", copyLabel="复制回访", detail="复购建议"),
-        dict(topic, tab="发圈获客", tag="朋友圈配文", copyLabel="复制配文", detail="查看详情"),
+        dict(topic, tab="发圈获客", tag="朋友圈配文", copyLabel="复制配文", detail="看要点和配图建议"),
     ]
+
+
+def prepare(c, tenant, profile, items, offset=0):
+    """A recommendation identifies one saved explanation across devices, not a new chat each click."""
+    if not guide(profile):
+        return items
+    for item in items:
+        identity = [tenant, profile["businessRole"], profile["industry"], profile.get("product", ""),
+                    item["id"], item["mode"], item["query"], item["copyText"]]
+        key = "home:" + hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
+        item.update(homeKey=key, homeOffset=offset)
+        previous = c.execute(
+            """SELECT v.id, r.assistant_seq FROM agent_message m
+               JOIN agent_consult_request r ON r.user_seq=m.seq
+               JOIN conversation v ON v.id=r.conversation
+               WHERE m.request_key=? AND r.tenant=? AND v.tenant=? AND v.archived=0
+               AND r.result IS NOT NULL ORDER BY m.seq DESC LIMIT 1""", (key, tenant, tenant)
+        ).fetchone()
+        if previous:
+            item.update(reviewConversation=previous["id"], reviewSeq=previous["assistant_seq"])
+    return items
+
+
+def continue_reply(card, lead):
+    # Never repurpose an internal instruction or an opt-out response as a customer message.
+    if card.get("businessAction") or card.get("practice") or card.get("mode") != lead["mode"]:
+        return
+    card["fromRecommendation"] = True
+    if card.get("riskLevel", "L1") != "L1" or lead.get("riskLevel") != "L1":
+        return
+    if lead["mode"] == "knowledge":
+        card["socialPost"] = lead["copyText"]
+        return
+    if lead["mode"] != "sales_coach":
+        return
+    card.update(sayDirectly=lead["copyText"], title=lead["title"])
+    if lead["id"] == "seed-tea-script-price":
+        card.update(whyExplain="先对齐年份、产地、克重和到手价，再谈差价，别急着断定两饼茶一样。",
+                    followUp="对方发来链接后，问清楚是日常喝还是送人。")
+        paths = [("发来链接", "我先对一下每饼的克重和到手价。您是日常自己喝，还是准备送人？"),
+                 ("还是觉得贵", "您想控制在多少钱一饼？我按这个范围帮您找找。")]
+    elif lead["id"].startswith("follow-"):
+        paths = [("想再对比", "我把您刚才关心的两点列在一起，方便回去对比。"),
+                 ("暂时不需要", "好的，您慢慢考虑。有需要再来找我就行。")]
+    elif lead["id"].startswith("return-"):
+        paths = [("用得不错", "谢谢您告诉我。下次有哪一点想换个试试吗？"),
+                 ("体验不太好", "谢谢您愿意说。是哪个环节不太顺？我先帮您核实。")]
+    elif lead["id"].startswith(("budget-", "compare-")):
+        paths = [("说了预算", "好，我按这个范围找。您最不想舍掉的是哪一点？"),
+                 ("拿别家比价", "您把那款发给我看看？咱们把包含的内容和到手价对一下。")]
+    else:
+        paths = [("愿意再聊", "您最想先弄清哪一点？"),
+                 ("想再考虑", "好，您慢慢想。需要我把刚才的要点整理给您吗？")]
+    card["nextReplies"] = [dict(label=label, text=text) for label, text in paths]
+
+
+def conversion_groups(actions):
+    """Keep the quoted action and price together while grouping longer menus."""
+    groups = {}
+    for action in actions:
+        kind = action["kind"]
+        name = ("视频" if kind in ("video", "knowledge_animation") else
+                "话术" if kind == "sales_coach" else "配文" if kind == "copy" else
+                "更多图解" if kind in ("story_contrast", "story_dialogue") else "图解")
+        groups.setdefault(name, []).append(action)
+    return [dict(label=k, actions=v) for k, v in groups.items()]

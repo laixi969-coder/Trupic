@@ -658,6 +658,8 @@
   flex-shrink: 0;
 }
 
+.agent-today { width: 44px; font-size: 28rpx; font-weight: 600; color: var(--accent-ink); }
+
 .agent-ico-btn.active {
   background: #f05a22;
   color: #ffffff;
@@ -1247,3 +1249,10 @@
 .proof-note { padding: 16rpx 0; border-bottom: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 27rpx; line-height: 1.6; }
 .proof-sheet { margin: 24rpx auto; position: relative; overflow: hidden; }
 .proof-sheet text { position: absolute; font-weight: 600; line-height: 1.2; white-space: pre; }
+
+.next-reply, .credit-receipt { border-top: 1px solid var(--line); margin-top: 22rpx; padding: 20rpx 0; }
+.credit-receipt, .suggestions { display: flex; flex-wrap: wrap; gap: 8rpx 30rpx; font-size: 27rpx; color: var(--muted); }
+.suggestions { width: 100%; margin-bottom: 20rpx; border-bottom: 1px solid var(--line); }
+.suggestions button { color: var(--muted); background: transparent; padding: 0; margin: 0; font-size: 28rpx; min-height: 44px; }
+.suggestions button.chosen { color: var(--ink); border-bottom: 4rpx solid var(--accent); border-radius: 0; font-weight: 600; }
+.agent-pill-dock[hidden] { display: none; }

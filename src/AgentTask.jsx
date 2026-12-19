@@ -116,6 +116,12 @@ export default function AgentTask({
         )}
       </div>
 
+      {t.credits && (
+        <div className="task-credit-receipt" aria-label="本次制作积分">
+          <span>预占 {t.credits.held}</span><span>已用 {t.credits.spent}</span>
+          <span>已退回 {t.credits.returned} 积分</span>
+        </div>
+      )}
       {activeStep >= 0 && (
         <ol className="agent-steps" aria-label="任务阶段">
           {STEPS.map((s, idx) => (
@@ -331,7 +337,7 @@ export default function AgentTask({
             确认制作 · {t.cost} 积分
           </button>
           <small>
-            排队时可取消；开始制作后自动完成，失败项自动退回积分。
+            确认后预占积分，交付后结算。排队可取消，取消或失败项自动退回。
           </small>
         </div>
       )}
@@ -501,7 +507,7 @@ export default function AgentTask({
             </>
           ) : i.state === "failed" ? (
             <div className="agent-failed-box">
-              <p role="alert">生成失败，积分已退回。{i.error}</p>
+              <p role="alert">生成失败。{i.error}</p>
               <button
                 className="secondary"
                 disabled={busy}

@@ -538,17 +538,23 @@ app.start()
   const deskPath = join(root, "miniprogram/components/business-desk/business-desk");
   load(deskPath+".js");
   const desk = {...componentDefinition.methods, setData:agent.setData,
-    triggerEvent(name,detail) { assert.equal(name,"changed"); agent.updateBusinessTodos({detail}); },
+    triggerEvent(name,detail) {
+      if (name === "editing") return agent.deskState({detail});
+      assert.equal(name,"changed");
+      agent.updateBusinessTodos({detail});
+    },
     data:{...structuredClone(componentDefinition.data),summary:agent.data.businessTodos}};
   for (const m of readFileSync(deskPath+".wxml","utf8").matchAll(/bind(?:tap|input|change)="(\w+)"/g)) {
     assert.equal(typeof desk[m[1]],"function",m[1]);
   }
   await desk.idea(click({}));
+  assert.equal(agent.data.deskEditing, true);
   assert.equal(desk.data.draft.title, "");
   assert.equal(desk.data.extra, false);
   desk.moreFields();
   assert.equal(desk.data.extra, true);
   await desk.cancel();
+  assert.equal(agent.data.deskEditing, false);
   await desk.idea(click({item:draft}));
   assert.equal(desk.data.draft.title,draft.title);
   assert.equal(desk.data.rows.length,0);

@@ -178,7 +178,7 @@ Page({
     refreshOffset: 0,
     largeText: false,
     expandedSeqs: {},
-    openPosts: {},
+    openPosts: {}, replySelection: {}, convertSelection: {},
     replyTools: {},
     planDays: {},
     openPairings: {},
@@ -219,6 +219,7 @@ Page({
       if (this.workspace !== home.workspace) {
         this.ref = null;
         this.workspace = home.workspace;
+        this.homeSubmission = null;
         this.materialEdits = null;
         this.previewRequests = new Set();
         this.setData({ chat: null, turns: [], practiceDrafts: {}, replyTools: {}, openPosts: {},
@@ -270,6 +271,7 @@ Page({
           entry.consult.mode || "knowledge",
           entry.consult.query || "",
           entry.consult.assetId || "",
+          { recommendation: entry.consult },
         );
       } else if (entry.planDays) {
         await this.generatePlan(Number(entry.planDays) || 7);
@@ -280,13 +282,17 @@ Page({
       } else {
         this.setData({ text: entry.text || "", asset: entry.asset || null, assetPhoto: entry.photo || "",
           showShotClips: !!entry.showShotClips, shotClips: [], styleReference: entry.styleReference || null, blindBriefId: entry.blindBriefId || "" });
-        if (entry.send && this.data.text.trim()) await this.send();
+        if (entry.send && this.data.text.trim()) {
+          this.homeSubmission = entry;
+          await this.send();
+        }
       }
     }
     if (route.mode === "call" && this.visible && (!entry || entry.workspace === this.workspace))
       this.toggleCall();
   },
   onHide() {
+    this.rememberDraft();
     this.visible = false;
     this.stopEnding();
     clearTimeout(this.timer);
@@ -315,16 +321,37 @@ Page({
       }
     }
   },
-  display(c) {
+  rememberDraft() {
+    const { chat, text, asset, assetPhoto, shotClips, showShotClips, styleReference, blindBriefId } = this.data;
+    if (!chat || !this.workspace) return;
+    const shared = getApp().globalData;
+    const drafts = shared.chatDrafts || (shared.chatDrafts = {});
+    const id = this.workspace + "/" + chat.id;
+    if (!text && !asset && !shotClips.length && !styleReference && !blindBriefId && !this.ref) delete drafts[id];
+    else drafts[id] = { ref: this.ref, fields: { text, asset, assetPhoto, shotClips, showShotClips, styleReference, blindBriefId } };
+  },
+  display(c, reviewSeq) {
     this.emptyNew = false;
+    const change = c.id !== this.data.chat?.id;
+    let draft;
+    if (change) {
+      this.rememberDraft();
+      draft = getApp().globalData.chatDrafts?.[this.workspace + "/" + c.id];
+      if (draft || this.data.chat) this.ref = draft?.ref || null;
+    }
     const last = c.messages[c.messages.length - 1];
     const previous = this.data.turns[this.data.turns.length - 1];
     const showQuote = last?.kind === "knowledge_quote" && last.quote?.quoteId !== previous?.quote?.quoteId;
     this.setData({
       chat: c,
+      ...(change ? { replySelection: {}, convertSelection: {}, replyTools: {}, openPosts: {}, openPairings: {}, deskEditing: false } : {}),
+      ...(change && this.data.chat ? { text: "", asset: null, assetPhoto: "", shotClips: [], showShotClips: false, clipBusy: false, styleReference: null, blindBriefId: "" } : {}),
+      ...draft?.fields,
       turns: turns(c, this.data.seriesPage),
       candidate: (c.candidates || [])[0] || null,
     }, () => {
+      if (reviewSeq && this.visible && wx.pageScrollTo)
+        return wx.pageScrollTo({ selector: "#turn-" + reviewSeq, duration: 200 });
       if (showQuote && this.visible && this.data.workspaceReady) this._scrollToBottom();
       if (["consult", "content_plan", "material_quote"].includes(last?.kind) && last.seq !== previous?.seq && this.visible && wx.pageScrollTo)
         wx.pageScrollTo({ selector: "#turn-" + last.seq, duration: 200 });
@@ -402,7 +429,7 @@ Page({
   tapRecommendation(e) {
     const rec = e.currentTarget.dataset.item;
     if (!rec) return;
-    return this.runConsult(rec.mode || "knowledge", rec.query || rec.title, rec.assetId || "");
+    return this.runConsult(rec.mode || "knowledge", rec.query || rec.title, rec.assetId || "", { recommendation: rec });
   },
   pickGroup(e) {
     this.setData({ pickGroupName: e.currentTarget.dataset.group || "", showMorePicks:false });
@@ -466,6 +493,14 @@ Page({
       }).exec();
     });
   },
+  deskState(e) {
+    this.setData({ deskEditing: e.detail.open });
+  },
+  selectSuggestion(e) {
+    const { seq, index, group } = e.currentTarget.dataset;
+    const field = group === "convert" ? "convertSelection" : "replySelection";
+    this.setData({ [field + ".s" + seq]: Number(index) });
+  },
   togglePost(e) {
     const seq = e.currentTarget.dataset.seq;
     this.setData({ ["openPosts." + seq]: !this.data.openPosts[seq] });
@@ -493,15 +528,20 @@ Page({
       },
     );
   },
-  runConsult(mode, query, assetId = "", { preserveDraft = false, previousText = "", tweakKind = "" } = {}) {
+  runConsult(mode, query, assetId = "", { preserveDraft = true, previousText = "", tweakKind = "", recommendation } = {}) {
     return this.act(async (valid) => {
+      const useRecommendation = recommendation?.homeKey && !this.data.chat?.project && !this.data.turns.length;
       const payload = {
+        ...(useRecommendation ? {
+          homeKey: recommendation.homeKey, homeOffset: recommendation.homeOffset,
+          reviewConversation: recommendation.reviewConversation,
+        } : {}),
         mode,
         query,
         assetId,
         previousText,
         tweakKind,
-        conversation: this.data.chat?.id || null,
+        conversation: useRecommendation ? null : this.data.chat?.id || null,
       };
       const storage = "trupic.agent.consult." + this.workspace;
       const signature = JSON.stringify(payload);
@@ -513,9 +553,9 @@ Page({
       const res = await api.request("agent/consult", "POST", { ...payload, requestKey: last.key });
       wx.setStorageSync(storage, null);
       if (!valid()) return;
-      this.display(res.conversation);
+      this.display(res.conversation, payload.homeKey && recommendation.reviewSeq);
       this.setData({
-        text: preserveDraft ? this.data.text : "",
+        ...(!preserveDraft ? { text: "" } : {}),
         consultQuota: res.consultQuota || this.data.consultQuota,
       });
       return res.conversation;
@@ -531,7 +571,7 @@ Page({
       });
       if (!valid()) return;
       this.display(res.conversation);
-      this.setData({ text: "", consultQuota: res.consultQuota || this.data.consultQuota });
+      this.setData({ consultQuota: res.consultQuota || this.data.consultQuota });
     });
   },
   uploadScreenshotReply(e) {
@@ -971,7 +1011,6 @@ Page({
     this.setData({ text: e.detail.value });
   },
   async create(valid) {
-    this.ref = null;
     const c = await api.request("agent/conversations", "POST", {});
     if (valid()) this.display(c);
     return c;
@@ -980,7 +1019,7 @@ Page({
     this.switchAudioOff();
     return this.act(async (valid) => {
       await this.create(valid);
-      if (valid()) this.setData({ text: "", asset: null, assetPhoto: "", shotClips: [], showShotClips: false, clipBusy: false, styleReference: null, blindBriefId: "", focusedTask: "", showHistory: false });
+      if (valid()) this.setData({ focusedTask: "", showHistory: false });
     });
   },
   history() {
@@ -1089,19 +1128,18 @@ Page({
     }
   },
   open(e) {
-    this.ref = null;
     this.switchAudioOff();
     return this.act(async (valid) => {
       const chat = await api.request("agent/conversations/" + e.currentTarget.dataset.id + "/visit", "POST", {});
       if (!valid()) return;
       this.display(chat);
-      this.setData({ showHistory: false, text: "", asset: null, assetPhoto: "", shotClips: [], showShotClips: false, clipBusy: false, styleReference: null, blindBriefId: "", focusedTask: "" });
+      this.setData({ showHistory: false, focusedTask: "" });
     });
   },
   openShotClips() { this.setData({ cameraMenuOpen: false, showShotClips: true }); },
   changeClips(e) { this.setData({ shotClips: e.detail.clips }); },
   clipBusy(e) { this.setData({ clipBusy: e.detail.busy }); },
-  async sendText(text, extra = {}, { preserveDraft = false } = {}) {
+  async sendText(text, extra = {}, { preserveDraft = true } = {}) {
     if (!text.trim() || this.data.styleBusy || this.data.clipBusy) return;
     if (this.data.consultMode && !extra.action) {
       return this.runConsult(this.data.consultMode, text.trim(), "", { preserveDraft });
@@ -1113,9 +1151,9 @@ Page({
       const payload = {
         text,
         options: {
-          ...(this.data.asset ? { asset: this.data.asset.id, assetMode: "original" } : {}),
-          ...(this.data.shotClips?.length ? { kind: "video", shotClips: this.data.shotClips.map(({id,shot,start}) => ({id,shot,start:Number(start || 0)})) } : {}),
-          ...(this.data.styleReference ? { references: style.references(this.data.styleReference) } : {}),
+          ...(!preserveDraft && this.data.asset ? { asset: this.data.asset.id, assetMode: "original" } : {}),
+          ...(!preserveDraft && this.data.shotClips?.length ? { kind: "video", shotClips: this.data.shotClips.map(({id,shot,start}) => ({id,shot,start:Number(start || 0)})) } : {}),
+          ...(!preserveDraft && this.data.styleReference ? { references: style.references(this.data.styleReference) } : {}),
           ...(this.data.blindBriefId && !preserveDraft && !extra.action ? { blindBriefId:this.data.blindBriefId } : {}),
         },
         ...extra,
@@ -1138,10 +1176,16 @@ Page({
       if (!valid()) return;
       this.display(reply);
       wx.setStorageSync(storage, null);
-      this.ref = null;
+      if (!preserveDraft) {
+        this.ref = null;
+        const home = this.homeSubmission;
+        if (home?.workspace === this.workspace && home.text === text && home.asset?.id === this.data.asset?.id
+            && home.styleReference?.id === this.data.styleReference?.id) home.onSent?.(this.workspace);
+        this.homeSubmission = null;
+      }
       const newest = reply.tasks.find((task) => !c.tasks.some((old) => old.id === task.id));
-      this.setData({ text: preserveDraft ? this.data.text : "", asset: null, assetPhoto: "", styleReference: null, shotClips: [], showShotClips: false,
-        blindBriefId: preserveDraft ? this.data.blindBriefId : "",
+      this.setData({
+        ...(!preserveDraft ? { text: "", asset: null, assetPhoto: "", styleReference: null, shotClips: [], showShotClips: false, blindBriefId: "" } : {}),
         focusedTask: newest?.id || (reply.id === c.id ? this.data.focusedTask : "") });
       return reply;
     });
@@ -1151,6 +1195,7 @@ Page({
     return this.sendText(
       this.data.text.trim() || (this.data.shotClips.length ? "用实拍素材制作商品短片" : ""),
       this.ref ? { action: "new", workRef: this.ref } : {},
+      { preserveDraft: false },
     );
   },
   async loadSpokenChoices(cid, card, active) {
@@ -1313,7 +1358,7 @@ Page({
   },
   copy(e) {
     const data = e.currentTarget.dataset;
-    const target = data.work ? uptake.work(data) : data.seq ? { seq: data.seq } : null;
+    const target = data.work ? uptake.work(data) : data.seq ? { seq: data.seq, part: data.part } : null;
     return uptake.copy(data.text, target);
   },
   saveAndCopyOffer(e) {

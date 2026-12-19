@@ -49,6 +49,7 @@ def initialize():
             UNIQUE(tenant, request_key)
         );
         CREATE INDEX IF NOT EXISTS business_todo_due ON business_todo(tenant, status, due);
+        CREATE INDEX IF NOT EXISTS agent_message_request ON agent_message(request_key) WHERE request_key IS NOT NULL;
         CREATE TABLE IF NOT EXISTS agent_consult_request(
             user_seq INTEGER PRIMARY KEY, assistant_seq INTEGER NOT NULL,
             tenant TEXT NOT NULL, conversation TEXT NOT NULL, input TEXT NOT NULL,

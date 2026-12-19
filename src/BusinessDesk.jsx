@@ -89,10 +89,14 @@ export function BusinessDesk({ summary, action, onChange, title = "经营待办"
     };
   }, [workspace, !!current, !!action]);
 
+  const editor = useRef(null);
+  useEffect(() => {
+    if (open && current) editor.current?.scrollIntoView({block: "nearest"});
+  }, [open, current?.requestKey]);
   const drafts = action?.drafts || [];
   const rows = all && board ? [...board.items, ...board.recent] : data.top;
   return (
-    <section className="biz-desk">
+    <section className={"biz-desk" + (data.dueCount ? " is-due" : "") + (current && open ? " is-editing" : "")}>
       <div className="biz-desk-head">
         <button
           type="button"
@@ -188,7 +192,7 @@ export function BusinessDesk({ summary, action, onChange, title = "经营待办"
             </>
           )}
           {board && current && (
-            <div className="biz-editor">
+            <div className="biz-editor" ref={editor}>
               <label>
                 待办内容
                 <input

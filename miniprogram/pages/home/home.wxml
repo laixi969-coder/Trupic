@@ -86,7 +86,7 @@
     </view>
   </view>
 
-  <scroll-view scroll-y class="assistant-scroll">
+  <scroll-view scroll-y class="assistant-scroll" scroll-into-view="{{homeDeskEditing?'today-desk':''}}">
     <view class="assistant-content">
       <view wx:if="{{homeShowProfile}}" class="onboard-card">
         <view class="onboard-head onboard-step2-head">
@@ -138,6 +138,17 @@
         <text wx:if="{{homeConsultQuota}}" class="quota-pill">{{homeConsultQuota.unlimited ? '每日咨询不限量' : '咨询剩余 ' + homeConsultQuota.remaining + ' 次'}}</text>
       </view>
 
+      <view wx:if="{{homePendingState==='ready' && homePending}}" class="home-tasks">
+        <view class="task-heading">接着做</view>
+        <button class="pending-task" bindtap="homeResume" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
+          <view class="pending-status"><text class="task-dot"></text>{{homePending.label}}<text wx:if="{{homePending.showCost}}" class="task-cost">{{homePending.cost}} 积分</text></view>
+          <view class="pending-bottom"><text class="pending-title">{{homePending.title}}</text><text class="pending-action">{{homePending.action}} ›</text></view>
+        </button>
+      </view>
+      <view wx:elif="{{homePendingState==='error'}}" class="pending-empty"><text>待办暂时无法加载</text><button bindtap="loadHomePending">重试</button></view>
+
+      <view class="today-sections">
+      <business-desk id="today-desk" wx:if="{{businessTodos}}" class="{{homeGuide && !businessTodos.dueCount?'desk-after':''}}" heading="{{homeGuide.desk || '经营待办'}}" summary="{{businessTodos}}" bind:editing="homeDeskState" bind:changed="updateBusinessTodos"/>
       <block wx:if="{{homeGuide}}">
         <view wx:if="{{homeLeadRec}}" class="role-home role-{{homeRole}}">
           <view class="role-heading">
@@ -154,14 +165,37 @@
             <view class="role-kicker">{{homeLeadRec.tag}}</view>
             <view class="role-title">{{homeLeadRec.title}}</view>
             <view wx:if="{{homeRole==='staff_sales'}}" class="role-reply">可以这样{{homeLeadRec.mode==='knowledge'?'讲':'回'}}</view>
-            <text class="role-copy" user-select>{{homeLeadRec.copyText}}</text>
+            <textarea class="role-copy" auto-height maxlength="1200" value="{{homeRecText}}" bindinput="homeEditRec" aria-label="{{homeRole==='staff_sales'?'编辑回复':'编辑文案'}}" cursor-spacing="88"/>
+            <view class="copy-options">
+              <text>{{homeRecText!==homeLeadRec.copyText?'已编辑 · 咨询仍按原题':'文字可改，免费复制'}}</text>
+              <button wx:if="{{homeRecText!==homeLeadRec.copyText}}" bindtap="homeRestoreRec">恢复原文</button>
+              <button bindtap="homeTogglePreview">{{homePreviewOpen?'收起预览':homeRole==='solo_advisor'?'预览作品':'顾客视角'}}</button>
+            </view>
+            <view wx:if="{{homePreviewOpen}}" class="preview-paper">
+              <block wx:if="{{homeRole==='staff_sales' || homeLeadRec.mode==='sales_coach'}}">
+                <view class="preview-heading">顾客看到的对话</view>
+                <view wx:if="{{homeRole==='staff_sales'}}" class="preview-bubble">{{homeLeadRec.title}}</view>
+                <view class="preview-bubble preview-own">{{homeRecText || '填写回复后预览'}}</view>
+                <text class="preview-caption">只复制回复，店内提醒留给自己</text>
+              </block>
+              <block wx:else>
+                <view class="preview-heading">{{homeRole==='solo_advisor'?'作品预览':'顾客看到的朋友圈'}}
+                  <button bindtap="homePickPreviewMedia">{{homeMedia?'只看文字':'配图或视频'}}</button>
+                </view>
+                <view class="preview-name">{{homeShopName || (homeRole==='solo_advisor'?'我的账号':'我的小店')}}</view>
+                <view class="preview-text">{{homeRecText || '填写文案后预览'}}</view>
+                <video wx:if="{{homeMedia.video}}" src="{{homeMedia.path}}" controls/>
+                <image wx:elif="{{homeMedia.path}}" src="{{homeMedia.path}}" mode="widthFix"/>
+                <text class="preview-caption">素材只在本机预览，复制时只取文字</text>
+              </block>
+            </view>
             <view class="role-actions">
-              <button class="rec-btn-primary" data-text="{{homeLeadRec.copyText}}" bindtap="homeCopyRec" disabled="{{homeNavigating}}">{{homeLeadRec.copyLabel}}</button>
-              <button class="rec-btn-ghost" data-item="{{homeLeadRec}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{homeLeadRec.detail}}{{homeConsultQuota.unlimited?'':' · 1 次咨询'}}</button>
+              <button class="rec-btn-primary" data-text="{{homeRecText}}" bindtap="homeCopyRec" disabled="{{homeNavigating || !homeRecText}}">{{homeLeadRec.copyLabel}}</button>
+              <button class="rec-btn-ghost" data-item="{{homeLeadRec}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{homeLeadRec.reviewConversation?'回看建议 · 免费':homeLeadRec.detail + (homeConsultQuota.unlimited?'':' · 1 次咨询')}}</button>
             </view>
             <view wx:if="{{homeRole==='solo_advisor'}}" class="role-formats">
-              <button data-kind="poster" bindtap="homePrepareDraft" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">做配图</button>
-              <button data-kind="video" bindtap="homePrepareDraft" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">做视频</button>
+              <button data-kind="poster" bindtap="homePrepareDraft" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">起草配图需求</button>
+              <button data-kind="video" bindtap="homePrepareDraft" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">起草视频需求</button>
             </view>
           </view>
           <view wx:if="{{homeRole==='solo_advisor'}}" class="role-topics">
@@ -169,10 +203,8 @@
             <button wx:for="{{homeRestRecs}}" wx:key="id" data-id="{{item.id}}" bindtap="homeSelectRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}"><text>{{item.title}}</text> ›</button>
           </view>
         </view>
-        <business-desk wx:if="{{businessTodos}}" heading="{{homeGuide.desk}}" summary="{{businessTodos}}" bind:changed="updateBusinessTodos"/>
       </block>
       <block wx:else>
-        <business-desk wx:if="{{businessTodos}}" summary="{{businessTodos}}" bind:changed="updateBusinessTodos"/>
         <view wx:if="{{homeLeadRec}}" class="rec-section">
           <view class="rec-head">
             <view class="rec-heading">今日推荐</view>
@@ -186,34 +218,25 @@
             <text wx:if="{{homeLeadRec.copyText || homeLeadRec.preview}}" selectable class="rec-preview">{{homeLeadRec.copyText || homeLeadRec.preview}}</text>
             <view class="rec-lead-actions">
               <button wx:if="{{homeLeadRec.copyText}}" class="rec-btn-primary" data-text="{{homeLeadRec.copyText}}" bindtap="homeCopyRec" disabled="{{homeNavigating}}">{{homeLeadRec.mode==='sales_coach'?'复制回复':'复制配文'}}</button>
-              <button class="{{homeLeadRec.copyText?'rec-btn-ghost':'rec-btn-primary'}}" data-item="{{homeLeadRec}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{homeLeadRec.mode==='playbook'?'查看做法':'查看详情'}}{{homeConsultQuota.unlimited?'':' · 1 次咨询'}}</button>
+              <button class="{{homeLeadRec.copyText?'rec-btn-ghost':'rec-btn-primary'}}" data-item="{{homeLeadRec}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{homeLeadRec.mode==='playbook'?'查看做法':'查看详情'}}{{homeLeadRec.reviewConversation?' · 免费回看':homeConsultQuota.unlimited?'':' · 1 次咨询'}}</button>
             </view>
           </view>
           <view wx:if="{{homeRestRecs.length}}" class="rec-sub-list">
             <button wx:for="{{homeRestRecs}}" wx:key="id" class="rec-sub-card" data-item="{{item}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
               <text class="rec-tag">{{item.tag}}</text>
               <text class="rec-sub-title">{{item.title}}</text>
-              <text class="rec-sub-arrow">{{homeConsultQuota.unlimited?'':'1 次咨询 '}}›</text>
+              <text class="rec-sub-arrow">{{item.reviewConversation?'免费回看 ':homeConsultQuota.unlimited?'':'1 次咨询 '}}›</text>
             </button>
           </view>
         </view>
       </block>
-
-      <view wx:if="{{homePendingState==='ready' && homePending}}" class="home-tasks">
-        <view class="task-heading">接着做</view>
-        <button class="pending-task" bindtap="homeResume" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
-          <view class="pending-status"><text class="task-dot"></text>{{homePending.label}}<text wx:if="{{homePending.showCost}}" class="task-cost">{{homePending.cost}} 积分</text></view>
-          <view class="pending-bottom"><text class="pending-title">{{homePending.title}}</text><text class="pending-action">{{homePending.action}} ›</text></view>
-        </button>
       </view>
-      <view wx:elif="{{homePendingState==='error'}}" class="pending-empty"><text>待办暂时无法加载</text><button bindtap="loadHomePending">重试</button></view>
-
       </block>
       <view wx:if="{{homeError}}" class="assistant-error" aria-live="polite">{{homeError}}</view>
     </view>
   </scroll-view>
 
-  <view wx:if="{{!homeShowProfile && homePendingState!=='loading'}}" class="assistant-dock">
+  <view wx:if="{{!homeShowProfile && !homeDeskEditing && homePendingState!=='loading'}}" class="assistant-dock">
     <view wx:if="{{homeCameraMenu}}" class="dock-popover left">
       <button class="dock-pop-item" bindtap="homeOpenShotClips" disabled="{{homeNavigating || homeUploading || homeVoiceState !== 'idle'}}">
         <view class="dock-pop-title">实拍分镜</view><view class="dock-pop-sub">选一段视频剪入指定镜头</view>

@@ -2008,3 +2008,25 @@
   .role-staff_sales .role-title { font-size: 30rpx; padding: 14rpx 20rpx; }
   .role-shot { margin: 0; }
 }
+
+.today-sections { display: flex; flex-direction: column; }
+.today-sections .desk-after { order: 1; }
+.role-home .role-lead { padding: 0 4rpx; border: none; background: transparent; }
+.role-home .role-copy {
+  width: 100%; margin: 10rpx 0 0; box-sizing: border-box; background: #fffaf4;
+  border-radius: 16rpx; padding: 20rpx 24rpx; line-height: 1.65;
+}
+.copy-options, .preview-heading {
+  display: flex; align-items: center; gap: 20rpx; flex-wrap: wrap;
+  color: var(--muted); font-size: 24rpx; margin-bottom: 10rpx;
+}
+.copy-options button, .preview-heading button { font-size: 26rpx; color: var(--accent-ink); padding: 0; }
+.copy-options button:last-child, .preview-heading button { margin-left: auto; }
+.preview-paper { padding: 22rpx 26rpx; background: #f2f2ee; margin-bottom: 28rpx; border-radius: 20rpx; font-size: 30rpx; line-height: 1.6; }
+.preview-heading { font-size: 27rpx; font-weight: 600; color: var(--ink); }
+.preview-name { color: #526683; font-weight: 600; }
+.preview-bubble, .preview-text { white-space: pre-wrap; }
+.preview-bubble { background: white; width: fit-content; max-width: 79%; padding: 15rpx 21rpx; border-radius: 16rpx; margin-top: 14rpx; }
+.preview-own { margin-left: auto; background: #bfefa7; }
+.preview-paper image, .preview-paper video { width: 100%; margin-top: 14rpx; border-radius: 8rpx; }
+.preview-caption { display: block; color: var(--muted); font-size: 24rpx; margin-top: 16rpx; }

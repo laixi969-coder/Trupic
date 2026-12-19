@@ -454,16 +454,27 @@ def delivery(c, a):
     data = {}
     # UTC Monday. End-of-week clicks resolved next week belong to the result week.
     data["weeklyUse"] = rows(c, """
-        SELECT date(updated,'weekday 0','-6 days') week, COUNT(*) attempts,
-        COUNT(DISTINCT CASE WHEN outcome='success' THEN tenant END) merchants,
-        COUNT(DISTINCT CASE WHEN outcome='success'
-            THEN tenant || ':' || CASE WHEN kind='package' THEN 'package' WHEN entry IN ('task','work','creation','plan') THEN 'work' ELSE entry END
-                 || ':' || target END) results,
-        SUM(outcome='success') successes, SUM(outcome='failed') failed,
-        SUM(outcome='cancelled') cancelled, SUM(outcome='denied') denied,
-        SUM(outcome IN ('click','unknown')) unresolved
-        FROM content_use WHERE updated>=:s AND updated<:e AND source='merchant'
-        GROUP BY week ORDER BY week DESC""", a)
+        WITH per_merchant AS (
+            SELECT date(updated,'weekday 0','-6 days') week, COUNT(*) attempts,
+            COUNT(DISTINCT CASE WHEN outcome='success' THEN date(updated) END) days,
+            COUNT(DISTINCT CASE WHEN outcome='success'
+                THEN CASE WHEN kind='package' THEN 'package' WHEN entry IN ('task','work','creation','plan') THEN 'work' ELSE entry END
+                     || ':' || target END) results,
+            SUM(outcome='success') successes, SUM(outcome='failed') failed,
+            SUM(outcome='cancelled') cancelled, SUM(outcome='denied') denied,
+            SUM(outcome IN ('click','unknown')) unresolved
+            FROM content_use WHERE updated>=:s AND updated<:e AND source='merchant'
+            GROUP BY week,tenant
+        )
+        SELECT week,SUM(attempts) attempts,SUM(days>0) merchants,SUM(days>=2) repeatMerchants,
+               SUM(results) results,SUM(successes) successes,SUM(failed) failed,
+               SUM(cancelled) cancelled,SUM(denied) denied,SUM(unresolved) unresolved
+        FROM per_merchant GROUP BY week ORDER BY week DESC""", a)
+    data["weeklyUseByRole"] = rows(c, """
+        SELECT date(updated,'weekday 0','-6 days') week,business_role role,entry,
+               COUNT(DISTINCT tenant) merchants,SUM(action='copy') copies,SUM(action='save') saves
+        FROM content_use WHERE updated>=:s AND updated<:e AND source='merchant' AND outcome='success'
+        GROUP BY week,business_role,entry ORDER BY week DESC,merchants DESC,role,entry""", a)
     data["useBreakdown"] = rows(c, """
         SELECT surface,entry,kind,action,source,
         CASE WHEN outcome='click' THEN 'unknown' ELSE outcome END result, COUNT(*) attempts

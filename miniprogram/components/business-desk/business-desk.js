@@ -61,6 +61,7 @@ Component({
         if (this.closed || this.data.summary?.workspace !== workspace) return;
         if (board.workspace !== workspace) throw new Error("工作空间已切换，请重新进入。");
         const notice = payload ? (payload.delete ? "已删除" : "已保存，可在「全部及近期结果」中查看") : "";
+        if (this.data.draft) this.triggerEvent("editing", { open: false });
         this.setData({ board, rows: rows(board, this.data.all), draft: null, notice });
         this.triggerEvent("changed", {
           workspace,
@@ -83,6 +84,7 @@ Component({
     toggle() {
       const open = !this.data.open;
       this.setData({ open });
+      if (this.data.draft) this.triggerEvent("editing", { open });
       if (open && !this.data.draft) return this.load();
     },
     more() {
@@ -106,6 +108,7 @@ Component({
         ...item,
       };
       const [day = "", time = "09:00"] = draft.due.split("T");
+      this.triggerEvent("editing", { open: true });
       this.setData({ draft, day, time, extra: !!draft.id, error: "", notice: "" });
     },
     edit(e) {
@@ -124,6 +127,7 @@ Component({
       } else this.setData({ ["draft." + key]: value });
     },
     cancel() {
+      this.triggerEvent("editing", { open: false });
       this.setData({ draft: null });
       return this.load();
     },

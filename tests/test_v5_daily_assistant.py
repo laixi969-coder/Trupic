@@ -116,6 +116,45 @@ class DailyAssistantV51Tests(TestCase):
                 self.assertEqual(before["consultQuota"], refreshed["consultQuota"])
                 self.assertEqual(credits, self.credits())
 
+    def test_home_consult_replays_specific_reply_without_consuming_again(self):
+        rec = post(self.c, "agent/profile/quick", industry="茶叶 / 普洱", businessRole="staff_sales").json["recommendations"][0]
+        body = {k: rec[k] for k in ("homeKey", "homeOffset", "mode", "assetId", "query")}
+        first = post(self.c, "agent/consult", requestKey="web", **body).json
+        card = first["conversation"]["messages"][-1]["card"]
+        self.assertEqual(card["sayDirectly"], rec["copyText"])
+        self.assertIn("克重", card["sayDirectly"])
+        self.assertEqual(len(card["nextReplies"]), 2)
+        self.assertEqual(card["consultUnits"], 1)
+        seq = first["conversation"]["messages"][-1]["seq"]
+        self.assertEqual(post(self.c, "agent/content-use", action="copy", part="follow",
+                              outcome="success", seq=seq, attempt=uuid.uuid4().hex).status_code, 200)
+        with studio.db() as c:
+            self.assertIsNotNone(c.execute("SELECT 1 FROM content_use WHERE entry='follow_reply' AND target=?",
+                                           (str(seq),)).fetchone())
+        home = self.c.get("/api/agent").json
+        self.assertEqual(home["recommendations"][0]["reviewConversation"], first["conversation"]["id"])
+        again = post(self.c, "agent/consult", requestKey="wx", **body).json
+        self.assertEqual(again["conversation"]["id"], first["conversation"]["id"])
+        self.assertEqual(again["consultQuota"]["used"], 1)
+        self.assertEqual(post(self.c, "agent/consult", **dict(body, query="换个问题")).status_code, 409)
+        other = studio.app.test_client()
+        post(other, "agent/profile/quick", industry="茶叶 / 普洱", businessRole="staff_sales")
+        self.assertEqual(post(other, "agent/consult", **body).status_code, 409)
+        self.assertEqual(other.get("/api/agent").json["consultQuota"]["used"], 0)
+
+    def test_home_knowledge_explains_post_and_groups_all_priced_actions(self):
+        post(self.c, "agent/profile/quick", industry="茶叶 / 普洱", businessRole="store_owner")
+        rec = self.c.get("/api/agent?refresh=1").json["recommendations"][2]
+        body = {k: rec.get(k) for k in ("homeKey", "homeOffset", "mode", "assetId", "query")}
+        card = post(self.c, "agent/consult", **body).json["conversation"]["messages"][-1]["card"]
+        self.assertTrue(card["fromRecommendation"])
+        self.assertEqual(card["socialPost"], rec["copyText"])
+        self.assertTrue(card["keyPoints"] and card["photoPairing"])
+        self.assertEqual([a for group in card["convertGroups"] for a in group["actions"]], card["convertActions"])
+        self.assertEqual(card["convertGroups"][-1]["label"], "话术")
+        self.assertEqual(card["convertGroups"][-1]["actions"][0]["consultUnits"], 1)
+        self.assertEqual(self.credits(), self.state["credits"])
+
     def test_first_visit_skip_is_workspace_scoped_and_switch_preserves_identity(self):
         self.assertTrue(self.c.get("/api/agent").json["needsOnboarding"])
         self.assertFalse(post(self.c, "agent/profile/skip").json["needsOnboarding"])
@@ -226,7 +265,7 @@ class DailyAssistantV51Tests(TestCase):
         home0 = self.c.get("/api/agent").json
         self.assertTrue(home0["needsOnboarding"])
         self.assertEqual(len(home0["scenarios"]), 5)
-        self.assertEqual([s["shortLabel"] for s in home0["scenarios"]], ["发圈", "做科普", "回顾客", "做活动", "做物料"])
+        self.assertEqual([s["shortLabel"] for s in home0["scenarios"]], ["排几天", "做科普", "回顾客", "做活动", "做物料"])
         for role in ("store_owner", "staff_sales", "solo_advisor"):
             scenarios = daily_assistant.build_scenarios({"businessRole": role})
             self.assertEqual(len(set(s["shortLabel"] for s in scenarios)), 5)
@@ -807,7 +846,10 @@ class DailyAssistantV51Tests(TestCase):
         self.assertTrue(actions)
         for act in actions:
             self.assertIn("cost", act)
-            if act["cost"] > 0:
+            if act["kind"] == "sales_coach":
+                self.assertEqual(act["consultUnits"], 1)
+                self.assertNotIn("免费", act["label"])
+            elif act["cost"] > 0:
                 self.assertIn(f"{act['cost']} 积分", act["label"])
             else:
                 self.assertIn("免费", act["label"])

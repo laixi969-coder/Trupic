@@ -9,6 +9,7 @@
     <button class="agent-ico-btn" disabled="{{busy}}" bindtap="history" aria-label="打开历史抽屉">
       <view class="agent-menu-lines" aria-hidden="true"><view></view><view></view></view>
     </button>
+    <button class="agent-ico-btn agent-today" disabled="{{busy}}" bindtap="goHomeToday" aria-label="回到今日推荐">今天</button>
     <view class="agent-bar-center">
       <view class="conversation-title">{{chat.title || '搭两把手'}}</view>
       <view class="agent-bar-sub">懂生意的随身助理</view>
@@ -73,7 +74,7 @@
   <view wx:if="{{!turns.length && recommendations.length}}" class="daily-box">
     <view class="between"><view class="card-state">今日推荐</view><button class="link" disabled="{{busy}}" bindtap="refreshRecs">换一批</button></view>
     <button wx:for="{{recommendations}}" wx:key="id" class="rec-card" data-item="{{item}}" bindtap="tapRecommendation" disabled="{{busy}}">
-      <view class="rec-tag">{{item.tag}}{{consultQuota.unlimited?'':' · 1 次咨询'}}</view>
+      <view class="rec-tag">{{item.tag}}{{!chat.project && item.reviewConversation?' · 免费回看':consultQuota.unlimited?'':' · 1 次咨询'}}</view>
       <view class="rec-title">{{item.title}}</view>
     </button>
     <view class="quick-row">
@@ -133,7 +134,7 @@
     <block wx:elif="{{item.kind==='consult' && item.card}}">
       <view wx:if="{{!item.card.practice}}" class="between">
         <view class="card-state">{{item.card.mode==='screenshot_reply' ? '看截图回复' : item.card.mode==='sales_coach' ? '对客话术' : item.card.mode==='playbook' ? (item.card.businessAction?'经营建议':'门店玩法') : item.card.isFictionalCase ? '虚构情景示例' : '教顾客懂行'}}</view>
-        <text class="sub">0 制作积分</text>
+        <text class="sub">{{item.card.consultUnits===1?'本次 1 次咨询 · ':item.card.consultUnits===0?'不限次 · ':''}}0 制作积分</text>
       </view>
       <view wx:if="{{!item.card.practice && item.card.businessSkill && item.card.businessSkill.badge}}" class="biz-skill-tag">{{item.card.businessSkill.badge}}</view>
       <view wx:if="{{!item.card.practice && item.card.learnedHabitHint}}" class="habit-tag">✨ {{item.card.learnedHabitHint}}</view>
@@ -165,15 +166,34 @@
       </block>
 
       <block wx:else>
+        <block wx:if="{{item.card.fromRecommendation && item.card.mode==='knowledge'}}">
+          <block wx:if="{{item.card.socialPost && item.card.keyPoints.length}}">
+            <view class="playbook-label">讲解要点</view>
+            <view wx:for="{{item.card.keyPoints}}" wx:for-item="pt" wx:key="*this" class="sub">· {{pt}}</view>
+          </block>
+          <block wx:if="{{item.card.photoPairing.length}}">
+            <view class="playbook-label">配图建议</view>
+            <view wx:for="{{item.card.photoPairing}}" wx:for-item="pp" wx:key="*this" class="sub">{{pp}}</view>
+          </block>
+        </block>
         <view wx:if="{{item.card.sayDirectly}}" class="locked-copy"><text selectable>{{item.card.sayDirectly}}</text></view>
+        <view wx:if="{{item.card.fromRecommendation && item.card.socialPost && item.card.mode==='knowledge'}}" class="playbook-label">推荐原文</view>
         <view wx:if="{{!item.card.businessAction && item.card.socialPost}}" class="locked-copy"><text selectable>{{item.card.socialPost}}</text></view>
         <view wx:if="{{!item.card.businessAction.internal && (item.card.sayDirectly || (!item.card.businessAction && item.card.socialPost))}}" class="quick-row">
           <button class="primary" data-seq="{{item.seq}}" data-text="{{item.card.sayDirectly || item.card.socialPost}}" data-kind="{{item.card.mode}}" bindtap="copy">{{item.card.mode==='knowledge'?'复制配文':'复制这句话'}}</button>
           <button wx:if="{{item.card.mode==='sales_coach' && item.card.sayDirectly}}" class="small-action" data-seq="{{item.seq}}" data-text="{{item.card.sayDirectly}}" bindtap="readText" disabled="{{busy || callActive || voiceState !== 'idle'}}">{{speaking ? '停止' : '读给我听'}}</button>
-          <button wx:if="{{item.card.mode==='knowledge' && item.card.socialPost && item.card.keyPoints.length}}" class="small-action" data-seq="{{item.seq}}" bindtap="togglePost" aria-expanded="{{!!openPosts[item.seq]}}">{{openPosts[item.seq]?'收起要点':'查看要点'}}</button>
+          <button wx:if="{{!item.card.fromRecommendation && item.card.mode==='knowledge' && item.card.socialPost && item.card.keyPoints.length}}" class="small-action" data-seq="{{item.seq}}" bindtap="togglePost" aria-expanded="{{!!openPosts[item.seq]}}">{{openPosts[item.seq]?'收起要点':'查看要点'}}</button>
           <button wx:if="{{copyAuditEnabled && item.card.mode==='knowledge' && item.card.socialPost}}" class="link" data-text="{{item.card.socialPost}}" bindtap="checkCopy" disabled="{{busy}}">检查配文{{consultQuota.unlimited?'':' · 1 次咨询'}}</button>
         </view>
-        <block wx:if="{{item.card.mode==='knowledge' && item.card.socialPost && openPosts[item.seq]}}">
+        <view wx:if="{{item.card.nextReplies.length}}" class="next-reply">
+          <view class="playbook-label">顾客接着问</view>
+          <view class="suggestions">
+            <button wx:for="{{item.card.nextReplies}}" wx:for-item="option" wx:key="label" class="{{(replySelection['s'+item.seq] || 0)===index?'chosen':''}}" data-index="{{index}}" data-seq="{{item.seq}}" bindtap="selectSuggestion">{{option.label}}</button>
+          </view>
+          <text selectable>{{item.card.nextReplies[replySelection['s'+item.seq] || 0].text}}</text>
+          <button class="link" data-seq="{{item.seq}}" data-text="{{item.card.nextReplies[replySelection['s'+item.seq] || 0].text}}" data-kind="{{item.card.mode}}" data-part="follow" bindtap="copy">复制接话</button>
+        </view>
+        <block wx:if="{{!item.card.fromRecommendation && item.card.mode==='knowledge' && item.card.socialPost && openPosts[item.seq]}}">
           <view wx:for="{{item.card.keyPoints}}" wx:for-item="pt" wx:key="*this" class="sub">· {{pt}}</view>
         </block>
         <view wx:if="{{item.card.drillPack}}" class="biz-box">
@@ -380,9 +400,9 @@
           </block>
           <button class="small-action" bindtap="businessRefine" disabled="{{busy || !businessInputs['s'+item.seq]}}" data-seq="{{item.seq}}" data-mode="{{item.card.mode}}" data-prefix="{{item.card.businessAction.prefix}}">按补充信息分析{{consultQuota.unlimited?'':' · 1 次咨询'}}</button>
         </view>
-        <business-desk wx:if="{{item.card.businessAction.canSave && businessTodos}}" action="{{item.card.businessAction}}" summary="{{businessTodos}}" bind:changed="updateBusinessTodos"/>
+        <business-desk wx:if="{{item.card.businessAction.canSave && businessTodos}}" action="{{item.card.businessAction}}" summary="{{businessTodos}}" bind:editing="deskState" bind:changed="updateBusinessTodos"/>
       </block>
-      <view wx:if="{{item.card.photoPairing && item.card.photoPairing.length}}" class="pairing-box">
+      <view wx:if="{{!(item.card.fromRecommendation && item.card.mode==='knowledge') && item.card.photoPairing && item.card.photoPairing.length}}" class="pairing-box">
         <button class="link" data-seq="{{item.seq}}" bindtap="togglePhotoPairing" aria-expanded="{{!!openPairings[item.seq]}}">{{openPairings[item.seq]?'收起配图建议':'配图建议'}}</button>
         <block wx:if="{{openPairings[item.seq]}}">
           <view wx:for="{{item.card.photoPairing}}" wx:for-item="pp" wx:key="*this" class="sub">{{pp}}</view>
@@ -414,7 +434,7 @@
       <view wx:if="{{item.canRewrite || item.canConvert}}" id="reply-tools-{{item.seq}}" class="reply-tools">
         <view class="quick-row">
           <button wx:if="{{item.canRewrite}}" class="link" data-seq="{{item.seq}}" data-tool="rewrite" bindtap="toggleReplyTools" aria-expanded="{{replyTools['s'+item.seq]==='rewrite'}}">换个说法 {{replyTools['s'+item.seq]==='rewrite'?'⌃':'⌄'}}</button>
-          <button wx:if="{{item.canConvert}}" class="link" data-seq="{{item.seq}}" data-tool="convert" bindtap="toggleReplyTools" aria-expanded="{{replyTools['s'+item.seq]==='convert'}}">{{item.card.mode==='knowledge'?'做图或视频':'更多用途'}} {{replyTools['s'+item.seq]==='convert'?'⌃':'⌄'}}</button>
+          <button wx:if="{{item.canConvert}}" class="link" data-seq="{{item.seq}}" data-tool="convert" bindtap="toggleReplyTools" aria-expanded="{{replyTools['s'+item.seq]==='convert'}}">{{item.card.mode==='knowledge'?'做图、视频与文案':'更多用途'}} {{replyTools['s'+item.seq]==='convert'?'⌃':'⌄'}}</button>
         </view>
         <view wx:if="{{item.canRewrite && replyTools['s'+item.seq]==='rewrite'}}" class="quick-row tweak-row">
           <view wx:if="{{!consultQuota.unlimited}}" class="sub">每次改写用 1 次咨询</view>
@@ -424,7 +444,10 @@
           <button class="scenario-pill" data-card="{{item.card}}" data-tweak-kind="angle" data-prompt="换一个完全不同的角度重新给一版" bindtap="tweakConsult" disabled="{{busy}}">换一个</button>
         </view>
         <view wx:if="{{item.canConvert && replyTools['s'+item.seq]==='convert'}}" class="quick-row">
-          <button wx:for="{{item.card.convertActions}}" wx:for-item="act" wx:key="kind" class="link" data-card="{{item.card}}" data-kind="{{act.kind}}" bindtap="convertConsult" disabled="{{busy}}">{{act.label}}</button>
+          <view wx:if="{{item.card.convertGroups}}" class="suggestions">
+            <button wx:for="{{item.card.convertGroups}}" wx:for-item="option" wx:key="label" class="{{(convertSelection['s'+item.seq] || 0)===index?'chosen':''}}" data-group="convert" data-index="{{index}}" data-seq="{{item.seq}}" bindtap="selectSuggestion">{{option.label}}</button>
+          </view>
+          <button wx:for="{{item.card.convertGroups ? item.card.convertGroups[convertSelection['s'+item.seq] || 0].actions : item.card.convertActions}}" wx:for-item="act" wx:key="kind" class="link" data-card="{{item.card}}" data-kind="{{act.kind}}" bindtap="convertConsult" disabled="{{busy}}">{{act.label}}{{act.consultUnits && !consultQuota.unlimited?' · 1 次咨询':''}}</button>
         </view>
       </view>
     </block>
@@ -518,6 +541,9 @@
     <block wx:elif="{{item.kind==='switch'}}"><view>这是一个新任务。要在哪里继续？</view><button class="link" data-action="branch" data-item="{{item}}" bindtap="switchTask" disabled="{{busy}}">另开对话</button><button class="link" data-action="here" data-item="{{item}}" bindtap="switchTask" disabled="{{busy}}">留在这里</button></block>
     <block wx:elif="{{item.kind==='pick_work'}}"><text>{{item.text}}</text><button wx:for="{{item.items}}" wx:for-item="work" wx:key="id" data-work="{{work}}" data-question="{{item}}" bindtap="pickWork">{{work.label}}</button></block>
     <block wx:elif="{{item.kind==='task'}}"><view class="card-state">{{item.card.stateText}}</view><view class="request-line">{{item.card.deliveryLabel}}</view><view wx:if="{{item.card.recalledText}}" class="recalled-tag">已参考记忆：{{item.card.recalledText}}</view><view wx:if="{{item.card.note}}" class="sub">{{item.card.note}}</view><view wx:if="{{item.card.locked && item.card.productNarration}}" class="locked-copy"><view>逐镜口播</view><view wx:for="{{item.card.storyboard}}" wx:for-item="shot" wx:key="start">{{shot.start}}–{{shot.end}} 秒　{{shot.narration || '仅展示商品'}}</view></view><view wx:elif="{{item.card.locked}}" class="locked-copy"><view>{{item.card.locked.title}}</view><view wx:if="{{item.card.locked.body}}">{{item.card.locked.body}}</view><view wx:if="{{item.card.locked.dealLine}}">{{item.card.locked.dealLine}}</view><view wx:if="{{item.card.locked.cta}}">{{item.card.locked.cta}}</view></view>
+      <view wx:if="{{item.card.credits}}" class="credit-receipt">
+        <text>预占 {{item.card.credits.held}}</text><text>已用 {{item.card.credits.spent}}</text><text>已退回 {{item.card.credits.returned}} 积分</text>
+      </view>
       <block wx:for="{{item.card.storyboard}}" wx:for-item="shot" wx:key="start">
         <view wx:if="{{shot.footage}}" class="sub">第 {{index + 1}} 镜 · {{shot.purpose}}</view>
       </block>
@@ -534,10 +560,10 @@
           </view>
         </block>
         <button class="primary" data-action="approve" data-card="{{item.card}}" bindtap="stage" disabled="{{busy || (item.card.voiceRevision && !item.card.selectedEnding)}}">确认制作 · {{item.card.cost}} 积分</button>
-        <view class="sub">排队时可取消。开始制作后继续执行，失败项自动退回积分。</view><button class="link" data-card="{{item.card}}" bindtap="requote" disabled="{{busy}}">重新核算</button></block>
+        <view class="sub">确认后预占积分，交付后结算。排队可取消，取消或失败项自动退回。</view><button class="link" data-card="{{item.card}}" bindtap="requote" disabled="{{busy}}">重新核算</button></block>
       <button wx:if="{{item.card.canCancel}}" class="link" data-action="cancel" data-card="{{item.card}}" bindtap="stage" disabled="{{busy}}">取消任务</button>
       <view wx:for="{{item.card.items}}" wx:for-item="out" wx:key="job" class="line"><text>{{out.label}}　{{out.stage}}</text>
-        <view wx:if="{{out.state==='failed'}}" class="error">生成失败，积分已退回。{{out.error}}</view>
+        <view wx:if="{{out.state==='failed'}}" class="error">生成失败。{{out.error}}</view>
         <block wx:if="{{out.state==='complete'}}"><text selectable>{{out.text}}</text><view class="quick-row"><button wx:if="{{out.text}}" class="link" data-work="{{out.work}}" data-version="{{out.version}}" data-text="{{out.text}}" bindtap="copy">复制文案</button><button class="link" data-id="{{out.work}}" bindtap="result">查看与保存</button><button class="link" data-work="{{out.work}}" data-version="{{out.version}}" bindtap="blindReview">{{out.version>1?"盲评这两版":"评价首稿"}}</button><button wx:if="{{out.offerReadback}}" class="link" data-proof="{{out.offerReadback}}" bindtap="showOfferCheck">查看核对记录</button><button wx:if="{{out.offerPoster && out.post}}" class="primary" data-work="{{out.work}}" data-version="{{out.version}}" data-poster="{{out.offerPoster}}" data-post="{{out.post}}" bindtap="saveAndCopyOffer" disabled="{{busy}}">存图并复制文案，去发朋友圈</button><button wx:if="{{out.modelPoster}}" class="link" data-url="{{out.modelPoster}}" bindtap="viewOfferPoster">查看模型创意稿</button><button wx:if="{{out.offerPoster}}" class="link" data-url="{{out.offerPoster}}" bindtap="viewOfferPoster">查看活动海报</button><button wx:if="{{out.post}}" class="link" data-work="{{out.work}}" data-version="{{out.version}}" data-url="{{out.post}}" bindtap="copyPost">复制发布配文</button><button wx:if="{{out.subtitles}}" class="link" data-work="{{out.work}}" data-version="{{out.version}}" data-text="只换片尾口吻" bindtap="quickRevise" disabled="{{busy}}">只换片尾口吻</button><button wx:if="{{out.kind!=='copy'}}" class="link" data-work="{{out.work}}" data-version="{{out.version || 1}}" data-text="换一张" bindtap="quickRevise" disabled="{{busy}}">换一张</button><button class="link" data-work="{{out.work}}" data-version="{{out.version || 1}}" data-text="文案短一点" bindtap="quickRevise" disabled="{{busy}}">短一点</button></view></block></view>
     </block>
     <block wx:else><text selectable>{{item.text}}</text><view wx:if="{{item.recalledText}}" class="recalled-tag">已参考记忆：{{item.recalledText}}</view></block>
@@ -607,7 +633,7 @@
       </view>
     </view>
   </view>
-  <view class="composer agent-pill-dock" id="message-composer">
+  <view hidden="{{deskEditing}}" class="composer agent-pill-dock" id="message-composer">
     <view wx:if="{{cameraMenuOpen}}" class="agent-dock-popover left">
       <button class="agent-pop-item" bindtap="openShotClips" disabled="{{busy || callActive}}"><view class="agent-pop-title">实拍分镜</view><view class="agent-pop-sub">选一段视频剪入指定镜头</view></button>
       <button class="agent-pop-item" bindtap="pickPhotoFromMenu" disabled="{{busy || callActive}}">

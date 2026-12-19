@@ -1311,6 +1311,13 @@ html[data-large-text="1"] .assistant-greeting p {
   gap: 6px;
 }
 
+.pa-doubao-topbar .pa-today {
+  min-width: 44px;
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .pa-call-icon-btn.recording {
   color: #ffffff;
   background: var(--accent);
@@ -1779,6 +1786,7 @@ html[data-large-text="1"] .assistant-greeting p {
 }
 
 .pa-pill-row textarea {
+  overflow-x: hidden;
   flex: 1;
   min-width: 0;
   border: 0;
@@ -2221,3 +2229,82 @@ html[data-large-text="1"] .assistant-greeting p {
   .role-staff_sales .role-lead h2 { font-size: 15px; padding: 7px 10px; }
   .role-shot { margin: 0; }
 }
+
+/* Recommendations share the same editor across desktop, phones and the mini-program preview. */
+.pa-doubao-canvas:has(.guided-home) {
+  container: welcome / inline-size;
+  background: #fcfbf8;
+}
+.pa-welcome-inner.guided-home { max-width: 1000px; width: min(100%, 680px); }
+.guided-home .min-hero-head { margin-bottom: 12px; }
+.guided-home .pa-resume-card, .mp-home .mp-resume-section { margin: 0 0 18px; }
+.role-home { display: grid; grid-template-columns: minmax(0, 1fr); }
+.role-home > .biz-desk { grid-column: 1 / -1; order: 3; }
+.role-home > .biz-desk.is-due { order: -1; margin: 0 0 20px; }
+.role-home .role-lead { padding: 0; background: none; border: none; }
+.role-home .role-copy-edit {
+  display: block; width: 100%; padding: 13px 15px; field-sizing: content;
+  min-height: 96px; max-height: 34vh; resize: vertical; margin: 9px 0 0;
+  font: inherit; font-size: 16px; line-height: 1.7; color: var(--ink);
+  border: 1px solid var(--line-strong); background: white; border-radius: 12px;
+}
+.role-home .role-copy-edit:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+.role-copy-controls, .preview-head, .preview-head strong, .open-customer {
+  display: flex; gap: 8px; align-items: center;
+}
+.role-copy-controls { flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 5px; min-height: 40px; }
+.role-copy-controls span { margin-right: auto; }
+.role-copy-controls button, .preview-head button { font-size: 13px; color: var(--accent-ink); padding: 0 2px; }
+.role-actions .da-rec-open { flex: 1.45; flex-wrap: wrap; padding-block: 7px; white-space: normal; gap: 2px; }
+.role-actions .da-rec-open small { font-size: 13px; color: var(--accent-ink); white-space: nowrap; }
+.role-actions button { line-height: 1.4; }
+.role-home .role-tabs { flex-wrap: wrap; row-gap: 0; }
+.role-home .role-lead h2 { margin-top: 5px; }
+.role-home .role-shot { padding-block: 10px; }
+.customer-preview {
+  min-width: 0; overflow-wrap: anywhere; padding: 12px 18px 17px; margin-top: 16px;
+  background: #f0efe9; border-radius: 17px; display: none; color: var(--ink);
+}
+.customer-preview.is-open { display: block; }
+.preview-head { justify-content: space-between; min-height: 44px; font-size: 14px; margin-bottom: 9px; }
+.preview-chat, .preview-post {
+  padding: 18px; border-radius: 12px; background: white; font-size: 16px; line-height: 1.65;
+}
+.preview-post { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; }
+.preview-post > span {
+  background: #345341; border-radius: 6px; color: white; font: 700 20px "Songti SC", serif;
+  height: 36px; display: grid; place-items: center;
+}
+.preview-post b { color: #465f82; }
+.preview-post p, .preview-chat p { margin: 5px 0; white-space: pre-wrap; }
+.preview-post :is(img, video) { display: block; width: 100%; max-height: 310px; object-fit: contain; object-position: left; margin-top: 12px; }
+.preview-chat p { background: #f3f2ef; border-radius: 3px 14px 14px; padding: 10px 13px; max-width: 89%; width: fit-content; }
+.preview-chat p.my-reply { background: #e4efdf; border-radius: 14px 3px 14px 14px; margin-left: auto; }
+.customer-preview small { color: #66675f; font-size: 12px; display: block; }
+.customer-preview small:last-of-type { text-align: right; margin-top: 12px; }
+.customer-preview > small:last-of-type { text-align: center; }
+:is(html[data-large-text="1"], .mp-large-text) :is(.role-copy-edit, .preview-post, .preview-chat) { font-size: 18px; }
+@container welcome (min-width: 820px) {
+  .pa-welcome-inner.guided-home { width: 100%; }
+  .guided-home .role-home { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: clamp(30px, 5cqw, 60px); }
+  .guided-home .role-editor { grid-column: 1; }
+  .guided-home .role-home .biz-desk:not(.is-due) { grid-column: 1; }
+  .guided-home .customer-preview { display: block; align-self: start; margin-top: 0; padding: 18px 24px 24px; }
+  .guided-home .open-customer { display: none; }
+  .guided-home .role-heading h1 { font-size: clamp(24px, 3cqw, 32px); }
+  .guided-home .role-copy-edit { min-height: 126px; }
+  .guided-home .preview-post, .guided-home .preview-chat { min-height: 190px; padding: 24px; }
+}
+.pa-stage:has(.guided-home) .pa-dock-inner { max-width: 1000px; }
+.biz-desk.is-editing .biz-editor { scroll-margin-block: 16px; }
+.pa-stage:has(.biz-desk.is-editing) .pa-doubao-dock,
+.mp-unified-stage:has(.biz-desk.is-editing) .mp-bottom-dock { display: none; }
+.da-card .da-say-box, .da-card .da-fold-wrap { border: 0; box-shadow: none; background: none; padding-inline: 0; }
+.da-card .da-free-tag { white-space: normal; text-align: right; }
+.show-guide .da-knowledge-body { display: flex; flex-direction: column; gap: 7px; }
+.show-guide .post-copy { padding-top: 14px; margin-top: 8px; border-top: 1px solid var(--line); }
+.show-guide .da-points { margin-block: 4px; }
+.next-reply { padding-block: 12px; border-top: 1px solid var(--line); }
+.next-reply .role-tabs, .da-convert-bar .role-tabs { gap: 15px; flex-wrap: wrap; row-gap: 0; margin-bottom: 9px; }
+.next-reply button, .da-convert-bar .role-tabs button { min-height: 44px; }
+.task-credit-receipt { display: flex; gap: 6px 18px; flex-wrap: wrap; padding: 10px 0; font-size: 14px; color: var(--ink-secondary); border-block: 1px solid var(--line); }

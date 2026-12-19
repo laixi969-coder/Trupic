@@ -279,6 +279,7 @@ class PersonalAgentTests(TestCase):
         with patch.object(studio.pool, "submit"):
             r = self.approve(t)
         self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(self.detail()["tasks"][0]["credits"], dict(held=t["cost"], spent=0, returned=0))
         cancel = "agent/tasks/" + t["id"] + "/cancel"
         self.assertEqual(
             post(self.c, cancel, revision=t["revision"]).json["status"], "cancelled"
@@ -287,6 +288,7 @@ class PersonalAgentTests(TestCase):
             post(self.c, cancel, revision=t["revision"]).json["status"], "cancelled"
         )
         self.produce(t)
+        self.assertEqual(self.detail()["tasks"][0]["credits"], dict(held=0, spent=0, returned=t["cost"]))
         self.assertEqual(self.c.get("/api/state").json["credits"], start)
         events = self.c.get("/api/agent/tasks/" + t["id"] + "/events").json["events"]
         self.assertEqual(
@@ -336,6 +338,7 @@ class PersonalAgentTests(TestCase):
             self.approve(t)
         done = self.produce(t)
         self.assertEqual(done["status"], "delivered", done)
+        self.assertEqual(done["credits"], dict(held=0, spent=t["cost"], returned=0))
         copy, poster = done["items"]
         self.assertEqual(copy["text"], "下班来喝茶")
         with self.c.get(poster["download"]) as download:
@@ -361,7 +364,9 @@ class PersonalAgentTests(TestCase):
         with patch.object(studio.pool, "submit"):
             self.approve(bad)
         with patch.object(studio, "render", side_effect=ValueError("隔离回归的故障")):
-            self.assertEqual(self.produce(bad)["status"], "failed")
+            failed = self.produce(bad)
+            self.assertEqual(failed["status"], "failed")
+            self.assertEqual(failed["credits"], dict(held=0, spent=0, returned=bad["cost"]))
         self.assertEqual(self.c.get("/api/state").json["credits"], start)
         self.assertEqual(self.detail()["tasks"][0]["status"], "delivered")
 

@@ -69,9 +69,9 @@ ROLE_IDS = {r["id"] for r in BUSINESS_ROLES}
 SCENARIOS = [
     {
         "id": "today",
-        "label": "今天发啥",
-        "shortLabel": "发圈",
-        "desc": "直接给今天能发的朋友圈",
+        "label": "安排多天发圈",
+        "shortLabel": "排几天",
+        "desc": "安排 3、7 或 30 天的朋友圈选题",
         "icon": "today",
         "action": "content_plan",
     },
@@ -2165,7 +2165,7 @@ def convert_actions_for(mode, role, rates=None):
         {"kind": "video", "cost": video_cost, "label": f"拍 15 秒口播 · {_cost_tag(video_cost)}"},
     ]
     if role != "solo_advisor":
-        actions.append({"kind": "sales_coach", "cost": 0, "label": "发给员工背 · 免费"})
+        actions.append({"kind": "sales_coach", "cost": 0, "label": "整理员工话术", "consultUnits": 1})
     else:
         actions.append({"kind": "copy", "cost": copy_cost, "label": f"改写成发圈版 · {_cost_tag(copy_cost)}"})
     return actions

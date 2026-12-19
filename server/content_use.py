@@ -68,7 +68,8 @@ def _target(c, tenant, data, action):
         if type(seq) is not int:
             abort(400)
         row = c.execute(
-            """SELECT m.kind,json_extract(m.content,'$.card.mode') mode
+            """SELECT m.kind,json_extract(m.content,'$.card.mode') mode,
+                      json_array_length(m.content,'$.card.nextReplies') replies
                FROM agent_message m JOIN conversation v ON v.id=m.conversation
                WHERE m.seq=? AND m.role='assistant' AND v.tenant=? AND v.archived=0""",
             (seq, tenant),
@@ -82,6 +83,10 @@ def _target(c, tenant, data, action):
         kind = row["kind"]
         if kind == "consult" and action != "copy":
             abort(400)
+        if data.get("part") == "follow":
+            if kind != "consult" or not row["replies"]:
+                abort(400)
+            return "follow_reply", row["mode"], str(seq)
         return kind, row["mode"] or kind, str(seq)
     work, version = data.get("work"), data.get("version")
     if not isinstance(work, str) or type(version) is not int:
@@ -120,6 +125,9 @@ def register(app, services):
             PRIMARY KEY(tenant,attempt));
         CREATE INDEX IF NOT EXISTS use_time ON content_use(updated,tenant);
         """)
+
+        if "business_role" not in {col[1] for col in c.execute("PRAGMA table_info(content_use)")}:
+            c.execute("ALTER TABLE content_use ADD COLUMN business_role TEXT")
 
     @app.post("/api/agent/content-use")
     def record_use():
@@ -168,9 +176,9 @@ def register(app, services):
                 # A result can arrive before the click over a slow connection.
                 c.execute(
                     """INSERT INTO content_use
-                    (tenant,attempt,surface,entry,kind,target,action,source,outcome,created,updated)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
-                    (*key, *identity, outcome, stamp, stamp),
+                    (tenant,attempt,surface,entry,kind,target,action,source,outcome,created,updated,business_role)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,(SELECT json_extract(profile,'$.businessRole') FROM merchant WHERE id=?))""",
+                    (*key, *identity, outcome, stamp, stamp, tenant),
                 )
             if outcome == "success" and source == "merchant":
                 signal_kind = {

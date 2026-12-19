@@ -32,10 +32,12 @@ const pendingLabels = {
   quoted: ["等待确认", "查看确认"],
 };
 
-function homeCards(recs, index = 0) {
+function homeCards(recs, index = 0, edits = {}, previous) {
   const homeLeadRec = recs[index] || recs[0] || null;
   return {
     homeRecommendations: recs, homeLeadRec,
+    homeRecText: edits[homeLeadRec?.homeKey] ?? homeLeadRec?.copyText ?? "",
+    ...(homeLeadRec?.homeKey && previous?.homeKey === homeLeadRec.homeKey ? {} : { homePreviewOpen: false, homeMedia: null }),
     homeRestRecs: recs.filter(item => item !== homeLeadRec),
   };
 }
@@ -169,7 +171,11 @@ module.exports = {
       return this.homeVisible && this.data.homeVerified && this.data.personalAgent &&
         !this.data.studio && !this.data.legacyMoment && !this.data.homeNavigating;
     },
+    homeDeskState(e) {
+      this.setData({ homeDeskEditing: e.detail.open });
+    },
     resetHomeAccount() {
+      this.homeEdits = {};
       this.endHomeVoice();
       this.homePhotoPicker = null;
       this.homePhotoVersion = (this.homePhotoVersion || 0) + 1;
@@ -178,7 +184,7 @@ module.exports = {
         homeGreeting: greetingText(), homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
         homeSavingProfile: false, homeRecognizingPhoto: false, homeDraftRole: "", homeDraftRoleLabel: "",
         homeIndustry: "", homeDraftIndustry: "", homeGuide: null, ...homeCards([]), homeScenarios: [],
-        businessTodos:null, homePending: null, homePendingState: "loading", legacyMoment: false });
+        homeRefreshOffset: 0, homeDeskEditing: false, homeShopName: "", businessTodos:null, homePending: null, homePendingState: "loading", legacyMoment: false });
     },
     startHomeVoiceController() {
       if (!this.homeIsReady() || this.homeVoice) return;
@@ -251,9 +257,10 @@ module.exports = {
       const revision = (this.homeSummaryVersion || 0) + 1;
       this.homeSummaryVersion = revision;
       const current = () => this.homeIsReady() && this.workspace === owner && this.homeSummaryVersion === revision;
-      this.setData({ homePendingState: "loading" });
+      this.setData({ homePendingState: "loading", homeDeskEditing: false });
       try {
-        const result = await api.request("agent");
+        const offset = this.data.homeRefreshOffset;
+        const result = await api.request(offset ? "agent?refresh=" + offset : "agent");
         if (!current()) return;
         if (result.workspace !== owner) {
           // The account changed while this page was open. Recheck before showing private data.
@@ -291,8 +298,8 @@ module.exports = {
           homeIndustryPresets: presets,
           ...industryList(presets, this.data.homeIndustryCategory, this.data.homeIndustrySearch),
           homeBusinessRoles: result.businessRoles || [],
-          homeGuide: result.homeGuide || null, homeRefreshOffset: 0,
-          ...homeCards(recs),
+          homeGuide: result.homeGuide || null, homeShopName: result.shopName || "",
+          ...homeCards(recs, recs.findIndex(r => r.homeKey === this.data.homeLeadRec?.homeKey), this.homeEdits, this.data.homeLeadRec),
           homeWeekStrip: result.weekStrip || [],
           homeUpcomingNode: null,
           homeScenarios: result.scenarios || [],
@@ -359,9 +366,6 @@ module.exports = {
       this.setData({ homeNavigating: true, homeError: "" });
       wx.navigateTo({
         url: "/pages/agent/agent?" + query,
-        success: () => {
-          if (entry && this.workspace === entry.workspace) this.setData({ ...emptyDraft });
-        },
         fail: () => {
           if (entry && shared.agentEntry === entry) shared.agentEntry = null;
           this.setData({ homeNavigating: false, homeError: "未能打开对话，请重试。" });
@@ -372,7 +376,11 @@ module.exports = {
       const text = this.data.homeText.trim() || (this.data.homeAsset ? "用这张商品图做一张海报。" : "");
       if (!text || this.data.styleBusy || this.data.homeUploading || (this.data.homePhoto && !this.data.homeAsset)) return;
       this.openHomeAgent("mode=new", { workspace: this.workspace, text, asset: this.data.homeAsset, photo: this.data.homePhoto,
-        styleReference: this.data.styleReference, send: true });
+        styleReference: this.data.styleReference, send: true,
+        onSent: workspace => {
+          if (!this.homeDestroyed && this.workspace === workspace) this.setData({ ...emptyDraft });
+        },
+      });
     },
     homeCall() {
       if (this.data.styleBusy || this.data.homeUploading || (this.data.homePhoto && !this.data.homeAsset)) return;
@@ -469,8 +477,8 @@ module.exports = {
           homeNeedsOnboarding: false, homeRefreshOffset: 0, homePendingState: "ready",
           homeShowProfile: false,
           homePhotoRecHint: "",
-          homeGuide: res.homeGuide || null,
-          ...homeCards(recs),
+          homeGuide: res.homeGuide || null, homeShopName: res.profile?.name || "",
+          ...homeCards(recs, 0, this.homeEdits),
           homeWeekStrip: res.weekStrip || this.data.homeWeekStrip,
           homeUpcomingNode: (res.weekStrip || this.data.homeWeekStrip || []).slice(0, 5).find((d) => d.badge && d.badge !== "周末") || null,
           homeScenarios: res.scenarios || this.data.homeScenarios,
@@ -500,7 +508,7 @@ module.exports = {
         const selected = tab ? recs.findIndex(item => item.tab === tab) : 0;
         this.setData({
           homeRefreshOffset: next,
-          ...homeCards(recs, selected),
+          ...homeCards(recs, selected, this.homeEdits),
           homeWeekStrip: result.weekStrip || [],
           homeUpcomingNode: (result.weekStrip || []).slice(0, 5).find((d) => d.badge && d.badge !== "周末") || null,
           homeConsultQuota: result.consultQuota || this.data.homeConsultQuota,
@@ -512,7 +520,34 @@ module.exports = {
     homeSelectRec(e) {
       const recs = this.data.homeRecommendations;
       const index = recs.findIndex(item => item.id === e.currentTarget.dataset.id);
-      if (index >= 0) this.setData(homeCards(recs, index));
+      if (index >= 0) this.setData(homeCards(recs, index, this.homeEdits));
+    },
+    homeEditRec(e) {
+      const value = e.detail.value;
+      const edits = this.homeEdits || (this.homeEdits = {});
+      edits[this.data.homeLeadRec.homeKey] = value;
+      this.setData({ homeRecText: value });
+    },
+    homeRestoreRec() {
+      const lead = this.data.homeLeadRec;
+      if (this.homeEdits) delete this.homeEdits[lead.homeKey];
+      this.setData({ homeRecText: lead.copyText });
+    },
+    homeTogglePreview() {
+      this.setData({ homePreviewOpen: !this.data.homePreviewOpen });
+    },
+    homePickPreviewMedia() {
+      if (this.data.homeMedia) return this.setData({ homeMedia: null });
+      const owner = this.workspace;
+      const key = this.data.homeLeadRec.homeKey;
+      wx.chooseMedia({
+        count: 1, mediaType: ["image", "video"], sourceType: ["album"],
+        success: res => {
+          const file = res.tempFiles[0];
+          if (!file || this.homeDestroyed || owner !== this.workspace || key !== this.data.homeLeadRec?.homeKey) return;
+          this.setData({ homePreviewOpen: true, homeMedia: { path: file.tempFilePath, video: file.fileType === "video" } });
+        },
+      });
     },
     homeDraftBlur() {
       this.setData({ homeDraftFocus: false });
@@ -520,14 +555,16 @@ module.exports = {
     homePrepareDraft(e) {
       const lead = this.data.homeLeadRec;
       const poster = e.currentTarget.dataset.kind === "poster";
-      const brief = poster ? lead?.posterBrief : lead?.videoBrief;
+      const original = poster ? lead?.posterBrief : lead?.videoBrief;
+      const text = this.data.homeRecText.trim();
+      const brief = text && original?.replace(lead.copyText, () => text).slice(0, 1200);
       if (!brief || !this.homeIsReady() || this.data.homeVoiceState !== "idle") return;
       if (this.data.homeText.trim()) return wx.showToast({ title: "请先处理已有草稿", icon: "none" });
       this.setData({
         homeText: brief, homeHasText: true, homeError: "", homeDraftFocus: true,
         homeCameraMenu: false, homePlusMenu: false, homeActiveScenario: "", homeActivePicks: [],
       });
-      wx.showToast({ title: poster ? "已填入配图需求，编辑后再发送" : "已填入视频需求，编辑后再发送", icon: "none" });
+      wx.showToast({ title: poster ? "已填入配图需求，尚未制作" : "已填入视频需求，尚未制作", icon: "none" });
     },
     homeCopyRec(e) {
       const text = e.currentTarget.dataset.text;
@@ -550,7 +587,6 @@ module.exports = {
             this.openHomeAgent("mode=new", {
               workspace: this.workspace,
               screenshotAsset: uploaded.id,
-              screenshotNote: this.data.homeText.trim(),
             });
           } catch (err) {
             this.setData({ homeError: err?.message || "截图上传失败，请再试一次。" });
@@ -567,6 +603,8 @@ module.exports = {
           mode: rec.mode || "knowledge",
           query: rec.query || rec.title,
           assetId: rec.assetId || "",
+          homeKey: rec.homeKey, homeOffset: rec.homeOffset,
+          reviewConversation: rec.reviewConversation, reviewSeq: rec.reviewSeq,
         },
       });
     },

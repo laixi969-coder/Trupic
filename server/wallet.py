@@ -20,6 +20,7 @@ def initialize(c):
         PRIMARY KEY(job,lot));
     CREATE TABLE IF NOT EXISTS credit_event(id INTEGER PRIMARY KEY,tenant TEXT NOT NULL,job TEXT NOT NULL,
         lot INTEGER NOT NULL,action TEXT NOT NULL,amount INTEGER NOT NULL,created TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS credit_event_job ON credit_event(tenant,job);
     CREATE TRIGGER IF NOT EXISTS ledger_no_edit BEFORE UPDATE ON ledger BEGIN SELECT RAISE(ABORT,'immutable ledger'); END;
     CREATE TRIGGER IF NOT EXISTS ledger_no_delete BEFORE DELETE ON ledger BEGIN SELECT RAISE(ABORT,'immutable ledger'); END;
     CREATE TRIGGER IF NOT EXISTS event_no_edit BEFORE UPDATE ON credit_event BEGIN SELECT RAISE(ABORT,'immutable ledger'); END;
@@ -178,3 +179,17 @@ def finish(c, t, job, success):
         event(c, t, job, row["lot"], "consume" if success else "release", row["amount"])
         c.execute("DELETE FROM credit_hold WHERE job=? AND lot=?", (job, row["lot"]))
     expire(c, t)
+
+
+def production_receipt(c, tenant, run):
+    """Reconcile all attempts, including partial failures and hidden deliverables."""
+    events = dict(c.execute(
+        """SELECT e.action, sum(e.amount) FROM credit_event e
+           WHERE e.tenant=? AND e.job IN (
+             SELECT json_extract(i.value,'$.job') FROM creative_run r, json_each(r.items) i
+             WHERE r.id=? AND r.tenant=?)
+           GROUP BY e.action""", (tenant, run, tenant)
+    ).fetchall())
+    spent, returned = events.get("consume", 0), events.get("release", 0)
+    held = events.get("reserve", 0) - spent - returned
+    return dict(held=held, spent=spent, returned=returned)

@@ -1,3 +1,4 @@
+import { postAgentMessage, useAgentDraft, useReplyScroll } from "./agentConversation.js";
 import ShotClips, { clipInputs } from "./ShotClips.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import ReferenceStylePicker from "./ReferenceStylePicker.jsx";
@@ -119,6 +120,7 @@ export default function PersonalAgent({
       contentPlans: [],
     }),
     [chat, setChat] = useState(null);
+  const [editor, setEditor] = useAgentDraft(data.workspace, home.industry, home.businessRole, {});
   const unlimitedConsults = home.consultQuota?.unlimited ?? data.unlimitedConsults;
   const [consultMode, setConsultMode] = useState("");
   const [refreshOffset, setRefreshOffset] = useState(0);
@@ -191,9 +193,9 @@ export default function PersonalAgent({
   const [materialBuilder, setMaterialBuilder] = useState(null);
   const [writing, setWriting] = useState({}),
     [writingErrors, setWritingErrors] = useState({});
-  const [input, setInput] = useState(""),
-    [options, setOptions] = useState({}),
-    [target, setTarget] = useState(null);
+  const [input, setInput] = useAgentDraft(data.workspace, chat?.id, "text", "");
+  const [options, setOptions] = useAgentDraft(data.workspace, chat?.id, "options", {});
+  const [target, setTarget] = useAgentDraft(data.workspace, chat?.id, "target", null);
   const [panel, setPanel] = useState(""),
     [busy, setBusy] = useState(""),
     [convertingLabel, setConvertingLabel] = useState(""),
@@ -204,7 +206,7 @@ export default function PersonalAgent({
   const [historyQuery, setHistoryQuery] = useState(""),
     [historyOnlyWork, setHistoryOnlyWork] = useState(false),
     [historyMatches, setHistoryMatches] = useState(null);
-  const [workRef, setWorkRef] = useState(null),
+  const [workRef, setWorkRef] = useAgentDraft(data.workspace, chat?.id, "work", null),
     [project, setProject] = useState(""),
     [projectTitle, setProjectTitle] = useState(""),
     [recording, setRecording] = useState(false);
@@ -307,10 +309,6 @@ export default function PersonalAgent({
     setRecording(false);
   }
   function reset() {
-    setInput("");
-    setOptions({});
-    setTarget(null);
-    setWorkRef(null);
     setConsultMode("");
     setPanel("");
     setError("");
@@ -359,8 +357,8 @@ export default function PersonalAgent({
     reset();
     display(null);
     setProject("");
-    setOptions(seed.options);
-    setInput(seed.brief);
+    setOptions(seed.options, null);
+    setInput(seed.brief, null);
     clearSeed();
     textarea.current?.focus();
   }, [seed, ready, data.workspace]);
@@ -466,14 +464,13 @@ export default function PersonalAgent({
       end.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
     );
   }
-  async function send(text, extra = {}, providedOptions = options) {
+  async function send(text, extra = {}, providedOptions = {}, fromComposer = false) {
     if (!text.trim()) return;
     await perform("send", async () => {
-      const c = chat || (await create(project));
       const body = {
         text: text.trim(),
         options: providedOptions.shotClips ? { ...providedOptions, shotClips: clipInputs(providedOptions.shotClips) } : providedOptions,
-        ...(workRef ? { workRef, action: "new" } : {}),
+        ...(fromComposer && workRef ? { workRef, action: "new" } : {}),
         ...extra,
       };
       if (task && !extra.action)
@@ -482,23 +479,18 @@ export default function PersonalAgent({
           task: task.id,
           revision: task.revision,
         });
-      else if (!extra.action && c.tasks.length) {
-        const latest = c.tasks.at(-1);
+      else if (!extra.action && chat?.tasks.length) {
+        const latest = chat.tasks.at(-1);
         Object.assign(body, { task: latest.id, revision: latest.revision });
       }
-      const key = storage + ".send." + c.id;
-      const signature = JSON.stringify(body);
-      let last = JSON.parse(sessionStorage.getItem(key) || "null");
-      if (last?.signature !== signature) {
-        last = { signature, key: choiceKey() };
-        sessionStorage.setItem(key, JSON.stringify(last));
-      }
-      const answer = await api(root + "/" + c.id + "/messages", "POST", {
-        ...body,
-        requestKey: last.key,
-      });
-      sessionStorage.removeItem(key);
+      const answer = await postAgentMessage(data.workspace, chat?.id, project, body, choiceKey);
       if (!live.current) return;
+      if (fromComposer) {
+        setInput(value => value === input ? "" : value);
+        setOptions({});
+        setTarget(null);
+        setWorkRef(null);
+      }
       reset();
       display(answer);
       await syncHome();
@@ -550,18 +542,20 @@ export default function PersonalAgent({
     change({ kind });
     setInput(brief);
     textarea.current?.focus();
-    tip?.("已填入" + (kind === "poster" ? "配图" : "视频") + "需求，编辑后再发送");
+    tip?.("已填入" + (kind === "poster" ? "配图" : "视频") + "需求，尚未制作");
   }
 
-  async function runConsult({ mode, query, assetId, previousText, tweakKind }) {
+  async function runConsult({ mode, query, assetId, previousText, tweakKind, homeKey, homeOffset, reviewConversation, reviewSeq }, fromComposer = false) {
     await perform("send", async () => {
+      const useRecommendation = homeKey && !project && !chat?.project && !chat?.messages.length;
       const body = {
+        ...(useRecommendation ? { homeKey, homeOffset, reviewConversation } : {}),
         mode: mode || "knowledge",
         query: (query || "").trim(),
         assetId: assetId || "",
         previousText: previousText || "",
         tweakKind: tweakKind || "",
-        conversation: chat?.id || null,
+        conversation: useRecommendation ? null : chat?.id || null,
         project: chat?.project || project || null,
       };
       const key = storage + ".consult";
@@ -574,10 +568,11 @@ export default function PersonalAgent({
       const res = await api("/agent/consult", "POST", { ...body, requestKey: last.key });
       sessionStorage.removeItem(key);
       if (!live.current) return;
-      setInput("");
+      if (fromComposer) setInput(value => value === input ? "" : value);
       setConsultMode("");
       setActiveScenario("");
       display(res.conversation);
+      reviewTarget.current = useRecommendation ? reviewSeq : null;
       setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
       await syncHome();
     });
@@ -593,13 +588,13 @@ export default function PersonalAgent({
       const res = await api("/agent/consult/screenshot", "POST", {
         asset: uploaded.id,
         photoKind,
-        note: photoKind ? details : input.trim(),
+        note: photoKind ? details : chat ? input.trim() : "",
         conversation: chat?.id || null,
         project: chat?.project || project || null,
         requestKey: choiceKey(),
       });
       if (!live.current) return;
-      if (!photoKind) setInput("");
+      if (chat && !photoKind) setInput(value => value === input ? "" : value);
       setActiveScenario("");
       setConsultMode("");
       display(res.conversation);
@@ -947,14 +942,7 @@ export default function PersonalAgent({
   }
 
   const messages = chat?.messages || [];
-  const latestReply = messages.at(-1);
-  useEffect(() => {
-    if (!["consult", "content_plan", "material_quote"].includes(latestReply?.kind)) return;
-    const frame = requestAnimationFrame(() => {
-      end.current?.previousElementSibling?.scrollIntoView({ block: "start" });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [latestReply?.seq, latestReply?.kind]);
+  const reviewTarget = useReplyScroll(end, messages.at(-1));
   const latestCard = new Map(
     messages.filter((m) => m.kind === "task").map((m) => [m.task, m.seq]),
   );
@@ -981,7 +969,7 @@ export default function PersonalAgent({
   const scenarioList = home.scenarios?.length
     ? home.scenarios
     : [
-        { id: "today", label: "今天发啥", action: "content_plan" },
+        { id: "today", label: "安排多天发圈", action: "content_plan" },
         { id: "sales", label: "顾客这么问", action: "consult", mode: "sales_coach" },
         { id: "knowledge", label: "教顾客懂行", action: "consult", mode: "knowledge" },
         { id: "playbook", label: "搞个活动", action: "consult", mode: "playbook" },
@@ -996,7 +984,7 @@ export default function PersonalAgent({
     setActiveScenario("");
     const trimmed = input.trim();
     if (consultMode && trimmed) {
-      runConsult({ mode: consultMode, query: trimmed });
+      runConsult({ mode: consultMode, query: trimmed }, true);
       return;
     }
     send(
@@ -1008,6 +996,7 @@ export default function PersonalAgent({
               ? "用这张商品图做带货视频"
               : "用这张商品图做一张海报"
             : ""),
+      {}, options, true,
     );
   };
 
@@ -1967,13 +1956,13 @@ export default function PersonalAgent({
             {!showWelcome && (
               <button
                 type="button"
-                className="pa-icon-btn"
+                className="pa-icon-btn pa-today"
                 aria-label="回到今日推荐"
-                title="新开一条"
+                title="回到今日推荐"
                 disabled={!!busy || !ready}
                 onClick={() => startFresh("")}
               >
-                <Plus size={19} />
+                今天
               </button>
             )}
           </div>
@@ -1981,7 +1970,7 @@ export default function PersonalAgent({
 
         {showWelcome ? (
           <div className="pa-welcome-wrap pa-doubao-canvas">
-            <div className="pa-welcome-inner">
+            <div className={"pa-welcome-inner" + (!profileOpen && home.homeGuide ? " guided-home" : "")}>
               {profileOpen ? (
                 <QuickOnboardingCard home={home} busy={!!busy || !ready} onSubmit={saveQuickProfile}
                   onRecognizePhoto={recognizeOnboardingPhoto}
@@ -2034,23 +2023,6 @@ export default function PersonalAgent({
               )}
 
               {!profileOpen && <>
-              <DailyRecommendations
-                unlimitedConsults={unlimitedConsults}
-                recommendations={home.recommendations}
-                busy={!!busy || !ready}
-                onRefresh={refreshRecommendations}
-                onOpen={runConsult}
-                tip={tip}
-                key={JSON.stringify([home.businessRole, home.industry])}
-                guide={home.homeGuide}
-                role={home.businessRole}
-                onScreenshot={() => screenshotFile.current?.click()}
-                onDraft={prepareCreativeDraft}
-              >
-                {home.businessTodos && <BusinessDesk title={home.homeGuide?.desk} key={home.workspace} summary={home.businessTodos}
-                  onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
-              </DailyRecommendations>
-
               {home.pending && (
                 <button
                   type="button"
@@ -2077,6 +2049,25 @@ export default function PersonalAgent({
                   </div>
                 </button>
               )}
+              <DailyRecommendations
+                unlimitedConsults={unlimitedConsults}
+                recommendations={home.recommendations}
+                busy={!!busy || !ready}
+                onRefresh={refreshRecommendations}
+                onOpen={runConsult}
+                tip={tip}
+                key={JSON.stringify([home.businessRole, home.industry])}
+                shop={home.shopName || data.profile.name}
+                editor={editor} setEditor={setEditor}
+                project={project || chat?.project}
+                guide={home.homeGuide}
+                role={home.businessRole}
+                onScreenshot={() => screenshotFile.current?.click()}
+                onDraft={prepareCreativeDraft}
+              >
+                {home.businessTodos && <BusinessDesk title={home.homeGuide?.desk} key={home.workspace} summary={home.businessTodos}
+                  onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
+              </DailyRecommendations>
               </>}
             </div>
           </div>

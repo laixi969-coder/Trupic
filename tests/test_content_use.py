@@ -47,6 +47,19 @@ class ContentUseTests(TestCase):
             .status_code
         )
 
+    def test_repeat_merchants_and_role_at_time_of_use(self):
+        for day, role, screen in [(5, "store_owner", "web"), (6, "staff_sales", "native")]:
+            self.client.post("/api/agent/profile/quick", json={"industry": "茶叶 / 普洱", "businessRole": role})
+            with patch("server.content_use.now", return_value=f"2024-02-0{day}T12:00:00+00:00"):
+                self.assertEqual(self.send("success", screen=screen, attempt=studio.ident()), 200)
+                self.assertEqual(self.send("success", demo=True, attempt=studio.ident()), 200)
+        with studio.db() as c:
+            report = analytics.report(c, "delivery", {"start": "2024-02-05", "end": "2024-02-06"})
+        self.assertEqual(report["weeklyUse"][0]["repeatMerchants"], 1)
+        self.assertEqual(report["weeklyUse"][0]["results"], 1)
+        self.assertCountEqual([(r["role"], r["copies"]) for r in report["weeklyUseByRole"]],
+                              [("store_owner", 1), ("staff_sales", 1)])
+
     def test_cross_surface_dedup_week_boundary_and_new_version(self):
         with patch("server.content_use.now", return_value="2025-05-04T23:59:59+00:00"):
             for screen in ["web", "preview", "native"]:
@@ -84,6 +97,7 @@ class ContentUseTests(TestCase):
                     "week": "2025-04-28",
                     "attempts": 9,
                     "merchants": 1,
+                    "repeatMerchants": 0,
                     "results": 2,
                     "successes": 4,
                     "failed": 1,

@@ -118,20 +118,71 @@ const TWEAK_CHIPS = [
   { kind: "angle", label: "换一个角度", prompt: "换一个完全不同的角度重新给一版" },
 ];
 
+function CustomerPreview({ lead, staff, creator, shop, text, open, tip }) {
+  const [media, setMedia] = useState(null);
+  const picker = useRef(null);
+  const element = useRef(null);
+  useEffect(() => () => { if (media) URL.revokeObjectURL(media.src); }, [media]);
+  useEffect(() => {
+    if (open) element.current?.scrollIntoView({block:"nearest"});
+  }, [open]);
+  const chat = staff || lead.mode === "sales_coach";
+  const name = shop || (creator ? "我的账号" : "我的小店");
+  return <aside ref={element} className={"customer-preview" + (open ? " is-open" : "")}
+    aria-label={chat ? "顾客看到的对话" : creator ? "作品预览" : "顾客看到的朋友圈"}>
+    <div className="preview-head">
+      <strong><Eye size={16}/>{chat ? "顾客看到的对话" : creator ? "作品预览" : "顾客看到的朋友圈"}</strong>
+      {!chat && <>
+        <input ref={picker} hidden type="file" accept="image/*,video/*" onChange={e => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (!file) return;
+          if (!/^(image|video)\//.test(file.type)) return tip?.("请选择照片或视频");
+          setMedia({src: URL.createObjectURL(file), video: file.type.startsWith("video/")});
+        }}/>
+        <button type="button" onClick={() => media ? setMedia(null) : picker.current?.click()}>
+          {media ? "只看文字" : "配图或视频"}
+        </button>
+      </>}
+    </div>
+    {chat ? <div className="preview-chat">
+      {staff && <><small>顾客</small><p>{lead.title}</p></>}
+      <small>{name}</small><p className="my-reply">{text || "填写回复后预览"}</p>
+    </div> : <div className="preview-post">
+      <span aria-hidden="true">{Array.from(name)[0]}</span>
+      <div><b>{name}</b><p>{text || "填写文案后预览"}</p>
+        {media && (media.video
+          ? <video src={media.src} controls playsInline aria-label="本地视频预览" onError={() => tip?.("视频无法播放，请换个文件")}/>
+          : <img src={media.src} alt="本地配图预览" onError={() => tip?.("图片无法显示，请换个文件")}/>)}
+      </div>
+    </div>}
+    <small>{chat ? "只复制回复，店内提醒留给自己" : "素材只在本机预览，复制时只取文字"}</small>
+  </aside>;
+}
+
 export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen, tip, compact, unlimitedConsults,
-  guide, role, onScreenshot, onDraft, children }) {
-  const [selected, setSelected] = useState(0);
+  guide, role, shop, project, editor, setEditor, onScreenshot, onDraft, children }) {
+  const [preview, setPreview] = useState(false);
+  const selected = editor.selected || 0;
+  const setSelected = index => setEditor(old => ({ ...old, selected: index }));
   const [copiedId, setCopiedId] = useState("");
   if (!recommendations?.length) return children || null;
   const creator = guide && role === "solo_advisor";
   const staff = guide && role === "staff_sales";
   const lead = recommendations[selected] || recommendations[0];
+  const text = editor[lead.homeKey] ?? lead.copyText;
+  const review = !project && !!lead.reviewConversation;
+  const changed = text !== lead.copyText;
+  function updateText(value) {
+    setCopiedId("");
+    setEditor(old => ({ ...old, [lead.homeKey]: value }));
+  }
   const rest = recommendations.filter(item => item !== lead);
   const copyLabel = lead.copyLabel || (lead.mode === "sales_coach" ? "复制回复" : "复制配文");
   const cost = unlimitedConsults ? "" : " · 1 次咨询";
   async function copyLead() {
     try {
-      if (!(await copyContent(lead.copyText, { token: lead.useToken }))) throw new Error();
+      if (!(await copyContent(text, { token: lead.useToken }))) throw new Error();
       setCopiedId(lead.id);
       tip?.("已复制");
       setTimeout(() => setCopiedId(id => id === lead.id ? "" : id), 1800);
@@ -142,46 +193,58 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
   if (guide) {
     return (
       <section className={"role-home role-" + role} aria-label={guide.section}>
-        <div className="role-heading">
-          <h1>{guide.heading}</h1>
-          <button type="button" className="da-refresh-btn" disabled={busy} onClick={() => onRefresh(lead.kind)}>
-            <RefreshCw size={14} /> {creator ? "换选题" : "换一批"}
-          </button>
-        </div>
-        {staff && <button type="button" className="role-shot" disabled={busy} onClick={onScreenshot}>
-          <Camera size={19} />传聊天截图，帮我回<span>{!unlimitedConsults && "1 次咨询"}<ChevronRight size={16} /></span>
-        </button>}
-        {!creator && <div className="role-tabs">
-          {recommendations.map((item, index) => (
-            <button type="button" key={item.id} disabled={busy} aria-pressed={item === lead}
-              onClick={() => setSelected(index)}>{item.tab}</button>
-          ))}
-        </div>}
-        <article className="role-lead" aria-live="polite">
-          <div className="role-kicker">{lead.tag}</div>
-          <h2>{lead.title}</h2>
-          {staff && <div className="role-reply">可以这样{lead.mode === "knowledge" ? "讲" : "回"}</div>}
-          <p className="da-rec-preview">{lead.copyText}</p>
-          <div className="role-actions">
-            <button type="button" className="da-rec-copy" disabled={busy} onClick={copyLead}>
-              {copiedId === lead.id ? <Check size={16} /> : <Copy size={16} />}
-              {copiedId === lead.id ? "已复制" : copyLabel}
-            </button>
-            <button type="button" className="da-rec-open" disabled={busy} onClick={() => onOpen(lead)}>
-              {lead.detail}{cost}
+        {children}
+        <div className="role-editor">
+          <div className="role-heading">
+            <h1>{guide.heading}</h1>
+            <button type="button" className="da-refresh-btn" disabled={busy} onClick={() => onRefresh(lead.kind)}>
+              <RefreshCw size={14} /> {creator ? "换选题" : "换一批"}
             </button>
           </div>
-          {creator && <div className="role-formats">
-            <button type="button" disabled={busy} onClick={() => onDraft(lead.posterBrief, "poster")}><ImageIcon size={17}/>做配图</button>
-            <button type="button" disabled={busy} onClick={() => onDraft(lead.videoBrief, "video")}><Video size={18}/>做视频</button>
+          {staff && <button type="button" className="role-shot" disabled={busy} onClick={onScreenshot}>
+            <Camera size={19} />传聊天截图，帮我回<span>{!unlimitedConsults && "1 次咨询"}<ChevronRight size={16} /></span>
+          </button>}
+          {!creator && <div className="role-tabs">
+            {recommendations.map((item, index) => (
+              <button type="button" key={item.id} disabled={busy} aria-pressed={item === lead}
+                onClick={() => setSelected(index)}>{item.tab}</button>
+            ))}
           </div>}
-        </article>
-        {creator && <div className="role-topics">
-          <strong>其他选题</strong>
-          {rest.map(item => <button type="button" key={item.id} disabled={busy}
-            onClick={() => setSelected(recommendations.indexOf(item))}>{item.title}<ChevronRight size={16}/></button>)}
-        </div>}
-        {children}
+          <article className="role-lead" aria-live="polite">
+            <div className="role-kicker">{lead.tag}</div>
+            <h2>{lead.title}</h2>
+            {staff && <div className="role-reply">可以这样{lead.mode === "knowledge" ? "讲" : "回"}</div>}
+            <textarea className="role-copy-edit" aria-label={staff ? "编辑回复" : "编辑文案"} maxLength={1200}
+              rows={3} value={text} onChange={e => updateText(e.target.value)}/>
+            <div className="role-copy-controls">
+              <span>{changed ? "已编辑 · 咨询仍按原题" : "文字可改，免费复制"}</span>
+              {changed && <button type="button" onClick={() => updateText(lead.copyText)}>恢复原文</button>}
+              <button type="button" className="open-customer" aria-expanded={preview} onClick={() => setPreview(!preview)}>
+                <Eye size={15}/>{preview ? "收起预览" : creator ? "预览作品" : "顾客视角"}
+              </button>
+            </div>
+            <div className="role-actions">
+              <button type="button" className="da-rec-copy" disabled={busy || !text.trim()} onClick={copyLead}>
+                {copiedId === lead.id ? <Check size={16} /> : <Copy size={16} />}
+                {copiedId === lead.id ? "已复制" : copyLabel}
+              </button>
+              <button type="button" className="da-rec-open" disabled={busy} onClick={() => onOpen(lead)}>
+                {review ? "回看建议 · 免费" : <>{lead.detail}{cost && <small>{cost}</small>}</>}
+              </button>
+            </div>
+            {creator && <div className="role-formats">
+              <button type="button" disabled={busy || !text.trim()} onClick={() => onDraft(lead.posterBrief.replace(lead.copyText, () => text.trim()).slice(0, 1200), "poster")}><ImageIcon size={17}/>起草配图需求</button>
+              <button type="button" disabled={busy || !text.trim()} onClick={() => onDraft(lead.videoBrief.replace(lead.copyText, () => text.trim()).slice(0, 1200), "video")}><Video size={18}/>起草视频需求</button>
+            </div>}
+          </article>
+          {creator && <div className="role-topics">
+            <strong>其他选题</strong>
+            {rest.map(item => <button type="button" key={item.id} disabled={busy}
+              onClick={() => setSelected(recommendations.indexOf(item))}>{item.title}<ChevronRight size={16}/></button>)}
+          </div>}
+        </div>
+        <CustomerPreview key={lead.homeKey || lead.id} lead={lead} staff={staff} creator={creator}
+          shop={shop} text={text} open={preview} tip={tip}/>
       </section>
     );
   }
@@ -451,7 +514,11 @@ export function ConsultCard({
   const [campaignOpen, setCampaignOpen] = useState(false);
   const [showMaterials, setShowMaterials] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [pointsOpen, setPointsOpen] = useState(false);
+  const showGuide = !!card.fromRecommendation && mode === "knowledge";
+  const [pointsOpen, setPointsOpen] = useState(showGuide);
+  const [branch, setBranch] = useState(0);
+  const [group, setGroup] = useState(0);
+  const follow = card.nextReplies?.[branch];
   const [tools, setTools] = useState("");
   const toolPanel = useRef(null);
   const canRewrite = onTweak && !card.practice && !card.businessAction?.internal &&
@@ -462,7 +529,7 @@ export function ConsultCard({
     setTools(next);
     if (next) requestAnimationFrame(() => toolPanel.current?.scrollIntoView({ block: "nearest" }));
   }
-  const [pairingOpen, setPairingOpen] = useState(false);
+  const [pairingOpen, setPairingOpen] = useState(showGuide);
   const hasPoints = Array.isArray(card.keyPoints) && card.keyPoints.length > 0;
 
   if (card.design) return <DesignReview card={card} tip={tip} />;
@@ -502,8 +569,26 @@ export function ConsultCard({
     }
   };
 
+  const postCopy = mode === "knowledge" && card.socialPost && (
+    <div className="post-copy">
+      {showGuide && <strong>推荐原文</strong>}
+      <p className="da-say-text">{card.socialPost}</p>
+      <div className="da-inline-tools">
+        <button type="button" className="da-primary-btn da-compact-btn"
+          onClick={() => copyAndLog(card.socialPost)}>
+          <Copy size={14} /> 复制配文
+        </button>
+        {!showGuide && hasPoints && <button type="button" className="da-ghost-btn da-compact-btn"
+          aria-expanded={pointsOpen} onClick={() => setPointsOpen(!pointsOpen)}>
+          {pointsOpen ? "收起要点" : "查看要点"}
+        </button>}
+        {auditButton}
+      </div>
+    </div>
+  );
+
   return (
-    <article className={"da-card da-mode-" + mode}>
+    <article id={"consult-" + seq} className={"da-card da-mode-" + mode + (showGuide ? " show-guide" : "")}>
       {!card.practice && <header className="da-card-head">
         <div className="da-badges">
           <span className={"da-badge" + (isFictional ? " warn" : "")}>
@@ -526,7 +611,7 @@ export function ConsultCard({
             </span>
           )}
         </div>
-        <span className="da-free-tag">0 制作积分</span>
+        <span className="da-free-tag">{card.consultUnits != null && (card.consultUnits ? "本次 1 次咨询 · " : "不限次 · ")}0 制作积分</span>
       </header>}
       <h3 className="da-card-title">{card.headline || card.title}</h3>
 
@@ -631,6 +716,17 @@ export function ConsultCard({
             </div>}
           </div>
 
+          {follow && <section className="next-reply">
+            <strong>顾客接下来怎么说？</strong>
+            <div className="role-tabs">
+              {card.nextReplies.map((item, i) => <button key={item.label} type="button"
+                aria-pressed={branch === i} onClick={() => setBranch(i)}>{item.label}</button>)}
+            </div>
+            <p className="da-say-text">{follow.text}</p>
+            <button type="button" className="da-ghost-btn da-compact-btn" onClick={() => copyContent(follow.text, { seq, part: "follow" }, tip)}>
+              <Copy size={14}/> 复制下一句
+            </button>
+          </section>}
           {card.drillPack && (
             <div className="da-biz-box">
               <div className="da-biz-head">
@@ -837,23 +933,8 @@ export function ConsultCard({
 
       {mode === "knowledge" && (
         <div className="da-knowledge-body">
-          {card.socialPost && (
-            <div>
-              <p className="da-say-text">{card.socialPost}</p>
-              <div className="da-inline-tools">
-                <button type="button" className="da-primary-btn da-compact-btn"
-                  onClick={() => copyAndLog(card.socialPost)}>
-                  <Copy size={14} /> 复制配文
-                </button>
-                {hasPoints && <button type="button" className="da-ghost-btn da-compact-btn"
-                  aria-expanded={pointsOpen} onClick={() => setPointsOpen(!pointsOpen)}>
-                  {pointsOpen ? "收起要点" : "查看要点"}
-                </button>}
-                {auditButton}
-              </div>
-            </div>
-          )}
-
+          {!showGuide && postCopy}
+          {showGuide && hasPoints && pointsOpen && <strong>讲解要点</strong>}
           {hasPoints && (!card.socialPost || pointsOpen) && (
             <ul className="da-points">
               {card.keyPoints.map((pt, i) => <li key={i}>{pt}</li>)}
@@ -873,7 +954,7 @@ export function ConsultCard({
                 aria-expanded={pairingOpen}
                 onClick={() => setPairingOpen((v) => !v)}
               >
-                <span>{pairingOpen ? "收起配图建议" : "配图建议"}</span>
+                <span>{pairingOpen && !showGuide ? "收起配图建议" : "配图建议"}</span>
                 <ChevronDown
                   size={15}
                   style={{
@@ -891,6 +972,7 @@ export function ConsultCard({
               )}
             </div>
           )}
+          {showGuide && postCopy}
         </div>
       )}
 
@@ -1213,7 +1295,7 @@ export function ConsultCard({
             换个说法 <ChevronDown size={15} />
           </button>}
           {canConvert && <button type="button" aria-expanded={tools === "convert"} onClick={() => toggleTools("convert")}>
-            {mode === "knowledge" ? "做图或视频" : "更多用途"} <ChevronDown size={15} />
+            {mode === "knowledge" ? "做图、视频与文案" : "更多用途"} <ChevronDown size={15} />
           </button>}
         </div>
       )}
@@ -1238,8 +1320,12 @@ export function ConsultCard({
 
       {canConvert && tools === "convert" && (
         <div className="da-convert-bar" ref={toolPanel}>
+          {card.convertGroups && <div className="role-tabs" aria-label="选择用途">
+            {card.convertGroups.map((g, i) => <button type="button" key={g.label} aria-pressed={group === i}
+              onClick={() => setGroup(i)}>{g.label}</button>)}
+          </div>}
           <div className="da-convert-btns">
-            {card.convertActions.map((act) => (
+            {(card.convertGroups?.[group]?.actions || card.convertActions).map((act) => (
               <button
                 key={act.kind}
                 type="button"
@@ -1247,7 +1333,7 @@ export function ConsultCard({
                 disabled={busy}
                 onClick={() => onConvert(card, act.kind)}
               >
-                {act.label}
+                {act.label}{act.consultUnits && !unlimitedConsults ? " · 1 次咨询" : ""}
               </button>
             ))}
           </div>
