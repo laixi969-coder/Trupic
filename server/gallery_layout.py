@@ -8,6 +8,7 @@ from PIL import Image, ImageDraw, ImageOps, ImageStat
 
 from .campaign import poster_footer
 from .posters import SCENES, extend_edges, screen_ink
+from .poster_quality import best_p10_ink
 from .reference_style import readable_ink
 from .poster_faces import ORNAMENTS, paired_lead
 from .lettering import glyphs
@@ -294,18 +295,10 @@ def compose(size, plan, copy, asset, background, types, artist=None, *, repair=F
     preference = recipe["titleInk"]
 
     def ink(bounds):
-        sample = scene.crop(bounds).resize((16, 16), Image.Resampling.BOX)
+        patch = scene.crop(bounds)
         if surface:
-            from .reference_style import luminance
-            candidates = [preference, "#131410", "#fffdf7"]
-            def contrast(color):
-                from PIL import ImageColor
-                fg = luminance(ImageColor.getrgb(color))
-                values = sorted((max(bg, fg)+.05)/(min(bg, fg)+.05) for bg in backgrounds)
-                return values[len(values)//4]
-            backgrounds = [luminance(sample.getpixel((x, y))) for y in range(sample.height) for x in range(sample.width)]
-            return max(candidates, key=contrast)
-        return readable_ink(ImageStat.Stat(sample).median, [preference, "#20221e", "#fff8ec"])
+            return best_p10_ink(patch, [preference, "#131410", "#fffdf7"])
+        return best_p10_ink(patch, [preference, "#20221e", "#fff8ec", "#000000", "#FFFFFF"])
 
     def draw_text(value, zone, role):
         if not value:

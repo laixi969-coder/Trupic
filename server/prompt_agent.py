@@ -151,6 +151,11 @@ def full_poster_prompt(plan, copy):
     if blueprint and plan.get("visualSource") in ("photograph", "cutout"):
         arrangement = poster_reflow.photo_arrangement(plan)
         constraint = poster_reflow.photo_constraint(plan, copy)
+        optical = "" if arrangement else visual_vocabulary.optical_material_evidence(plan.get("original"), subject, sector)
+        structural = None if (arrangement or constraint) else (
+            art.get("structuralMethod")
+            or visual_vocabulary.structural_method(plan.get("original"), sector, archetype["id"], plan.get("photoFeatures"))
+        )
         brief.extend((
             poster_reflow.framing(plan),
             poster_reflow.recognition(plan),
@@ -158,6 +163,8 @@ def full_poster_prompt(plan, copy):
             arrangement or f"参考商业版式骨架（{blueprint['name']}）：{blueprint['structure']}",
             "以参考原图为准，保留商品的真实外形、材质、原色、包装与原有标识；按目标版式重新取景裁切并统一光影与色温，严禁把原图硬贴成廉价相册或 PPT 卡片。",
             "" if arrangement else visual_vocabulary.mood_evidence(plan.get("original"), sector, archetype["id"]),
+            optical,
+            structural["directive"] if structural else "",
             "商品保持原色，背景和字色按构图形成明暗反差。" if arrangement else palette,
             "商家要求：" + plan["original"],
             plan.get("revisionInstruction") or "",
@@ -209,6 +216,8 @@ def full_poster_prompt(plan, copy):
     if blueprint:
         brief.append(f"商业版式骨架（{blueprint['name']}）：{blueprint['structure']}")
         brief.append(visual_vocabulary.mood_evidence(plan.get("original"), sector, archetype["id"]))
+        if optical := visual_vocabulary.optical_material_evidence(plan.get("original"), subject, sector):
+            brief.append(optical)
         brief.append(palette)
     if plan.get("visualSource") in ("cutout", "photograph"):
         brief.append("以参考原图为准，逐处保留这款商品的轮廓、原色、部件与实物标识，光影沿原有表面延展。")

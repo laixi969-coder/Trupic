@@ -271,6 +271,62 @@ class PosterBlueprintTests(unittest.TestCase):
             proof = studio.quotes.loads(opt["token"], salt="trupic-copy-choice")["draft"]
             self.assertEqual(proof["writingSkill"]["name"], "hiccai-wenan")
 
+    def test_visual_vocabulary_negation_guard_optical_materials_and_anti_overfit(self):
+        from server import art_direction, prompt_agent
+
+        # Negation guard: "不要复古和胶片感" must not inject vintage grain into a fresh summer drink brief.
+        mood = visual_vocabulary.mood_evidence("清爽夏日冷萃茶饮，不要复古和胶片感", sector="tea")
+        self.assertIn("冷雾水珠", mood)
+        self.assertNotIn("酥皮颗粒", mood)
+        self.assertNotIn("纸纤维", mood)
+
+        # Source light lock suppresses studio optical lighting overrides.
+        self.assertEqual(
+            visual_vocabulary.optical_material_evidence("透明玻璃杯冷萃，保留原光", "冷萃", sector="tea"),
+            "",
+        )
+        optical = visual_vocabulary.optical_material_evidence("透明玻璃杯冷萃上新", "冷萃", sector="tea")
+        self.assertIn("明暗场轮廓剥离", optical)
+
+        # Structural method respects negation ("不要压字") and supports explicit cues.
+        method = visual_vocabulary.structural_method("不要压字，极简留白空间", sector="home")
+        self.assertEqual(method["id"], "light_pocket")
+        self.assertNotEqual(method["id"], "foreground_overlap")
+
+        # Blueprint copy density must not treat negated promo terms as rich promo density.
+        self.assertEqual(
+            poster_blueprint._copy_density({"original": "新品上新，不要促销感，不要特惠和满减"}),
+            "lean",
+        )
+
+        # Art direction exposes structuralMethod and extended studio lights while honoring negations.
+        plan = {
+            "original": "透明冷萃咖啡，窗影分区，不要复古",
+            "profile": {"product": "冷萃咖啡"},
+            "sector": "tea",
+            "skillPlan": {"skills": [{"id": "poster_design"}]},
+        }
+        self.assertEqual(art_direction.product_light(plan), "gobo")
+        blocked_plan = {**plan, "original": "透明冷萃咖啡，不要窗影，保留原光"}
+        self.assertEqual(art_direction.product_light(blocked_plan), "")
+        directed = art_direction.direct(plan, "product", "冷萃咖啡", "冷萃分层")
+        self.assertEqual(directed["structuralMethod"]["id"], "beam_split")
+
+        # Full poster prompt carries optical material cues & structural directive for direct model posters.
+        full_plan = {
+            "original": "金属拉丝耳机新品上新，高级极简质感",
+            "subject": "降噪耳机",
+            "sector": "commerce",
+            "posterOutput": "model",
+            "visualSource": "photograph",
+            "profile": {"name": "声场实验室", "product": "降噪耳机"},
+            "output": {"width": 1080, "height": 1440, "ratio": "portrait", "dpi": 300},
+            "posterArt": art_direction.direct({"original": "金属拉丝耳机新品上新", "profile": {"product": "降噪耳机"}, "sector": "commerce"}, "product", "降噪耳机", "倒角"),
+        }
+        prompt = prompt_agent.full_poster_prompt(full_plan, {"title": "世界静音", "body": "", "cta": ""})
+        self.assertIn("刀锋边光", prompt)
+        self.assertIn("边光", prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,7 @@
 """Product-specific art direction adapted from hiccai-poster, revision 46994ee."""
 
 import re
+from . import visual_vocabulary
 from .design import KEEP_SOURCE_LIGHT, requested_style, visual_requests
 
 REVISION = "46994ee264893a0d22608b78cda2333bcfbb6ce2"
@@ -11,6 +12,8 @@ PRODUCT_LIGHTS = {
     "gloss": "亮面材质用一道连续的长条反光交代曲面，避开包装字。",
     "raking": "用斜侧光带出表面细纹的起伏，细节从同款原片取景。",
     "soft": "哑光表面用宽柔光和低反差背景，保留商品本色。",
+    "backlit": "透明容器用明暗场轮廓剥离（浅底勾暗边、暗底勾亮边），透出液体与玻璃层次，标签清晰。",
+    "gobo": "用单一方向的窗格或斜束投影划分亮面与暗面，主商品落在亮面、标题落在连续暗面或干净亮墙。",
 }
 
 
@@ -21,13 +24,15 @@ def product_light(plan):
     original = plan.get("original", "")
     if (plan.get("layoutOverride") or plan.get("references") or "moment" in plan
             or KEEP_SOURCE_LIGHT.search(original)
-            or re.search(r"(?:不要|避免|不用|禁止).{0,5}(?:逆光|侧光|暗底|暗调)", original)):
+            or re.search(r"(?:不要|避免|不用|禁止|别)(?:用|做|加)?(?:逆光|侧光|暗底|暗调|重打光|窗影|投影)", original)):
         return ""
     brief = visual_requests(original + "。" + plan.get("facts", ""))
     for pattern, light in ((r"亮面|镜面|釉面|抛光|长条反光", "gloss"),
-                           (r"细纹|拉丝|编织纹|斜侧光", "raking"),
+                           (r"细纹|拉丝|编织纹|斜侧光|掠射光", "raking"),
                            (r"哑光|雾面|磨砂", "soft"),
-                           (r"逆光剪影|侧逆光", "rim")):
+                           (r"逆光剪影|侧逆光", "rim"),
+                           (r"窗影|百叶窗光|光束投影|斜束光", "gobo"),
+                           (r"明场黑边|暗场亮边|背光透亮|透光轮廓", "backlit")):
         if re.search(pattern, brief):
             return light
     if light := plan.get("skillPlan", {}).get("study", {}).get("light"):
@@ -196,12 +201,26 @@ def direct(plan, style, product, focus):
     light = product_light(plan) if style in ("photo-grid", "product", "quiet-light", "editorial") else ""
     if light:
         concept += PRODUCT_LIGHTS[light] + "保留完整原片时，只在商品之外延续光色。"
+    sector = plan.get("sector") or (plan.get("design") or {}).get("sector") or "general"
+    structural = visual_vocabulary.structural_method(
+        plan.get("original", ""),
+        sector=sector,
+        archetype_id="promotion" if style == "swiss" else "brand_kv",
+        photo_features=plan.get("photoFeatures"),
+    )
     return {
         "skill": "hiccai-poster",
         "methods": methods,
         "composition": composition,
         "lighting": lighting,
         "productLight": light,
+        "structuralMethod": {
+            "id": structural["id"],
+            "code": structural["code"],
+            "name": structural["name"],
+            "directive": structural["directive"],
+            "check": structural["check"],
+        },
         "modelMark": mark,
         "print": print_palette,
         "story": story,

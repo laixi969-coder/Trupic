@@ -6,6 +6,7 @@ from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFilter, ImageOps,
 import numpy as np
 
 from .posters import SCENES, backdrop, extend_edges, luminance
+from .poster_quality import best_p10_ink
 from .design import DIRECTIONS, visual_sector
 from .poster_composition import LAYOUTS, boxes as reference_boxes, picture_layout
 from .shot_detail import textured_patch
@@ -469,18 +470,16 @@ def campaign_frame(
             if role == "logo":
                 place_logo(area)
                 continue
-            tone = scene.crop(area).resize((1, 1), Image.Resampling.BOX).getpixel((0, 0))
-            ink = "#181417" if luminance(tone) > 0.22 else "#fffaf1"
+            patch = scene.crop(area)
             if style:
                 accents = [kit.get("color"), style["accent"]] if role == "numeric" or value == copy.get("cta") else []
                 if role == "display":
                     accents.insert(0, kit.get("color"))
-                ink = reference_style.readable_ink(tone, [*accents, *(s["hex"] for s in style["palette"])])
+                ink = best_p10_ink(patch, [*accents, *(s["hex"] for s in style["palette"]), "#181417", "#fffaf1"])
             elif kit.get("color") and role in ("display", "numeric"):
-                brand_luma = luminance(ImageColor.getrgb(kit["color"]))
-                light = luminance(tone)
-                if (max(light, brand_luma) + 0.05) / (min(light, brand_luma) + 0.05) >= 4.5:
-                    ink = kit["color"]
+                ink = best_p10_ink(patch, [kit["color"], "#181417", "#fffaf1"])
+            else:
+                ink = best_p10_ink(patch, ["#181417", "#fffaf1"])
             ts.draw(draw, value, area, points, role, ink)
         return scene, layer, box
     if wide:
@@ -547,12 +546,12 @@ def campaign_frame(
             elif not narrated:
                 if plan.get("videoBackground"):
                     return "#fff8ee"
-                region = scene.crop(bounds).resize((1, 1), Image.Resampling.BOX)
                 if palette := art.get("print"):
                     return palette["ink"]
+                patch = scene.crop(bounds)
                 if (preferred := (plan.get("posterRecipe") or {}).get("titleInk")) and rect == headline:
-                    return reference_style.readable_ink(region.getpixel((0, 0)), [preferred])
-                return "#191519" if luminance(region.getpixel((0, 0))) > 0.27 else "#fff8ee"
+                    return best_p10_ink(patch, [preferred, "#191519", "#fff8ee"])
+                return best_p10_ink(patch, ["#191519", "#fff8ee"])
             # Keep the letters legible over moving or mixed light.
             padding = max(2, round(min_edge * 0.006))
             left, top, right, bottom = bounds

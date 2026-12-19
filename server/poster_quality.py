@@ -13,6 +13,153 @@ from .shot_detail import normalized_box
 MAX_BACKGROUND_DELTA = 12
 MIN_PRICE_RATIO = 1.2
 MIN_RETAINED_HEIGHT = .85
+MIN_TEXT_CONTRAST = 2.5
+MIN_LOCAL_CONTRAST = 2.2
+SAFE_CONTRAST_BASELINE = 3.0
+
+_LINEAR_LUT = np.array(
+    [i / 255 / 12.92 if i / 255 <= 0.04045 else ((i / 255 + 0.055) / 1.055) ** 2.4 for i in range(256)],
+    dtype=np.float64,
+)
+
+
+def luminance(rgb):
+    return float(
+        0.2126 * _LINEAR_LUT[int(rgb[0])]
+        + 0.7152 * _LINEAR_LUT[int(rgb[1])]
+        + 0.0722 * _LINEAR_LUT[int(rgb[2])]
+    )
+
+
+def _luminance_array(rgb_arr):
+    return (
+        0.2126 * _LINEAR_LUT[rgb_arr[..., 0]]
+        + 0.7152 * _LINEAR_LUT[rgb_arr[..., 1]]
+        + 0.0722 * _LINEAR_LUT[rgb_arr[..., 2]]
+    )
+
+
+def contrast_ratio(a, b):
+    hi, lo = (a, b) if a >= b else (b, a)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def p10_contrast(patch, color):
+    """Low-10th-percentile WCAG contrast of `color` over sampled pixels in `patch`."""
+    rgb_img = patch.convert("RGB")
+    w, h = rgb_img.size
+    if w < 1 or h < 1:
+        return 0.0
+    if max(w, h) > 40:
+        scale = 40 / max(w, h)
+        rgb_img = rgb_img.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.Resampling.NEAREST)
+    arr = np.asarray(rgb_img, dtype=np.uint8)
+    lums = _luminance_array(arr).ravel()
+    fg = luminance(ImageColor.getrgb(color) if isinstance(color, str) else color)
+    hi = np.maximum(lums, fg)
+    lo = np.minimum(lums, fg)
+    ratios = (hi + 0.05) / (lo + 0.05)
+    return float(np.percentile(ratios, 10))
+
+
+def best_p10_ink(patch, candidates, threshold=4.5):
+    """Pick the first candidate with P10 contrast >= threshold, else the highest P10 contrast."""
+    clean = list(dict.fromkeys(c for c in candidates if c))
+    if not clean:
+        return "#000000"
+    if patch.width < 1 or patch.height < 1:
+        return clean[0]
+    scored = [(p10_contrast(patch, color), color) for color in clean]
+    for score, color in scored:
+        if score >= threshold:
+            return color
+    return max(scored, key=lambda item: item[0])[1]
+
+
+def _channel_span(crop):
+    return float((np.percentile(crop, 98, axis=(0, 1)) - np.percentile(crop, 2, axis=(0, 1))).max())
+
+
+def inspect_text_contrast(path, copy, report):
+    """Check key OCR text regions for isoluminant failure or local highlight washout."""
+    regions = report.get("regions") or []
+    if not regions or not copy:
+        return None, []
+
+    def norm(value):
+        return re.sub(r"\s+", "", value or "")
+
+    targets = []
+    if title := norm(copy.get("title")):
+        targets.append(("主标题", {title}))
+    if offer := norm(copy.get("offer")):
+        offer_set = {offer}
+        amounts = re.findall(r"\d+(?:\.\d+)?", offer)
+        if len(amounts) == 1:
+            amt = amounts[0]
+            offer_set.update({amt, amt + "元", "¥" + amt, "￥" + amt})
+        targets.append(("价格", offer_set))
+    if terms := norm(copy.get("terms")):
+        targets.append(("适用条件", {terms}))
+    if not targets:
+        return None, []
+
+    matched = []
+    for label, wanted in targets:
+        hit = max(
+            (r for r in regions if norm(r.get("text")) in wanted and normalized_box(r.get("box"))),
+            key=lambda r: (r["box"][2] - r["box"][0]) * (r["box"][3] - r["box"][1]),
+            default=None,
+        )
+        if hit:
+            matched.append((label, hit["box"]))
+    if not matched:
+        return None, []
+
+    with Image.open(path) as im:
+        arr = np.asarray(im.convert("RGB"), dtype=np.uint8)
+    h, w = arr.shape[:2]
+    issues = []
+    worst = None
+    for label, box in matched:
+        x0 = max(0, min(w, round(box[0] * w)))
+        y0 = max(0, min(h, round(box[1] * h)))
+        x1 = max(0, min(w, round(box[2] * w)))
+        y1 = max(0, min(h, round(box[3] * h)))
+        cw, ch = x1 - x0, y1 - y0
+        if cw < 12 or ch < 12:
+            continue
+        crop = arr[y0:y1, x0:x1]
+        if _channel_span(crop) < 12.0:
+            # Uniform flat patch (e.g. mocked blank canvas or empty OCR box): no visible strokes to score.
+            continue
+        lum = _luminance_array(crop)
+        full_ratio = contrast_ratio(float(np.percentile(lum, 3)), float(np.percentile(lum, 97)))
+        region_ratio = full_ratio
+        if full_ratio < MIN_TEXT_CONTRAST:
+            issues.append(
+                f"{label}在灰度下明暗对比不足（约 {full_ratio:.1f}:1，存在等明度或灰糊风险），"
+                "拉大字色与底面明暗差或增加干净承字底，保留原文与位置关系。"
+            )
+        elif cw >= ch * 2.5:
+            seg_w = max(12, min(cw // 3, int(ch * 1.5)))
+            end_ratios = []
+            for seg in (crop[:, :seg_w], crop[:, cw - seg_w:]):
+                if _channel_span(seg) >= 12.0:
+                    seg_lum = _luminance_array(seg)
+                    end_ratios.append(contrast_ratio(float(np.percentile(seg_lum, 3)), float(np.percentile(seg_lum, 97))))
+            if end_ratios:
+                local_min = min(end_ratios)
+                region_ratio = min(region_ratio, local_min)
+                if local_min < MIN_LOCAL_CONTRAST:
+                    issues.append(
+                        f"{label}局部笔画落入背景亮暗杂纹导致对比不足（约 {local_min:.1f}:1），"
+                        "移至连续干净字区或调整局部字底明暗，保留原文不变。"
+                    )
+        if worst is None or region_ratio < worst[0]:
+            worst = (region_ratio, label)
+    summary = {"minRatio": round(worst[0], 2), "label": worst[1]} if worst else None
+    return summary, issues
 
 
 def background_sample(path, color):
@@ -43,6 +190,10 @@ def inspect_layout(path, plan, copy, report):
             result["background"] = bg
             if bg["deltaE"] > MAX_BACKGROUND_DELTA:
                 result["issues"].append(f"背景取样 {bg['sample']} 偏离指定 {color}，只校准背景，保留主体原色与光影。")
+    contrast_summary, contrast_issues = inspect_text_contrast(path, copy, report)
+    if contrast_summary:
+        result["contrast"] = contrast_summary
+    result["issues"].extend(contrast_issues)
     if not price_first(plan, copy):
         return result
 
@@ -58,7 +209,7 @@ def inspect_layout(path, plan, copy, report):
     amounts = re.findall(r"\d+(?:\.\d+)?", copy["offer"])
     if len(amounts) != 1:
         return result
-    price = line(amounts[0], amounts[0] + "元", copy["offer"])
+    price = line(amounts[0], amounts[0] + "元", "¥" + amounts[0], "￥" + amounts[0], copy["offer"])
     title = line(copy.get("title"))
     terms = line(copy.get("terms"))
     if price and title and height(title) > 0:
@@ -105,7 +256,7 @@ def choose(attempts):
 
     if len(attempts) == 1:
         return 0, "仅首稿"
-    first, second = attempts
+    first, second = attempts[0], attempts[-1]
     a, b = first["layout"], second["layout"]
     if a.get("priceToTitle", 0) >= MIN_PRICE_RATIO and (
         b.get("priceHeight", 0) < a["priceHeight"] * MIN_RETAINED_HEIGHT
@@ -115,11 +266,14 @@ def choose(attempts):
     if (a.get("background", {}).get("deltaE", float("inf")) <= MAX_BACKGROUND_DELTA
             < b.get("background", {}).get("deltaE", float("inf"))):
         return 0, "返修未保住首稿的品牌底色"
+    if (a.get("contrast", {}).get("minRatio", 0) >= SAFE_CONTRAST_BASELINE
+            and b.get("contrast", {}).get("minRatio", SAFE_CONTRAST_BASELINE) < MIN_TEXT_CONTRAST):
+        return 0, "返修降低了首稿的文字明暗对比度"
     old, new = defects(first), defects(second)
     if any(v > u for u, v in zip(old, new)):
         return 0, "返修出现新的复核问题"
     if new < old:
-        return 1, "返修解决了原有问题，其他检查没有退步"
+        return len(attempts) - 1, "返修解决了原有问题，其他检查没有退步"
     return 0, "没有确认改善，保留首稿"
 
 

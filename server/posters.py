@@ -8,6 +8,7 @@ from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageOps, ImageStat
 from .design import DIRECTIONS, choose_style, visual_sector
 from .media import PALETTES, picture
 from .campaign import poster_footer
+from .poster_quality import best_p10_ink
 from .typography import Typesetter
 from .lettering import apply_lettering
 
@@ -255,23 +256,15 @@ def poster(
         return tuple(round(v * (w if i % 2 == 0 else h)) for i, v in enumerate(box))
 
     def foreground(box, accent=False, title_ink=None):
-        sample = img.crop(box).resize((20, 16))
-        local = luminance(ImageStat.Stat(sample).median)
+        patch = img.crop(box)
         if title_ink:
-            from .reference_style import readable_ink
-            return readable_ink(ImageStat.Stat(sample).median, [title_ink, art["ink"], art["paper"]])
+            return best_p10_ink(patch, [title_ink, art["ink"], art["paper"], "#000000", "#FFFFFF"])
         candidates = (
             [art["accent"], art["paper"], art["ink"]]
             if accent
             else [art["paper"], art["ink"]]
         )
-        scores = []
-        for color in candidates:
-            ink = luminance(ImageColor.getrgb(color))
-            scores.append((max(local, ink) + 0.05) / (min(local, ink) + 0.05))
-        return (
-            candidates[0] if scores[0] >= 4.5 else candidates[scores.index(max(scores))]
-        )
+        return best_p10_ink(patch, candidates)
 
     def text(
         value, box, fs, role="body", align="left", vertical="middle", accent=False

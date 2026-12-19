@@ -329,7 +329,7 @@ def _copy_density(plan, copy=None):
         return "medium"
     if has_body or has_cta:
         return "medium"
-    brief = plan.get("original") or ""
+    brief = visual_requests(plan.get("original") or "")
     if re.search(r"满\s*\d+|\d+\s*折|\d+(?:\.\d+)?元|特惠|立减|促销|半价|买一送一", brief):
         return "rich"
     if re.search(r"卖点|参数|成分|规格|地址|时间|开业|活动", brief):

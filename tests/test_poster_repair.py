@@ -126,3 +126,71 @@ class PosterRepairTests(unittest.TestCase):
         box = [.65, .1, 1., .7]
         self.assertTrue(poster_quality.local_box(box, "清理右侧污渍"))
         self.assertFalse(poster_quality.local_box(box, "右侧耳罩被裁切，整体缩小耳机或向左平移构图"))
+
+    def test_p10_contrast_catches_isoluminant_and_highlight_washout_without_false_positives(self):
+        # 1. Isoluminant red text on medium blue backdrop (high RGB diff, ~1.1:1 grayscale luminance).
+        iso_path = self.folder / "isoluminant.png"
+        iso = Image.new("RGB", (600, 800), "#1E88E5")
+        draw = ImageDraw.Draw(iso)
+        draw.rectangle((70, 120, 490, 210), fill="#1E88E5")
+        for x in range(80, 460, 42):
+            draw.rectangle((x, 132, x + 22, 198), fill="#E53935")
+        iso.save(iso_path)
+        report = dict(status="matched", regions=[{"text": "夏日冰萃", "box": [70 / 600, 120 / 800, 490 / 600, 210 / 800]}])
+        layout = poster_quality.inspect_layout(iso_path, dict(original="新品上新"), dict(title="夏日冰萃"), report)
+        self.assertTrue(layout["issues"], layout)
+        self.assertIn("等明度", layout["issues"][0])
+        self.assertLess(layout["contrast"]["minRatio"], poster_quality.MIN_TEXT_CONTRAST)
+
+        # 2. Local highlight washout: white strokes clear on left dark side, washed out on right white glare.
+        glare_path = self.folder / "glare.png"
+        glare = Image.new("RGB", (600, 800), "#14181F")
+        gdraw = ImageDraw.Draw(glare)
+        gdraw.rectangle((320, 100, 560, 230), fill="#F2F2F2")
+        for x in range(80, 480, 40):
+            gdraw.rectangle((x, 130, x + 18, 196), fill="#FFFFFF")
+        glare.save(glare_path)
+        layout_glare = poster_quality.inspect_layout(glare_path, dict(original="新品上新"), dict(title="夏日冰萃"), report)
+        self.assertTrue(layout_glare["issues"], layout_glare)
+        self.assertIn("杂纹", layout_glare["issues"][0])
+
+        # 3. Clean dark strokes inside a white card on dark canvas must produce zero false positives.
+        card_path = self.folder / "card.png"
+        card = Image.new("RGB", (600, 800), "#14181F")
+        cdraw = ImageDraw.Draw(card)
+        cdraw.rectangle((66, 116, 494, 214), fill="#FAF8F5")
+        for x in range(80, 460, 42):
+            cdraw.rectangle((x, 132, x + 22, 198), fill="#181818")
+        card.save(card_path)
+        layout_card = poster_quality.inspect_layout(card_path, dict(original="新品上新"), dict(title="夏日冰萃"), report)
+        self.assertEqual(layout_card["issues"], [])
+        self.assertGreaterEqual(layout_card["contrast"]["minRatio"], 8.0)
+
+        # 4. choose() blocks a repair that degrades clean draft text contrast.
+        draft = dict(status="matched", appearance={"status": "repair"}, layout={"issues": [], "contrast": {"minRatio": 9.5, "label": "主标题"}})
+        repaired = dict(status="matched", appearance={"status": "pass"}, layout={"issues": [], "contrast": {"minRatio": 1.6, "label": "主标题"}})
+        chosen, why = poster_quality.choose([draft, repaired])
+        self.assertEqual(chosen, 0)
+        self.assertIn("对比度", why)
+
+    def test_best_p10_ink_handles_mixed_highlight_patches_and_yen_price_prefix(self):
+        # Patch with 60% dark background and 40% bright highlight: white ink has low P10 contrast over the glare.
+        mixed = Image.new("RGB", (40, 20), "#181818")
+        ImageDraw.Draw(mixed).rectangle((24, 0, 40, 20), fill="#F5F5F5")
+        self.assertLess(poster_quality.p10_contrast(mixed, "#FFFFFF"), 1.5)
+        # Uniform dark patch still picks light ink cleanly; empty candidates fall back safely.
+        dark = Image.new("RGB", (20, 20), "#1A1A1A")
+        self.assertEqual(poster_quality.best_p10_ink(dark, ["#222222", "#FFF8EE"]), "#FFF8EE")
+        self.assertEqual(poster_quality.best_p10_ink(dark, []), "#000000")
+
+        # Price with currency prefix ¥ is recognized for price-to-title ratio check.
+        path = self.folder / "yen.png"
+        Image.new("RGB", (600, 800), "#FAF7F2").save(path)
+        report = dict(status="matched", regions=[
+            {"text": "¥18", "box": [0.1, 0.1, 0.35, 0.2], "lineHeight": 0.1},
+            {"text": "一口新绿", "box": [0.1, 0.3, 0.5, 0.42], "lineHeight": 0.12},
+        ])
+        layout = poster_quality.inspect_layout(path, dict(original="价格优先"), dict(title="一口新绿", offer="特价18元"), report)
+        self.assertIn("priceToTitle", layout)
+        self.assertTrue(layout["issues"])
+
