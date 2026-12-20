@@ -39,7 +39,7 @@ from . import (
     wallet,
 )
 from .industries import INDUSTRY_PRESETS, find_industry
-from .store import db, dump, ident, model_origin, now
+from .store import db, dump, ident, model_origin, model_tenant, now
 
 BUSINESS_ROLES = [
     {
@@ -1356,6 +1356,7 @@ def schedule_industry_assets(tenant, profile):
 
     def run():
         token = model_origin.set("production")
+        customer = model_tenant.set(tenant)
         try:
             with db() as c:
                 row = c.execute("SELECT profile FROM merchant WHERE id=?", (tenant,)).fetchone()
@@ -1364,6 +1365,7 @@ def schedule_industry_assets(tenant, profile):
         except Exception:
             logging.exception("Could not prepare industry recommendations")
         finally:
+            model_tenant.reset(customer)
             model_origin.reset(token)
             with _industry_lock:
                 _industry_pending.discard(key)
@@ -2686,6 +2688,12 @@ def inspect_business_photo(c, tenant, profile, kind, path, note):
     return card
 
 
+def private_note(text):
+    from .context_memory import redact_sensitive
+    text, _ = redact_sensitive(text)
+    return re.sub(r"(?<![0-9])(?:\+?86[ -]?)?1[3-9]\d[ -]?\d{4}[ -]?\d{4}(?![0-9])|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", "[已隐藏]", text)
+
+
 def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None):
     """Killer sales feature: read a WeChat chat or price-comparison screenshot and return
     3 copy-ready replies (gentle / professional / relaxed) + follow-up, strictly within L1/L2/L3 guardrails."""
@@ -2733,7 +2741,7 @@ def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None):
             )
             user_text = f"商家行业：{industry or '普通零售'}；主打：{subject}；角色：{role}。"
             if note:
-                user_text += f" 商家补充说明：{note}"
+                user_text += f" 商家补充说明：{private_note(note)}"
             if tone_pref.get("hint"):
                 user_text += f" 表达习惯：{tone_pref['hint']}。"
             messages = [

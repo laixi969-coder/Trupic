@@ -3,7 +3,7 @@
 import json
 
 from flask import abort, jsonify, request, session
-from . import wallet
+from . import security, wallet
 from .store import audit, db, dump, now
 
 ROLES = {"operations": "运营", "support": "客服", "finance": "财务"}
@@ -18,15 +18,24 @@ def role(c):
     if not session.get("tenant"):
         return None
     r = c.execute(
-        "SELECT role FROM staff_role WHERE tenant=?", (session["tenant"],)
+        "SELECT s.role, m.session_version FROM staff_role s JOIN merchant m ON m.id=s.tenant WHERE s.tenant=?",
+        (session["tenant"],),
     ).fetchone()
-    return r[0] if r else None
+    if not r:
+        return None
+    sv = session.get("sv")
+    current_sv = r["session_version"]
+    if sv is not None and sv != current_sv:
+        return None
+    if sv is None and current_sv > 1:
+        return None
+    return r["role"]
 
 
 def permitted(group, path, method):
     if group not in ROLES:
         return False
-    if path == "/api/admin":
+    if path == "/api/admin" or path.startswith("/api/admin/mfa/"):
         return True
     if (
         method == "GET"
@@ -34,11 +43,19 @@ def permitted(group, path, method):
         and group in ("finance", "support")
     ):
         return True
+    if (
+        method == "POST"
+        and path.startswith("/api/admin/merchants/")
+        and path.endswith(("/revoke-sessions", "/reset-link"))
+        and group == "support"
+    ):
+        return True
     if group == "finance":
         return (
             path
             in (
                 "/api/admin/pricing",
+                "/api/admin/payment-checks",
                 "/api/admin/task-costs",
                 "/api/admin/offers",
                 "/api/admin/coupons",
@@ -137,18 +154,73 @@ def register(app, services):
     @app.get("/api/admin/merchants")
     def merchants():
         group = services["require_admin"]()
+        q = services["string"](request.args.get("q"), 64).lower()
+        try:
+            limit = max(1, min(int(request.args.get("limit", 200)), 500))
+            offset = max(0, int(request.args.get("offset", 0)))
+        except ValueError:
+            limit, offset = 200, 0
         with db() as c:
+            params = [group == "superuser"]
+            where = "WHERE m.login IS NOT NULL"
+            if q:
+                where += " AND m.login LIKE ?"
+                params.append(f"%{q}%")
+            params.extend([limit, offset])
             return jsonify(
                 [
                     dict(r)
-                    for r in c.execute("""SELECT m.login,m.created,m.profile,
-                (? AND EXISTS(SELECT 1 FROM admin_creator a WHERE a.tenant=m.id)) AS unlimitedCredits,
-                m.credits-COALESCE((SELECT SUM(h.amount) FROM credit_hold h JOIN job j ON j.id=h.job WHERE j.tenant=m.id),0) credits,
-                (SELECT COUNT(*) FROM job j WHERE j.tenant=m.id) tasks,
-                (SELECT COUNT(*) FROM purchase p WHERE p.tenant=m.id AND state='paid') orders,s.role FROM merchant m
-                LEFT JOIN staff_role s ON s.tenant=m.id WHERE m.login IS NOT NULL ORDER BY m.created DESC""", (group == "superuser",))
+                    for r in c.execute(
+                        f"""SELECT m.login,m.created,m.profile,
+                    (? AND EXISTS(SELECT 1 FROM admin_creator a WHERE a.tenant=m.id)) AS unlimitedCredits,
+                    m.credits-COALESCE(h.held,0) AS credits,
+                    COALESCE(jc.tasks,0) AS tasks,
+                    COALESCE(pc.orders,0) AS orders,
+                    s.role
+                    FROM merchant m
+                    LEFT JOIN staff_role s ON s.tenant=m.id
+                    LEFT JOIN (
+                        SELECT j.tenant, SUM(ch.amount) AS held
+                        FROM credit_hold ch JOIN job j ON j.id=ch.job
+                        GROUP BY j.tenant
+                    ) h ON h.tenant=m.id
+                    LEFT JOIN (
+                        SELECT tenant, COUNT(*) AS tasks FROM job GROUP BY tenant
+                    ) jc ON jc.tenant=m.id
+                    LEFT JOIN (
+                        SELECT tenant, COUNT(*) AS orders FROM purchase WHERE state='paid' GROUP BY tenant
+                    ) pc ON pc.tenant=m.id
+                    {where}
+                    ORDER BY m.created DESC,m.rowid DESC LIMIT ? OFFSET ?""",
+                        tuple(params),
+                    )
                 ]
             )
+
+    @app.post("/api/admin/merchants/<login>/revoke-sessions")
+    def revoke_merchant_sessions(login):
+        services["require_admin"]()
+        actor = services["reqtenant"]()
+        with db(True) as c:
+            m = c.execute("SELECT id, session_version FROM merchant WHERE login=?", (login.strip().lower(),)).fetchone()
+            if not m:
+                abort(404, description="找不到这个商家账号。")
+            new_sv = int(m["session_version"] or 1) + 1
+            c.execute("UPDATE merchant SET session_version=? WHERE id=?", (new_sv, m["id"]))
+            audit(c, actor, "强制商家退出全部设备", m["id"])
+        return jsonify(ok=True, sessionVersion=new_sv)
+
+    @app.post("/api/admin/merchants/<login>/reset-link")
+    def issue_merchant_reset(login):
+        services["require_admin"]()
+        actor = services["reqtenant"]()
+        with db(True) as c:
+            m = c.execute("SELECT id FROM merchant WHERE login=?", (login.strip().lower(),)).fetchone()
+            if not m:
+                abort(404, description="找不到这个商家账号。")
+            token, expires = security.issue_reset_token(c, m["id"], actor, ttl_minutes=30)
+            audit(c, actor, "签发密码重置码", m["id"])
+        return jsonify(ok=True, token=token, expires=expires, ttlMinutes=30)
 
     @app.get("/api/admin/merchants/<login>")
     def merchant_detail(login):

@@ -740,6 +740,10 @@ test(
     assert.equal(history.data.trash.count, 1);
     await history.undo();
     assert.equal(history.data.works.length, kept);
+    confirmChange = false;
+    await history.removeAll();
+    assert.equal(history.data.works.length, kept);
+    confirmChange = true;
     await history.removeAll();
     assert.equal(history.data.works.length, 0);
     assert.equal(history.data.trash.count, kept);

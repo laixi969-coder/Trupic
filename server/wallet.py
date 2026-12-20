@@ -18,6 +18,7 @@ def initialize(c):
     CREATE INDEX IF NOT EXISTS admin_production_tenant ON admin_production_hold(tenant);
     CREATE TABLE IF NOT EXISTS credit_hold(job TEXT NOT NULL,lot INTEGER NOT NULL,amount INTEGER NOT NULL,
         PRIMARY KEY(job,lot));
+    CREATE INDEX IF NOT EXISTS credit_hold_job ON credit_hold(job);
     CREATE TABLE IF NOT EXISTS credit_event(id INTEGER PRIMARY KEY,tenant TEXT NOT NULL,job TEXT NOT NULL,
         lot INTEGER NOT NULL,action TEXT NOT NULL,amount INTEGER NOT NULL,created TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS credit_event_job ON credit_event(tenant,job);

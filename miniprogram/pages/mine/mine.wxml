@@ -49,6 +49,16 @@
           </view>
           <button class="link" bindtap="logout" disabled="{{saving}}">退出账号</button>
         </view>
+        <view class="between account-modes" style="margin-top: 12rpx;">
+          <button class="link" bindtap="togglePasswordForm" disabled="{{saving}}">{{showPasswordForm?'收起改密':'修改密码'}}</button>
+          <button class="link" bindtap="revokeSessions" disabled="{{saving}}">退出全部设备</button>
+        </view>
+        <block wx:if="{{showPasswordForm}}">
+          <input class="field account-field" placeholder="当前密码" password value="{{currentPassword}}" maxlength="160" data-key="currentPassword" bindinput="field"/>
+          <input class="field account-field" placeholder="新密码（8–160 位）" password value="{{newPassword}}" maxlength="160" data-key="newPassword" bindinput="field"/>
+          <input class="field account-field" placeholder="确认新密码" password value="{{confirmPassword}}" maxlength="160" data-key="confirmPassword" bindinput="field"/>
+          <button class="primary spaced" loading="{{saving}}" disabled="{{saving}}" bindtap="changePassword">保存新密码</button>
+        </block>
       </block>
       <block wx:else>
         <view class="section-kicker">账号同步</view>
@@ -56,10 +66,19 @@
         <view class="between account-modes">
           <button class="link" data-mode="register" bindtap="mode">绑定当前工作室</button>
           <button class="link" data-mode="login" bindtap="mode">登录已有账号</button>
+          <button class="link" data-mode="reset" bindtap="mode">重置码改密</button>
         </view>
-        <input class="field account-field" placeholder="账号" value="{{login}}" maxlength="64" data-key="login" bindinput="field"/>
-        <input class="field account-field" placeholder="密码（至少 8 位）" password value="{{password}}" maxlength="160" data-key="password" bindinput="field"/>
-        <button class="primary spaced" loading="{{saving}}" disabled="{{saving}}" bindtap="bind">{{mode==='register'?'绑定账号':'登录工作室'}}</button>
+        <block wx:if="{{mode==='reset'}}">
+          <input class="field account-field" placeholder="一次性重置码" value="{{resetToken}}" maxlength="200" data-key="resetToken" bindinput="field"/>
+          <input class="field account-field" placeholder="新密码（8–160 位）" password value="{{newPassword}}" maxlength="160" data-key="newPassword" bindinput="field"/>
+          <input class="field account-field" placeholder="确认新密码" password value="{{confirmPassword}}" maxlength="160" data-key="confirmPassword" bindinput="field"/>
+          <button class="primary spaced" loading="{{saving}}" disabled="{{saving}}" bindtap="bind">重设密码</button>
+        </block>
+        <block wx:else>
+          <input class="field account-field" placeholder="账号" value="{{login}}" maxlength="64" data-key="login" bindinput="field"/>
+          <input class="field account-field" placeholder="密码（至少 8 位）" password value="{{password}}" maxlength="160" data-key="password" bindinput="field"/>
+          <button class="primary spaced" loading="{{saving}}" disabled="{{saving}}" bindtap="bind">{{mode==='register'?'绑定账号':'登录工作室'}}</button>
+        </block>
       </block>
     </view>
 
@@ -82,20 +101,20 @@
       </navigator>
     </view>
 
+    <view wx:if="{{trash}}" class="note between"><text>已删除 {{trash.count}} 项作品</text><button class="link" bindtap="undo">撤销</button></view>
     <block wx:if="{{works.length || jobs.length}}">
       <view class="between section works-head">
-        <view class="section-kicker">全部作品</view>
+        <view class="section-kicker">全部作品（{{works.length}}）</view>
         <view class="between works-actions">
           <button wx:if="{{!managing}}" class="link" bindtap="manage">管理</button>
           <block wx:else>
             <button class="link" bindtap="selectAll">{{selected.length===works.length?'取消全选':'全选'}}</button>
-            <button class="link" bindtap="removeSelected" disabled="{{!selected.length}}">删除所选</button>
-            <button class="link" bindtap="removeAll">全部删除</button>
+            <button class="link" bindtap="removeSelected" disabled="{{!selected.length}}">删除所选（{{selected.length}}）</button>
+            <button class="link" bindtap="removeAll">全部删除（{{works.length}}）</button>
             <button class="link" bindtap="manage">完成</button>
           </block>
         </view>
       </view>
-      <view wx:if="{{trash}}" class="note between"><text>已删除 {{trash.count}} 项作品</text><button class="link" bindtap="undo">撤销</button></view>
       <view class="panel list-panel">
         <button wx:if="{{!managing}}" wx:for="{{jobs}}" wx:key="id" class="work" bindtap="open" data-key="job" data-id="{{item.id}}">
           <view class="sub work-live">{{item.state==='failed'?'制作未完成 · 查看并重试':'制作中 · 查看进度'}}</view>
@@ -118,7 +137,7 @@
       </view>
     </block>
 
-    <block wx:if="{{!works.length && !jobs.length && !runs.length}}">
+    <block wx:if="{{!works.length && !jobs.length && !runs.length && !trash}}">
       <view class="panel empty-works">
         <view class="note">第一份作品，从一句推广需求开始。</view>
         <button class="primary" bindtap="create">去创作</button>

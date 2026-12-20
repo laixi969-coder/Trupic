@@ -933,6 +933,10 @@ def register(app, services):
         key = v.get("requestKey")
         with db(True) as c:
             owner(c, "asset", asset_id, t)
+            if not photo:
+                if v.get("reviewedScreenshot") is not True:
+                    raise ValueError("请先裁剪或遮挡聊天截图，确认后再发送。也可以直接输入顾客原话。")
+                note = daily_assistant.private_note(note)
             if photo:
                 case = business_playbooks.CASES[photo]
                 if skill_library.effective_versions(c, t).get(case["skill"], {}).get("enabled") is False:

@@ -1,0 +1,9 @@
+.shot-review{box-sizing:border-box;width:min(94vw,490px);max-height:95dvh;border:0;border-radius:20px;padding:20px;color:#312923;background:#fff}
+.shot-review::backdrop{background:#19120d99}
+.shot-review h2{font-size:19px;margin:0}
+.shot-review p{font-size:14px;line-height:1.5;margin:10px 0}
+.shot-review canvas:not([hidden]){display:block;max-width:100%;max-height:45dvh;margin:12px auto;touch-action:none;cursor:crosshair}
+.shot-tools{display:flex;align-items:center;gap:8px}
+.shot-tools button{flex:auto;min-height:42px;padding:8px;border-radius:11px;border:1px solid #eee;font-size:15px}
+.shot-tools button[aria-pressed=true],.shot-tools .primary{color:white;background:#ac390e}
+.shot-tools button:disabled{opacity:.5}

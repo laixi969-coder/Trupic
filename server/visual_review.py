@@ -947,7 +947,15 @@ def prewarm_asset(spec, folder):
         except Exception:
             pass
 
-    threading.Thread(target=_run, daemon=True).start()
+    from .store import model_tenant
+    tenant = model_tenant.get()
+    def prewarm_for_merchant():
+        token = model_tenant.set(tenant)
+        try:
+            _run()
+        finally:
+            model_tenant.reset(token)
+    threading.Thread(target=prewarm_for_merchant, daemon=True).start()
     return True
 
 

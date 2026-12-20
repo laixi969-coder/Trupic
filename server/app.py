@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 from flask import (
     Flask,
     abort,
+    g,
     jsonify,
     request,
     send_file,
@@ -46,8 +47,10 @@ from .creative import (
 )
 from .governance import active_rule, discover_feed, importable_feed, pinterest_preview, pinterest_source, run_tests, retrieve_method, validate_pinterest_settings
 from .media import ROOT, SIZES, inspect_upload, photo_layout_features, render
-from .store import DATA, TRIAL_NOTE, audit, db, dump, grant_trial, ident, init, now, secret, tenant_new
-from . import provider_billing, object_storage, region_edit, reference_assets, event_sources, costs, pricing, work_history, revisions, wallet, commerce, model_admission, growth, coupons, staff
+from . import sealing
+from .response_headers import apply_security_headers
+from .store import DATA, TRIAL_NOTE, audit, beijing_today, db, dump, grant_trial, ident, init, model_tenant, now, secret, tenant_new
+from . import provider_billing, object_storage, region_edit, reference_assets, event_sources, costs, pricing, work_history, revisions, wallet, commerce, model_admission, growth, coupons, staff, security
 from .topics import weekly, check_topic
 from .formats import output_spec
 from .design import (
@@ -82,6 +85,7 @@ from .visual_review import (
 )
 
 app = Flask(__name__, static_folder=None)
+CORE_VERSION = (ROOT / "VERSION").read_text().strip() if (ROOT / "VERSION").is_file() else "dev"
 app.config.update(
     SECRET_KEY=secret("session.key"),
     MAX_CONTENT_LENGTH=12 * 1024 * 1024,
@@ -90,7 +94,7 @@ app.config.update(
     SESSION_COOKIE_SECURE=os.getenv("TRUPIC_COOKIE_SECURE") == "1",
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_REFRESH_EACH_REQUEST=False,
-    PERMANENT_SESSION_LIFETIME=dt.timedelta(days=180),
+    PERMANENT_SESSION_LIFETIME=dt.timedelta(days=int(os.getenv("TRUPIC_SESSION_DAYS") or 30)),
 )
 app.session_interface = SurfaceSessions()
 quotes = URLSafeTimedSerializer(app.config["SECRET_KEY"], salt="trupic-creative-quote")
@@ -113,6 +117,8 @@ def read_admin_email():
 ADMIN_EMAIL = read_admin_email()
 ADMIN_CREATOR_KEY = hashlib.sha256(ADMIN_EMAIL.encode()).hexdigest()
 init()
+if sealing.require_protection():
+    sealing.protect_existing(DATA)
 with db(True) as c:
     c.execute("CREATE TABLE IF NOT EXISTS admin_auth (id INTEGER PRIMARY KEY CHECK(id=1), password_hash TEXT NOT NULL)")
     # A different configured administrator must choose their own creator account.
@@ -123,28 +129,54 @@ pool = ProductionQueue(int(os.getenv("TRUPIC_JOB_WORKERS", "2")))
 ACTIVE = set()
 ACTIVE_LOCK = threading.Lock()
 RECOVERIES = {}
-# Login checks and updates run under the same immediate database transaction.
-# Keep keys ordered by their latest failure so inactive accounts age out too.
-SIGNIN_FAILURES = OrderedDict()
+# Login attempts are persisted in SQLite so restarts and multiple workers share the same throttle.
+_CLOCK_EPOCH = time.time()
+_CLOCK_MONO = time.monotonic()
+
+
+def _signin_clock():
+    return _CLOCK_EPOCH + (time.monotonic() - _CLOCK_MONO)
+
+
+class _SigninFailureStore(OrderedDict):
+    """Compat mapping over SQLite signin_attempt so existing test patches keep working."""
+
+    def clear(self):
+        super().clear()
+        with db(True) as c:
+            c.execute("DELETE FROM signin_attempt")
+
+    def pop(self, key, default=None):
+        val = super().pop(key, default)
+        if isinstance(key, tuple) and len(key) == 3:
+            with db(True) as c:
+                security.clear_signin(c, *key)
+        return val
+
+
+SIGNIN_FAILURES = _SigninFailureStore()
 SIGNIN_LIMIT = int(os.getenv("TRUPIC_SIGNIN_FAILURES") or 20)
 
 
-def check_signin(key):
+def check_signin(key, c=None):
     if SIGNIN_LIMIT <= 0:
         return
-    cutoff = time.monotonic() - 600
-    while SIGNIN_FAILURES and next(iter(SIGNIN_FAILURES.values()))[-1] <= cutoff:
-        SIGNIN_FAILURES.popitem(last=False)
-    if attempts := SIGNIN_FAILURES.get(key):
-        attempts[:] = [at for at in attempts if at > cutoff]
-        if len(attempts) >= SIGNIN_LIMIT:
-            abort(429, description="尝试次数过多，请十分钟后再试。")
+    if c is not None:
+        security.check_signin(c, *key, limit=SIGNIN_LIMIT, now_ts=_signin_clock())
+    else:
+        with db(True) as conn:
+            security.check_signin(conn, *key, limit=SIGNIN_LIMIT, now_ts=_signin_clock())
 
 
-def fail_signin(key):
-    if SIGNIN_LIMIT > 0:
-        SIGNIN_FAILURES.setdefault(key, []).append(time.monotonic())
-        SIGNIN_FAILURES.move_to_end(key)
+def fail_signin(key, c=None):
+    if SIGNIN_LIMIT <= 0:
+        return
+    if c is not None:
+        security.fail_signin(c, *key, limit=SIGNIN_LIMIT, now_ts=_signin_clock())
+        c.commit()
+    else:
+        with db(True) as conn:
+            security.fail_signin(conn, *key, limit=SIGNIN_LIMIT, now_ts=_signin_clock())
 
 
 def body():
@@ -173,14 +205,42 @@ def client_source():
     return request.remote_addr or ""
 
 
+def _bind_model_tenant(tenant_id):
+    if getattr(g, "_model_tenant_token", None) is not None:
+        model_tenant.reset(g._model_tenant_token)
+    g._model_tenant_token = model_tenant.set(tenant_id)
+
+
 def reqtenant():
-    if not session.get("tenant"):
-        t = ident()
-        with db(True) as c:
-            tenant_new(c, t, client_source())
-        session["tenant"] = t
-        session.permanent = True
-    return session["tenant"]
+    t = session.get("tenant")
+    if t == "superadmin" and session.get("admin"):
+        return t
+    if t:
+        with db() as c:
+            row = c.execute("SELECT session_version FROM merchant WHERE id=?", (t,)).fetchone()
+        sv = session.get("sv")
+        if row and (sv == row["session_version"] or (sv is None and int(row["session_version"] or 1) == 1)):
+            _bind_model_tenant(t)
+            return t
+        session.clear()
+    t = ident()
+    source = client_source()
+    with db(True) as c:
+        if not security.is_loopback(source):
+            limit = int(os.getenv("TRUPIC_ANON_WORKSPACE_LIMIT") or 40)
+            security.hit_rate_limit(
+                c,
+                f"anon:{source}",
+                limit,
+                3600,
+                message="当前网络创建临时工作室过于频繁，请稍后再试或登录已有账号。",
+            )
+        tenant_new(c, t, source)
+    session["tenant"] = t
+    session["sv"] = 1
+    session.permanent = True
+    _bind_model_tenant(t)
+    return t
 
 
 def admin_credential(c):
@@ -217,6 +277,8 @@ def require_admin():
 
 
 def owner(c, table, id, t):
+    if table not in security.OWNED_TABLES:
+        raise ValueError("无效的资源类型。")
     row = c.execute(
         f"SELECT * FROM {table} WHERE id=? AND tenant=?", (id, t)
     ).fetchone()
@@ -255,10 +317,20 @@ def protect():
 
 @app.after_request
 def headers(resp):
-    if request.path.startswith("/api/"):
-        resp.headers["Cache-Control"] = "private, no-store"
-    resp.headers["X-Content-Type-Options"] = "nosniff"
-    return resp
+    https = request.is_secure or os.getenv("TRUPIC_COOKIE_SECURE") == "1"
+    return apply_security_headers(
+        resp,
+        is_api=request.path.startswith("/api/"),
+        https=https,
+    )
+
+
+@app.teardown_request
+def _cleanup_request(_exc=None):
+    token = getattr(g, "_model_tenant_token", None)
+    if token is not None:
+        model_tenant.reset(token)
+        g._model_tenant_token = None
 
 
 @app.errorhandler(ValueError)
@@ -317,14 +389,18 @@ def history(c, t):
     return res
 
 
-def pack(c, w, all_versions=False):
+def pack(c, w, all_versions=False, prefetched=None):
     versions = []
-    query = (
-        "SELECT * FROM version WHERE work=?"
-        + ("" if all_versions else " AND n=?")
-        + " ORDER BY n DESC"
-    )
-    for r in c.execute(query, (w["id"],) if all_versions else (w["id"], w["current"])):
+    if not all_versions and prefetched is not None and w["id"] in prefetched:
+        rows = [prefetched[w["id"]]]
+    else:
+        query = (
+            "SELECT * FROM version WHERE work=?"
+            + ("" if all_versions else " AND n=?")
+            + " ORDER BY n DESC"
+        )
+        rows = c.execute(query, (w["id"],) if all_versions else (w["id"], w["current"]))
+    for r in rows:
         spec = json.loads(r["spec"])
         copy = json.loads(r["copy"])
         n = r["n"]
@@ -375,6 +451,16 @@ def pack(c, w, all_versions=False):
     )
 
 
+@app.get("/api/health")
+def health():
+    with db() as c:
+        c.execute("SELECT 1").fetchone()
+        pending = c.execute("SELECT COUNT(*) FROM job WHERE state='queued'").fetchone()[0]
+    if not DATA.is_dir():
+        abort(503, description="数据目录不可用。")
+    return jsonify(ok=True, db="ok", queuePending=pending, version=CORE_VERSION)
+
+
 @app.get("/api/portrait-templates")
 def portrait_catalog():
     from .portrait_templates import public_catalog
@@ -390,6 +476,9 @@ def portrait_write_copy(template_id):
     brief = values.get("brief")
     if not isinstance(brief, str) or not brief.strip():
         raise ValueError("请用一句话说明商品、卖点或活动信息。")
+    t = reqtenant()
+    with db(True) as c:
+        security.hit_rate_limit(c, f"tpl-copy:{t}", 20, 60, message="模板文案生成过于频繁，请一分钟后再试。")
     return jsonify(wenan.write_template_copy(portrait_templates.CATALOG[template_id], brief))
 
 
@@ -402,6 +491,8 @@ def portrait_reverse():
     if not isinstance(ref_id, str) or not ref_id:
         raise ValueError("请先上传一张参考海报图。")
     t = reqtenant()
+    with db(True) as rc:
+        security.hit_rate_limit(rc, f"tpl-reverse:{t}", 20, 60, message="参考海报解析过于频繁，请一分钟后再试。")
     with db() as c:
         ref_row = owner(c, "asset", ref_id, t)
         ref_path = DATA / t / "assets" / ref_row["id"] / "original.png"
@@ -434,6 +525,8 @@ def activity_guide(template_id=None):
         abort(404)
     values = body()
     t = reqtenant()
+    with db(True) as rc:
+        security.hit_rate_limit(rc, f"tpl-render:{t}", 30, 60, message="海报渲染过于频繁，请一分钟后再试。")
     paths = {}
     with db() as c:
         for key in (("photo",) if template_id else ("photo", "qr")):
@@ -464,28 +557,78 @@ def poster_type_preview(recipe_id, face):
 @app.get("/api/state")
 def state():
     t = reqtenant()
-    with db(True) as c:
-        commerce.issue_due(c,t)
-        wallet.expire(c,t)
-        # Grant a withheld trial as soon as the daily quota allows, before the balance is read.
-        trial_ok = grant_trial(c, t, client_source())
+    try:
+        works_limit = max(1, min(int(request.args.get("worksLimit", 100)), 500))
+        works_offset = max(0, int(request.args.get("worksOffset", 0)))
+        assets_limit = max(1, min(int(request.args.get("assetsLimit", 100)), 500))
+        assets_offset = max(0, int(request.args.get("assetsOffset", 0)))
+    except ValueError:
+        works_limit, works_offset, assets_limit, assets_offset = 100, 0, 100, 0
+
+    at = now()
+    with db() as c:
+        needs_write = bool(
+            c.execute(
+                """SELECT 1 FROM subscription s LEFT JOIN subscription_cursor p ON p.order_id=s.order_id
+                   WHERE s.tenant=? AND s.starts<=? AND COALESCE(p.months_issued,0)<s.months LIMIT 1""",
+                (t, at),
+            ).fetchone()
+            or c.execute(
+                "SELECT 1 FROM credit_lot WHERE tenant=? AND expires<=? AND remaining>0 LIMIT 1",
+                (t, at),
+            ).fetchone()
+            or not c.execute(
+                "SELECT 1 FROM credit_lot WHERE tenant=? AND (ref=? OR ref='opening') LIMIT 1",
+                (t, "trial:" + t),
+            ).fetchone()
+        )
+    if needs_write:
+        with db(True) as wc:
+            commerce.issue_due(wc, t)
+            wallet.expire(wc, t)
+            # Grant a withheld trial as soon as the daily quota allows, before the balance is read.
+            trial_ok = grant_trial(wc, t, client_source())
+    else:
+        trial_ok = True
+
+    with db() as c:
+        c.execute("BEGIN")
         unlimited = wallet.unlimited(c, t)
         m = c.execute("SELECT * FROM merchant WHERE id=?", (t,)).fetchone()
         prof = json.loads(m["profile"])
-        works = [
-            pack(c, w)
-            for w in c.execute(
-                "SELECT * FROM work WHERE tenant=? AND id NOT IN (SELECT work FROM work_trash) ORDER BY created DESC,rowid DESC",
-                (t,),
-            )
-        ]
+        works_total = c.execute(
+            "SELECT COUNT(*) FROM work WHERE tenant=? AND id NOT IN (SELECT work FROM work_trash)",
+            (t,),
+        ).fetchone()[0]
+        work_rows = c.execute(
+            """SELECT * FROM work WHERE tenant=? AND id NOT IN (SELECT work FROM work_trash)
+               ORDER BY created DESC,rowid DESC LIMIT ? OFFSET ?""",
+            (t, works_limit, works_offset),
+        ).fetchall()
+        prefetched = {}
+        if work_rows:
+            marks = ",".join("?" for _ in work_rows)
+            current_map = {w["id"]: w["current"] for w in work_rows}
+            for vr in c.execute(
+                f"SELECT v.* FROM version v JOIN work w ON w.id=v.work AND w.current=v.n WHERE v.work IN ({marks})",
+                tuple(current_map.keys()),
+            ):
+                if vr["n"] == current_map.get(vr["work"]):
+                    prefetched[vr["work"]] = vr
+        works = [pack(c, w, prefetched=prefetched) for w in work_rows]
+        assets_total = c.execute(
+            "SELECT COUNT(*) FROM asset WHERE tenant=?", (t,)
+        ).fetchone()[0]
         assets = [
             asset_json(r)
             for r in c.execute(
-                "SELECT * FROM asset WHERE tenant=? ORDER BY created DESC,rowid DESC",
-                (t,),
+                "SELECT * FROM asset WHERE tenant=? ORDER BY created DESC,rowid DESC LIMIT ? OFFSET ?",
+                (t, assets_limit, assets_offset),
             )
         ]
+        c.commit()  # End the collection snapshot before weekly() may refresh its cache.
+        if request.args.get("collections") == "1":
+            return jsonify(workspace=t, works=works, worksTotal=works_total, assets=assets, assetsTotal=assets_total)
         ledger = [
             dict(x)
             for x in c.execute(
@@ -524,7 +667,9 @@ def state():
             # Shown only when the daily network quota actually withheld the trial.
             trialNote="" if trial_ok or unlimited else TRIAL_NOTE,
             works=works,
+            worksTotal=works_total,
             assets=assets,
+            assetsTotal=assets_total,
             cases=CASES,
             recs=recs,
             ledger=ledger,
@@ -631,8 +776,59 @@ def staff_session():
     with db() as c:
         superuser = is_admin(c)
         role = "superuser" if superuser else staff.role(c)
-        return jsonify(authenticated=bool(role), superuser=superuser, role=role,
-                       adminEmailRequired=bool(ADMIN_EMAIL))
+        actor = "superadmin" if superuser else (session.get("tenant") if role else None)
+        mfa = security.mfa_status(c, actor) if actor else {"enabled": False, "recoveryRemaining": 0}
+        return jsonify(
+            authenticated=bool(role),
+            superuser=superuser,
+            role=role,
+            adminEmailRequired=bool(ADMIN_EMAIL),
+            mfaEnabled=mfa["enabled"],
+            mfaRecoveryRemaining=mfa["recoveryRemaining"],
+        )
+
+
+def _verify_staff_password(c, group, actor, pw):
+    if group == "superuser":
+        credential, hashed = admin_credential(c)
+        return admin_matches(pw, credential, hashed)
+    row = c.execute("SELECT password FROM merchant WHERE id=?", (actor,)).fetchone()
+    return bool(row and row["password"] and check_password_hash(row["password"], pw))
+
+
+@app.post("/api/admin/mfa/<step>")
+def admin_mfa(step):
+    if step not in ("setup", "enable", "disable"):
+        abort(404)
+    group = require_admin()
+    actor = "superadmin" if group == "superuser" else reqtenant()
+    v = body()
+    with db(True) as c:
+        if step == "setup":
+            if not _verify_staff_password(c, group, actor, string(v.get("currentPassword"), 160)):
+                abort(403, description="当前密码不正确。")
+            if group == "superuser":
+                label = ADMIN_EMAIL or "superadmin"
+            else:
+                row = c.execute("SELECT login FROM merchant WHERE id=?", (actor,)).fetchone()
+                label = (row["login"] if row and row["login"] else actor)
+            result = security.setup_mfa(c, actor, label)
+            audit(c, actor, "初始化两步验证", "")
+            return jsonify(**result)
+        if step == "enable":
+            security.enable_mfa(c, actor, string(v.get("code"), 16))
+            audit(c, actor, "启用两步验证", "")
+            return jsonify(ok=True, mfaEnabled=True)
+        if not _verify_staff_password(c, group, actor, string(v.get("currentPassword"), 160)):
+            abort(403, description="当前密码不正确。")
+        security.disable_mfa(
+            c,
+            actor,
+            code=string(v.get("code"), 16),
+            recovery_code=string(v.get("recoveryCode"), 32),
+        )
+        audit(c, actor, "关闭两步验证", "")
+        return jsonify(ok=True, mfaEnabled=False)
 
 
 @app.post("/api/admin/login")
@@ -640,32 +836,52 @@ def staff_login():
     values = body()
     login = string(values.get("login"), 64).lower()
     password = string(values.get("password"), 160)
+    totp = string(values.get("totp"), 16)
+    recovery_code = string(values.get("recoveryCode"), 32)
     key = (client_source(), "staff", login)
+    sv = None
     with db(True) as c:
-        check_signin(key)
+        check_signin(key, c)
         if login:
-            row = c.execute("""SELECT m.id,m.password,s.role FROM merchant m
-                JOIN staff_role s ON s.tenant=m.id WHERE m.login=?""", (login,)).fetchone()
+            row = c.execute(
+                """SELECT m.id,m.password,m.session_version,s.role FROM merchant m
+                JOIN staff_role s ON s.tenant=m.id WHERE m.login=?""",
+                (login,),
+            ).fetchone()
             if not row or not check_password_hash(row["password"], password):
-                fail_signin(key)
+                fail_signin(key, c)
                 abort(403, description="员工账号、密码或后台权限无效。")
-            actor, role = row["id"], row["role"]
+            actor, role, sv = row["id"], row["role"], int(row["session_version"] or 1)
         else:
             credential, hashed = admin_credential(c)
             email = values.get("email", "")
             if (not isinstance(email, str) or email.strip().lower() != ADMIN_EMAIL
                     or not admin_matches(password, credential, hashed)):
-                fail_signin(key)
+                fail_signin(key, c)
                 abort(403, description="管理员邮箱或管理密码不正确。" if ADMIN_EMAIL else "管理密码不正确。")
             actor, role = "superadmin", "superuser"
+        mfa = security.mfa_status(c, actor)
+        if mfa["enabled"]:
+            if not totp and not recovery_code:
+                return jsonify(error="请输入两步动态验证码或一次性恢复码。", mfaRequired=True), 403
+            if not security.verify_mfa_challenge(c, actor, code=totp, recovery_code=recovery_code):
+                fail_signin(key, c)
+                abort(403, description="两步验证码或恢复码不正确。")
         audit(c, actor, "管理登录", "")
-        SIGNIN_FAILURES.pop(key, None)
+        security.clear_signin(c, *key)
     session.clear()
     session["tenant"] = actor
+    if sv is not None:
+        session["sv"] = sv
     if role == "superuser":
         session["admin"] = admin_token(credential)
-    return jsonify(authenticated=True, role=role, superuser=role == "superuser",
-                   adminEmailRequired=bool(ADMIN_EMAIL))
+    return jsonify(
+        authenticated=True,
+        role=role,
+        superuser=role == "superuser",
+        adminEmailRequired=bool(ADMIN_EMAIL),
+        mfaEnabled=mfa["enabled"],
+    )
 
 
 @app.post("/api/admin/creator")
@@ -684,11 +900,11 @@ def admin_creator():
         tenant = merchant["id"]
         if bind:
             key = (client_source(), "creator", login)
-            check_signin(key)
+            check_signin(key, c)
             if not merchant["password"] or not check_password_hash(merchant["password"], string(values.get("password"), 160)):
-                fail_signin(key)
+                fail_signin(key, c)
                 abort(403, description="商家账号密码不正确。")
-            SIGNIN_FAILURES.pop(key, None)
+            security.clear_signin(c, *key)
             if c.execute("SELECT 1 FROM staff_role WHERE tenant=?", (tenant,)).fetchone():
                 raise ValueError("员工账号不能绑定为超级管理员的创作账号。")
             current = c.execute("SELECT tenant FROM admin_creator").fetchone()
@@ -709,20 +925,105 @@ def staff_logout():
     return jsonify(ok=True)
 
 
+def _validate_new_password(v):
+    pw = v.get("newPassword")
+    if not isinstance(pw, str) or not 8 <= len(pw) <= 160 or pw != pw.strip():
+        raise ValueError("新密码需要 8–160 位，首尾不能包含空格。")
+    if pw != v.get("confirmPassword"):
+        raise ValueError("两次输入的新密码不一致。")
+    return pw
+
+
 @app.post("/api/account/<action>")
 def account(action):
-    if action not in ("login", "register", "logout"):
+    if action not in ("login", "register", "logout", "password", "revoke-sessions", "reset-password"):
         abort(404)
     if action == "logout":
         session.clear()
         return jsonify(ok=True)
     v = body()
+    source = client_source()
+    if action == "password":
+        t = session.get("tenant")
+        if not t:
+            abort(401, description="请先登录商家账号。")
+        new_pw = _validate_new_password(v)
+        current_pw = string(v.get("currentPassword"), 160)
+        with db(True) as c:
+            row = c.execute(
+                "SELECT id,login,password,session_version FROM merchant WHERE id=?", (t,)
+            ).fetchone()
+            sv = session.get("sv")
+            if (
+                not row
+                or not row["login"]
+                or (sv is not None and sv != row["session_version"])
+                or (sv is None and int(row["session_version"] or 1) > 1)
+            ):
+                session.clear()
+                abort(401, description="请先登录商家账号。")
+            if not row["password"] or not check_password_hash(row["password"], current_pw):
+                abort(403, description="当前密码不正确。")
+            new_sv = int(row["session_version"] or 1) + 1
+            c.execute(
+                "UPDATE merchant SET password=?,session_version=? WHERE id=?",
+                (generate_password_hash(new_pw), new_sv, t),
+            )
+            audit(c, t, "修改商家密码", "")
+        session["sv"] = new_sv
+        session.permanent = True
+        return jsonify(ok=True, sessionVersion=new_sv)
+    if action == "revoke-sessions":
+        t = session.get("tenant")
+        if not t:
+            abort(401, description="请先登录商家账号。")
+        with db(True) as c:
+            row = c.execute(
+                "SELECT id,login,session_version FROM merchant WHERE id=?", (t,)
+            ).fetchone()
+            sv = session.get("sv")
+            if (
+                not row
+                or not row["login"]
+                or (sv is not None and sv != row["session_version"])
+                or (sv is None and int(row["session_version"] or 1) > 1)
+            ):
+                session.clear()
+                abort(401, description="请先登录商家账号。")
+            new_sv = int(row["session_version"] or 1) + 1
+            c.execute("UPDATE merchant SET session_version=? WHERE id=?", (new_sv, t))
+            audit(c, t, "退出全部设备", "")
+        session.clear()
+        return jsonify(ok=True)
+    if action == "reset-password":
+        new_pw = _validate_new_password(v)
+        token = string(v.get("token"), 200)
+        with db(True) as rc:
+            security.hit_rate_limit(rc, f"reset:{source}", 15, 600, message="重置尝试过于频繁，请十分钟后再试。")
+        with db(True) as c:
+            t = security.consume_reset_token(c, token)
+            row = c.execute("SELECT session_version FROM merchant WHERE id=?", (t,)).fetchone()
+            if not row:
+                raise ValueError("重置码对应的账号不存在。")
+            new_sv = int(row["session_version"] or 1) + 1
+            c.execute(
+                "UPDATE merchant SET password=?,session_version=? WHERE id=?",
+                (generate_password_hash(new_pw), new_sv, t),
+            )
+            audit(c, t, "通过重置码重设密码", "")
+        session.clear()
+        return jsonify(ok=True)
+
     login = string(v.get("login"), 64).lower()
     pw = string(v.get("password"), 160)
     if not login or len(pw) < 8:
         raise ValueError("请填写账号，并使用至少 8 位的密码。")
-    source = client_source()
     key = (source, "account", login)
+    sv = 1
+    if action == "register" and not security.is_loopback(source):
+        reg_limit = int(os.getenv("TRUPIC_REGISTER_LIMIT") or 20)
+        with db(True) as rc:
+            security.hit_rate_limit(rc, f"reg:{source}", reg_limit, 3600, message="当前网络注册过于频繁，请稍后再试。")
     with db(True) as c:
         if action == "register":
             if c.execute("SELECT id FROM merchant WHERE login=?", (login,)).fetchone():
@@ -731,24 +1032,33 @@ def account(action):
             if not t:
                 t = ident()
                 tenant_new(c, t)
-            elif c.execute("SELECT login FROM merchant WHERE id=?", (t,)).fetchone()[0]:
-                raise ValueError("当前工作空间已绑定账号。")
+            else:
+                existing = c.execute("SELECT login,session_version FROM merchant WHERE id=?", (t,)).fetchone()
+                if not existing:
+                    t = ident()
+                    tenant_new(c, t)
+                elif existing["login"]:
+                    raise ValueError("当前工作空间已绑定账号。")
+                else:
+                    sv = int(existing["session_version"] or 1)
             c.execute(
                 "UPDATE merchant SET login=?,password=?,bound_at=?,bound_surface=current_surface() WHERE id=?",
                 (login, generate_password_hash(pw), now(), t),
             )
         else:
-            check_signin(key)
-            r = c.execute("SELECT id,password FROM merchant WHERE login=?", (login,)).fetchone()
+            check_signin(key, c)
+            r = c.execute("SELECT id,password,session_version FROM merchant WHERE login=?", (login,)).fetchone()
             if not r or not check_password_hash(r["password"], pw):
-                fail_signin(key)
+                fail_signin(key, c)
                 abort(401, description="账号或密码不正确。")
             t = r["id"]
+            sv = int(r["session_version"] or 1)
         growth.bind_link(c, t, string(v.get("invite"), 64), string(v.get("channel"), 64), new=action == "register")
         grant_trial(c, t, source)
-        SIGNIN_FAILURES.pop(key, None)
+        security.clear_signin(c, *key)
     session.clear()
     session["tenant"] = t
+    session["sv"] = sv
     session.permanent = True
     return jsonify(ok=True)
 
@@ -1289,6 +1599,7 @@ def produce(id):
     with (dest / ".worker.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         token = model_job.set(id)
+        tenant_token = model_tenant.set(job["tenant"])
         with ACTIVE_LOCK:
             ACTIVE.add(id)
         try:
@@ -1296,6 +1607,7 @@ def produce(id):
         finally:
             with ACTIVE_LOCK:
                 ACTIVE.discard(id)
+            model_tenant.reset(tenant_token)
             model_job.reset(token)
 
 
@@ -2760,39 +3072,51 @@ def start():
     def sync():
         last_sync = 0
         last_week = None
+        lock_path = DATA / "sync-worker.lock"
         while True:
             try:
-                event_sources.refresh_due()
-                recover_jobs()
-                knowledge_orders.recover()
-                with db(True) as c:
-                    commerce.close_stale(c)
-                cfg = model.settings()
-                week = dt.date.today().isocalendar()[:2]
-                if last_week != week:
-                    with db(True) as c:
-                        for merchant in c.execute(
-                            "SELECT id,profile FROM merchant"
-                        ).fetchall():
-                            weekly(
-                                c,
-                                merchant["id"],
-                                json.loads(merchant["profile"]),
-                                history(c, merchant["id"]),
-                            )
-                    last_week = week
-                if importable_feed(cfg) and time.time() - last_sync > 86400:
+                lock_path.parent.mkdir(parents=True, exist_ok=True)
+                with lock_path.open("a") as lock_file:
                     try:
-                        discover_feed()
-                        last_sync = time.time()
-                    except Exception:
-                        logging.exception("Reference feed unavailable")
-                        last_sync = time.time() - 82800
+                        fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        # Another process holds the scheduled-worker lease.
+                        time.sleep(60)
+                        continue
+                    event_sources.refresh_due()
+                    recover_jobs()
+                    knowledge_orders.recover()
+                    with db(True) as c:
+                        commerce.close_stale(c)
+                    cfg = model.settings()
+                    week = beijing_today().isocalendar()[:2]
+                    if last_week != week:
+                        with db(True) as c:
+                            for merchant in c.execute(
+                                "SELECT id,profile FROM merchant"
+                            ).fetchall():
+                                weekly(
+                                    c,
+                                    merchant["id"],
+                                    json.loads(merchant["profile"]),
+                                    history(c, merchant["id"]),
+                                )
+                        last_week = week
+                    if importable_feed(cfg) and time.time() - last_sync > 86400:
+                        try:
+                            discover_feed()
+                            last_sync = time.time()
+                        except Exception:
+                            logging.exception("Reference feed unavailable")
+                            last_sync = time.time() - 82800
             except Exception:
                 # One failed tick must not end weekly topics, event sync or job recovery.
                 app.logger.exception("Scheduled work interrupted")
             time.sleep(60)
 
+    if commerce.payment_sync.enabled():
+        threading.Thread(target=commerce.payment_sync.worker, args=(commerce.apply_payment,),
+                         name="payment-sync", daemon=True).start()
     threading.Thread(target=provider_billing.run_worker, daemon=True, name="provider-billing").start()
     threading.Thread(target=sync, daemon=True).start()
     threading.Thread(target=staff_api.run, name="staff-api", daemon=True).start()

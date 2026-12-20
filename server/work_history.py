@@ -34,6 +34,8 @@ def register(app, services):
                         (t, t),
                     )
                 ]
+                if "expectedTotal" in v and (type(v["expectedTotal"]) is not int or v["expectedTotal"] != len(ids)):
+                    raise ValueError("作品数量已变化，请刷新后重新确认。")
             batch = ident()
             for work in set(ids):
                 services["owner"](c, "work", work, t)

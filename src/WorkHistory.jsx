@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { api } from "./ui.jsx";
 
-export default function WorkHistory({ works, total, refresh, renderCard }) {
+export default function WorkHistory({ works, total, refresh, renderCard, gridClass = "workgrid" }) {
   const [selected, select] = useState([]);
   const [undo, setUndo] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,9 +42,9 @@ export default function WorkHistory({ works, total, refresh, renderCard }) {
           <button
             className="textbtn"
             disabled={busy}
-            onClick={() => change({ all: true })}
+            onClick={() => window.confirm("将删除全部 " + total + " 件作品，包含其他分类。确定继续吗？") && change({ all: true, expectedTotal: total })}
           >
-            删除全部作品
+            删除全部 {total} 件作品
           </button>
         )}
         {undo && (
@@ -62,7 +62,7 @@ export default function WorkHistory({ works, total, refresh, renderCard }) {
           {error}
         </p>
       )}
-      <div className="workgrid">
+      <div className={gridClass}>
         {works.map((w) => (
           <article key={w.id}>
             {renderCard(w)}

@@ -2,7 +2,7 @@
 const api = require("../../lib/api");
 
 const cycles = { month: "月付", year: "年付", pack: "积分包" };
-const states = { pending: "待付款", paid: "已付款", closed: "已关闭", refunded: "已退款" };
+const states = { pending: "待付款", paid: "已付款", closed: "已关闭", cancelled: "已关闭", refunded: "已退款" };
 
 Page({
   data: { offers: [], orders: [], subscription: "", account: "", canPay: false, busy: "", error: "" },
@@ -21,6 +21,7 @@ Page({
         orders: shop.orders.map((o) => ({ ...o, stateName: states[o.state] || o.state, money: (o.cents / 100).toFixed(2) })),
         subscription: shop.subscription ? "有效期至 " + String(shop.subscription.ends).slice(0, 10) : "",
         canPay: shop.canPay,
+        canCheck: shop.canCheck,
         account: state.login || "",
         credits: state.credits,
         unlimitedCredits: !!state.unlimitedCredits,
@@ -60,6 +61,17 @@ Page({
     } finally {
       this.setData({ busy: "" });
     }
+  },
+  async checkPayment(e) {
+    const id = e.currentTarget.dataset.id;
+    if (this.data.busy) return;
+    this.setData({ busy: id });
+    try {
+      if (this.data.checking !== id) await api.request("orders/" + id + "/check", "POST", {});
+      this.setData({ checking: this.data.checking === id ? "" : id });
+      await this.load();
+    } catch (e) { api.message(e); }
+    finally { this.setData({ busy: "" }); }
   },
   copyOrder(e) {
     const order = this.data.orders.find((o) => o.id === e.currentTarget.dataset.id);

@@ -1,34 +1,133 @@
 """Operator-supplied spending estimates and separately reconciled provider bills."""
 
 import datetime as dt
+import json
 import os
 import re
+import threading
+import urllib.request
 from decimal import Decimal
 
 from .operating_metrics import units, budget, SCALE
-from .store import audit, now
+from .store import audit, dump, now
 
 KINDS = ("text", "image", "video", "vision", "edit")
 
 
-def reserve(c, day, kind):
-    limit = budget()
-    if limit is None:
+def initialize(c):
+    c.executescript("""
+    CREATE TABLE IF NOT EXISTS tenant_model_reserve(
+        day TEXT NOT NULL,
+        tenant TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        PRIMARY KEY(day, tenant)
+    );
+    CREATE TABLE IF NOT EXISTS budget_alert_sent(
+        day TEXT NOT NULL,
+        scope TEXT NOT NULL,
+        level TEXT NOT NULL,
+        created TEXT NOT NULL,
+        PRIMARY KEY(day, scope, level)
+    );
+    """)
+
+
+def tenant_budget():
+    raw = os.getenv("TRUPIC_TENANT_DAILY_BUDGET_CNY")
+    return units(raw) if raw else None
+
+
+def _dispatch_alert_webhook(payload):
+    url = (os.getenv("TRUPIC_ALERT_WEBHOOK_URL") or "").strip()
+    if not url.startswith("https://"):
+        return
+    def send():
+        try:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                headers={"Content-Type": "application/json", "User-Agent": "Trupic-Alert/1.0"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=5):
+                pass
+        except Exception as exc:
+            import logging
+            logging.warning("预算通知发送失败 (%s)", type(exc).__name__)
+    threading.Thread(target=send, daemon=True, name="cost-alert").start()
+
+
+def _maybe_alert(c, day, scope, current_amount, limit_amount):
+    if not limit_amount or limit_amount <= 0:
+        return
+    try:
+        ratio = float(os.getenv("TRUPIC_BUDGET_ALERT_RATIO", "0.8"))
+    except ValueError:
+        ratio = 0.8
+    level = "cap" if current_amount >= limit_amount else ("warn" if current_amount >= limit_amount * ratio else None)
+    if not level:
+        return
+    inserted = c.execute(
+        "INSERT OR IGNORE INTO budget_alert_sent(day,scope,level,created) VALUES(?,?,?,?)",
+        (day, scope, level, now()),
+    ).rowcount
+    if not inserted:
+        return
+    detail = {
+        "day": day,
+        "scope": scope,
+        "level": level,
+        "reservedCny": str(Decimal(current_amount) / SCALE),
+        "limitCny": str(Decimal(limit_amount) / SCALE),
+    }
+    audit(c, "system", "模型费用预算告警", dump(detail))
+    _dispatch_alert_webhook({"event": "model_budget_alert", **detail})
+
+
+class BudgetExceeded(ValueError):
+    """Only alert metadata has been written when a reservation is refused."""
+
+
+def reserve(c, day, kind, tenant=None):
+    global_limit = budget()
+    per_tenant_limit = tenant_budget()
+    if global_limit is None and (per_tenant_limit is None or not tenant):
         return
     price = os.getenv(f"TRUPIC_{kind.upper()}_RESERVE_CNY")
     if price is None:
         raise ValueError("已启用金额预算，请先配置此能力的单次预留金额。")
     amount = units(price)
-    row = c.execute(
-        "SELECT amount FROM provider_reserve WHERE day=?", (day,)
-    ).fetchone()
-    if (row[0] if row else 0) + amount > limit:
-        raise ValueError("已达当日模型金额预算。")
+    if global_limit is not None:
+        row = c.execute(
+            "SELECT amount FROM provider_reserve WHERE day=?", (day,)
+        ).fetchone()
+        next_global = (row[0] if row else 0) + amount
+        if next_global > global_limit:
+            _maybe_alert(c, day, "global", next_global, global_limit)
+            raise BudgetExceeded("已达当日模型金额预算。")
+    if per_tenant_limit is not None and tenant:
+        trow = c.execute(
+            "SELECT amount FROM tenant_model_reserve WHERE day=? AND tenant=?", (day, tenant)
+        ).fetchone()
+        next_tenant = (trow[0] if trow else 0) + amount
+        if next_tenant > per_tenant_limit:
+            _maybe_alert(c, day, f"tenant:{tenant}", next_tenant, per_tenant_limit)
+            raise BudgetExceeded("当前工作室今日模型额度已达上限，请明天再试或联系客服。")
+    if global_limit is not None:
+        c.execute(
+            """INSERT INTO provider_reserve VALUES(?,?)
+                     ON CONFLICT(day) DO UPDATE SET amount=amount+excluded.amount""",
+            (day, amount),
+        )
+        _maybe_alert(c, day, "global", next_global, global_limit)
+    # An empty id is reserved for system calls. Retain attribution even with only a global cap.
     c.execute(
-        """INSERT INTO provider_reserve VALUES(?,?)
-                 ON CONFLICT(day) DO UPDATE SET amount=amount+excluded.amount""",
-        (day, amount),
+        """INSERT INTO tenant_model_reserve(day,tenant,amount) VALUES(?,?,?)
+                 ON CONFLICT(day,tenant) DO UPDATE SET amount=amount+excluded.amount""",
+        (day, tenant or "", amount),
     )
+    if per_tenant_limit is not None and tenant:
+        _maybe_alert(c, day, f"tenant:{tenant}", next_tenant, per_tenant_limit)
 
 
 def reconcile(c, actor, data):
@@ -68,6 +167,13 @@ def overview(c):
     return {
         "limit": limit / SCALE if limit is not None else None,
         "reserved": (row[0] if row else 0) / SCALE,
+        "allocations": [
+            dict(tenant=r["tenant"], label=r["login"] or r["tenant"] or "系统调用",
+                 reserved=str(Decimal(r["amount"]) / SCALE))
+            for r in c.execute("""SELECT r.tenant,m.login,r.amount FROM tenant_model_reserve r
+                LEFT JOIN merchant m ON m.id=r.tenant WHERE r.day=? ORDER BY r.amount DESC,r.tenant""",
+                (now()[:10],))
+        ],
         "bills": [
             dict(r, amount=str(Decimal(r["amount"]) / SCALE))
             for r in c.execute(

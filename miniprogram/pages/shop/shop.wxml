@@ -9,7 +9,8 @@
   <button class="primary spaced" data-id="{{item.id}}" bindtap="buy" disabled="{{!!busy || !canPay || !account}}" loading="{{busy===item.id}}">{{!canPay?'暂未开放购买':!account?'先绑定账号':'购买'}}</button>
 </view>
 <block wx:if="{{orders.length}}"><view class="heading section">订单</view>
-  <view wx:for="{{orders}}" wx:key="id" class="panel"><view class="between"><view><view>{{item.name}}</view><view class="sub">¥{{item.money}} · {{item.stateName}}</view></view><button wx:if="{{item.checkout}}" class="link" data-id="{{item.id}}" bindtap="copyOrder">复制付款链接</button></view></view>
+  <view class="sub">连续续费的套餐如遇前一单退款，剩余服务期会自动衔接。</view>
+  <view wx:for="{{orders}}" wx:key="id" class="panel"><view class="between"><view><view>{{item.name}}</view><view class="sub">¥{{item.money}} · {{item.stateName}}</view></view><button wx:if="{{canCheck && item.state!=='refunded'}}" class="link" disabled="{{!!busy}}" data-id="{{item.id}}" bindtap="checkPayment">{{checking===item.id?'稍后刷新结果':'核对付款'}}</button><button wx:if="{{item.checkout}}" class="link" data-id="{{item.id}}" bindtap="copyOrder">复制付款链接</button></view></view>
 </block>
 <button class="link spaced" bindtap="load">我已付款，刷新</button>
 </view>

@@ -50,6 +50,11 @@ Page({
     login: "",
     password: "",
     mode: "register",
+    showPasswordForm: false,
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+    resetToken: "",
   },
   onShow() {
     this.setData({ largeText: !!wx.getStorageSync("trupic.largeText") });
@@ -98,7 +103,7 @@ Page({
       const posterCost = agentHome?.creditGuide?.poster || 0;
       const posterApprox = !state.unlimitedCredits && posterCost > 0 ? Math.floor((state.credits || 0) / posterCost) : null;
       this.setData({
-        works: state.works.map((w) => ({ ...w, label: labels[w.kind] })),
+        works: state.works.map(({ id, title, kind }) => ({ id, title, kind, label: labels[kind] })),
         runs: runs.map((run) => ({
           ...run,
           done: run.items.filter((item) => item.state === "complete").length,
@@ -226,7 +231,14 @@ Page({
     if (this.data.selected.length) return this.trash({ ids: this.data.selected });
   },
   removeAll() {
-    if (this.data.works.length) return this.trash({ all: true });
+    const total = this.data.works.length;
+    if (total) return new Promise(resolve => wx.showModal({
+      title: "删除全部作品？",
+      content: "将删除全部 " + total + " 件作品，包含未勾选的作品。",
+      confirmText: "删除全部",
+      success: ({confirm}) => resolve(confirm ? this.trash({ all: true, expectedTotal: total }) : null),
+      fail: () => resolve(null),
+    }));
   },
   async undo() {
     clearTimeout(this.trashTimer);
@@ -244,13 +256,72 @@ Page({
   mode(e) {
     this.setData({ mode: e.currentTarget.dataset.mode, error: "" });
   },
+  togglePasswordForm() {
+    this.setData({
+      showPasswordForm: !this.data.showPasswordForm,
+      currentPassword: "",
+      newPassword: "",
+      confirmPassword: "",
+      error: "",
+    });
+  },
   async bind() {
     if (this.data.saving) return;
     this.setData({ saving: true, error: "" });
     try {
-      await api.request("account/" + this.data.mode, "POST", { login: this.data.login, password: this.data.password });
-      this.setData({ password: "" });
+      if (this.data.mode === "reset") {
+        await api.request("account/reset-password", "POST", {
+          token: this.data.resetToken,
+          newPassword: this.data.newPassword,
+          confirmPassword: this.data.confirmPassword,
+        });
+        this.setData({
+          resetToken: "",
+          newPassword: "",
+          confirmPassword: "",
+          mode: "login",
+        });
+        wx.showToast({ title: "密码已重设，请登录", icon: "none" });
+      } else {
+        await api.request("account/" + this.data.mode, "POST", { login: this.data.login, password: this.data.password });
+        this.setData({ password: "" });
+        await this.load();
+      }
+    } catch (e) {
+      this.setData({ error: e.message });
+    } finally {
+      this.setData({ saving: false });
+    }
+  },
+  async changePassword() {
+    if (this.data.saving) return;
+    this.setData({ saving: true, error: "" });
+    try {
+      await api.request("account/password", "POST", {
+        currentPassword: this.data.currentPassword,
+        newPassword: this.data.newPassword,
+        confirmPassword: this.data.confirmPassword,
+      });
+      this.setData({
+        showPasswordForm: false,
+        currentPassword: "",
+        newPassword: "",
+        confirmPassword: "",
+      });
+      wx.showToast({ title: "密码已修改", icon: "none" });
+    } catch (e) {
+      this.setData({ error: e.message });
+    } finally {
+      this.setData({ saving: false });
+    }
+  },
+  async revokeSessions() {
+    if (this.data.saving) return;
+    this.setData({ saving: true, error: "" });
+    try {
+      await api.request("account/revoke-sessions", "POST", {});
       await this.load();
+      wx.showToast({ title: "已退出全部设备", icon: "none" });
     } catch (e) {
       this.setData({ error: e.message });
     } finally {

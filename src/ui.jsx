@@ -35,7 +35,26 @@ export async function api(path, method = "GET", data) {
   } catch {
     throw new Error("服务暂时无法连接，请稍后重试。");
   }
-  if (!response.ok) throw new Error(result.error || "操作失败，请重试。");
+  if (!response.ok) {
+    const err = new Error(result.error || "操作失败，请重试。");
+    Object.assign(err, result);
+    throw err;
+  }
+  // Only the collection pages follow the initial state. Never mix accounts across requests.
+  if (path === "/state" && method === "GET") {
+    while (result.works.length < result.worksTotal || result.assets.length < result.assetsTotal) {
+      const page = await api("/state?collections=1&worksLimit=100&assetsLimit=100&worksOffset=" +
+        result.works.length + "&assetsOffset=" + result.assets.length);
+      if (page.workspace !== result.workspace || page.worksTotal !== result.worksTotal ||
+          page.assetsTotal !== result.assetsTotal || !(page.works.length + page.assets.length))
+        throw new Error("作品或素材已变化，请刷新重试。");
+      for (const kind of ["works", "assets"]) {
+        const ids = new Set(result[kind].map(row => row.id));
+        if (page[kind].some(row => ids.has(row.id))) throw new Error("列表已更新，请刷新重试。");
+        result[kind].push(...page[kind]);
+      }
+    }
+  }
   return result;
 }
 export async function copyText(text) {

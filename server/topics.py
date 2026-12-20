@@ -4,7 +4,7 @@ import json
 import re
 
 from .creative import recommendations
-from .store import dump, now
+from .store import beijing_today, dump, now
 
 
 def check_topic(c, tenant, topic):
@@ -17,7 +17,7 @@ def check_topic(c, tenant, topic):
         """SELECT e.* FROM event e LEFT JOIN event_feed f ON f.id=e.feed_id
                        WHERE e.id=? AND (e.city=? OR (e.is_news AND e.city='全部地区')) AND e.ends>=date(?,CASE WHEN e.is_news THEN '-6 days' ELSE '+0 days' END) AND
                        (e.feed_id IS NULL OR (f.enabled=1 AND datetime(f.checked)>=datetime('now','-48 hours')))""",
-        (topic["eventId"], profile.get("city", ""), dt.date.today().isoformat()),
+        (topic["eventId"], profile.get("city", ""), beijing_today().isoformat()),
     ).fetchone()
     if not row or any(
         row[k] != topic[k] for k in ("title", "starts", "ends", "source") if k in topic
@@ -26,7 +26,7 @@ def check_topic(c, tenant, topic):
 
 
 def weekly(c, tenant, profile, history):
-    today = dt.date.today()
+    today = beijing_today()
     wk = today.isocalendar()
     week = f"{wk.year}-W{wk.week:02d}"
     candidates = c.execute(

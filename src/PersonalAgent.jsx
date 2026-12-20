@@ -1,3 +1,4 @@
+import { reviewScreenshot } from "./ScreenshotReview.jsx";
 import { postAgentMessage, useAgentDraft, useReplyScroll } from "./agentConversation.js";
 import ShotClips, { clipInputs } from "./ShotClips.jsx";
 import React, { useEffect, useRef, useState } from "react";
@@ -584,9 +585,11 @@ export default function PersonalAgent({
     });
   }
   async function handleScreenshotReply(e, photoKind = "", details = "") {
-    const f = e.target.files?.[0];
+    const selected = e.target.files?.[0];
     e.target.value = "";
-    if (!f) return;
+    if (!selected) return;
+    const f = photoKind ? selected : await reviewScreenshot(selected);
+    if (!f || !live.current) return;
     await perform("upload", async () => {
       const fd = new FormData();
       fd.append("image", f);
@@ -594,13 +597,13 @@ export default function PersonalAgent({
       const res = await api("/agent/consult/screenshot", "POST", {
         asset: uploaded.id,
         photoKind,
-        note: photoKind ? details : chat ? input.trim() : "",
+        note: photoKind ? details : "",
+        reviewedScreenshot: !photoKind,
         conversation: chat?.id || null,
         project: chat?.project || project || null,
         requestKey: choiceKey(),
       });
       if (!live.current) return;
-      if (chat && !photoKind) setInput(value => value === input ? "" : value);
       setActiveScenario("");
       setConsultMode("");
       display(res.conversation);

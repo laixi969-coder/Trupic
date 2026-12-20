@@ -1,3 +1,4 @@
+const { reviewShot } = require("../../lib/review-shot");
 const uptake = require("../../lib/content-use");
 const api = require("../../lib/api");
 const style = require("../../lib/style-reference");
@@ -565,6 +566,7 @@ Page({
     return this.act(async (valid) => {
       const res = await api.request("agent/consult/screenshot", "POST", {
         asset: assetId,
+        reviewedScreenshot: true,
         note,
         conversation: this.data.chat?.id || null,
         requestKey: key(),
@@ -576,7 +578,7 @@ Page({
   },
   uploadScreenshotReply(e) {
     const { photoKind, seq } = e?.currentTarget?.dataset || {};
-    const note = photoKind ? (this.data.businessInputs["s" + seq] || "").trim() : this.data.text.trim();
+    const note = photoKind ? (this.data.businessInputs["s" + seq] || "").trim() : "";
     this.switchAudioOff();
     wx.chooseMedia({
       count: 1,
@@ -587,10 +589,13 @@ Page({
         this.act(async (valid) => {
           const path = r.tempFiles?.[0]?.tempFilePath;
           if (!path) return;
-          const uploaded = await api.upload(path);
+          const reviewed = photoKind ? path : await reviewShot(path);
+          if (!reviewed || !valid()) return;
+          const uploaded = await api.upload(reviewed);
           if (!valid()) return;
           const res = await api.request("agent/consult/screenshot", "POST", {
             asset: uploaded.id,
+            reviewedScreenshot: !photoKind,
             photoKind: photoKind || "",
             note,
             conversation: this.data.chat?.id || null,
@@ -598,7 +603,7 @@ Page({
           });
           if (!valid()) return;
           this.display(res.conversation);
-          this.setData({ text: photoKind ? this.data.text : "", consultQuota: res.consultQuota || this.data.consultQuota });
+          this.setData({ consultQuota: res.consultQuota || this.data.consultQuota });
         }),
     });
   },

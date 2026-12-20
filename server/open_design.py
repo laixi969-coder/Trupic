@@ -173,8 +173,8 @@ def archive_project(folder, target, video, captions, narrated=False):
             + ("voice.wav 与 music-ducked.wav 分别控制口播和配乐。替换口播字幕时，用 captions.srt 替换 spoken PNG 轨道，保留 title 标题层。\n"
                if narrated else "可用 captions.srt 替换 PNG 字幕轨。\n")
             + "可在 Open Design 中让创作助手以当前目录（.）为合成目录重新导出 video.mp4。"
-            "也可在解压目录运行 npx hyperframes@0.9.40 preview 打开时间线，"
-            "再通过 npx hyperframes@0.9.40 render --fps 24 -o video.mp4 导出。\n",
+            "也可在解压目录运行 npx hyperframes@0.9.107 preview 打开时间线，"
+            "再通过 npx hyperframes@0.9.107 render --fps 24 -o video.mp4 导出。\n",
         )
 
 

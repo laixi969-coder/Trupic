@@ -120,7 +120,7 @@ Apple Silicon 可运行 `.venv/bin/python -m server.film_voice --prepare-qwen`�
 
 默认套餐目录为空，邀请奖励和佣金为零。邀请人和代理可分别归属同一商家。商家在「邀请与推广」分享商家码、渠道码或联合链接，小程序在「我的」分享。「渠道与增长」可配置活动期限、两阶段双方奖励、叠加或优先方式、首单与续费佣金、结算等待天数，核实唯一商户编号、分配渠道权限及核查归属冲突。平台按优惠后实收计算佣金，人工登记结算。全额退款后，待结算佣金冲回，已结算佣金标记待追回。「商家与权限」支持客服、财务、运营角色与带业务单号的积分调整；财务人员不能调整本人账号的积分。超级管理员、财务和客服可以查看单个商家的档案与行业、最近任务、订单和积分流水。
 
-收款接入使用部署方提供的支付桥接服务。配置 `TRUPIC_CHECKOUT_URL` 为收银台 HTTPS 前缀，配置 `TRUPIC_PAYMENT_SECRET` 为与桥接服务共享的强随机密钥。浏览器打开收银台前缀加订单 ID。桥接服务用签名 GET 请求读取 `/api/payments/orders/<id>` 的实收金额与币种，核实支付机构结果后再 POST 到 `/api/payments/webhook`。平台支持已支付、关闭未付款订单、原凭证全额退款三种通知。接入微信支付还需部署方实现微信侧验签和对账。
+收款接入使用部署方提供的支付桥接服务。配置 `TRUPIC_CHECKOUT_URL` 为收银台 HTTPS 前缀，配置 `TRUPIC_PAYMENT_SECRET` 为与桥接服务共享的强随机密钥。浏览器打开收银台前缀加订单 ID。桥接服务用签名 GET 请求读取 `/api/payments/orders/<id>` 的实收金额与币种，核实支付机构结果后再 POST 到 `/api/payments/webhook`。平台支持已支付、关闭未付款订单、原凭证全额退款三种通知。接入微信支付还需部署方实现微信侧验签和对账。查询接口就绪后，按[收款桥主动核对](docs/独立部署.md#收款桥主动核对)设置 `TRUPIC_PAYMENT_STATUS_URL`，开启漏通知补查和财务复核。
 
 签名头为 `X-Payment-Timestamp`（Unix 秒）与 `X-Payment-Signature`（HMAC-SHA256 小写十六进制）。签名消息为时间戳、一个英文句点、原始请求体；查单 GET 的消息体部分使用 `GET /api/payments/orders/<id>`。回调以 JSON 提交 `order`、`status`（`paid`、`cancelled` 或 `refunded`）、`currency`（CNY）、整数分 `cents` 和 `receipt`。支付桥可随签名回调提交渠道侧稳定的付款人标识 `payerReference` 和已核验的平台登录名 `payerLogin`。同一凭据跨商家使用或关联推广方代付时，后台核对依据后处理推广奖励和佣金。退款应传原支付凭证。五分钟内接受有效签名，重复通知由订单和积分批次去重。配置收银台或录入商品不会产生实际收款。
 
@@ -132,7 +132,7 @@ Apple Silicon 可运行 `.venv/bin/python -m server.film_voice --prepare-qwen`�
 
 任务线程中断后，服务每分钟检查处于「制作中」却没有工作线程的任务并重新排队，积分只预占一次；同一任务连续两次丢失线程时退回预占积分并提示重试。后台循环（每周选题、活动同步、云文件镜像、任务恢复）遇到异常会记录日志并在下一轮继续，不会静默停止。模型调用失败会记录原因类别（如 `HTTP 429`、`timeout`、`invalid_output`），「模型平台 → 高级设置与用量」显示当日失败原因。
 
-同一平台同一能力的最近几次调用全部失败时暂停使用它，只走备用连接，冷却后自动重试主连接；默认 3 次、120 秒，可用 `TRUPIC_BREAKER_FAILURES`、`TRUPIC_BREAKER_SECONDS` 调整（次数为 0 即关闭），「模型平台」会显示熔断中的平台。设置 `TRUPIC_SECRET_KEY` 后，后台保存的供应商密钥和 `integrations.json` 中的密钥以 AES-GCM 加密落盘，接口仍只返回是否已配置；未设置时保持明文，后台会提示。
+同一平台同一能力的最近几次调用全部失败时暂停使用它，只走备用连接，冷却后自动重试主连接；默认 3 次、120 秒，可用 `TRUPIC_BREAKER_FAILURES`、`TRUPIC_BREAKER_SECONDS` 调整（次数为 0 即关闭），「模型平台」会显示熔断中的平台。生产环境须通过 `TRUPIC_SECRET_KEY` 提供独立随机主密钥，启动时检查并迁移供应商连接、两步验证和 `integrations.json` 凭据。未配置主密钥的本机开发环境可能以明文保存。轮换、整店备份与隔离恢复见[安全与恢复](SECURITY.md)。
 
 登录连续失败达到次数后，同一来源对同一账号暂停十分钟，可用 `TRUPIC_SIGNIN_FAILURES` 调整（0 为不限制）。未付款订单默认两小时后关闭并退回占用的优惠券，可用 `TRUPIC_ORDER_TTL_MINUTES` 调整；订单关闭后才到账的付款仍会发放权益，并进入「渠道与增长 → 付款核对」。
 
@@ -309,7 +309,7 @@ npm run build
 
 新短片优先由 Open Design 同款的 HyperFrames 渲染。`npm ci` 会安装可选的 HyperFrames 运行时。准备 Chrome 时可执行 `npx hyperframes browser ensure`。默认 `TRUPIC_VIDEO_RENDERER=auto`，运行时不可用或渲染失败时改用本地 FFmpeg，仍可交付剪辑工程。可设为 `hyperframes` 要求使用该引擎，或设为 `ffmpeg` 直接使用 FFmpeg。作品的「检查记录」显示实际引擎。MP4 继续走商品保真、文字、音轨和逐帧审核。[Open Design 的 HyperFrames 视频工作流](https://github.com/nexu-io/open-design/tree/e033aad1d15a9d4084316e5223f2c6597fd32619/design-templates/hyperframes)
 
-在网页短片作品页点击「下载 Open Design 剪辑工程」。解压后，在 Open Design 桌面端打开解压目录作为项目，从 `index.html` 进入。镜头时间、画面图层、字幕图层和音轨可单独调整，工程附带源 MP4、逐镜字幕 SVG 和 SRT。成片默认使用已审核的 PNG 字层。修改 SVG 后可将对应字幕轨指向 SVG，预览与导出时需安装相应字体。也可以在解压目录运行 `npx hyperframes@0.9.40 preview`，用 HyperFrames 时间线继续编辑。
+在网页短片作品页点击「下载 Open Design 剪辑工程」。解压后，在 Open Design 桌面端打开解压目录作为项目，从 `index.html` 进入。镜头时间、画面图层、字幕图层和音轨可单独调整，工程附带源 MP4、逐镜字幕 SVG 和 SRT。成片默认使用已审核的 PNG 字层。修改 SVG 后可将对应字幕轨指向 SVG，预览与导出时需安装相应字体。也可以在解压目录运行 `npx hyperframes@0.9.107 preview`，用 HyperFrames 时间线继续编辑。
 
 ### 用标注成品评测商品保真
 

@@ -132,7 +132,7 @@ class BusinessSkillsTests(TestCase):
         shot = post(
             self.client,
             "agent/consult/screenshot",
-            asset=uploaded.json["id"],
+            reviewedScreenshot=True, asset=uploaded.json["id"],
             note="客户问完价格后已读不回",
             requestKey=uuid.uuid4().hex,
         )

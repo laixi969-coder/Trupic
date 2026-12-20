@@ -11,7 +11,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
-from .store import DATA, db, now
+from .store import DATA, db, model_tenant, now
 from . import providers, costs, sealing
 
 SETTINGS = DATA / "integrations.json"
@@ -134,7 +134,12 @@ def reserve_provider_call(kind):
         ).fetchone()
         if cap is not None and (row[0] if row else 0) >= cap:
             raise ValueError("已达当日外部服务调用上限。")
-        costs.reserve(c, day, kind)
+        try:
+            costs.reserve(c, day, kind, tenant=model_tenant.get())
+        except costs.BudgetExceeded:
+            # A declined attempt leaves only the once-per-day warning and audit, no charge.
+            c.commit()
+            raise
         c.execute(
             """INSERT INTO provider_usage VALUES(?,?,1)
                ON CONFLICT(day,kind) DO UPDATE SET calls=calls+1""",

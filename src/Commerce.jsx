@@ -147,16 +147,19 @@ function TaskCosts() {
 }
 
 export function FinanceAdmin({ tip }) {
+  const [checks, setChecks] = useState(null);
   const [rates, setRates] = useState(null),
     [offers, setOffers] = useState([]);
   const [form, setForm] = useState(initialOffer),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function load() {
-    const [r, o] = await Promise.all([
+    const [r, o, review] = await Promise.all([
       api("/admin/pricing"),
       api("/admin/offers"),
+      api("/admin/payment-checks"),
     ]);
+    setChecks(review);
     setRates(r);
     setOffers(o);
   }
@@ -178,6 +181,16 @@ export function FinanceAdmin({ tip }) {
   }
   return (
     <section>
+      {checks && <details>
+        <summary>付款核对 · {checks.enabled ? checks.total + " 笔待处理" : "未开通自动查单"}</summary>
+        {checks.items.map(row => <div className="adminrow" key={row.order_id}>
+          <span>{row.order_id} · {money(row.cents)} · {row.issue} · 核对失败 {row.attempts} 次{row.checked ? ' · ' + new Date(row.checked).toLocaleString() : ''}</span>
+          <button disabled={busy || !checks.enabled || !!row.requested} onClick={() => save(async () => {
+            const result = await api("/admin/payment-checks", "POST", {order: row.order_id});
+            if (!result.queued) throw new Error("该订单正在核对或刚刚核对过，请稍后刷新。");
+          })}>{row.requested ? "已申请复核" : "重新核对"}</button>
+        </div>)}
+      </details>}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -326,6 +339,7 @@ export function FinanceAdmin({ tip }) {
 }
 
 export function MerchantShop({ merchant = "" }) {
+  const [checking, setChecking] = useState("");
   const [shop, setShop] = useState(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -450,6 +464,7 @@ export function MerchantShop({ merchant = "" }) {
         </div>
       ))}
       {shop && !shop.offers.length && <p>暂无上架套餐</p>}
+      {shop?.orders.length > 0 && <p>连续续费的套餐如遇前一单退款，剩余服务期会自动衔接。</p>}
       {shop?.orders.map((o) => (
         <p key={o.id}>
           {o.name} · {money(o.cents)} ·{" "}
@@ -462,6 +477,14 @@ export function MerchantShop({ merchant = "" }) {
             }[o.state]
           }{" "}
           {o.checkout && <a href={o.checkout}>继续支付</a>}
+          {shop.canCheck && o.state !== "refunded" && <button disabled={busy} className="textbtn" onClick={async () => {
+            setBusy(true);
+            try {
+              if (checking !== o.id) await api("/orders/" + o.id + "/check", "POST", {});
+              setShop(await api(shopPath));
+              setChecking(checking === o.id ? "" : o.id);
+            } catch(e) { setError(e.message); } finally { setBusy(false); }
+          }}>{checking === o.id ? "稍后刷新结果" : "核对付款"}</button>}
         </p>
       ))}
     </section>

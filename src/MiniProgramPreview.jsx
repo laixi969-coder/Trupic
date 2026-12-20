@@ -1,3 +1,4 @@
+import { reviewScreenshot } from "./ScreenshotReview.jsx";
 import { postAgentMessage, useAgentDraft, useReplyScroll } from "./agentConversation.js";
 import { copyContent as copyResult, saveContent } from "./contentUse.js";
 import ShotClips, { clipInputs } from "./ShotClips.jsx";
@@ -57,6 +58,7 @@ import {
   useAgentHome,
   groupConversations,
 } from "./DailyAssistantCards.jsx";
+import WorkHistory from "./WorkHistory.jsx";
 import "./mp.css";
 
 const root = "/agent/conversations";
@@ -425,9 +427,11 @@ export default function MiniProgramPreview({
   }
 
   async function handleScreenshotReply(e, photoKind = "", details = "") {
-    const f = e.target.files?.[0];
+    const selected = e.target.files?.[0];
     e.target.value = "";
-    if (!f) return;
+    if (!selected) return;
+    const f = photoKind ? selected : await reviewScreenshot(selected);
+    if (!f || !live.current) return;
     await run("upload", async () => {
       const fd = new FormData();
       fd.append("image", f);
@@ -435,11 +439,11 @@ export default function MiniProgramPreview({
       const res = await api("/agent/consult/screenshot", "POST", {
         asset: uploaded.id,
         photoKind,
-        note: photoKind ? details : screen === "chat" ? text.trim() : "",
+        note: photoKind ? details : "",
+        reviewedScreenshot: !photoKind,
         conversation: screen === "chat" ? chat?.id || null : null,
         requestKey: uid(),
       });
-      if (screen === "chat" && !photoKind) setText(value => value === text ? "" : value);
       setActiveScenario("");
       setChat(res.conversation);
       if (res.consultQuota) setHome((h) => ({ ...h, consultQuota: res.consultQuota }));
@@ -2016,8 +2020,8 @@ export default function MiniProgramPreview({
                     const filtered = (data.works || []).filter(
                       (w) => workFilter === "all" || w.kind === workFilter,
                     );
-                    if (!filtered.length) {
-                      return (
+                    return <>
+                      {!filtered.length && (
                         <div className="mp-works-empty">
                           <p>{data.works.length ? "该分类下暂无作品" : "还没有做好的作品，去「今天」发一句话就能开始"}</p>
                           <button
@@ -2031,11 +2035,9 @@ export default function MiniProgramPreview({
                             去今天发一条
                           </button>
                         </div>
-                      );
-                    }
-                    return (
-                      <div className="mp-works-grid">
-                        {filtered.map((w) => (
+                      )}
+                      <WorkHistory key={data.workspace} works={filtered} total={data.works.length}
+                        refresh={refresh} gridClass="mp-works-grid" renderCard={w => (
                           <button
                             key={w.id}
                             type="button"
@@ -2057,9 +2059,8 @@ export default function MiniProgramPreview({
                               <small>V{w.current || 1}</small>
                             </div>
                           </button>
-                        ))}
-                      </div>
-                    );
+                        )} />
+                    </>;
                   })()}
                 </>
               )}

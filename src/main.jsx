@@ -1685,18 +1685,91 @@ function App() {
               <p>
                 当前账号 <b>{data.login}</b>，店铺资料与创作历史已绑定。
               </p>
-              <button
-                className="secondary"
-                onClick={() =>
-                  run("logout", async () => {
-                    await api("/account/logout", "POST", {});
-                    reopenWorkspace();
-                  })
-                }
-              >
-                <LogOut size={15} />
-                退出账号
-              </button>
+              <div className="inline">
+                <button
+                  className="secondary"
+                  disabled={!!busy}
+                  onClick={() =>
+                    run("logout", async () => {
+                      await api("/account/logout", "POST", {});
+                      reopenWorkspace();
+                    })
+                  }
+                >
+                  <LogOut size={15} />
+                  退出账号
+                </button>
+                <button
+                  className="secondary"
+                  disabled={!!busy}
+                  onClick={() => {
+                    if (!window.confirm("确定让所有已登录的网页和小程序设备立即下线？")) return;
+                    run("revoke-sessions", async () => {
+                      await api("/account/revoke-sessions", "POST", {});
+                      reopenWorkspace();
+                    });
+                  }}
+                >
+                  退出全部设备
+                </button>
+              </div>
+              <details style={{ marginTop: 14 }}>
+                <summary style={{ cursor: "pointer", fontWeight: 600 }}>修改账号密码</summary>
+                <form
+                  style={{ marginTop: 10 }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    run("password", async () => {
+                      await api("/account/password", "POST", {
+                        currentPassword: auth.currentPassword || "",
+                        newPassword: auth.newPassword || "",
+                        confirmPassword: auth.confirmPassword || "",
+                      });
+                      setAuth({ login: "", password: "" });
+                      tip("密码已修改，其他设备需要重新登录");
+                    });
+                  }}
+                >
+                  <label className="field">
+                    当前密码
+                    <input
+                      type="password"
+                      required
+                      maxLength={160}
+                      autoComplete="current-password"
+                      value={auth.currentPassword || ""}
+                      onChange={(e) => setAuth({ ...auth, currentPassword: e.target.value })}
+                    />
+                  </label>
+                  <label className="field">
+                    新密码
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      maxLength={160}
+                      autoComplete="new-password"
+                      placeholder="8–160 位，首尾不含空格"
+                      value={auth.newPassword || ""}
+                      onChange={(e) => setAuth({ ...auth, newPassword: e.target.value })}
+                    />
+                  </label>
+                  <label className="field">
+                    确认新密码
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      maxLength={160}
+                      autoComplete="new-password"
+                      value={auth.confirmPassword || ""}
+                      onChange={(e) => setAuth({ ...auth, confirmPassword: e.target.value })}
+                    />
+                  </label>
+                  {error && <p className="error">{error}</p>}
+                  <button className="primary full" disabled={!!busy}>保存新密码</button>
+                </form>
+              </details>
             </>
           ) : (
             <>
@@ -1713,65 +1786,132 @@ function App() {
                 >
                   登录已有账号
                 </button>
-              </div>
-              <p>
-                {accountMode === "register"
-                  ? "创建账号后，可在其他浏览器继续使用当前作品和积分。"
-                  : "登录后会切换至该账号的作品、素材和商家档案。"}
-              </p>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  run("account", async () => {
-                    await api("/account/" + accountMode, "POST", {...auth, ...promotionSource()});
-                    if (accountMode === "login") {
-                      reopenWorkspace();
-                      return;
-                    }
-                    clearPromotionSource();
-                    const d = await refresh();
-                    setProfile(d.profile);
-                    close();
-                    tip("账号已就绪");
-                  });
-                }}
-              >
-                <label className="field">
-                  账号
-                  <input
-                    required
-                    autoComplete="username"
-                    maxLength={64}
-                    value={auth.login || ""}
-                    onChange={(e) =>
-                      setAuth({ ...auth, login: e.target.value })
-                    }
-                  />
-                </label>
-                <label className="field">
-                  密码
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    maxLength={160}
-                    autoComplete={
-                      accountMode === "register"
-                        ? "new-password"
-                        : "current-password"
-                    }
-                    placeholder="至少 8 位"
-                    value={auth.password}
-                    onChange={(e) =>
-                      setAuth({ ...auth, password: e.target.value })
-                    }
-                  />
-                </label>
-                {error && <p className="error">{error}</p>}
-                <button className="primary full" disabled={!!busy}>
-                  {accountMode === "register" ? "绑定账号" : "登录工作室"}
+                <button
+                  className={accountMode === "reset" ? "sel" : ""}
+                  onClick={() => setAccountMode("reset")}
+                >
+                  重置码改密
                 </button>
-              </form>
+              </div>
+              {accountMode === "reset" ? (
+                <>
+                  <p>输入客服或管理员提供的一次性重置码（30 分钟有效），重设密码并下线旧设备。</p>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      run("reset-password", async () => {
+                        await api("/account/reset-password", "POST", {
+                          token: auth.token || "",
+                          newPassword: auth.newPassword || "",
+                          confirmPassword: auth.confirmPassword || "",
+                        });
+                        setAuth({ login: auth.login || "", password: "" });
+                        setAccountMode("login");
+                        tip("密码已重设，请使用新密码登录");
+                      });
+                    }}
+                  >
+                    <label className="field">
+                      一次性重置码
+                      <input
+                        required
+                        maxLength={200}
+                        placeholder="粘贴重置码"
+                        value={auth.token || ""}
+                        onChange={(e) => setAuth({ ...auth, token: e.target.value })}
+                      />
+                    </label>
+                    <label className="field">
+                      新密码
+                      <input
+                        type="password"
+                        required
+                        minLength={8}
+                        maxLength={160}
+                        autoComplete="new-password"
+                        placeholder="8–160 位，首尾不含空格"
+                        value={auth.newPassword || ""}
+                        onChange={(e) => setAuth({ ...auth, newPassword: e.target.value })}
+                      />
+                    </label>
+                    <label className="field">
+                      确认新密码
+                      <input
+                        type="password"
+                        required
+                        minLength={8}
+                        maxLength={160}
+                        autoComplete="new-password"
+                        value={auth.confirmPassword || ""}
+                        onChange={(e) => setAuth({ ...auth, confirmPassword: e.target.value })}
+                      />
+                    </label>
+                    {error && <p className="error">{error}</p>}
+                    <button className="primary full" disabled={!!busy}>重设密码</button>
+                  </form>
+                </>
+              ) : (
+                <>
+                  <p>
+                    {accountMode === "register"
+                      ? "创建账号后，可在其他浏览器继续使用当前作品和积分。"
+                      : "登录后会切换至该账号的作品、素材和商家档案。"}
+                  </p>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      run("account", async () => {
+                        await api("/account/" + accountMode, "POST", {...auth, ...promotionSource()});
+                        if (accountMode === "login") {
+                          reopenWorkspace();
+                          return;
+                        }
+                        clearPromotionSource();
+                        const d = await refresh();
+                        setProfile(d.profile);
+                        close();
+                        tip("账号已就绪");
+                      });
+                    }}
+                  >
+                    <label className="field">
+                      账号
+                      <input
+                        required
+                        autoComplete="username"
+                        maxLength={64}
+                        value={auth.login || ""}
+                        onChange={(e) =>
+                          setAuth({ ...auth, login: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label className="field">
+                      密码
+                      <input
+                        type="password"
+                        required
+                        minLength={8}
+                        maxLength={160}
+                        autoComplete={
+                          accountMode === "register"
+                            ? "new-password"
+                            : "current-password"
+                        }
+                        placeholder="至少 8 位"
+                        value={auth.password}
+                        onChange={(e) =>
+                          setAuth({ ...auth, password: e.target.value })
+                        }
+                      />
+                    </label>
+                    {error && <p className="error">{error}</p>}
+                    <button className="primary full" disabled={!!busy}>
+                      {accountMode === "register" ? "绑定账号" : "登录工作室"}
+                    </button>
+                  </form>
+                </>
+              )}
             </>
           )}
         </Modal>

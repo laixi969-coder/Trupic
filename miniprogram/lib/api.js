@@ -70,7 +70,16 @@ async function ready() {
 }
 async function request(path, method = "GET", data) {
   const send = async () => (await network("request", { url: base() + "/api/" + path, method, data })).data;
-  if (method === "POST" && ["account/register", "account/login", "account/logout"].includes(path)) {
+  if (
+    method === "POST" &&
+    [
+      "account/register",
+      "account/login",
+      "account/logout",
+      "account/revoke-sessions",
+      "account/reset-password",
+    ].includes(path)
+  ) {
     // Finish any guest bootstrap before switching cookies. A cold sign-in needs no guest.
     const result = accountChange.then(async () => {
       if (starting) await starting;
@@ -89,7 +98,23 @@ async function request(path, method = "GET", data) {
     return result;
   }
   await ready();
-  return send();
+  const result = await send();
+  // Only the collection pages follow the initial state. Never mix accounts across requests.
+  if (path === "state" && method === "GET") {
+    while (result.works.length < result.worksTotal || result.assets.length < result.assetsTotal) {
+      const page = await request("state?collections=1&worksLimit=100&assetsLimit=100&worksOffset=" +
+        result.works.length + "&assetsOffset=" + result.assets.length);
+      if (page.workspace !== result.workspace || page.worksTotal !== result.worksTotal ||
+          page.assetsTotal !== result.assetsTotal || !(page.works.length + page.assets.length))
+        throw new Error("作品或素材已变化，请刷新重试。");
+      for (const kind of ["works", "assets"]) {
+        const ids = new Set(result[kind].map(row => row.id));
+        if (page[kind].some(row => ids.has(row.id))) throw new Error("列表已更新，请刷新重试。");
+        result[kind].push(...page[kind]);
+      }
+    }
+  }
+  return result;
 }
 async function upload(path, formData = {}) {
   await ready();

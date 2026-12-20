@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
-from .store import DATA, db
+from .store import DATA, audit, db
 
 
 def destination():
@@ -101,6 +101,7 @@ def drain():
                             address,
                         )
             except Exception as exc:
+                next_attempts = row["attempts"] + 1
                 with db(True) as c:
                     c.execute(
                         """UPDATE cos_object SET attempts=attempts+1,error=?,due=?
@@ -111,6 +112,8 @@ def drain():
                             *address,
                         ),
                     )
+                    if next_attempts == 5:
+                        audit(c, "cos-mirror", "对象存储同步连续失败告警", f"{row['key']} ({type(exc).__name__})")
         return len(entries)
 
 

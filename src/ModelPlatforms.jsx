@@ -141,6 +141,13 @@ function ProviderCosts({ costs, act, busy }) {
     if (openBilling) panel.current?.scrollIntoView({block:"start"});
   }, [openBilling]);
   return <details ref={panel} className="formpanel" open={openBilling || undefined}><summary>模型预算与账单</summary>
+    {!!costs.allocations?.length && <details>
+      <summary>今日模型预留明细（UTC）</summary>
+      <p>按实际请求次数估算，重试和备用模型分别计入。最终金额以供应商账单为准。</p>
+      {costs.allocations.map(row => <div className="adminrow" key={row.tenant}>
+        <span>{row.label}</span><b>{row.reserved} 元</b>
+      </div>)}
+    </details>}
     <p>{costs.limit == null ? "当前未设置每日金额上限。" : `今日已预留 ${costs.reserved} / ${costs.limit} 元（UTC）。`}</p>
     <p>Atlas Cloud 使用本项目保存的官方模型连接自动读取费用。</p>
     <details open={openBilling || undefined}><summary>百炼账单连接设置</summary>

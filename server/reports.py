@@ -10,6 +10,7 @@ from pathlib import Path
 from flask import Flask, jsonify, request
 
 from .analytics import PAGES, report
+from .response_headers import apply_security_headers
 
 
 def report_connection(database):
@@ -40,9 +41,8 @@ def create_app(database=None, authorize=core_superuser):
 
     @app.after_request
     def private(response):
-        response.headers["Cache-Control"] = "private, no-store"
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        return response
+        is_https = request.is_secure or os.getenv("TRUPIC_COOKIE_SECURE") == "1"
+        return apply_security_headers(response, is_api=True, https=is_https)
 
     @app.get("/health")
     def health():

@@ -1,0 +1,17 @@
+[Unit]
+Description=TruPic store backup and restore verification
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=trupic
+EnvironmentFile=/etc/trupic/app.env
+EnvironmentFile=/etc/trupic/backup.env
+WorkingDirectory=/srv/trupic/releases/core/current
+UMask=0077
+ExecStart=/srv/trupic/venv/bin/python -m scripts.store_snapshot backup /srv/trupic/data /srv/trupic/backups
+ExecStartPost=/srv/trupic/venv/bin/python -m scripts.backup_db --data /srv/trupic/data --expire-security-only
+ProtectSystem=strict
+ReadWritePaths=/srv/trupic/data /srv/trupic/backups
+NoNewPrivileges=true
+PrivateTmp=true

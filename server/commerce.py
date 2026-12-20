@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from flask import abort, jsonify, request
 
-from . import wallet, growth, coupons
+from . import wallet, growth, coupons, payment_sync
 from .store import audit, db, dump, ident, now
 
 
@@ -37,7 +37,10 @@ def initialize(c):
     CREATE TABLE IF NOT EXISTS subscription_cursor(order_id TEXT PRIMARY KEY,months_issued INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS subscription(order_id TEXT PRIMARY KEY,tenant TEXT NOT NULL,starts TEXT NOT NULL,
         ends TEXT NOT NULL,months INTEGER NOT NULL,credits INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS purchase_tenant_created ON purchase(tenant, created);
+    CREATE INDEX IF NOT EXISTS purchase_state_created ON purchase(state, created);
     """)
+    payment_sync.initialize(c)
     c.execute("BEGIN IMMEDIATE")
     if "carry_cap" not in {
         r["name"] for r in c.execute("PRAGMA table_info(plan_offer)")
@@ -231,7 +234,27 @@ def refund(c, row, receipt):
     if row["state"] == "refunded":
         return
     c.execute("UPDATE purchase SET state='refunded' WHERE id=?", (oid,))
+    removed = c.execute("SELECT * FROM subscription WHERE order_id=? AND tenant=?", (oid, t)).fetchone()
     c.execute("DELETE FROM subscription WHERE order_id=?", (oid,))
+    if removed:
+        c.execute("DELETE FROM subscription_cursor WHERE order_id=?", (oid,))
+        c.execute("DELETE FROM carry_policy WHERE order_id=?", (oid,))
+        # Consecutive renewals start immediately after the remaining paid term.
+        # Do not move already-active periods or bridge a separately scheduled gap.
+        instant = now()
+        start = max(instant, removed["starts"])
+        old_end = removed["ends"]
+        future = c.execute("""SELECT * FROM subscription WHERE tenant=? AND starts>=?
+                            ORDER BY starts,order_id""", (t, old_end)).fetchall()
+        for term in future:
+            if term["starts"] != old_end or start >= term["starts"]:
+                break
+            end = month_after(start, term["months"])
+            c.execute("UPDATE subscription SET starts=?,ends=? WHERE order_id=?", (start, end, term["order_id"]))
+            c.execute("UPDATE credit_lot SET expires=? WHERE tenant=? AND ref=?",
+                      (end, t, term["order_id"] + ":bonus"))
+            old_end, start = term["ends"], end
+        issue_due(c, t)
     c.execute("UPDATE payment_review SET state='refunded' WHERE order_id=?", (oid,))
     # Revoke only this order's remaining lots. Held credits expire if their job releases them.
     c.execute(
@@ -274,6 +297,47 @@ def close_stale(c):
         """UPDATE redemption SET status='cancelled' WHERE status='reserved'
         AND order_id IN (SELECT id FROM purchase WHERE state='cancelled')"""
     )
+
+
+def apply_payment(c, row, v):
+    """Use identical amount, receipt, grant and refund checks for push and pull."""
+    if (
+        v.get("status") not in ("paid", "refunded", "cancelled")
+        or v.get("currency") != "CNY"
+        or type(v.get("cents")) is not int
+        or v["cents"] != row["cents"]
+        or not isinstance(v.get("receipt"), str)
+        or not re.fullmatch(r"[\w.-]{1,100}", v["receipt"])
+    ):
+        raise ValueError("支付状态、金额或凭证不符。")
+    if v["status"] == "cancelled":
+        if row["state"] not in ("cancelled", "pending"):
+            raise ValueError("只能关闭未支付订单。")
+        c.execute(
+            "UPDATE purchase SET state='cancelled' WHERE id=?", (row["id"],)
+        )
+        c.execute(
+            "UPDATE redemption SET status='cancelled' WHERE order_id=?",
+            (row["id"],),
+        )
+    elif v["status"] == "refunded":
+        if row["state"] in ("pending", "cancelled"):
+            # A signed full refund can arrive before the payment. Record the terminal
+            # receipt without issuing credits, rewards or a subscription even briefly.
+            if c.execute("SELECT 1 FROM purchase WHERE receipt=?", (v["receipt"],)).fetchone():
+                raise ValueError("支付凭证已关联其他订单。")
+            c.execute("UPDATE purchase SET state='refunded',receipt=? WHERE id=?", (v["receipt"],row["id"]))
+            c.execute("UPDATE redemption SET status='refunded' WHERE order_id=?", (row["id"],))
+            audit(c, "payment-bridge", "先收到全额退款，未发放权益", row["id"])
+        else:
+            refund(c, row, v["receipt"])
+    elif row["state"] == "refunded" and row["receipt"] == v["receipt"]:
+        # The earlier payment notification arrived late. Never reverse a full refund.
+        audit(c, "payment-bridge", "已退款订单收到迟到支付通知", row["id"])
+    else:
+        fulfill(
+            c, row, v["receipt"], v.get("payerReference"), v.get("payerLogin")
+        )
 
 
 def register(app, services):
@@ -319,6 +383,7 @@ def register(app, services):
                 orders=orders,
                 subscription=dict(active) if active else None,
                 canPay=bool(checkout_url("order")),
+                canCheck=payment_sync.enabled() and t == actor,
             )
 
     @app.post("/api/orders")
@@ -422,38 +487,48 @@ def register(app, services):
     def paid():
         verify_bridge(request.get_data())
         v = services["body"]()
-        with db(True) as c:
-            row = c.execute(
-                "SELECT * FROM purchase WHERE id=?", (v.get("order"),)
-            ).fetchone()
-            if not row:
-                abort(404)
-            if (
-                v.get("status") not in ("paid", "refunded", "cancelled")
-                or v.get("currency") != "CNY"
-                or type(v.get("cents")) is not int
-                or v["cents"] != row["cents"]
-                or not isinstance(v.get("receipt"), str)
-                or not re.fullmatch(r"[\w.-]{1,100}", v["receipt"])
-            ):
-                raise ValueError("支付状态、金额或凭证不符。")
-            if v["status"] == "cancelled":
-                if row["state"] not in ("cancelled", "pending"):
-                    raise ValueError("只能关闭未支付订单。")
-                c.execute(
-                    "UPDATE purchase SET state='cancelled' WHERE id=?", (row["id"],)
-                )
-                c.execute(
-                    "UPDATE redemption SET status='cancelled' WHERE order_id=?",
-                    (row["id"],),
-                )
-            elif v["status"] == "refunded":
-                refund(c, row, v["receipt"])
-            else:
-                fulfill(
-                    c, row, v["receipt"], v.get("payerReference"), v.get("payerLogin")
-                )
+        oid = services["string"](v.get("order"), 90)
+        try:
+            with db(True) as c:
+                row = c.execute("SELECT * FROM purchase WHERE id=?", (oid,)).fetchone()
+                if not row:
+                    abort(404)
+                apply_payment(c, row, v)
+                payment_sync.success(c, oid, "webhook", "refunded" if row["state"] == "refunded" else v["status"])
+        except ValueError:
+            with db(True) as c:
+                payment_sync.record(c, oid, "webhook", "回调不一致")
+                c.execute("UPDATE payment_check SET issue='回调不一致',due=0,lease=NULL WHERE order_id=?", (oid,))
+            raise
         return jsonify(ok=True)
+
+    @app.post("/api/orders/<oid>/check")
+    def request_check(oid):
+        t = services["reqtenant"]()
+        with db(True) as c:
+            services["owner"](c, "purchase", oid, t)
+            return jsonify(queued=payment_sync.schedule(c, oid, t))
+
+    @app.route("/api/admin/payment-checks", methods=["GET","POST"])
+    def exceptions():
+        group = services["require_admin"]()
+        if request.method == "POST":
+            oid = services["string"](services["body"]().get("order"),90)
+            with db(True) as c:
+                if not c.execute("SELECT 1 FROM purchase WHERE id=?", (oid,)).fetchone():
+                    abort(404)
+                from flask import session
+                actor = session.get("tenant") or group
+                queued = payment_sync.schedule(c,oid,actor)
+                if queued:
+                    payment_sync.record(c,oid,"finance","财务已申请复核")
+                return jsonify(queued=queued)
+        with db() as c:
+            rows = c.execute("""SELECT q.order_id,p.cents,p.state,q.issue,q.attempts,q.checked,q.requested
+              FROM payment_check q JOIN purchase p ON p.id=q.order_id
+              WHERE q.issue IS NOT NULL ORDER BY q.checked DESC LIMIT 100""")
+            total = c.execute("SELECT count(*) FROM payment_check WHERE issue IS NOT NULL").fetchone()[0]
+            return jsonify(enabled=payment_sync.enabled(), total=total, items=[dict(r) for r in rows])
 
     @app.route("/api/admin/offers", methods=["POST", "GET"])
     def offers():

@@ -1,0 +1,19 @@
+[Unit]
+Description=TruPic core merchant and staff APIs
+After=network.target
+
+[Service]
+User=trupic
+Environment=TRUPIC_ENV=production
+Environment=PORT=7342
+EnvironmentFile=/etc/trupic/app.env
+WorkingDirectory=/srv/trupic/releases/core/current
+ExecStart=/srv/trupic/venv/bin/python -Bm server.app
+UMask=0077
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

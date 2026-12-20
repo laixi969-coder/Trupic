@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from "react";
 import { Support } from "./Support.jsx";
-import { api, dateText } from "./ui.jsx";
+import { api, copyText, dateText } from "./ui.jsx";
 const taskStates = { queued: "等待制作", running: "正在制作", failed: "制作中断", complete: "已完成" };
 const orderStates = { pending: "待支付", paid: "已支付", refunded: "已退款", cancelled: "已关闭" };
 const money = (cents) => "¥" + (cents / 100).toFixed(2);
 export default function Merchants({ role, tip, initialLogin = "" }) {
   const [list, setList] = useState([]),
+    [search, setSearch] = useState(""),
+    [offset, setOffset] = useState(0),
     [detail, setDetail] = useState(null),
+    [resetInfo, setResetInfo] = useState(null),
     [f, set] = useState({
       login: initialLogin,
       role: "",
@@ -18,14 +21,20 @@ export default function Merchants({ role, tip, initialLogin = "" }) {
     [busy, setBusy] = useState(false);
   // The superuser, finance and support may read one merchant's profile, tasks, orders and ledger.
   const canInspect = !role || role === "finance" || role === "support";
+  const listUrl = "/admin/merchants?limit=100&offset=" + offset + "&q=" + encodeURIComponent(search.trim());
   async function load() {
-    setList(await api("/admin/merchants"));
+    setList(await api(listUrl));
   }
   useEffect(() => {
-    load().catch((e) => setErr(e.message));
-  }, []);
+    let active = true;
+    const timer = setTimeout(() => api(listUrl).then(rows => {
+      if (active) setList(rows);
+    }).catch(e => active && setErr(e.message)), 180);
+    return () => { active = false; clearTimeout(timer); };
+  }, [listUrl]);
   useEffect(() => {
     setDetail(null);
+    setResetInfo(null);
     if (!f.login || !canInspect) return;
     let active = true;
     api("/admin/merchants/" + encodeURIComponent(f.login))
@@ -68,6 +77,15 @@ export default function Merchants({ role, tip, initialLogin = "" }) {
           </div>
         </div>
       )}
+      <label className="field">搜索商家
+        <input type="search" placeholder="输入账号或邮箱" value={search}
+          onChange={e => { setSearch(e.target.value); setOffset(0); }} />
+      </label>
+      <div className="actions">
+        <button disabled={!offset} onClick={() => setOffset(offset - 100)}>上一页</button>
+        <span>第 {1 + offset/100} 页</span>
+        <button disabled={list.length < 100} onClick={() => setOffset(offset + 100)}>下一页</button>
+      </div>
       <label className="field">
         商家账号
         <select
@@ -129,6 +147,56 @@ export default function Merchants({ role, tip, initialLogin = "" }) {
               </div>
             ))}
           </div>
+          {(!role || role === "support") && (
+            <div className="inline" style={{ marginTop: 10, marginBottom: 10 }}>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => {
+                  if (!window.confirm("强制让 " + detail.login + " 的全部网页和小程序设备下线？")) return;
+                  act("merchants/" + encodeURIComponent(detail.login) + "/revoke-sessions", {});
+                }}
+              >
+                强制退出全部设备
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setErr("");
+                  try {
+                    const res = await api("/admin/merchants/" + encodeURIComponent(detail.login) + "/reset-link", "POST", {});
+                    setResetInfo(res);
+                    tip("已生成 30 分钟有效的一次性重置码");
+                  } catch (e) {
+                    setErr(e.message);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                生成一次性重置码（30分钟）
+              </button>
+            </div>
+          )}
+          {resetInfo && (
+            <div className="datarows" style={{ marginBottom: 10 }}>
+              <div>
+                <span>一次性重置码（仅一次有效，到期 {resetInfo.expires}）</span>
+                <code>{resetInfo.token}</code>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => copyText(resetInfo.token).then(() => tip("已复制重置码"))}
+                >
+                  复制重置码
+                </button>
+              </div>
+            </div>
+          )}
           <h3>最近任务</h3>
           {detail.jobs.length ? detail.jobs.map((j) => (
             <p key={j.id}>

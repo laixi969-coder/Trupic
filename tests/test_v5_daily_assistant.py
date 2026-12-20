@@ -1006,7 +1006,7 @@ class DailyAssistantV51Tests(TestCase):
         sr = post(
             self.c,
             "agent/consult/screenshot",
-            asset=up_s.json["id"],
+            reviewedScreenshot=True, asset=up_s.json["id"],
             note="顾客截图说拼多多只要一半价钱",
             conversation=cid,
             requestKey="scr-" + uuid.uuid4().hex,

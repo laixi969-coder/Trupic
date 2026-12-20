@@ -522,16 +522,16 @@ def write_template_copy(template, brief):
     try:
         cfg = model.route("text")
         if cfg.get("model") and cfg.get("url"):
-            raw = model.chat(cfg, [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                             temperature=0.65, max_tokens=500)
-            match = re.search(r"\{.*\}", raw, re.S)
-            if match:
-                parsed = _json.loads(match.group(0))
-                if isinstance(parsed, dict):
-                    fields = {}
-                    for k, _, limit in template["fields"]:
-                        val = _clean_slot(parsed.get(k, template.get(k, "")), limit)
-                        fields[k] = val or _clean_slot(template.get(k, ""), limit)
+            parsed = model.ask(
+                system,
+                {"template": template["name"], "brief": text, "slots": slots_desc},
+                max_tokens=500,
+            )
+            if isinstance(parsed, dict):
+                fields = {}
+                for k, _, limit in template["fields"]:
+                    val = _clean_slot(parsed.get(k, template.get(k, "")), limit)
+                    fields[k] = val or _clean_slot(template.get(k, ""), limit)
     except Exception:
         fields = None
 

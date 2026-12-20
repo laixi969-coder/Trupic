@@ -6,7 +6,7 @@ import os
 
 from flask import abort
 from .operating_metrics import agent_metrics as metrics
-from .store import db, dump, ident, now
+from .store import beijing_today, db, dump, ident, now
 
 
 def enabled(tenant):
@@ -231,7 +231,7 @@ def new_conversation(c, tenant, project=None):
 
 
 def memory_rows(c, tenant, project, include_candidates=True):
-    today = dt.date.today().isoformat()
+    today = beijing_today().isoformat()
     rows = []
     for r in c.execute(
         """SELECT id,project,name,value,kind,active,version,updated,

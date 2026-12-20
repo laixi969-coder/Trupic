@@ -53,7 +53,7 @@ app.start()
       NO_PROXY: "127.0.0.1,localhost",
       no_proxy: "127.0.0.1,localhost",
     },
-    stdio: "ignore",
+    stdio: ["ignore", "ignore", "inherit"],
   });
   t.after(async () => {
     if (server.exitCode === null && !server.signalCode) {
@@ -746,4 +746,22 @@ app.start()
   assert.equal(ballot.data.shown[0].minutes,0);
   assert.equal(ballot.data.shown[1].minutes,2.5);
   assert.equal(ballot.data.shown[1].reason,"口播不自然");
+});
+
+test("截图只有编辑完成且明确确认后才能发送", async () => {
+  const wx = {};
+  const sandbox = { wx, module: { exports: {} } };
+  vm.runInNewContext(readFileSync(resolve(__dirname, "../miniprogram/lib/review-shot.js"), "utf8"), sandbox);
+  const {reviewShot} = sandbox.module.exports;
+  wx.showModal = () => {};
+  assert.equal(await reviewShot("raw"), null);
+  wx.editImage = opts => opts.fail();
+  assert.equal(await reviewShot("raw"), null);
+  wx.editImage = opts => opts.success({tempFilePath:opts.src});
+  assert.equal(await reviewShot("raw"), null);
+  wx.editImage = opts => opts.success({tempFilePath:"cropped"});
+  for (const confirm of [false, true]) {
+    wx.showModal = opts => opts.success({confirm});
+    assert.equal(await reviewShot("raw"), confirm ? "cropped" : null);
+  }
 });

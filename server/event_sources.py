@@ -14,7 +14,7 @@ from contextlib import closing
 from email.utils import parsedate_to_datetime
 from urllib.parse import unquote, urljoin, urlsplit
 
-from .store import audit, db, ident, now
+from .store import audit, db, ident, now, beijing_today
 
 HK_URL = "https://www.1823.gov.hk/common/ical/sc.json"
 APPLE_NEWS = "https://developer.apple.com/cn/news/rss/news.rss"
@@ -262,7 +262,7 @@ def parse_calendar(feed, data):
                 date = dt.datetime.fromisoformat(published).date()
             except ValueError:
                 date = parsedate_to_datetime(published).date()
-            if date <= dt.date.today():
+            if date <= beijing_today():
                 add(page, title, date, date, page, news=True)
     else:
         rows = data if isinstance(data, list) else data.get("@graph")

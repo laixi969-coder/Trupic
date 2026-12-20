@@ -232,7 +232,7 @@ class DesignConsults(unittest.TestCase):
         img.seek(0)
         asset = self.client.post("/api/assets", data={"image": (img, "screen.png")}).json["id"]
         path = "agent/consult/screenshot"
-        data = {"note": query, "asset": asset, "requestKey": "img"}
+        data = {"note": query, "asset": asset, "requestKey": "img", "reviewedScreenshot": True}
         self.assertEqual(post(studio.app.test_client(), path, **data).status_code, 404)
         response = {"图中可见": "右上有导出按钮", "视觉细节": "已退款", "阻断风险": "是否会重复导出？"}
         with (

@@ -1,3 +1,4 @@
+const { reviewShot } = require("../../lib/review-shot");
 const uptake = require("../../lib/content-use");
 const api = require("../../lib/api");
 const { createVoice } = require("../../lib/voice");
@@ -583,7 +584,9 @@ module.exports = {
           if (!path) return;
           this.setData({ homeError: "", homeActiveScenario: "", homeActivePicks: [] });
           try {
-            const uploaded = await api.upload(path);
+            const reviewed = await reviewShot(path);
+            if (!reviewed || !this.homeIsReady()) return;
+            const uploaded = await api.upload(reviewed);
             this.openHomeAgent("mode=new", {
               workspace: this.workspace,
               screenshotAsset: uploaded.id,

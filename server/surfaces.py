@@ -12,7 +12,7 @@ def staff_path(path):
 def restricted_surface(app, *, staff):
     def serve(environ, start_response):
         path = environ["PATH_INFO"]
-        if "//" in path or staff_path(path) != staff:
+        if "//" in path or (path != "/api/health" and staff_path(path) != staff):
             return Response(status=404)(environ, start_response)
         return app(environ, start_response)
     return serve

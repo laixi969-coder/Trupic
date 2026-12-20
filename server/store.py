@@ -24,6 +24,11 @@ TRIAL_NOTE = "同一网络今天的免费体验名额已用完，明天会恢复
 
 model_origin = ContextVar("model_origin", default=None)
 model_job = ContextVar("model_job", default=None)
+model_tenant = ContextVar("model_tenant", default=None)
+
+
+def beijing_today():
+    return dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date()
 
 
 def surface():
@@ -106,6 +111,7 @@ def audit(c, actor, action, target):
 
 
 def init():
+    sealing.require_protection()
     with db() as c:
         c.execute("PRAGMA journal_mode=WAL")
         c.executescript("""
@@ -151,6 +157,7 @@ def init():
             ("merchant", "onboarding_pending", "INTEGER NOT NULL DEFAULT 0"),
             ("merchant", "bound_at", "TEXT"),
             ("merchant", "bound_surface", "TEXT"),
+            ("merchant", "session_version", "INTEGER NOT NULL DEFAULT 1"),
             ("job", "run_count", "INTEGER NOT NULL DEFAULT 0"),
             ("job", "surface", "TEXT"),
             ("model_call", "origin", "TEXT"),
@@ -181,8 +188,14 @@ def init():
             ]:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {column} {datatype}")
         c.execute("CREATE INDEX IF NOT EXISTS model_call_job ON model_call(job)")
+        c.execute("CREATE INDEX IF NOT EXISTS job_tenant_created ON job(tenant, created)")
+        c.execute("CREATE INDEX IF NOT EXISTS job_state ON job(state)")
+        c.execute("CREATE INDEX IF NOT EXISTS ledger_tenant_id ON ledger(tenant, id)")
+        c.execute("CREATE INDEX IF NOT EXISTS work_tenant_created ON work(tenant, created)")
         sealing.open_provider_table(c)
-        from . import provider_billing
+        from . import provider_billing, security, costs
+        security.initialize(c)
+        costs.initialize(c)
         provider_billing.initialize(c)
         # Stamp each model call once the column exists, whatever wrote the row.
         c.execute("""CREATE TRIGGER IF NOT EXISTS model_call_stamp AFTER INSERT ON model_call WHEN NEW.created IS NULL

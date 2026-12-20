@@ -159,7 +159,7 @@ class SalesCoachTests(TestCase):
             return self.model_response(vision)
 
         with patch("server.model.route", side_effect=self.config), patch("server.model.urllib.request.urlopen", side_effect=respond):
-            result = post(self.client, "agent/consult/screenshot", asset=uploaded.json["id"], requestKey=uuid.uuid4().hex)
+            result = post(self.client, "agent/consult/screenshot", reviewedScreenshot=True, asset=uploaded.json["id"], requestKey=uuid.uuid4().hex)
 
         self.assertEqual(result.status_code, 200, result.json)
         self.assertEqual(result.json["card"]["source"], "vision")

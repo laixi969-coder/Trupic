@@ -1,0 +1,10 @@
+[Unit]
+Description=Run TruPic nightly store backup and restore verification
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

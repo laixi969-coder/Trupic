@@ -1572,7 +1572,7 @@ class WorkflowTests(unittest.TestCase):
         source = dict(name="主办方活动", category="公开热点",url="https://example.org/"+uuid.uuid4().hex,
                       city=city,keywords="餐饮",verified=True)
         sid = post(self.c, "admin/event-feed", **source).json["id"]
-        today = dt.date.today().isoformat()
+        today = studio.beijing_today().isoformat()
         event = {"@type":"Event", "@id":"one", "name":"餐饮交流会", "startDate":today, "endDate":today,
                  "url":"https://example.org/food", "location":{"address":{"addressLocality":city}}}
         with patch.object(event_sources,"read_calendar",return_value=[event]):
@@ -1665,7 +1665,7 @@ class WorkflowTests(unittest.TestCase):
         from xml.etree import ElementTree as ET
         from server import event_sources
         self.admin()
-        today = dt.date.today()
+        today = studio.beijing_today()
         with studio.db() as c:
             feed = c.execute("SELECT * FROM event_feed WHERE id='apple-developer'").fetchone()
         def item(slug, date, link):
@@ -2709,7 +2709,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_weekly_local_and_free(self):
         self.admin()
-        today = dt.date.today().isoformat()
+        today = studio.beijing_today().isoformat()
         post(
             self.c,
             "profile",
