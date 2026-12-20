@@ -13,7 +13,7 @@ Design principles (fast/slow separation):
 import json
 import os
 import re
-from . import business_actions, business_audit
+from . import business_actions, business_audit, sales_dialogue
 from .design import visual_requests
 from .knowledge_visuals import requested_format
 from .material_formats import MATERIAL_PATTERN
@@ -322,7 +322,7 @@ def classify_fast(text, *, has_active_task=False):
             )
         if action := business_actions.intent(raw):
             return dict(intent="fast_consult", mode=action[2], payload=raw, confidence=0.96, source="fast")
-        if _SALES_COACH_RE.search(raw):
+        if _SALES_COACH_RE.search(raw) or sales_dialogue.is_shopper_question(raw):
             return dict(
                 intent="fast_consult",
                 mode="sales_coach",

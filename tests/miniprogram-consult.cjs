@@ -698,6 +698,31 @@ app.start()
   assert.equal((await api.request("state")).credits, balance-4);
   agent.onHide();
 
+  // The sales preview, chat and clipboard must all use the same customer-facing lines.
+  await api.request("agent/profile/quick", "POST", { industry: "蔬菜 / 生鲜商超", businessRole: "staff_sales" });
+  home.homeVisible = true;
+  home.setData({ homeVerified: true, personalAgent: true, homeRefreshOffset: 0 });
+  await home.loadHomePending();
+  const produce = home.data.homeLeadRec;
+  assert.match(produce.title, /这菜.*打过药吗/);
+  assert.match(home.data.homeRecText, /农残.*检测记录/);
+  await home.homeCopyRec(click({ text: home.data.homeRecText }));
+  assert.equal(clipboard, produce.copyText);
+  home.homeTapRec(click({ item: produce }));
+  app.globalData.agentEntry = home.entry;
+  const produceChat = page("agent");
+  produceChat.onLoad({ mode: "new" });
+  await produceChat.onShow();
+  const answer = produceChat.data.turns.at(-1);
+  assert.equal(answer.card.sayDirectly, clipboard);
+  produceChat.selectSuggestion(click({ seq: answer.seq, index: 1 }));
+  const follow = answer.card.nextReplies[produceChat.data.replySelection["s" + answer.seq]];
+  assert.match(follow.label, /查不到/);
+  await produceChat.copy(click({ seq: answer.seq, text: follow.text, part: "follow" }));
+  assert.match(clipboard, /没法确认/);
+  assert.doesNotMatch(clipboard, /零农残|最在意|预算/);
+  produceChat.onHide();
+
   // Exercise the native ballot controls separately from the server-side eligibility tests.
   const ballot = page("blind");
   ballot.setData({ review:{id:"fixture"}, samples:["A","B"].map(slot=>({slot,reason:""})) });

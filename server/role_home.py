@@ -3,6 +3,8 @@
 import hashlib
 import json
 
+from . import sales_dialogue
+
 
 GUIDES = {
     "store_owner": dict(
@@ -84,10 +86,12 @@ def select(profile, pool, subject, risk, offset):
     topic = _choices(topics, offset)[0]
     if role == "staff_sales":
         replies = [r for r in pool if r["mode"] == "sales_coach" and r.get("assetId") and r.get("copyText")]
-        for index, r in enumerate(replies):
-            if r["id"] == "seed-tea-script-price":
-                reply = "方便发个链接吗？咱们先对对年份、产地和每饼克重，看看是不是同一款茶。"
-                replies[index] = dict(r, title="网上同款便宜一半，你家贵在哪？", copyText=reply, preview=reply)
+        if sales_dialogue.fresh_food(key):
+            # Keep the same free replay key if incubation later supplies this exact example.
+            example = sales_dialogue.residue_question("农残", key)
+            replies = [r for r in replies if r["title"] != example["title"] or r["copyText"] != example["sayDirectly"]]
+            replies.insert(0, _sample("fresh-residue", "sales_coach", example["title"], example["sayDirectly"],
+                                      f"顾客说「{example['title']}」，怎么回？", risk))
         replies.extend([
             _sample(f"compare-{key}", "sales_coach", "网上看着一样，怎么便宜这么多？",
                     "方便把您看的那款发我看看吗？咱们先对一下具体内容和到手价，再看看差在哪儿。",
@@ -172,12 +176,9 @@ def continue_reply(card, lead):
     if lead["mode"] != "sales_coach":
         return
     card.update(sayDirectly=lead["copyText"], title=lead["title"])
-    if lead["id"] == "seed-tea-script-price":
-        card.update(whyExplain="先对齐年份、产地、克重和到手价，再谈差价，别急着断定两饼茶一样。",
-                    followUp="对方发来链接后，问清楚是日常喝还是送人。")
-        paths = [("发来链接", "我先对一下每饼的克重和到手价。您是日常自己喝，还是准备送人？"),
-                 ("还是觉得贵", "您想控制在多少钱一饼？我按这个范围帮您找找。")]
-    elif lead["id"].startswith("follow-"):
+    if card.get("nextReplies"):
+        return
+    if lead["id"].startswith("follow-"):
         paths = [("想再对比", "我把您刚才关心的两点列在一起，方便回去对比。"),
                  ("暂时不需要", "好的，您慢慢考虑。有需要再来找我就行。")]
     elif lead["id"].startswith("return-"):

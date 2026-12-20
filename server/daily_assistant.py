@@ -34,6 +34,7 @@ from . import (
     pricing,
     print_material,
     role_home,
+    sales_dialogue,
     skill_library,
     wallet,
 )
@@ -1394,7 +1395,7 @@ def incubate_industry_assets(c, tenant, industry, role="store_owner", product=""
         "全部用接地气的大白话，说清真实痛点和具体做法，绝不要空泛套话和营销黑话。\n"
         '只输出 JSON 对象：{"items":[...]}，共 6 条：\n'
         "- 2 条 kind='science'（消费者挑品/避坑科普），payload 含 headline(18字内), painPoint(1句20字内), keyPoints(3条数组，每条12-24字), socialPost(35-60字精炼朋友圈配文，2-3句短话), audienceAngle(20字内)\n"
-        "- 2 条 kind='sales_script'（顾客高频异议/嫌贵/比价话术），payload 含 scenario, sayDirectly(30-55字直接说出口的大白话), whyExplain(20字内), followUp(22字内), caution(25字内)\n"
+        "- 2 条 kind='sales_script'（顾客高频顾虑），payload 含 customerLine(顾客会亲口说的一句话，不写应对策略), scenario, sayDirectly(30-55字，正面回答这句，缺少凭据就说明要核实什么), whyExplain(20字内), followUp(22字内), caution(25字内)\n"
         "- 1 条 kind='playbook'（大白话门店或获客玩法，字数适中说清楚，禁用营销术语），payload 含 highlight(25-45字一句话讲清怎么玩), steps(3条数组，每条22-42字具体写清准备、参与和留人), costEstimate(20-40字大白话成本), safetyAndCompliance(20-40字大白话注意事项), optionalMaterials(数组)\n"
         "- 1 条 kind='fictional_case'（真实感场景小故事，如属保险/医疗必须标【虚构情景示例】），payload 含 isFictionalCase(bool), headline(20字内), painPoint(20字内), keyPoints(3条，每条15-30字), socialPost(40-70字精炼配文)\n"
         "每条顶层含 kind, title(18字内), payload。\n"
@@ -1503,11 +1504,22 @@ def build_recommendations(c, services, tenant, profile, offset=0, limit=3, *, fo
                 or payload.get("audienceAngle")
                 or "点击直接查看可直接使用的内容"
             )
+            title = query = a["title"]
             direct_text = payload.get("socialPost") or payload.get("sayDirectly") or ""
-            if a["kind"] == "sales_script" and a.get("sourceUrl", "").startswith(("seed://", "auto://")):
-                direct_text = _synthesize_cold_consult(
-                    "sales_coach", a["title"], profile, role, a["riskLevel"]
-                )["sayDirectly"]
+            if a["kind"] == "sales_script":
+                if a["sourceUrl"].startswith(("seed://", "auto://")):
+                    # An editorial title and an unverified sales pitch are not a conversation.
+                    example = sales_dialogue.from_asset(a)
+                    if not example:
+                        continue
+                    title, direct_text = example["title"], example["sayDirectly"]
+                else:
+                    title = sales_dialogue.customer_line(payload) or title
+                    if re.match(r"应对|处理|话术|如何回应|顾客(?:说|问|担心)", title):
+                        continue
+                    direct_text = payload.get("sayDirectly") or ""
+                summary = title
+                query = f"顾客说「{title}」，怎么回？"
             steps = payload.get("steps") or []
             preview = (
                 direct_text
@@ -1522,11 +1534,11 @@ def build_recommendations(c, services, tenant, profile, offset=0, limit=3, *, fo
                     "tag": tag_map.get(a["kind"], "今日推荐"),
                     "mode": mode_map.get(a["kind"], "knowledge"),
                     "kind": a["kind"],
-                    "title": a["title"],
+                    "title": title,
                     "summary": summary[:64],
                     "preview": preview[:110],
                     "copyText": direct_text,
-                    "query": a["title"],
+                    "query": query,
                     "riskLevel": a["riskLevel"],
                 }
             )
@@ -1922,6 +1934,8 @@ def _synthesize_cold_consult(mode, query, profile, role, risk_level):
     ins = is_insurance_context(industry, clean_q)
 
     if mode == "sales_coach":
+        if reply := sales_dialogue.residue_question(clean_q, industry):
+            return reply
         if re.search(r"准备下单|准备订|决定买|确定购买|确认下单|已确认.{0,20}合适.{0,12}下单", clean_q):
             say = "咱们先把款式、价格和交付时间核对好，都没问题的话现在就帮您定下来？"
             why = "在条件核对清楚后，自然确认是否下单。"
@@ -2459,7 +2473,14 @@ def run_consult(
     direct = mode == "knowledge" and chosen_asset and chosen_asset["kind"] == "science" and (
         asset_id == chosen_asset["id"] or chosen_asset["id"].startswith("topic-")
     )
-    card = supplied or (None if direct or local_action else _try_model_consult(
+    example = None
+    if mode == "sales_coach" and not previous_text and not action:
+        if (asset_id and chosen_asset and chosen_asset["kind"] == "sales_script"
+                and chosen_asset["id"] == asset_id and chosen_asset["sourceUrl"].startswith(("seed://", "auto://"))):
+            example = sales_dialogue.from_asset(chosen_asset)
+        if not example:
+            example = sales_dialogue.residue_question(query, industry)
+    card = supplied or example or (None if direct or local_action else _try_model_consult(
         mode,
         query,
         profile,
@@ -2473,7 +2494,7 @@ def run_consult(
         history=history,
         business_skill=active_business_skill,
     ))
-    source = "merchant" if supplied else "model"
+    source = "merchant" if supplied else "cold_start" if example else "model"
     if card and mode == "sales_coach":
         card = dict(card)
         for field in ("sayDirectly", "followUp", "whyExplain"):
@@ -2564,6 +2585,9 @@ def run_consult(
                 card["sayDirectly"] = _trim_copy(card["sayDirectly"], 72)
     card["mode"] = mode
     card["source"] = source
+    if not example:
+        # Only use follow-on replies paired locally with a known customer question.
+        card.pop("nextReplies", None)
     card["query"] = (query or card.get("title") or "").strip()
     card["businessRole"] = role
     if recent_turns:
