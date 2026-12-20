@@ -2,9 +2,11 @@
 
 Protocol: https://github.com/volcengine/volcengine-go-sdk/blob/master/service/arkruntime/model/content_generation.go
 """
+import base64
 import fcntl
 import hashlib
 import http.client
+import io
 import json
 import os
 import re
@@ -16,7 +18,8 @@ import urllib.error
 from urllib.parse import urlsplit, urljoin
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from . import model, model_admission, providers
+from PIL import Image, ImageOps
+from . import cinematic_ad, model, model_admission, providers
 from .store import db, model_job, now
 
 
@@ -93,19 +96,52 @@ def requested_seconds(cfg):
     return 9
 
 
-def submit(cfg, prompt, ratio):
+def encode_hero_frame(asset_path, dims):
+    """Prepare a clean product hero frame PNG data URI sized for commercial I2V models."""
+    path = Path(asset_path)
+    if not path.is_file():
+        raise ValueError("缺少可用于大片首帧的商品原图。")
+    w, h = dims
+    scale = min(1.0, 1024.0 / max(w, h))
+    target = (max(64, round(w * scale) // 2 * 2), max(64, round(h * scale) // 2 * 2))
+    with Image.open(path) as opened:
+        photo = ImageOps.exif_transpose(opened)
+        if "A" in photo.getbands():
+            rgba = photo.convert("RGBA")
+            canvas = Image.new("RGB", target, "#141416")
+            box = rgba.getbbox() or (0, 0, rgba.width, rgba.height)
+            cropped = rgba.crop(box)
+            fit = ImageOps.contain(cropped, (round(target[0] * 0.78), round(target[1] * 0.72)), Image.Resampling.LANCZOS)
+            pos = ((target[0] - fit.width) // 2, round((target[1] - fit.height) * 0.46))
+            canvas.paste(fit, pos, fit.getchannel("A"))
+        else:
+            canvas = ImageOps.fit(photo.convert("RGB"), target, Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    canvas.save(buf, format="PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def submit(cfg, prompt, ratio, *, image_data_url=None):
     protocol, name = cfg["protocol"], cfg["model"]
     if protocol == "dashscope-video":
         params = {"resolution":"720P", "ratio":ratio, "duration":requested_seconds(cfg)} if name.startswith("wan2.7") else {}
-        result = request_json(cfg, cfg["url"], {"model":name, "input":{"prompt":prompt}, "parameters":params})
+        payload_input = {"prompt": prompt}
+        if image_data_url:
+            payload_input["img_url"] = image_data_url
+        result = request_json(cfg, cfg["url"], {"model":name, "input":payload_input, "parameters":params})
         return result.get("output", {}).get("task_id")
     if protocol == "atlas-video":
         payload = {"model":name, "prompt":prompt}
-        if name == ECONOMY_MODEL:
+        if name == ECONOMY_MODEL and not image_data_url:
             payload.update(resolution="480P", duration=requested_seconds(cfg), ratio=ratio, prompt_expansion=False)
+        elif image_data_url:
+            payload.update(image=image_data_url, aspect_ratio=ratio, duration=requested_seconds(cfg) or 5)
         result = request_json(cfg, cfg["url"], payload)
         return result.get("data", {}).get("id")
-    result = request_json(cfg, cfg["url"], dict(model=name, content=[dict(type="text",text=prompt)],
+    content = [dict(type="text", text=prompt)]
+    if image_data_url:
+        content.append(dict(type="image_url", image_url=dict(url=image_data_url)))
+    result = request_json(cfg, cfg["url"], dict(model=name, content=content,
                                                duration=requested_seconds(cfg), ratio=ratio, resolution="720p", generate_audio=False))
     return result.get("id")
 
@@ -338,3 +374,153 @@ def render_background(folder, plan, copy, cfg):
         return frames
     except (OSError,http.client.IncompleteRead,KeyError,TypeError,subprocess.SubprocessError) as exc:
         raise ValueError('视频查询或下载未完成，重试会继续查询同一任务。') from exc
+
+
+def prepare_cinematic_hero(folder, plan, copy, asset_path, cfg=None):
+    """Generate first-frame product I2V hero footage using the commercial cinema skill."""
+    primary = cfg or model.route("video")
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / ".cinematic-task.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        job = model_job.get()
+        target = folder / "cinematic-jobs" / job if job else folder
+        backup = primary.get("backup")
+        checkpoint = target / "cinematic-task.json"
+        task = json.loads(checkpoint.read_text()) if checkpoint.exists() else {}
+        if backup and task.get("signature") == connection_signature(backup) and task.get("state") != "failed":
+            primary, backup = backup, None
+        try:
+            result = _render_cinematic_hero(target, plan, copy, asset_path, primary)
+            plan["videoModel"] = primary["model"]
+            return result
+        except (OSError, ValueError):
+            if not backup or not checkpoint.exists() or json.loads(checkpoint.read_text()).get("state") != "failed":
+                raise
+            result = _render_cinematic_hero(target, plan, copy, asset_path, backup)
+            plan["videoModel"] = backup["model"]
+            return result
+
+
+def _render_cinematic_hero(folder, plan, copy, asset_path, cfg):
+    if cfg.get("protocol") not in ("ark-video", "dashscope-video", "atlas-video") or not cfg.get("url") or not cfg.get("model"):
+        raise ValueError("请配置受支持的异步视频连接。")
+    folder.mkdir(parents=True, exist_ok=True)
+    frames = folder / "video-hero"
+    output = plan["output"]
+    duration = output.get("duration", 15)
+    checkpoint = folder / "cinematic-task.json"
+    signature = connection_signature(cfg)
+    task = json.loads(checkpoint.read_text()) if checkpoint.exists() else {}
+    if task.get("state") in ("failed", "cancelled", "expired"):
+        task = {}
+    if task and task.get("signature") != signature:
+        raise ValueError("此项已有大片视频任务，请恢复原视频连接后重试，以免重复提交。")
+    ratio = "16:9" if output["width"] > output["height"] else "1:1" if output["width"] == output["height"] else "9:16"
+    preset_id = ((plan.get("skillPlan") or {}).get("cinematicAd") or {}).get("id")
+    preset = cinematic_ad.BY_ID.get(preset_id) or cinematic_ad.select_preset(plan)
+    prompt = cinematic_ad.build_i2v_prompt(plan, copy, preset)
+    image_data_url = encode_hero_frame(asset_path, (output["width"], output["height"]))
+    image_digest = hashlib.sha256(image_data_url.encode("ascii")).hexdigest()
+    request_hash = hashlib.sha256(
+        json.dumps([prompt, image_digest, output["width"], output["height"], duration], ensure_ascii=False).encode()
+    ).hexdigest()
+    if task.get("requestHash") and task["requestHash"] != request_hash:
+        raise ValueError("此大片视频任务已绑定另一份制作需求。请恢复原需求以复用此前的付费任务。")
+    if task.get("state") == "complete" and task.get("framesDigest"):
+        if frame_digest(frames, duration * 24) == task["framesDigest"]:
+            plan["videoProviderReceipt"] = task["receipt"]
+            return frames
+    if not task:
+        model.reserve_provider_call("video")
+        task = dict(signature=signature, state="submitting", requestHash=request_hash, job=model_job.get(), submittedAt=now())
+        save_checkpoint(checkpoint, task)
+        started, ok, reason = time.monotonic(), False, None
+        try:
+            task_id = submit(cfg, prompt, ratio, image_data_url=image_data_url)
+            if not isinstance(task_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,160}", task_id):
+                raise ValueError("视频接口未返回任务编号。")
+            task.update(id=task_id, state="queued", acceptedAt=now())
+            save_checkpoint(checkpoint, task)
+            ok = True
+        except Exception as exc:
+            reason = model.failure_reason(exc)
+            if isinstance(exc, urllib.error.HTTPError) and exc.code in (400, 401, 403, 404, 422, 429):
+                task["state"] = "failed"
+                save_checkpoint(checkpoint, task)
+            raise
+        finally:
+            with db(True) as c:
+                c.execute(
+                    "INSERT INTO model_call(origin,day,kind,platform,model,ok,ms,job,error,video_seconds) VALUES(current_model_origin(),?,?,?,?,?,?,current_model_job(),?,?)",
+                    (now()[:10], "video", cfg.get("provider", "default"), cfg["model"], ok, round((time.monotonic() - started) * 1000), reason, requested_seconds(cfg) if ok else None),
+                )
+    if not task.get("id"):
+        raise ValueError("大片视频提交结果未知，请先在视频平台确认任务；不会自动重复提交。")
+    task.update(requestHash=request_hash, job=model_job.get())
+    try:
+        clip = folder / "cloud-hero.mp4"
+        clip_hash = None
+        if task.get("clipDigest") and clip.is_file():
+            with clip.open("rb") as binary:
+                clip_hash = hashlib.file_digest(binary, "sha256").hexdigest()
+        if not clip_hash or task.get("clipDigest") != clip_hash:
+            charge = {}
+            for _ in range(120):
+                state, video_url = read_with_retry(poll_task, cfg, task["id"], charge)
+                if state in ("failed", "cancelled", "canceled", "expired"):
+                    task["state"] = "failed"
+                    save_checkpoint(checkpoint, task)
+                    raise ValueError("视频平台大片任务未成功，可检查模型配置后重试此项。")
+                if state in ("succeeded", "completed", "success"):
+                    if not isinstance(video_url, str) or not video_url:
+                        raise ValueError("任务已完成但缺少下载地址，可稍后继续查询。")
+                    break
+                time.sleep(2)
+            else:
+                raise ValueError("大片视频仍在平台生成中。稍后重试会继续查询同一任务，不重复提交。")
+            receipt = task.setdefault(
+                "receipt",
+                {"model": cfg["model"], "predictionId": task["id"], "submittedAt": task.get("submittedAt"), "completionObservedAt": now()},
+            )
+            receipt["actualCharge"] = charge or receipt.get("actualCharge")
+            save_checkpoint(checkpoint, task)
+            partial = folder / "cloud-hero.part"
+            read_with_retry(download, video_url, partial)
+            partial.replace(clip)
+            with clip.open("rb") as binary:
+                task["clipDigest"] = hashlib.file_digest(binary, "sha256").hexdigest()
+            save_checkpoint(checkpoint, task)
+        probe = subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(clip)],
+            timeout=15,
+        )
+        length = float(probe)
+        if not 0 < length < 3600:
+            raise ValueError("无法核对大片视频的时长。")
+        timing = f"setpts={duration / length}*(PTS-STARTPTS),fps=24,tpad=stop_mode=clone:stop_duration=1"
+        with tempfile.TemporaryDirectory(dir=folder) as temporary:
+            decoded = Path(temporary) / "new"
+            decoded.mkdir()
+            scale = (
+                f"scale={output['width']}:{output['height']}:force_original_aspect_ratio=increase,"
+                f"crop={output['width']}:{output['height']},{timing}"
+            )
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-i", str(clip), "-an", "-vf", scale, "-t", str(duration), "-q:v", "2", str(decoded / "%03d.jpg")],
+                check=True,
+                capture_output=True,
+                timeout=90,
+            )
+            digest = frame_digest(decoded, duration * 24)
+            if not digest:
+                raise ValueError("大片视频未完整解码。")
+            if frames.exists():
+                frames.rename(Path(temporary) / "old")
+            decoded.rename(frames)
+        task.update(state="complete", framesDigest=digest)
+        save_checkpoint(checkpoint, task)
+        plan["videoProviderReceipt"] = task["receipt"]
+        return frames
+    except (OSError, http.client.IncompleteRead, KeyError, TypeError, subprocess.SubprocessError) as exc:
+        raise ValueError("大片视频查询或下载未完成，重试会继续查询同一任务。") from exc

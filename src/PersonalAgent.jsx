@@ -2629,11 +2629,16 @@ export default function PersonalAgent({
                     </button>
                   ))}
                 </fieldset>
-                {activeKind === "video" && (options.duration || 15) === 15 && (
-                  <fieldset className="spec-picker"><legend>商品图口播短片的画面</legend>
-                    {[["local","商品实拍轻动效"],["economy","动态氛围背景（省积分）"]].map(([value,label])=>
-                      <button type="button" key={value} aria-pressed={(options.videoMotion || "local")===value}
-                        onClick={()=>change({videoMotion:value})}>{label}</button>)}
+                {activeKind === "video" && (
+                  <fieldset className="spec-picker"><legend>商品短片画面与运镜</legend>
+                    {[
+                      ["local", "商品实拍轻动效"],
+                      ["cinematic", "广告大片（3D运镜/扫光）"],
+                      ...((options.duration || 15) === 15 ? [["economy", "动态氛围背景（省积分）"]] : []),
+                    ].map(([value, label]) => (
+                      <button type="button" key={value} aria-pressed={(options.videoMotion || "local") === value}
+                        onClick={() => change({ videoMotion: value })}>{label}</button>
+                    ))}
                   </fieldset>
                 )}
                 {activeKind !== "copy" && (

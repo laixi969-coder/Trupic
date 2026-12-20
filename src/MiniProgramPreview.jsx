@@ -108,6 +108,7 @@ export default function MiniProgramPreview({
   const [asset, setAsset] = useAgentDraft(data.workspace, draftId, "asset", null);
   const [references, setReferences] = useAgentDraft(data.workspace, draftId, "references", []);
   const [shotClips, setShotClips] = useAgentDraft(data.workspace, draftId, "clips", []);
+  const [cinematicVideo, setCinematicVideo] = useAgentDraft(data.workspace, draftId, "cinematicVideo", false);
   const [showShotClips, setShowShotClips] = useState(false);
   const [recipePreview, setRecipePreview] = useState(null);
   const [recipeDraft, setRecipeDraft] = useAgentDraft(data.workspace, draftId, "recipe", null);
@@ -668,14 +669,15 @@ export default function MiniProgramPreview({
 
   async function send(rawText, extra = {}, customOpts = null) {
     const content = (rawText ?? text).trim();
-    const finalText = content || (shotClips.length ? "用实拍素材制作商品短片" : asset ? "用这张商品图做一张海报" : "");
+    const finalText = content || (shotClips.length ? "用实拍素材制作商品短片" : cinematicVideo ? "用这张商品图制作商业广告大片短片" : asset ? "用这张商品图做一张海报" : "");
     if (!finalText) return;
     await run("send", async () => {
       const c = screen === "chat" ? chat : null;
       const opts =
         customOpts ?? (rawText == null ?
         { ...(asset ? { asset: asset.id, assetMode: "original" } : {}), ...(references.length ? {references} : {}),
-          ...(shotClips.length ? {kind: "video", shotClips: clipInputs(shotClips)}
+          ...(shotClips.length ? {kind: "video", shotClips: clipInputs(shotClips), ...(cinematicVideo ? {videoMotion: "cinematic"} : {})}
+            : cinematicVideo ? {kind: "video", videoMotion: "cinematic"}
             : recipeDraft && screen === "home" ? {kind: "poster", recipeId: recipeDraft.id, fontId: recipeDraft.fontId} : {}) } : {});
       const body = { text: finalText, options: opts, ...extra };
       if (!extra.action && c?.tasks?.length) {
@@ -691,6 +693,7 @@ export default function MiniProgramPreview({
         setAsset(null);
         setReferences([]);
         setShotClips([]);
+        setCinematicVideo(false);
         setShowShotClips(false);
         setRecipeDraft(null);
       }
@@ -1602,6 +1605,20 @@ export default function MiniProgramPreview({
                       disabled={!!busy}
                       onClick={() => {
                         setPlusMenuOpen(false);
+                        setCinematicVideo((v) => !v);
+                      }}
+                    >
+                      <Sparkles size={15} />
+                      <span>
+                        <b>{cinematicVideo ? "取消广告大片运镜" : "广告大片短片"}</b>
+                        <small>3D运镜 / 液体流动 / 扫光</small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!!busy}
+                      onClick={() => {
+                        setPlusMenuOpen(false);
                         onGo("studio");
                       }}
                     >
@@ -1738,8 +1755,16 @@ export default function MiniProgramPreview({
 
                 {(showShotClips || shotClips.length > 0) && <ShotClips clips={shotClips} onChange={setShotClips}
                   duration={Number(text.match(/(15|30|45)\s*秒/)?.[1] || 15)} busy={busy} perform={run} expanded />}
-                {(asset || recipeDraft || showRefPicker || references.length > 0) && (
+                {(asset || recipeDraft || cinematicVideo || showRefPicker || references.length > 0) && (
                   <div className="mp-dock-attachments">
+                    {cinematicVideo && (
+                      <span className="mp-att-chip">
+                        广告大片运镜
+                        <button type="button" onClick={() => setCinematicVideo(false)}>
+                          <X size={11} />
+                        </button>
+                      </span>
+                    )}
                     {recipeDraft && (
                       <span className="mp-att-chip">
                         同款 · {recipeDraft.name}
@@ -1831,7 +1856,7 @@ export default function MiniProgramPreview({
                   >
                     <Plus size={19} />
                   </button>
-                  {(text.trim() || asset || shotClips.length > 0) && (
+                  {(text.trim() || asset || shotClips.length > 0 || cinematicVideo) && (
                     <button
                       type="button"
                       className="mp-pill-send"

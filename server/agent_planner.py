@@ -119,13 +119,17 @@ def task_input(text, options, previous=None):
         from .merchant_blind import briefs
         if options["blindBriefId"] not in briefs():
             raise ValueError("请选择现有评审简报。")
-    if "videoMotion" in options and options["videoMotion"] not in ("local", "economy"):
-        raise ValueError("请选择本地商品运镜或 H3 经济动态背景。")
+    if "videoMotion" in options and options["videoMotion"] not in ("local", "cinematic", "economy"):
+        raise ValueError("请选择本地商品运镜、广告大片运镜或 H3 经济动态背景。")
     if "videoMotion" not in options:
+        from . import cinematic_ad
+
         if re.search(r"(?:不用|不要(?:使用|用)?|别用|无需(?:使用)?)\s*(?:海螺\s*)?H3(?![a-z0-9])", text, re.I):
             values["videoMotion"] = "local"
         elif re.search(r"(?:使用|用|选|采用)\s*(?:海螺\s*)?H3(?![a-z0-9])", text, re.I):
             values["videoMotion"] = "economy"
+        elif cinematic_ad.matches({"original": text}, "video"):
+            values["videoMotion"] = "cinematic"
     kind = options.get("kind") or explicit_kind(text) or values.get("kind") or "poster"
     if kind not in KINDS:
         raise ValueError("请选择文案、海报或视频。")

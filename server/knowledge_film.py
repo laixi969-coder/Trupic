@@ -10,6 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from PIL import ImageDraw
 
 from . import knowledge_visuals as kv
+from .film_edit import AUDIO_BITRATE, BT709_TAGS, BT709_VF
 from .sketch import Sketch
 from .typography import Typesetter
 
@@ -206,6 +207,8 @@ def render(folder, plan, copy, custom_font=None):
             "pipe:0",
             "-i",
             str(tmp / "score.wav"),
+            "-vf",
+            BT709_VF,
             "-c:v",
             "libx264",
             "-threads",
@@ -214,8 +217,11 @@ def render(folder, plan, copy, custom_font=None):
             "veryfast",
             "-pix_fmt",
             "yuv420p",
+            *BT709_TAGS,
             "-c:a",
             "aac",
+            "-b:a",
+            AUDIO_BITRATE,
             "-movflags",
             "+faststart",
             str(tmp / "film.mp4"),

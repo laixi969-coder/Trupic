@@ -156,7 +156,7 @@ Page({
     cameraMenuOpen: false,
     plusMenuOpen: false,
     showRefPicker: false,
-    shotClips: [], showShotClips: false, clipBusy: false,
+    shotClips: [], showShotClips: false, clipBusy: false, cinematicVideo: false,
     busy: false,
     error: "",
     asset: null,
@@ -223,7 +223,7 @@ Page({
         this.materialEdits = null;
         this.previewRequests = new Set();
         this.setData({ chat: null, turns: [], practiceDrafts: {}, replyTools: {}, openPosts: {},
-          materialSpecs: [], showMaterialBuilder: false, materialForm: { style: "editorial", title: "", subtitle: "", details: "" }, asset: null, assetPhoto: "", shotClips: [], showShotClips: false, clipBusy: false, styleWorkspace: this.workspace, styleReference: null, styleBusy: false, blindBriefId: "", text: "", focusedTask: "", showHistory: false, previewFiles: {}, materialGuides: {} });
+          materialSpecs: [], showMaterialBuilder: false, materialForm: { style: "editorial", title: "", subtitle: "", details: "" }, asset: null, assetPhoto: "", shotClips: [], showShotClips: false, clipBusy: false, cinematicVideo: false, styleWorkspace: this.workspace, styleReference: null, styleBusy: false, blindBriefId: "", text: "", focusedTask: "", showHistory: false, previewFiles: {}, materialGuides: {} });
       }
       const convs = home.conversations || [];
       this.setData({
@@ -322,13 +322,13 @@ Page({
     }
   },
   rememberDraft() {
-    const { chat, text, asset, assetPhoto, shotClips, showShotClips, styleReference, blindBriefId } = this.data;
+    const { chat, text, asset, assetPhoto, shotClips, showShotClips, cinematicVideo, styleReference, blindBriefId } = this.data;
     if (!chat || !this.workspace) return;
     const shared = getApp().globalData;
     const drafts = shared.chatDrafts || (shared.chatDrafts = {});
     const id = this.workspace + "/" + chat.id;
-    if (!text && !asset && !shotClips.length && !styleReference && !blindBriefId && !this.ref) delete drafts[id];
-    else drafts[id] = { ref: this.ref, fields: { text, asset, assetPhoto, shotClips, showShotClips, styleReference, blindBriefId } };
+    if (!text && !asset && !shotClips.length && !cinematicVideo && !styleReference && !blindBriefId && !this.ref) delete drafts[id];
+    else drafts[id] = { ref: this.ref, fields: { text, asset, assetPhoto, shotClips, showShotClips, cinematicVideo, styleReference, blindBriefId } };
   },
   display(c, reviewSeq) {
     this.emptyNew = false;
@@ -345,7 +345,7 @@ Page({
     this.setData({
       chat: c,
       ...(change ? { replySelection: {}, convertSelection: {}, replyTools: {}, openPosts: {}, openPairings: {}, deskEditing: false } : {}),
-      ...(change && this.data.chat ? { text: "", asset: null, assetPhoto: "", shotClips: [], showShotClips: false, clipBusy: false, styleReference: null, blindBriefId: "" } : {}),
+      ...(change && this.data.chat ? { text: "", asset: null, assetPhoto: "", shotClips: [], showShotClips: false, clipBusy: false, cinematicVideo: false, styleReference: null, blindBriefId: "" } : {}),
       ...draft?.fields,
       turns: turns(c, this.data.seriesPage),
       candidate: (c.candidates || [])[0] || null,
@@ -1137,6 +1137,7 @@ Page({
     });
   },
   openShotClips() { this.setData({ cameraMenuOpen: false, showShotClips: true }); },
+  toggleCinematicVideo() { this.setData({ plusMenuOpen: false, cinematicVideo: !this.data.cinematicVideo }); },
   changeClips(e) { this.setData({ shotClips: e.detail.clips }); },
   clipBusy(e) { this.setData({ clipBusy: e.detail.busy }); },
   async sendText(text, extra = {}, { preserveDraft = true } = {}) {
@@ -1153,6 +1154,7 @@ Page({
         options: {
           ...(!preserveDraft && this.data.asset ? { asset: this.data.asset.id, assetMode: "original" } : {}),
           ...(!preserveDraft && this.data.shotClips?.length ? { kind: "video", shotClips: this.data.shotClips.map(({id,shot,start}) => ({id,shot,start:Number(start || 0)})) } : {}),
+          ...(!preserveDraft && this.data.cinematicVideo ? { kind: "video", videoMotion: "cinematic" } : {}),
           ...(!preserveDraft && this.data.styleReference ? { references: style.references(this.data.styleReference) } : {}),
           ...(this.data.blindBriefId && !preserveDraft && !extra.action ? { blindBriefId:this.data.blindBriefId } : {}),
         },
@@ -1185,7 +1187,7 @@ Page({
       }
       const newest = reply.tasks.find((task) => !c.tasks.some((old) => old.id === task.id));
       this.setData({
-        ...(!preserveDraft ? { text: "", asset: null, assetPhoto: "", styleReference: null, shotClips: [], showShotClips: false, blindBriefId: "" } : {}),
+        ...(!preserveDraft ? { text: "", asset: null, assetPhoto: "", styleReference: null, shotClips: [], showShotClips: false, cinematicVideo: false, blindBriefId: "" } : {}),
         focusedTask: newest?.id || (reply.id === c.id ? this.data.focusedTask : "") });
       return reply;
     });
@@ -1193,7 +1195,7 @@ Page({
   send() {
     this.switchAudioOff();
     return this.sendText(
-      this.data.text.trim() || (this.data.shotClips.length ? "用实拍素材制作商品短片" : ""),
+      this.data.text.trim() || (this.data.shotClips.length ? "用实拍素材制作商品短片" : this.data.cinematicVideo ? "用这张商品图制作商业广告大片短片" : ""),
       this.ref ? { action: "new", workRef: this.ref } : {},
       { preserveDraft: false },
     );

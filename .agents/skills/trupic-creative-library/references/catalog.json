@@ -207,6 +207,32 @@
       "workflow": null
     },
     {
+      "id": "trupic-cinematic-ad",
+      "name": "商业广告大片导演（3D运镜/扫光/液体流动）",
+      "category": "商业视觉",
+      "status": "integrated",
+      "version": "1.0.0",
+      "source": {
+        "title": "ai-shortfilm-prompts (MIT) + AtlasCloud Product Render-to-Ad + OpenMontage Commercial Product Video",
+        "url": "https://github.com/jnMetaCode/ai-shortfilm-prompts",
+        "additionalReference": "https://github.com/AtlasCloudAI/atlas-cloud-skills/blob/main/library/motion/product-render-to-ad.md",
+        "kind": "开源方法本地适配",
+        "definitionAvailable": true,
+        "observed": "2026-12-19"
+      },
+      "inputs": ["商品实拍图", "大片风格或卖点简报", "投放画幅与时长"],
+      "output": "首帧商品图生视频（I2V）或本地光学扫光亚像素商业短片（BT.709 + 末镜原图定版）",
+      "instructions": {
+        "copy": "前两镜用感官细节和画面动作抓停划屏，末镜收束到已确认的商品名称、价格和行动指引，不凭空编造功效或参数。",
+        "image": "",
+        "video": "按商品材质与卖点匹配商业大片配方（液体流动、商业扫光、真 3D 环绕、热气烟火或奢品棚拍）：一镜一主导运镜，写明可见物理光影事件与真实微瑕疵，拒绝塑料感 CG 与画面杂字；前段展现动态大片质感，末镜回归商家原图清晰定版。",
+        "qa": "核对视频为 BT.709 色彩且无运镜抖动、黑帧或掉帧；前段商品外观无明显畸变，末镜原图包装、价格与行动句在手机屏上清晰可读。"
+      },
+      "limits": "配置了云端视频连接且上传商品图时优先走首帧 I2V；未配置时自动以本地亚像素视差运镜、动态扫光与平滑叠化交付，不额外报错。",
+      "match": ["广告大片", "大片感", "商业大片", "3D运镜", "环绕运镜", "液体流动", "扫光", "电影感"],
+      "workflow": null
+    },
+    {
       "id": "moments_poster",
       "name": "今天的朋友圈图文",
       "category": "商家社交",

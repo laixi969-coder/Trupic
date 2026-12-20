@@ -609,31 +609,114 @@ def campaign_frame(
     return scene, layer, box
 
 
-def camera_window(size, shot, tick, pace="steady"):
-    """Move the lens over the photographic layer; editorial type stays on screen."""
-    w, h = size
+def camera_window_float(size, shot, tick, pace="steady", style=None):
+    """Return sub-pixel floating-point camera bounds over the photographic layer."""
+    w, h = float(size[0]), float(size[1])
     # Anchor the detail before the push, and hold the end frame for the name or offer.
     if shot == 2:
-        t = max(0, tick - 10) / 61
+        t = max(0.0, tick - 10) / 61.0
     elif shot == 3:
-        t = min(tick, 53) / 53
+        t = min(tick, 53) / 53.0
     else:
-        t = tick / 71
-    ease = t * t * (3 - 2 * t)
-    if shot == 1:
-        zoom, ax, ay = 1.20 - 0.17 * ease, 0.28 + 0.20 * ease, 0.56
-    elif shot == 2:
-        zoom, ax, ay = 1.04 + 0.12 * ease, 0.73 if w > h else 0.50, 0.55
-    elif shot >= 4:
-        strength = (0.10, 0.05, 0.14, 0.065)[shot - 4]
-        zoom, ax, ay = 1 + strength * (1 - ease), 0.30 + 0.4 * ease, 0.50
+        t = tick / 71.0
+    t = max(0.0, min(1.0, float(t)))
+    ease = t * t * (3.0 - 2.0 * t)
+    if style == "orbit_hero":
+        # Smooth lateral arc + restrained push-in, landing cleanly on packshot.
+        if shot == 1:
+            zoom, ax, ay = 1.18 - 0.14 * ease, 0.20 + 0.42 * ease, 0.56 - 0.04 * ease
+        elif shot == 2:
+            zoom, ax, ay = 1.06 + 0.14 * ease, 0.72 - 0.34 * ease, 0.54
+        elif shot >= 4:
+            strength = (0.12, 0.08, 0.15, 0.08)[(shot - 4) % 4]
+            zoom, ax, ay = 1.0 + strength * (1.0 - ease), 0.25 + 0.48 * ease, 0.52
+        else:
+            zoom, ax, ay = 1.06 - 0.06 * ease, 0.54, 0.56
+    elif style == "liquid_flow":
+        # Gentle macro push with fluid diagonal drift.
+        if shot == 1:
+            zoom, ax, ay = 1.04 + 0.15 * ease, 0.42 + 0.16 * ease, 0.62 - 0.10 * ease
+        elif shot == 2:
+            zoom, ax, ay = 1.08 + 0.14 * ease, 0.58 - 0.14 * ease, 0.50 + 0.06 * ease
+        elif shot >= 4:
+            zoom, ax, ay = 1.05 + 0.10 * ease, 0.38 + 0.24 * ease, 0.55
+        else:
+            zoom, ax, ay = 1.05 - 0.05 * ease, 0.52, 0.56
+    elif style == "light_sweep":
+        # Controlled commercial dolly matching a sweeping softbox key light.
+        if shot == 1:
+            zoom, ax, ay = 1.16 - 0.12 * ease, 0.30 + 0.28 * ease, 0.56
+        elif shot == 2:
+            zoom, ax, ay = 1.05 + 0.13 * ease, 0.68 if w > h else 0.46 + 0.12 * ease, 0.54
+        elif shot >= 4:
+            zoom, ax, ay = 1.08 - 0.06 * ease, 0.34 + 0.30 * ease, 0.52
+        else:
+            zoom, ax, ay = 1.05 - 0.05 * ease, 0.52, 0.57
+    elif style == "sensory_steam":
+        # Probe macro slow rise through rising steam.
+        if shot == 1:
+            zoom, ax, ay = 1.06 + 0.13 * ease, 0.48, 0.64 - 0.16 * ease
+        elif shot == 2:
+            zoom, ax, ay = 1.05 + 0.15 * ease, 0.54, 0.58 - 0.12 * ease
+        elif shot >= 4:
+            zoom, ax, ay = 1.04 + 0.10 * ease, 0.46 + 0.12 * ease, 0.56 - 0.08 * ease
+        else:
+            zoom, ax, ay = 1.05 - 0.05 * ease, 0.52, 0.56
+    elif style == "studio_minimal":
+        # Restrained luxury gallery pull/push with minimal lateral travel.
+        if shot == 1:
+            zoom, ax, ay = 1.10 - 0.08 * ease, 0.46 + 0.08 * ease, 0.54
+        elif shot == 2:
+            zoom, ax, ay = 1.03 + 0.09 * ease, 0.52, 0.54
+        elif shot >= 4:
+            zoom, ax, ay = 1.06 - 0.05 * ease, 0.48 + 0.06 * ease, 0.52
+        else:
+            zoom, ax, ay = 1.04 - 0.04 * ease, 0.50, 0.55
     else:
-        zoom, ax, ay = 1.055 - 0.055 * ease, 0.55, 0.58
+        if shot == 1:
+            zoom, ax, ay = 1.20 - 0.17 * ease, 0.28 + 0.20 * ease, 0.56
+        elif shot == 2:
+            zoom, ax, ay = 1.04 + 0.12 * ease, 0.73 if w > h else 0.50, 0.55
+        elif shot >= 4:
+            strength = (0.10, 0.05, 0.14, 0.065)[(shot - 4) % 4]
+            zoom, ax, ay = 1.0 + strength * (1.0 - ease), 0.30 + 0.40 * ease, 0.50
+        else:
+            zoom, ax, ay = 1.055 - 0.055 * ease, 0.55, 0.58
     travel = {"quiet": 0.55, "brisk": 1.22}.get(pace, 1.0)
-    zoom = 1 + (zoom - 1) * travel
-    cw, ch = round(w / zoom), round(h / zoom)
-    x, y = round((w - cw) * ax), round((h - ch) * ay)
-    return x, y, x + cw, y + ch
+    zoom = 1.0 + (zoom - 1.0) * travel
+    cw, ch = w / zoom, h / zoom
+    x = max(0.0, min(w - cw, (w - cw) * ax))
+    y = max(0.0, min(h - ch, (h - ch) * ay))
+    return (x, y, x + cw, y + ch)
+
+
+def camera_window(size, shot, tick, pace="steady", style=None):
+    """Move the lens over the photographic layer; editorial type stays on screen."""
+    x, y, r, b = camera_window_float(size, shot, tick, pace, style)
+    w, h = size
+    cw, ch = max(1, round(r - x)), max(1, round(b - y))
+    ix = max(0, min(w - cw, round(x)))
+    iy = max(0, min(h - ch, round(y)))
+    return ix, iy, ix + cw, iy + ch
+
+
+def _extent_sample(image, box, dims):
+    """Sub-pixel EXTENT sampling avoids integer-pixel jitter during slow camera moves."""
+    w, h = dims
+    if (
+        image.size == dims
+        and abs(box[0]) < 1e-6
+        and abs(box[1]) < 1e-6
+        and abs(box[2] - w) < 1e-6
+        and abs(box[3] - h) < 1e-6
+    ):
+        return image.copy()
+    return image.transform(
+        dims,
+        Image.Transform.EXTENT,
+        box,
+        resample=Image.Resampling.BILINEAR,
+    )
 
 
 def film_planes(layers, size):
@@ -646,16 +729,36 @@ def film_planes(layers, size):
     return layers[0][1], near
 
 
-def moving_frame(plate, foreground, index, tick, pace="steady"):
+def moving_frame(plate, foreground, index, tick, pace="steady", style=None, sweep=None, progress=None, protect_box=None):
     dims = plate.size
-    window = camera_window(dims, index, tick, pace)
+    window = camera_window_float(dims, index, tick, pace, style)
     if foreground is None:
-        return plate.crop(window).resize(dims, Image.Resampling.BILINEAR)
-    # During a dolly the distant set travels less than the product nearest the lens.
-    far = tuple(
-        round(v + (target - v) * 0.45) for v, target in zip((0, 0, *dims), window)
-    )
-    frame = plate.crop(far).resize(dims, Image.Resampling.BILINEAR)
-    subject = foreground.crop(window).resize(dims, Image.Resampling.BILINEAR)
-    frame.paste(subject, mask=subject.getchannel("A"))
+        frame = _extent_sample(plate, window, dims)
+    else:
+        # During a dolly the distant set travels less than the product nearest the lens.
+        far = tuple(
+            v + (target - v) * 0.45 for v, target in zip((0.0, 0.0, float(dims[0]), float(dims[1])), window)
+        )
+        frame = _extent_sample(plate, far, dims)
+        subject = _extent_sample(foreground, window, dims)
+        frame.paste(subject, mask=subject.getchannel("A"))
+    if sweep and progress is not None:
+        from .cinematic_ad import apply_light_sweep
+
+        mapped_protect = None
+        if protect_box is not None:
+            l, t, r, b = protect_box
+            wl, wt, wr, wb = window
+            sx = dims[0] / max(1e-6, wr - wl)
+            sy = dims[1] / max(1e-6, wb - wt)
+            mapped_protect = ((l - wl) * sx, (t - wt) * sy, (r - wl) * sx, (b - wt) * sy)
+        frame = apply_light_sweep(
+            frame,
+            progress,
+            angle=sweep.get("angle", 30.0),
+            width=sweep.get("width", 0.24),
+            strength=sweep.get("strength", 0.20),
+            tint=tuple(sweep.get("tint", (255, 248, 232))),
+            protect_box=mapped_protect,
+        )
     return frame

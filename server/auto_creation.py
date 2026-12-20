@@ -285,13 +285,16 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
                     and not re.search(r"纯配乐|只要配乐|只配乐|(?:不要|不用|无需|不加|无)(?:人声|口播|旁白|配音)|静音|无声(?:短片|视频)", brief)):
                 p["productNarration"] = True
                 motion = v.get("videoMotion") or "local"
-                if motion not in ("local", "economy"):
+                if motion not in ("local", "cinematic", "economy"):
                     raise ValueError("请选择有效的商品视频背景。")
                 if motion == "economy":
                     from .video_api import economy_config
                     economy_config()
                 p["videoMotion"] = motion
                 common["videoMotion"] = motion
+            elif v.get("videoMotion") == "cinematic":
+                p["videoMotion"] = "cinematic"
+                common["videoMotion"] = "cinematic"
             elif v.get("videoMotion") == "economy" and agent_context:
                 raise ValueError("H3 经济背景用于上传商品图的 15 秒口播短片。")
         if role not in ("copy","poster","alternate"):
@@ -299,6 +302,11 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         if knowledge and kind == "video":
             p["knowledgeVisual"] = knowledge
         attach(p,kind,workflow=route["workflow"], overrides=overrides)
+        if kind == "video" and (cinematic_info := (p.get("skillPlan") or {}).get("cinematicAd")):
+            common["cinematicPreset"] = cinematic_info["label"]
+            if not p.get("videoMotion"):
+                p["videoMotion"] = "cinematic"
+                common["videoMotion"] = "cinematic"
         # Recompile the visual brief for each output, retaining the shared facts
         # and exact copy. No model/API calls are needed for this path.
         if role == "alternate":
@@ -372,6 +380,12 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         elif v.get("shotClips"):
             notes.extend(f"第 {index} 镜：{shot['purpose']}" for row in specs if row["role"] == "motion"
                          for index, shot in enumerate(row["spec"]["replacement"]["storyboard"], 1) if shot.get("footage"))
+        elif common.get("videoMotion") == "cinematic":
+            preset_label = common.get("cinematicPreset") or "广告大片"
+            if asset and model.route("video").get("model"):
+                notes.append(f"采用「{preset_label}」首帧图生视频呈现大片运镜，末镜回归商家原图清晰定版，字幕与声音独立可调。")
+            else:
+                notes.append(f"采用「{preset_label}」亚像素视差运镜、商业扫光与平滑叠化在本地渲染，保留原图清晰度与 BT.709 色彩。")
         elif common.get("videoMotion") == "local":
             notes.append("商品原图在本地编排运镜、字幕与声音。")
         elif common.get("videoMotion") == "economy":

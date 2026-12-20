@@ -238,7 +238,7 @@ def task_view(c, services, row):
     if row["locked"]:
         chosen = json.loads(row["locked"])
         view["locked"] = copy_choices.display_copy(chosen, "socialPost", "shareTo", "reply")
-    for field in ("posterRecipe", "autoBlueprint", "merchantOffer", "previousOffer", "voiceRevision", "selectedEnding", "endingTakes", "videoMotion"):
+    for field in ("posterRecipe", "autoBlueprint", "merchantOffer", "previousOffer", "voiceRevision", "selectedEnding", "endingTakes", "videoMotion", "cinematicPreset"):
         if brief.get(field):
             view[field] = brief[field]
     if row["run"]:

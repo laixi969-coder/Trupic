@@ -551,6 +551,7 @@
       <block wx:if="{{item.card.status==='waiting_copy'}}"><button wx:if="{{!item.card.options.length || (item.card.options.length === 1 && item.card.options[0].recipeCopy)}}" class="secondary" data-action="options" data-card="{{item.card}}" bindtap="stage" disabled="{{busy}}">获取候选文案</button>
         <button wx:for="{{item.card.options}}" wx:for-item="opt" wx:key="title" class="line" data-index="{{index}}" data-card="{{item.card}}" bindtap="choose" disabled="{{busy}}"><view><view wx:if="{{opt.archetypeLabel}}" class="sub">{{opt.archetypeLabel}}</view><view>{{opt.title}}</view><view wx:if="{{opt.englishAccent}}" class="sub">{{opt.englishAccent}}</view><view wx:if="{{opt.body}}" class="sub">{{opt.body}}</view><view wx:if="{{opt.dealLine}}" class="sub">{{opt.dealLine}}</view><view wx:if="{{opt.cta}}">{{opt.cta}}</view></view></button></block>
       <block wx:if="{{item.card.status==='quoted'}}">
+        <view wx:if="{{item.card.videoMotion}}" class="sub">{{item.card.videoMotion==='economy' ? '动态氛围背景 · 商品与字幕合成（省积分）' : item.card.videoMotion==='cinematic' ? ('广告大片运镜' + (item.card.cinematicPreset ? ' · ' + item.card.cinematicPreset : '') + ' · 末镜原图定版') : '商品实拍轻动效 · 画面清晰稳定'}}</view>
         <view wx:if="{{item.card.merchantOffer}}" class="locked-copy">{{item.card.merchantOffer.product}} · {{item.card.merchantOffer.weekday}}{{item.card.merchantOffer.channel}}价　<text wx:if="{{item.card.previousOffer.amount && item.card.previousOffer.amount !== item.card.merchantOffer.amount}}">¥{{item.card.previousOffer.amount}} → </text>¥{{item.card.merchantOffer.amount}}</view>
         <block wx:if="{{item.card.productNarration && item.card.locked && item.card.locked.cta}}">
           <button wx:if="{{!item.card.endingTakes.length}}" data-action="ending-previews" data-card="{{item.card}}" bindtap="stage" disabled="{{busy}}">试听两种片尾读法</button>
@@ -646,6 +647,10 @@
       </button>
     </view>
     <view wx:if="{{plusMenuOpen}}" class="agent-dock-popover right">
+      <button class="agent-pop-item" bindtap="toggleCinematicVideo" disabled="{{busy || callActive}}">
+        <view class="agent-pop-title">{{cinematicVideo ? '取消广告大片运镜' : '广告大片短片'}}</view>
+        <view class="agent-pop-sub">3D运镜 / 液体流动 / 扫光</view>
+      </button>
       <button class="agent-pop-item" bindtap="toggleRefPicker" disabled="{{busy || callActive}}">
         <view class="agent-pop-title">参考图风格</view>
         <view class="agent-pop-sub">选一张参考排版</view>
@@ -658,6 +663,9 @@
     <view wx:if="{{consultMode}}" class="between">
       <view class="recalled-tag">{{consultMode==='sales_coach' ? '客户怎么说' : consultMode==='playbook' ? '门店玩法' : '教顾客懂行'}}</view>
       <button class="link" bindtap="exitConsultMode">退出</button>
+    </view>
+    <view wx:if="{{cinematicVideo}}" class="attachment">
+      <text>广告大片运镜（3D运镜/液体/扫光）</text><button class="small-action" bindtap="toggleCinematicVideo" disabled="{{busy || callActive}}">移除</button>
     </view>
     <view wx:if="{{asset}}" class="attachment">
       <image wx:if="{{assetPhoto}}" src="{{assetPhoto}}" mode="aspectFill"/>
@@ -674,7 +682,7 @@
         <image src="/images/assistant-mic.png" aria-hidden="true"/>
       </button>
       <button class="agent-pill-ico {{plusMenuOpen ? 'active' : ''}}" bindtap="togglePlusMenu" disabled="{{busy || callActive}}" aria-label="更多选项">＋</button>
-      <button wx:if="{{text || asset || shotClips.length}}" class="agent-pill-send" bindtap="send" disabled="{{busy || styleBusy || clipBusy || callActive || voiceState !== 'idle'}}" aria-label="发送">↑</button>
+      <button wx:if="{{text || asset || shotClips.length || cinematicVideo}}" class="agent-pill-send" bindtap="send" disabled="{{busy || styleBusy || clipBusy || callActive || voiceState !== 'idle'}}" aria-label="发送">↑</button>
     </view>
   </view>
   <view wx:if="{{callActive}}" class="live-call">

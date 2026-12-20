@@ -282,7 +282,15 @@ export default function AgentTask({
       )}
       {t.status === "quoted" && (
         <div className="agent-quote">
-          {t.videoMotion && <p>{t.videoMotion === "economy" ? "动态氛围背景 · 商品与字幕合成（省积分）" : "商品实拍轻动效 · 画面清晰稳定"}</p>}
+          {t.videoMotion && (
+            <p>
+              {t.videoMotion === "economy"
+                ? "动态氛围背景 · 商品与字幕合成（省积分）"
+                : t.videoMotion === "cinematic"
+                  ? `广告大片运镜${t.cinematicPreset ? ` · ${t.cinematicPreset}` : ""} · 末镜原图定版`
+                  : "商品实拍轻动效 · 画面清晰稳定"}
+            </p>
+          )}
           {t.merchantOffer && (
             <div className="agent-offer-summary">
               <strong>{t.merchantOffer.product} · {t.merchantOffer.weekday}{t.merchantOffer.channel}价</strong>

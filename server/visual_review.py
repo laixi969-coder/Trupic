@@ -255,7 +255,10 @@ def camera_at(entry, tick):
     if index := entry.get("cameraShot"):
         from .campaign_frame import camera_window
 
-        return camera_window(entry["size"], index, camera_tick(tick,entry.get("frameCount",72)), entry.get("pace", "steady"))
+        return camera_window(
+            entry["size"], index, camera_tick(tick, entry.get("frameCount", 72)),
+            entry.get("pace", "steady"), entry.get("cameraStyle"),
+        )
     return zoom_crop(entry["size"], 1 + tick * entry["movement"])
 
 
@@ -468,9 +471,9 @@ def inspect_export(dest, layout, original, asset, region, copy, output):
             )
             if reason:
                 issues.append(label + " · " + reason)
-            # A filmed insert is compared to its authorized decoded clip in the every-frame
-            # check above. The SKU photograph is the reference for the remaining frames.
-            if source and tick >= entry.get("footageFrames", 0):
+            # A filmed insert or I2V cinematic hero shot is verified frame-by-frame above.
+            # The SKU photograph is the pixel reference for the remaining frames and final packshot.
+            if source and tick >= entry.get("footageFrames", 0) and not entry.get("cinematicI2V"):
                 if not entry["product"]:
                     issues.append(label + " · 商品主体蒙版为空")
                     continue

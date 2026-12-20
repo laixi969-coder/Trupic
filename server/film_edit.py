@@ -12,6 +12,24 @@ from .film_timing import frame_count
 from . import object_storage
 from .open_design import archive_project, composition, render_composition
 
+# Explicit BT.709 conversion + color metadata prevent color shifts on iOS/WeChat/browsers
+# that decode untagged HD video as BT.709 while FFmpeg defaults RGB->YUV to BT.601.
+BT709_VF = (
+    "scale=out_color_matrix=bt709:out_range=tv,"
+    "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+)
+BT709_TAGS = [
+    "-colorspace",
+    "bt709",
+    "-color_primaries",
+    "bt709",
+    "-color_trc",
+    "bt709",
+    "-color_range",
+    "tv",
+]
+AUDIO_BITRATE = "192k"
+
 SHOT_DIRECTIONS = (
     "先交代商品和环境，主体与远景以不同速度移动。",
     "先让眼睛找到细节，再向它缓慢推近。",
@@ -56,7 +74,7 @@ def downloadable_edit(path):
     return public
 
 
-def encode(plates, folder, audio, dims, shots, move, titles, pace, dynamic=False, narration=None, captions=(), clip_sources=None):
+def encode(plates, folder, audio, dims, shots, move, titles, pace, dynamic=False, narration=None, captions=(), clip_sources=None, transition_frames=0, transition_pairs=None, post_frame=None, on_frame=None):
     codec = [
         "-c:v",
         "libx264",
@@ -66,15 +84,16 @@ def encode(plates, folder, audio, dims, shots, move, titles, pace, dynamic=False
         "veryfast",
         "-pix_fmt",
         "yuv420p",
+        *BT709_TAGS,
     ]
     ffmpeg = ["ffmpeg", "-v", "error", "-y"]
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         tmp = Path(tmp)
         project = tmp / "trupic"
         source_picture = narration.get("picture") if narration else None
-        motion_master = bool(clip_sources or source_picture or (dynamic and narration))
+        motion_master = bool(clip_sources or source_picture or (dynamic and narration) or transition_frames)
         composition(project, dims, plates, titles, shots, audio, pace, captions, narration, motion_master)
-        rendered = False if dynamic or source_picture else render_composition(project, tmp / "video.mp4")
+        rendered = False if dynamic or source_picture or transition_frames else render_composition(project, tmp / "video.mp4")
         master = tmp / "picture.mp4"
         if source_picture:
             shutil.copyfile(source_picture, master)
@@ -90,6 +109,8 @@ def encode(plates, folder, audio, dims, shots, move, titles, pace, dynamic=False
                 "24",
                 "-i",
                 "pipe:0",
+                "-vf",
+                BT709_VF,
                 *codec,
                 "-crf",
                 "15",
@@ -100,11 +121,34 @@ def encode(plates, folder, audio, dims, shots, move, titles, pace, dynamic=False
                 "-an",
                 str(master),
             ]
+            ordered = sorted(plates.items())
+            fade = max(0, int(transition_frames or 0))
             with subprocess.Popen(cmd, stdin=subprocess.PIPE) as encoder:
                 try:
-                    for index, (bg, fg, _) in sorted(plates.items()):
-                        for tick in range(frame_count(shots[index-1])):
-                            encoder.stdin.write(move(bg, fg, index, tick).tobytes())
+                    prev_tail = None
+                    for pos, (index, (bg, fg, _)) in enumerate(ordered):
+                        nframes = frame_count(shots[index - 1])
+                        next_index = ordered[pos + 1][0] if pos + 1 < len(ordered) else None
+                        allow_next = next_index is not None and (
+                            transition_pairs is None or (index, next_index) in transition_pairs
+                        )
+                        next_fade = fade if (fade and allow_next and nframes > fade * 2) else 0
+                        next_tail = [] if next_fade else None
+                        for tick in range(nframes):
+                            img = move(bg, fg, index, tick)
+                            if prev_tail and tick < len(prev_tail):
+                                from .cinematic_ad import blend_frames
+
+                                alpha = (tick + 1) / (len(prev_tail) + 1)
+                                img = blend_frames(prev_tail[tick], img, alpha)
+                            if next_fade and tick >= nframes - next_fade:
+                                next_tail.append(img)
+                            if post_frame:
+                                img = post_frame(index, tick, img)
+                            if on_frame:
+                                on_frame(index, tick, img)
+                            encoder.stdin.write(img.tobytes())
+                        prev_tail = next_tail
                 finally:
                     encoder.stdin.close()
                 if encoder.wait(timeout=120):
@@ -208,10 +252,12 @@ def render_master(master, audio, assets, output, ffmpeg, codec, shots, captions=
         filters.append(
             f"[{previous}][{n + 2}:v]overlay=enable='between(n,{first},{end - 1})'[v{n + 1}]"
         )
+    last_label = f"v{len(overlays)}"
+    filters.append(f"[{last_label}]{BT709_VF}[vout]")
     subprocess.run(
         cmd + [
-            "-filter_complex", ";".join(filters), "-map", f"[v{len(overlays)}]", "-map", "1:a",
-            *codec, "-crf", "19", "-c:a", "aac", "-t", str(shots[-1]["end"]), "-movflags", "+faststart",
+            "-filter_complex", ";".join(filters), "-map", "[vout]", "-map", "1:a",
+            *codec, "-crf", "19", "-c:a", "aac", "-b:a", AUDIO_BITRATE, "-t", str(shots[-1]["end"]), "-movflags", "+faststart",
             str(output),
         ],
         check=True,

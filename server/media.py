@@ -384,10 +384,23 @@ def render(
     narrated = kind == "video" and asset_path is not None and output.get("duration") == 15 and plan.get("productNarration") is True
     narration = None
     pace = plan.get("promptBrief", {}).get("reading", {}).get("pace", "steady")
+    cinematic = (plan.get("skillPlan") or {}).get("cinematicAd")
+    if not cinematic and plan.get("videoMotion") == "cinematic":
+        from . import cinematic_ad
+        preset = cinematic_ad.select_preset(plan)
+        cinematic = {
+            "id": preset["id"],
+            "label": preset["label"],
+            "cameraStyle": preset["cameraStyle"],
+            "sweep": dict(preset["sweep"]),
+            "transitionFrames": preset.get("transitionFrames", 6),
+        }
     cloud_frames = Path(plan["videoBackground"]) if plan.get("videoBackground") else None
+    hero_frames = Path(plan["videoHeroFrames"]) if plan.get("videoHeroFrames") else None
     if plan.get("_filmRevision", {}).get("sourceEdit"):
         cloud_frames = None
-        plan = {k: v for k, v in plan.items() if k != "videoBackground"}
+        hero_frames = None
+        plan = {k: v for k, v in plan.items() if k not in ("videoBackground", "videoHeroFrames")}
     base_archive = plan.get("_filmRevision", {}).get("backgroundArchive")
     if base_archive:
         from . import film_background
@@ -396,6 +409,7 @@ def render(
         # Derive the protected region using the original layout. A fresh cloud layout
         # can change product scale, typography and camera composition.
         plan = {k: v for k, v in plan.items() if k != "videoBackground"}
+        hero_frames = None
     elif cloud_frames:
         background = cloud_frames / "001.jpg"
     silhouette = None
@@ -624,27 +638,71 @@ def render(
                 if not directed:
                     image.save(tmp / f"shot{i}.png")
             if directed:
+                use_cinematic_fx = bool(cinematic and not base_archive)
+                camera_style = cinematic["cameraStyle"] if use_cinematic_fx else None
+                for i in layers:
+                    if camera_style:
+                        frames[i]["cameraStyle"] = camera_style
+                    if hero_frames and i < len(shots) and not frames[i].get("footageFrames"):
+                        frames[i]["cinematicI2V"] = True
+
                 def motion(bg, fg, index, tick):
-                    shot = shots[index-1]
+                    shot = shots[index - 1]
                     is_footage = tick < frames[index].get("footageFrames", 0)
                     if is_footage and not base_archive:
                         with Image.open(tmp / f"clip-{shot['start']}" / f"{tick:04d}.jpg") as filmed:
                             return filmed.convert("RGB")
+                    if hero_frames and index < len(shots):
+                        frame_path = hero_frames / f"{shot['start'] * 24 + tick + 1:03d}.jpg"
+                        if frame_path.is_file():
+                            with Image.open(frame_path) as hero:
+                                return hero.convert("RGB")
                     if cloud_frames:
-                        with Image.open(cloud_frames / f"{shot['start']*24+tick+1:03d}.jpg") as cloud:
+                        with Image.open(cloud_frames / f"{shot['start'] * 24 + tick + 1:03d}.jpg") as cloud:
                             if base_archive:
                                 original = read_master()
                                 result = original if is_footage else film_background.swap_frame(
                                     original, cloud.convert("RGB"), masks[index], shot, index, tick, pace)
                                 sample = result.resize((80, 80))
-                                title = original_titles[index-1].resize(sample.size)
+                                title = original_titles[index - 1].resize(sample.size)
                                 sample.paste(title, mask=title.getchannel("A"))
                                 frames[index]["sequence"].append(sample)
                                 return result
                             bg = video_stage(cloud)
-                    return moving_frame(bg, fg, index, camera_tick(tick, frame_count(shots[index-1])), pace=pace)
+                    total_ticks = frame_count(shot)
+                    sweep = None
+                    progress = None
+                    if use_cinematic_fx and not cloud_frames:
+                        base_sweep = cinematic.get("sweep") or {}
+                        # Keep the final packshot subtle so price & SKU stay crisp for visual verification.
+                        scale = 0.35 if index == len(shots) else 1.0
+                        sweep = {**base_sweep, "strength": float(base_sweep.get("strength", 0.18)) * scale}
+                        progress = tick / max(1, total_ticks - 1)
+                    return moving_frame(
+                        bg, fg, index, camera_tick(tick, total_ticks),
+                        pace=pace, style=camera_style, sweep=sweep, progress=progress,
+                        protect_box=frames[index].get("product"),
+                    )
+
+                # Cross-dissolve only between dynamic I2V hero shots; cut cleanly into the final SKU packshot
+                # so verified product pixels on frame 0 and the closing frame stay 100% unblended.
+                i2v_shot_indices = {i for i in layers if frames[i].get("cinematicI2V")}
+                transition_frames = (
+                    int(cinematic.get("transitionFrames", 6))
+                    if use_cinematic_fx and len(i2v_shot_indices) >= 2
+                    else 0
+                )
+                transition_pairs = {
+                    (i, i + 1)
+                    for i in i2v_shot_indices
+                    if (i + 1) in i2v_shot_indices
+                }
+                record_on_encode = bool((use_cinematic_fx or hero_frames) and not base_archive)
                 if base_archive:
-                    masks = {i:film_background.photo_mask(dims, frames[i]["product"], asset_path) for i in layers}
+                    masks = {i: film_background.photo_mask(dims, frames[i]["product"], asset_path) for i in layers}
+                    for i in layers:
+                        frames[i]["sequence"] = []
+                elif record_on_encode:
                     for i in layers:
                         frames[i]["sequence"] = []
                 elif cloud_frames or clip_sources:
@@ -652,18 +710,37 @@ def render(
                         if not cloud_frames and not frames[index].get("footageFrames"):
                             continue
                         sequence = []
-                        for tick in range(frame_count(shots[index-1])):
+                        for tick in range(frame_count(shots[index - 1])):
                             expected = motion(bg, fg, index, tick)
                             expected.paste(overlay, mask=overlay.getchannel("A"))
-                            sequence.append(expected.resize((80,80)))
+                            sequence.append(expected.resize((80, 80)))
                         frames[index]["sequence"] = sequence
+
+                def post_hero_frame(index, tick, frame_img):
+                    if not frames[index].get("cinematicI2V"):
+                        return frame_img
+                    from .cinematic_ad import apply_readability_scrim
+                    boxes = [item[0] for item in frames[index].get("text", ())]
+                    return apply_readability_scrim(frame_img, boxes, layers[index][2])
+
+                def record_frame(index, tick, frame_img):
+                    sample = frame_img.resize((80, 80))
+                    overlay = layers[index][2].resize((80, 80))
+                    sample.paste(overlay, mask=overlay.getchannel("A"))
+                    frames[index]["sequence"].append(sample)
+
                 with (film_background.master_frames(tmp / "picture.mp4", dims) if base_archive else nullcontext()) as read_master:
                     video_renderer = encode(
                         layers, folder, narration["mix"] if narration else tmp / "track.wav", dims, shots,
-                        motion, shot_titles, pace, dynamic=bool(cloud_frames or clip_sources),
+                        motion, shot_titles, pace, dynamic=bool(cloud_frames or hero_frames or clip_sources or use_cinematic_fx),
                         narration=narration, captions=caption_layers, clip_sources=clip_sources,
+                        transition_frames=transition_frames,
+                        transition_pairs=transition_pairs,
+                        post_frame=post_hero_frame if hero_frames else None,
+                        on_frame=record_frame if record_on_encode else None,
                     )
             else:
+                from .film_edit import AUDIO_BITRATE, BT709_TAGS, BT709_VF
                 video_renderer = "FFmpeg"
                 camera = f"zoompan=z='1+{drift}*mod(on,72)':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=72:s={size[0]}x{size[1]}:fps=24"
                 subprocess.run(
@@ -680,7 +757,7 @@ def render(
                         "-i",
                         str(tmp / "track.wav"),
                         "-vf",
-                        camera + ",setsar=1,format=yuv420p",
+                        camera + f",setsar=1,{BT709_VF},format=yuv420p",
                         "-c:v",
                         "libx264",
                         "-threads",
@@ -689,8 +766,11 @@ def render(
                         "veryfast",
                         "-crf",
                         "23",
+                        *BT709_TAGS,
                         "-c:a",
                         "aac",
+                        "-b:a",
+                        AUDIO_BITRATE,
                         "-t",
                         "9",
                         "-movflags",

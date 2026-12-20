@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from . import business_skills, design_methods, design_proof, haibao
+from . import business_skills, cinematic_ad, design_methods, design_proof, haibao
 from .design import KEEP_SOURCE_LIGHT, direction, visual_requests
 
 CATALOG_PATH = (
@@ -482,6 +482,9 @@ def attach(plan, kind, workflow=None, overrides=None):
     mode = commercial_mode(plan, kind, workflow, brief, study)
     if mode:
         ids.append(COMMERCIAL_SKILL)
+    cinematic_preset = cinematic_ad.select_preset(plan) if cinematic_ad.matches(plan, kind) else None
+    if cinematic_preset:
+        ids.append(cinematic_ad.SKILL_ID)
     if kind == "poster" and not plan.get("knowledgeVisual") and not plan.get("bundleRole"):
         ids.extend((haibao.ID, haibao.AESTHETIC))
     methods = []
@@ -562,5 +565,15 @@ def attach(plan, kind, workflow=None, overrides=None):
         chosen["instructions"]["copy"].append(method["copy"])
         chosen["instructions"][stage].append(method["visual"])
         chosen["instructions"]["qa"].append(method["qa"] + (method["visual"] if "study" in chosen else ""))
+    if cinematic_preset and any(item["id"] == cinematic_ad.SKILL_ID for item in chosen["skills"]):
+        chosen["cinematicAd"] = {
+            "id": cinematic_preset["id"],
+            "label": cinematic_preset["label"],
+            "cameraStyle": cinematic_preset["cameraStyle"],
+            "sweep": copy.deepcopy(cinematic_preset["sweep"]),
+            "transitionFrames": cinematic_preset.get("transitionFrames", 6),
+            "director": cinematic_ad.director_summary(cinematic_preset),
+        }
+        chosen["instructions"]["video"].append(chosen["cinematicAd"]["director"])
     plan["skillPlan"] = chosen
     return chosen
