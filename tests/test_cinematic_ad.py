@@ -262,8 +262,173 @@ class CinematicAdTests(unittest.TestCase):
         auto = task_input("帮我做一条带液体流动和扫光的广告大片视频", {"kind": "video"})
         self.assertEqual(auto["videoMotion"], "cinematic")
 
+        # Multi-turn opt-out resets cinematic back to local.
+        opted_out = task_input("算了不要大片感，改普通轻动效", {}, previous=auto)
+        self.assertEqual(opted_out["videoMotion"], "local")
+
+        # Switching away from video drops stale videoMotion.
+        switched = task_input("改成做一张海报", {"kind": "poster"}, previous=auto)
+        self.assertNotIn("videoMotion", switched)
+
         with self.assertRaisesRegex(ValueError, "广告大片"):
             task_input("做视频", {"kind": "video", "videoMotion": "invalid"})
+
+    def test_explicit_local_or_economy_overrides_cinematic_keywords_in_brief(self):
+        from server import cinematic_ad
+        from server.skill_library import attach
+
+        for mode in ("local", "economy"):
+            with self.subTest(videoMotion=mode):
+                plan = {"original": "抹茶拿铁液体流动与商业扫光广告大片", "videoMotion": mode}
+                self.assertFalse(cinematic_ad.matches(plan, "video"))
+                chosen = attach(plan, "video")
+                self.assertNotIn(cinematic_ad.SKILL_ID, [s["id"] for s in chosen["skills"]])
+                self.assertNotIn("cinematicAd", chosen)
+
+    def test_45s_1080_frames_digest_and_i2v_model_eligibility(self):
+        from server import video_api as video
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # 45s * 24fps = 1080 frames (> 999) must not fail lexical sort checks.
+            d45 = Path(tmp) / "frames45"
+            d45.mkdir()
+            for i in range(1, 1081):
+                (d45 / f"{i:04d}.jpg").write_bytes(b"x")
+            digest = video.frame_digest(d45, 1080)
+            self.assertIsNotNone(digest)
+            self.assertEqual(video.frame_path(d45, 1000, 1080).name, "1000.jpg")
+            (d45 / "extra.jpg").write_bytes(b"y")
+            self.assertIsNone(video.frame_digest(d45, 1080))
+
+            # Legacy 3-digit naming (<= 999 frames) stays valid.
+            d15 = Path(tmp) / "frames15"
+            d15.mkdir()
+            for i in range(1, 361):
+                (d15 / f"{i:03d}.jpg").write_bytes(b"x")
+            self.assertIsNotNone(video.frame_digest(d15, 360))
+            self.assertEqual(video.frame_path(d15, 1, 360).name, "001.jpg")
+
+        # Pure T2V models (such as H3 economy text-to-video) must not be treated as I2V capable.
+        h3_cfg = {
+            "protocol": "atlas-video",
+            "url": video.providers.DEFAULT_URLS["atlas", "video"],
+            "model": video.ECONOMY_MODEL,
+        }
+        i2v_cfg = {
+            "protocol": "atlas-video",
+            "url": video.providers.DEFAULT_URLS["atlas", "video"],
+            "model": "bytedance/seedance-2.5/image-to-video",
+        }
+        with patch.object(video.model_admission, "formal", return_value=False):
+            self.assertFalse(video.supports_i2v(h3_cfg))
+            self.assertTrue(video.supports_i2v(i2v_cfg))
+        with (
+            patch.object(video.model_admission, "formal", return_value=True),
+            patch.object(video, "db"),
+            patch.object(video.model_admission, "eligible", return_value=False),
+        ):
+            self.assertFalse(video.supports_i2v(i2v_cfg))
+
+    def test_revisions_clear_stale_video_hero_frames_and_cinematic_on_h3(self):
+        from server import creative, revisions
+        from server.skill_library import attach
+
+        plan = creative.prepare(
+            "抹茶拿铁液体流动广告大片",
+            {"name": "青林茶社", "product": "抹茶拿铁"},
+            [],
+            {"id": "baseline", "method": "moment", "name": "测试"},
+        )
+        plan.update(
+            videoMotion="cinematic",
+            videoHeroFrames="/tmp/stale-hero",
+            productNarration=True,
+            output={"width": 720, "height": 1280, "resolution": 720, "dpi": 72, "duration": 15},
+        )
+        attach(plan, "video")
+        spec = {"kind": "video", "ratio": "story", "asset": "asset-1", "plan": plan}
+        cp = {"title": "抹茶", "body": "鲜奶", "cta": "到店", "narration": {"provider": "kokoro"}}
+        revisions.prepare(spec, cp, "ratio", ratio="landscape")
+        self.assertNotIn("videoHeroFrames", spec["plan"])
+
+        spec["plan"]["videoHeroFrames"] = "/tmp/stale-hero"
+        revisions.prepare(spec, cp, "h3-background")
+        self.assertEqual(spec["plan"]["videoMotion"], "economy")
+        self.assertNotIn("videoHeroFrames", spec["plan"])
+        self.assertNotIn("cinematicAd", spec["plan"]["skillPlan"])
+
+    def test_cinematic_source_picture_voice_revision_does_not_crash_on_empty_sequence(self):
+        from server import film_voice, media, visual_review
+        from server.skill_library import attach
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            photo = _sample_product_photo(root / "original.png")
+            first_dir = root / "v1"
+            first_dir.mkdir()
+            plan = {
+                "kind": "video",
+                "original": "抹茶拿铁商业扫光广告大片",
+                "subject": "抹茶拿铁",
+                "profile": {"name": "青林茶社", "product": "抹茶拿铁", "industry": "茶饮"},
+                "coordination": {"product": "抹茶拿铁", "concept": "柔光扫过"},
+                "output": {"width": 360, "height": 640, "dpi": 72, "duration": 15},
+                "productNarration": True,
+                "videoMotion": "cinematic",
+                "design": {"id": "product"},
+                "promptBrief": {"reading": {"pace": "steady", "product": "抹茶拿铁"}, "prompts": {}},
+            }
+            attach(plan, "video")
+            copy = {
+                "title": "抹茶拿铁上新",
+                "body": "鲜奶分层。",
+                "cta": "到店 19.9 元",
+                "offer": "19.9 元",
+                "terms": "今日有效",
+                "storyboard": [
+                    {"start": 0, "end": 3, "camera": "缓慢推进", "line": "现磨抹茶拿铁", "caption": "鲜奶分层", "narration": "现磨抹茶拿铁。"},
+                    {"start": 3, "end": 10, "camera": "微距扫光", "line": "清甜回甘", "caption": "每日现打", "narration": "一口清甜回甘。"},
+                    {"start": 10, "end": 15, "camera": "清晰定版", "line": "到店 19.9 元", "caption": "今日有效", "narration": "到店十九块九。"},
+                ],
+            }
+            rev_assets = root / "rev_assets"
+            rev_assets.mkdir()
+            (rev_assets / "captions.srt").write_text("1\n00:00:00,200 --> 00:00:02,000\n现磨抹茶拿铁\n", encoding="utf-8")
+            media.soundtrack(rev_assets / "soundtrack.wav", duration=15, cuts=(0, 3, 10))
+            v1_narration = {
+                "voice": rev_assets / "soundtrack.wav",
+                "music": rev_assets / "soundtrack.wav",
+                "mix": rev_assets / "soundtrack.wav",
+                "subtitles": rev_assets / "captions.srt",
+                "cues": [{"shotIndex": 0, "start": 0.2, "end": 2.0, "text": "现磨抹茶拿铁"}],
+                "provider": "test",
+                "speaker": "test",
+                "style": "warm",
+                "shotStyles": ["warm", "warm", "warm"],
+            }
+            with patch("server.film_voice.render_narration", return_value=v1_narration):
+                media.render(first_dir, plan, copy, "video", photo, "story", 0)
+            import zipfile
+            rev_dir = root / "v2"
+            rev_dir.mkdir()
+            with zipfile.ZipFile(first_dir / "edit.zip") as zf:
+                zf.extract("picture.mp4", rev_assets)
+            fake_narration = {
+                **v1_narration,
+                "picture": rev_assets / "picture.mp4",
+                "shotStyles": ["warm", "warm", "bright"],
+            }
+            rev_plan = {
+                **plan,
+                "_filmRevision": {"ending": "bright"},
+            }
+            with patch("server.merchant_voice_revision.render_revision", return_value=fake_narration):
+                layout = media.render(rev_dir, rev_plan, copy, "video", photo, "story", 0)
+            self.assertEqual(len(layout["frames"][1]["sequence"]), 72)
+            self.assertEqual(len(layout["frames"][2]["sequence"]), 168)
+            self.assertEqual(len(layout["frames"][3]["sequence"]), 120)
+            issues = visual_review.inspect_export(rev_dir, layout, photo, photo, None, copy, plan["output"])
+            self.assertEqual(issues, [])
 
 
 if __name__ == "__main__":

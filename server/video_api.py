@@ -244,13 +244,55 @@ def save_checkpoint(path, value):
         os.close(parent)
 
 
+def frame_name(index, total_frames=0):
+    width = 4 if total_frames >= 1000 else 3
+    return f"{index:0{width}d}.jpg"
+
+
+def frame_path(frames, index, total_frames=0):
+    frames = Path(frames)
+    preferred = frames / frame_name(index, total_frames)
+    if preferred.is_file():
+        return preferred
+    alt = frames / f"{index:04d}.jpg" if total_frames < 1000 else frames / f"{index:03d}.jpg"
+    return alt if alt.is_file() else preferred
+
+
+def supports_i2v(cfg):
+    """Return True when cfg is an eligible video connection that supports first-frame I2V."""
+    if not isinstance(cfg, dict):
+        return False
+    if cfg.get("protocol") not in ("ark-video", "dashscope-video", "atlas-video"):
+        return False
+    name = str(cfg.get("model") or "").strip()
+    if not name or not cfg.get("url"):
+        return False
+    lower = name.lower()
+    # Explicit text-to-video-only endpoints reject image inputs (e.g. minimax/h3-developer/text-to-video).
+    if ("text-to-video" in lower or re.search(r"(?:^|[-_/])t2v(?:$|[-_/])", lower)) and not (
+        "image-to-video" in lower or re.search(r"(?:^|[-_/])i2v(?:$|[-_/])", lower)
+    ):
+        return False
+    if model_admission.formal():
+        with db() as c:
+            if not model_admission.eligible(c, "video", cfg):
+                return False
+    return True
+
+
 def frame_digest(frames, count):
-    paths = sorted(frames.glob("*.jpg"))
+    paths = list(frames.glob("*.jpg"))
     if len(paths) != count:
         return None
+    width = 4 if count >= 1000 else 3
+    by_name = {path.name: path for path in paths}
     digest = hashlib.sha256()
-    for index, path in enumerate(paths, 1):
-        if path.name != f"{index:03d}.jpg" or not path.stat().st_size:
+    for index in range(1, count + 1):
+        name = f"{index:0{width}d}.jpg"
+        path = by_name.get(name)
+        if path is None and width == 3:
+            path = by_name.get(f"{index:04d}.jpg")
+        if path is None or not path.stat().st_size:
             return None
         with path.open("rb") as source:
             digest.update(hashlib.file_digest(source, "sha256").digest())
@@ -355,14 +397,16 @@ def render_background(folder, plan, copy, cfg):
                 raise ValueError("无法核对动态背景的时长。")
             timing = f"setpts={duration / length}*(PTS-STARTPTS),fps=24,tpad=stop_mode=clone:stop_duration=1"
 
+        total_frames = duration * 24
+        frame_pattern = "%04d.jpg" if total_frames >= 1000 else "%03d.jpg"
         with tempfile.TemporaryDirectory(dir=folder) as temporary:
             decoded = Path(temporary) / "new"
             decoded.mkdir()
             scale = (f"scale={output['width']}:{output['height']}:force_original_aspect_ratio=increase,"
                      f"crop={output['width']}:{output['height']},{timing}")
             subprocess.run(["ffmpeg","-v","error","-i",str(clip),"-an","-vf",scale,"-t",str(duration),
-                            "-q:v","2",str(decoded/"%03d.jpg")],check=True,capture_output=True,timeout=90)
-            digest = frame_digest(decoded, duration * 24)
+                            "-q:v","2",str(decoded/frame_pattern)],check=True,capture_output=True,timeout=90)
+            digest = frame_digest(decoded, total_frames)
             if not digest:
                 raise ValueError('视频未完整解码。')
             if frames.exists():
@@ -499,6 +543,8 @@ def _render_cinematic_hero(folder, plan, copy, asset_path, cfg):
         if not 0 < length < 3600:
             raise ValueError("无法核对大片视频的时长。")
         timing = f"setpts={duration / length}*(PTS-STARTPTS),fps=24,tpad=stop_mode=clone:stop_duration=1"
+        total_frames = duration * 24
+        frame_pattern = "%04d.jpg" if total_frames >= 1000 else "%03d.jpg"
         with tempfile.TemporaryDirectory(dir=folder) as temporary:
             decoded = Path(temporary) / "new"
             decoded.mkdir()
@@ -507,12 +553,12 @@ def _render_cinematic_hero(folder, plan, copy, asset_path, cfg):
                 f"crop={output['width']}:{output['height']},{timing}"
             )
             subprocess.run(
-                ["ffmpeg", "-v", "error", "-i", str(clip), "-an", "-vf", scale, "-t", str(duration), "-q:v", "2", str(decoded / "%03d.jpg")],
+                ["ffmpeg", "-v", "error", "-i", str(clip), "-an", "-vf", scale, "-t", str(duration), "-q:v", "2", str(decoded / frame_pattern)],
                 check=True,
                 capture_output=True,
                 timeout=90,
             )
-            digest = frame_digest(decoded, duration * 24)
+            digest = frame_digest(decoded, total_frames)
             if not digest:
                 raise ValueError("大片视频未完整解码。")
             if frames.exists():

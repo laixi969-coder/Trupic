@@ -390,7 +390,7 @@ export default function MiniProgramPreview({
   }
 
   function prepareCreativeDraft(brief, kind) {
-    if (text.trim() || recipeDraft || shotClips.length) return tip?.("请先处理输入框里的草稿或分镜");
+    if (text.trim() || recipeDraft || shotClips.length || cinematicVideo) return tip?.("请先处理输入框里的草稿或分镜");
     setActiveScenario("");
     setCameraMenuOpen(false);
     setPlusMenuOpen(false);
@@ -669,7 +669,7 @@ export default function MiniProgramPreview({
 
   async function send(rawText, extra = {}, customOpts = null) {
     const content = (rawText ?? text).trim();
-    const finalText = content || (shotClips.length ? "用实拍素材制作商品短片" : cinematicVideo ? "用这张商品图制作商业广告大片短片" : asset ? "用这张商品图做一张海报" : "");
+    const finalText = content || (shotClips.length ? "用实拍素材制作商品短片" : cinematicVideo ? (asset ? "用这张商品图制作商业广告大片短片" : "制作一条商业广告大片短片") : asset ? "用这张商品图做一张海报" : "");
     if (!finalText) return;
     await run("send", async () => {
       const c = screen === "chat" ? chat : null;
@@ -1701,7 +1701,7 @@ export default function MiniProgramPreview({
                           onPick={(pick) => {
                             setActiveScenario("");
                             if (pick.draft) {
-                              if (text.trim() || recipeDraft || shotClips.length) return tip?.("请先处理已有草稿");
+                              if (text.trim() || recipeDraft || shotClips.length || cinematicVideo) return tip?.("请先处理已有草稿");
                               setText(pick.query);
                               requestAnimationFrame(() => composerRef.current?.focus());
                               return tip?.("已填入示例，请编辑后发送" + (unlimitedConsults ? "" : " · 1 次咨询"));

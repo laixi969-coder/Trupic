@@ -128,6 +128,8 @@ def task_input(text, options, previous=None):
             values["videoMotion"] = "local"
         elif re.search(r"(?:使用|用|选|采用)\s*(?:海螺\s*)?H3(?![a-z0-9])", text, re.I):
             values["videoMotion"] = "economy"
+        elif cinematic_ad.explicitly_disabled(text):
+            values["videoMotion"] = "local"
         elif cinematic_ad.matches({"original": text}, "video"):
             values["videoMotion"] = "cinematic"
     kind = options.get("kind") or explicit_kind(text) or values.get("kind") or "poster"
@@ -141,6 +143,8 @@ def task_input(text, options, previous=None):
         values.pop("recipeId", None)
     if kind != "video" and "shotClips" not in options:
         values.pop("shotClips", None)
+    if previous and kind != previous.get("kind") and kind != "video" and "videoMotion" not in options:
+        values.pop("videoMotion", None)
     values.update(kind=kind, brief=text if not previous else previous["brief"])
     if previous and text:
         values["facts"] = "；".join(filter(None, [values.get("facts"), text]))

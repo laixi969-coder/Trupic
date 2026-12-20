@@ -281,7 +281,7 @@ Page({
         await this.openMaterialBuilder(entry.materialSpecKind);
       } else {
         this.setData({ text: entry.text || "", asset: entry.asset || null, assetPhoto: entry.photo || "",
-          showShotClips: !!entry.showShotClips, shotClips: [], styleReference: entry.styleReference || null, blindBriefId: entry.blindBriefId || "" });
+          showShotClips: !!entry.showShotClips, shotClips: [], cinematicVideo: !!entry.cinematicVideo, styleReference: entry.styleReference || null, blindBriefId: entry.blindBriefId || "" });
         if (entry.send && this.data.text.trim()) {
           this.homeSubmission = entry;
           await this.send();
@@ -455,7 +455,7 @@ Page({
   tapConsultPick(e) {
     const pick = e.currentTarget.dataset.item;
     if (pick.draft) {
-      if (this.data.text.trim() || this.data.shotClips?.length) return wx.showToast({title:"请先处理已有草稿", icon:"none"});
+      if (this.data.text.trim() || this.data.shotClips?.length || this.data.cinematicVideo) return wx.showToast({title:"请先处理已有草稿", icon:"none"});
       this.setData({text:pick.query, consultMode:"", error:""});
       return wx.showToast({title:"已填示例，请编辑后发送" + (this.data.consultQuota?.unlimited ? "" : " · 1 次咨询"), icon:"none"});
     }
@@ -1195,7 +1195,7 @@ Page({
   send() {
     this.switchAudioOff();
     return this.sendText(
-      this.data.text.trim() || (this.data.shotClips.length ? "用实拍素材制作商品短片" : this.data.cinematicVideo ? "用这张商品图制作商业广告大片短片" : ""),
+      this.data.text.trim() || (this.data.shotClips.length ? "用实拍素材制作商品短片" : this.data.cinematicVideo ? (this.data.asset ? "用这张商品图制作商业广告大片短片" : "制作一条商业广告大片短片") : ""),
       this.ref ? { action: "new", workRef: this.ref } : {},
       { preserveDraft: false },
     );

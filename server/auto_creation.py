@@ -304,7 +304,7 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
         attach(p,kind,workflow=route["workflow"], overrides=overrides)
         if kind == "video" and (cinematic_info := (p.get("skillPlan") or {}).get("cinematicAd")):
             common["cinematicPreset"] = cinematic_info["label"]
-            if not p.get("videoMotion"):
+            if not p.get("videoMotion") and not p.get("shotClips"):
                 p["videoMotion"] = "cinematic"
                 common["videoMotion"] = "cinematic"
         # Recompile the visual brief for each output, retaining the shared facts
@@ -381,8 +381,10 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
             notes.extend(f"第 {index} 镜：{shot['purpose']}" for row in specs if row["role"] == "motion"
                          for index, shot in enumerate(row["spec"]["replacement"]["storyboard"], 1) if shot.get("footage"))
         elif common.get("videoMotion") == "cinematic":
+            from .video_api import supports_i2v
+
             preset_label = common.get("cinematicPreset") or "广告大片"
-            if asset and model.route("video").get("model"):
+            if asset and supports_i2v(model.route("video")):
                 notes.append(f"采用「{preset_label}」首帧图生视频呈现大片运镜，末镜回归商家原图清晰定版，字幕与声音独立可调。")
             else:
                 notes.append(f"采用「{preset_label}」亚像素视差运镜、商业扫光与平滑叠化在本地渲染，保留原图清晰度与 BT.709 色彩。")

@@ -280,7 +280,13 @@ export default function PersonalAgent({
   const task = chat?.tasks.find((t) => t.id === target);
   const change = (v) => setOptions((o) => {
     const next = { ...o, ...v };
-    if (v.kind && v.kind !== "video") delete next.shotClips;
+    if (v.kind && v.kind !== "video") {
+      delete next.shotClips;
+      delete next.videoMotion;
+    }
+    if (v.duration && v.duration > 15 && next.videoMotion === "economy") {
+      next.videoMotion = "local";
+    }
     return next;
   });
   const confirmRights = (checked) => {
@@ -2615,7 +2621,10 @@ export default function PersonalAgent({
                       onClick={() =>
                         setOptions((o) => {
                           const { kind, ratio, ...rest } = o;
-                          if (k !== "video") delete rest.shotClips;
+                          if (k !== "video") {
+                            delete rest.shotClips;
+                            delete rest.videoMotion;
+                          }
                           if (k && k !== "poster") {
                             delete rest.references;
                             delete rest.recipeId;

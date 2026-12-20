@@ -1513,15 +1513,23 @@ def produce_job(id):
             background, visual_engine = None, "手绘科普分镜"
         elif s["kind"] == "video" and p.get("videoMotion") == "cinematic":
             from . import cinematic_ad
+            from .video_api import prepare_cinematic_hero, supports_i2v
 
             cinematic_info = (p.get("skillPlan") or {}).get("cinematicAd") or cinematic_ad.select_preset(p)
-            if ap and model.route("video").get("model"):
-                from .video_api import prepare_cinematic_hero
-
-                p["videoHeroFrames"] = str(prepare_cinematic_hero(dest, p, cp, ap))
-                background, visual_engine = None, f"{p.get('videoModel') or model.route('video')['model']} · 广告大片"
+            shot_count = len(cp.get("storyboard") or ()) or {9: 3, 15: 3, 30: 5, 45: 7}.get((p.get("output") or {}).get("duration", 15), 3)
+            filmed_shots = {item["shot"] for item in (p.get("shotClips") or []) if isinstance(item, dict) and item.get("shot")}
+            needs_i2v_hero = any(i not in filmed_shots for i in range(1, max(2, shot_count)))
+            video_cfg = model.route("video")
+            if ap and needs_i2v_hero and supports_i2v(video_cfg):
+                p["videoHeroFrames"] = str(prepare_cinematic_hero(dest, p, cp, ap, cfg=video_cfg))
+                background, visual_engine = None, f"{p.get('videoModel') or video_cfg['model']} · 广告大片"
             else:
-                background, visual_engine = None, f"商业大片光学运镜（{cinematic_info['label']}）"
+                p.pop("videoHeroFrames", None)
+                background, visual_engine = None, (
+                    f"实拍分镜 · 商业大片光学运镜（{cinematic_info['label']}）"
+                    if p.get("shotClips")
+                    else f"商业大片光学运镜（{cinematic_info['label']}）"
+                )
         elif s["kind"] == "video" and (p.get("videoMotion") == "local" or p.get("shotClips") and p.get("videoMotion") != "economy"):
             background, visual_engine = None, "实拍分镜剪辑" if p.get("shotClips") else "本地商品运镜"
         elif s["kind"] == "video" and p.get("videoMotion") == "economy":

@@ -22,8 +22,20 @@ PRESETS = tuple(DATA["presets"])
 BY_ID = {item["id"]: item for item in PRESETS}
 
 
+DISABLE_RE = re.compile(
+    r"(?:不要|取消|关闭|不用|别用|无需|不需要|去掉|换回)(?:使用)?(?:商业)?(?:广告)?(?:大片感?|电影感|电影级|3D\s*运镜|环绕运镜|扫光|液体流动)"
+    r"|(?:改用|换成|换回|切回|只要|就用)(?:普通|本地)?(?:商品实拍)?(?:轻动效|普通运镜)",
+    re.I,
+)
+
+
 def _rejected_clauses(text: str) -> list[str]:
     return [m.strip() for m in NEGATION_RE.findall(text or "") if m.strip()]
+
+
+def explicitly_disabled(text: str) -> bool:
+    """Return True when the user explicitly opts out of cinematic ad styling."""
+    return bool(DISABLE_RE.search(text or ""))
 
 
 def matches(plan: dict, kind: str = "video") -> bool:
@@ -33,15 +45,12 @@ def matches(plan: dict, kind: str = "video") -> bool:
     if plan.get("videoMotion") == "cinematic":
         return True
     if plan.get("videoMotion") in ("local", "economy"):
-        # Explicit user toggle away from cinematic takes precedence unless brief affirmatively asks.
-        pass
+        return False
     original = plan.get("original") or ""
     if not original:
         return False
-    rejected = _rejected_clauses(original)
-    if any(re.search(r"大片|电影感|3D\s*运镜|扫光|液体流动|商业广告片", clause, re.I) for clause in rejected):
-        if plan.get("videoMotion") != "cinematic":
-            return False
+    if explicitly_disabled(original):
+        return False
     cleaned = NEGATION_RE.sub("", original)
     return bool(TRIGGER_RE.search(cleaned))
 

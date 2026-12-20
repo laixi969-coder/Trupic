@@ -638,27 +638,40 @@ def render(
                 if not directed:
                     image.save(tmp / f"shot{i}.png")
             if directed:
-                use_cinematic_fx = bool(cinematic and not base_archive)
-                camera_style = cinematic["cameraStyle"] if use_cinematic_fx else None
+                from .video_api import frame_path as video_frame_path
+
+                total_video_frames = shots[-1]["end"] * 24
+                has_source_picture = bool(narration and narration.get("picture"))
+                effective_hero_frames = None if (base_archive or has_source_picture) else hero_frames
+                use_cinematic_fx = bool(cinematic and not base_archive and not has_source_picture)
+                # Keep original cameraStyle during source_picture revisions so visual_review maps product boxes accurately.
+                camera_style = cinematic["cameraStyle"] if (cinematic and not base_archive) else None
                 for i in layers:
                     if camera_style:
                         frames[i]["cameraStyle"] = camera_style
-                    if hero_frames and i < len(shots) and not frames[i].get("footageFrames"):
+                    if (
+                        effective_hero_frames
+                        and i < len(shots)
+                        and not frames[i].get("footageFrames")
+                        and video_frame_path(effective_hero_frames, shots[i - 1]["start"] * 24 + 1, total_video_frames).is_file()
+                    ):
                         frames[i]["cinematicI2V"] = True
 
                 def motion(bg, fg, index, tick):
                     shot = shots[index - 1]
+                    frame_no = shot["start"] * 24 + tick + 1
                     is_footage = tick < frames[index].get("footageFrames", 0)
                     if is_footage and not base_archive:
                         with Image.open(tmp / f"clip-{shot['start']}" / f"{tick:04d}.jpg") as filmed:
                             return filmed.convert("RGB")
-                    if hero_frames and index < len(shots):
-                        frame_path = hero_frames / f"{shot['start'] * 24 + tick + 1:03d}.jpg"
-                        if frame_path.is_file():
-                            with Image.open(frame_path) as hero:
+                    if effective_hero_frames and frames[index].get("cinematicI2V"):
+                        fpath = video_frame_path(effective_hero_frames, frame_no, total_video_frames)
+                        if fpath.is_file():
+                            with Image.open(fpath) as hero:
                                 return hero.convert("RGB")
                     if cloud_frames:
-                        with Image.open(cloud_frames / f"{shot['start'] * 24 + tick + 1:03d}.jpg") as cloud:
+                        cpath = video_frame_path(cloud_frames, frame_no, total_video_frames)
+                        with Image.open(cpath) as cloud:
                             if base_archive:
                                 original = read_master()
                                 result = original if is_footage else film_background.swap_frame(
@@ -697,11 +710,37 @@ def render(
                     for i in i2v_shot_indices
                     if (i + 1) in i2v_shot_indices
                 }
-                record_on_encode = bool((use_cinematic_fx or hero_frames) and not base_archive)
+                record_on_encode = bool((use_cinematic_fx or effective_hero_frames) and not base_archive and not has_source_picture)
                 if base_archive:
                     masks = {i: film_background.photo_mask(dims, frames[i]["product"], asset_path) for i in layers}
                     for i in layers:
                         frames[i]["sequence"] = []
+                elif has_source_picture and (cinematic or hero_frames):
+                    decoded = subprocess.run(
+                        [
+                            ffmpeg, "-v", "error", "-i", str(narration["picture"]),
+                            "-map", "0:v:0", "-vf", "scale=80:80",
+                            "-frames:v", str(total_video_frames),
+                            "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+                        ],
+                        capture_output=True,
+                        check=True,
+                        timeout=45,
+                    )
+                    if len(decoded.stdout) == total_video_frames * 80 * 80 * 3:
+                        raw_seq = np.frombuffer(decoded.stdout, dtype=np.uint8).reshape(total_video_frames, 80, 80, 3)
+                        for index, (_, _, overlay) in layers.items():
+                            ov80 = overlay.resize((80, 80))
+                            start_f = shots[index - 1]["start"] * 24
+                            n_f = frame_count(shots[index - 1])
+                            seq = []
+                            for tick in range(n_f):
+                                sample = Image.fromarray(raw_seq[start_f + tick], mode="RGB")
+                                sample.paste(ov80, mask=ov80.getchannel("A"))
+                                seq.append(sample)
+                            frames[index]["sequence"] = seq
+                            if hero_frames and index < len(shots) and not frames[index].get("footageFrames"):
+                                frames[index]["cinematicI2V"] = True
                 elif record_on_encode:
                     for i in layers:
                         frames[i]["sequence"] = []
@@ -732,11 +771,11 @@ def render(
                 with (film_background.master_frames(tmp / "picture.mp4", dims) if base_archive else nullcontext()) as read_master:
                     video_renderer = encode(
                         layers, folder, narration["mix"] if narration else tmp / "track.wav", dims, shots,
-                        motion, shot_titles, pace, dynamic=bool(cloud_frames or hero_frames or clip_sources or use_cinematic_fx),
+                        motion, shot_titles, pace, dynamic=bool(cloud_frames or effective_hero_frames or clip_sources or use_cinematic_fx),
                         narration=narration, captions=caption_layers, clip_sources=clip_sources,
                         transition_frames=transition_frames,
                         transition_pairs=transition_pairs,
-                        post_frame=post_hero_frame if hero_frames else None,
+                        post_frame=post_hero_frame if effective_hero_frames else None,
                         on_frame=record_frame if record_on_encode else None,
                     )
             else:

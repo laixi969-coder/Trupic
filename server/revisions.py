@@ -187,11 +187,15 @@ def prepare(spec, cp, action, ratio=None, option=0, instruction=None, field=None
             if days - {offer.get("weekday")} or prices - {offer.get("amount")}:
                 raise ValueError("背景对照的活动日期和价格必须与选定版本一致，请先选择正确的版本。")
         plan["videoMotion"] = "economy"
+        plan.pop("videoHeroFrames", None)
+        if isinstance(plan.get("skillPlan"), dict):
+            plan["skillPlan"].pop("cinematicAd", None)
         spec["replacement"] = cp
         spec["copySelected"] = True
         return
     if action in ("layout","image","ratio","redesign"):
         plan.pop("backgroundPatches", None)
+        plan.pop("videoHeroFrames", None)
     if action == "region":
         from .region_edit import validate
         if spec["kind"] != "poster":
