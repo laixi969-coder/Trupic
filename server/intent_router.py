@@ -223,13 +223,14 @@ def _extract_days(text):
     return 3
 
 
-def classify_fast(text, *, has_active_task=False, industry=""):
+def classify_fast(text, *, has_active_task=False, industry="", previous_sales=None):
     """Tier 1: 0ms deterministic colloquial classifier."""
     raw = (text or "").strip()
-    if not raw or len(raw) < 3:
+    if not raw or (len(raw) < 3 and not previous_sales):
         return dict(intent="unknown", mode=None, payload=None, confidence=0.0, source="fast")
 
-    if (not has_active_task and sales_dialogue.exact_case(raw)) or business_audit.requested(raw):
+    if (not has_active_task and (sales_dialogue.exact_case(raw) or
+                                 sales_dialogue.thread_answer(raw, industry, previous_sales))) or business_audit.requested(raw):
         return dict(intent="fast_consult", mode="sales_coach", payload=raw, confidence=0.99, source="fast")
 
     if (m := _REMEMBER_COLLOQUIAL.search(raw)) and not business_actions.TODO.search(raw):
@@ -387,9 +388,9 @@ def _parse_decision_json(raw_reply):
     return dict(intent=intent, mode=mode, payload=payload, confidence=conf, source="decision_model")
 
 
-def route_message(text, *, has_active_task=False, llm_call=None, industry=""):
+def route_message(text, *, has_active_task=False, llm_call=None, industry="", previous_sales=None):
     """Run Tier 1 fast heuristics, escalating to Tier 2 decision model only when ambiguous."""
-    fast = classify_fast(text, has_active_task=has_active_task, industry=industry)
+    fast = classify_fast(text, has_active_task=has_active_task, industry=industry, previous_sales=previous_sales)
     if fast["confidence"] >= 0.8:
         return fast
 

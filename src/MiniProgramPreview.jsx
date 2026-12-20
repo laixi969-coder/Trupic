@@ -402,18 +402,23 @@ export default function MiniProgramPreview({
     tip?.("已填入" + (kind === "poster" ? "配图" : "视频") + "需求，尚未制作");
   }
 
-  async function runConsult({ mode, query, assetId, previousText, tweakKind, homeKey, homeOffset, reviewConversation, reviewSeq }) {
+  const pendingConsult = useRef(null);
+  async function runConsult({ mode, query, replyTo, assetId, previousText, tweakKind, homeKey, homeOffset, reviewConversation, reviewSeq }) {
     await run("send", async () => {
-      const res = await api("/agent/consult", "POST", {
+      const payload = {
         ...(screen === "home" && homeKey ? { homeKey, homeOffset, reviewConversation } : {}),
         mode: mode || "knowledge",
         query: (query || "").trim(),
+        replyTo,
         assetId: assetId || "",
         previousText: previousText || "",
         tweakKind: tweakKind || "",
         conversation: screen === "chat" ? chat?.id || null : null,
-        requestKey: uid(),
-      });
+      };
+      const signature = JSON.stringify([home.workspace, payload]);
+      if (pendingConsult.current?.signature !== signature) pendingConsult.current = { signature, key:uid() };
+      const res = await api("/agent/consult", "POST", { ...payload, requestKey:pendingConsult.current.key });
+      pendingConsult.current = null;
       setChat(res.conversation);
       reviewTarget.current = reviewSeq;
       setHome((h) => ({
@@ -867,9 +872,11 @@ export default function MiniProgramPreview({
           busy={!!busy}
           onConvert={convertConsult}
           onConfirmCampaign={confirmCampaign}
+          latest={m === messages.at(-1)}
           onFollowPick={(pick) =>
             runConsult({
               mode: pick.mode || "playbook",
+              replyTo: pick.replyTo,
               query: pick.query,
             })
           }

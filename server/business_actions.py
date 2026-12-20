@@ -20,7 +20,7 @@ PICKS = (
     (REVIEW, "playbook", "分段复盘", "帮我分段复盘咨询、预约、到店和成交"),
 )
 STOP = re.compile(
-    r"拒绝(?:再)?联系|勿扰|退订|(?:别|不要|不用)再?发(?:消息|信息|短信)|(?:不(?:要|用)再?|不想再)(?:联系|跟进|打扰)|别再?(?:联系|跟进|打扰)|停止联系|不愿(?:被)?联系"
+    r"拒绝(?:再)?联系|勿扰|退订(?!金|单)|(?:别|不要|不用)再?(?:给我发了|找我|(?:给我)?发(?:消息|信息|短信|广告|推销|营销))|别再给我打电话|(?:不(?:要|用)再?|不想再)(?:联系|跟进|打扰)|别再?(?:联系|跟进|打扰)|停止联系|不愿(?:被)?联系"
 )
 TODO = re.compile(
     r"经营待办|今日待办|今天的待办|今日经营|待办[：:]|今天.{0,8}(?:跟谁|先联系谁|先办哪|跟进谁|先做哪)|提醒我.{0,24}(?:联系|跟进|报价|发|回访|补货|确认|打电话|回电|致电|回复|见面|联系|预约)|(?:明天|周[一二三四五六日]|后天).{0,12}(?:再联系|提醒我|给.+报价)|(?:记|加).{0,4}待办|(?:帮我记|记一下).{0,22}(?:回访|再联系|跟进|补货|发报价)"
@@ -54,7 +54,7 @@ def intent(query):
     # A segmented list can contain both opt-ins and refusals. Classify each row separately.
     if selected == "segments":
         return business_playbooks.match(text)
-    if STOP.search(text) and (selected or re.search(r"顾客|客户|对方|客人|回访|营销|跟进|老客|别再联系|拒绝再?联系|退订|勿扰", text)):
+    if STOP.search(text) and (selected or re.search(r"顾客|客户|对方|客人|回访|营销|跟进|老客|别再联系|拒绝再?联系|退订|勿扰|给我发|给我打|联系我|打扰我|找我|(?:不用|别再|不要再)联系", text)):
         return "stop", DECIDE, "sales_coach"
     if not selected and TODO.search(text) and not re.search("不用提醒我|不要提醒我|投诉|差评|客诉|退卡|不满意", text):
         return "todo", business_todos.SKILL, "playbook"

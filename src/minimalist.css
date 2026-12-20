@@ -2308,3 +2308,8 @@ html[data-large-text="1"] .assistant-greeting p {
 .next-reply .role-tabs, .da-convert-bar .role-tabs { gap: 15px; flex-wrap: wrap; row-gap: 0; margin-bottom: 9px; }
 .next-reply button, .da-convert-bar .role-tabs button { min-height: 44px; }
 .task-credit-receipt { display: flex; gap: 6px 18px; flex-wrap: wrap; padding: 10px 0; font-size: 14px; color: var(--ink-secondary); border-block: 1px solid var(--line); }
+
+.customer-followup {display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.customer-followup button {min-height:44px}
+.customer-followup textarea {width:100%;min-height:76px;box-sizing:border-box;padding:10px 12px;color:inherit;border:1px solid var(--line);border-radius:12px;background:transparent;resize:vertical;font:inherit;font-size:max(16px,1em);line-height:1.6}
+.customer-followup textarea:focus {outline:2px solid #b43c10;outline-offset:1px}

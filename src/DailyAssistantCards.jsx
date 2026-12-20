@@ -482,8 +482,31 @@ export function QuickOnboardingCard({ home, busy, onSubmit, onSkip, onRecognizeP
   );
 }
 
+function CustomerFollowup({ card, seq, busy, unlimited, submit }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const query = draft.trim();
+  const replay = card.nextReplies?.some(item => item.label === query);
+  return (
+    <div className="customer-followup">
+      <button type="button" className="da-ghost-btn" aria-expanded={open} disabled={busy}
+        onClick={() => setOpen(!open)}>{open ? "收起追问" : "顾客又问了"}</button>
+      {open && <>
+        <textarea autoFocus rows={2} maxLength={180} disabled={busy} value={draft}
+          aria-label="顾客的新消息" placeholder="贴上顾客的新消息，我接着帮你回"
+          onChange={e => setDraft(e.target.value)} />
+        <button type="button" className="da-ghost-btn" disabled={busy || !query}
+          onClick={() => submit({mode:"sales_coach", query, replyTo:seq})}>
+          {replay ? "回看下一句 · 免费" : unlimited ? "接着帮我回" : "接着帮我回 · 1 次咨询"}
+        </button>
+      </>}
+    </div>
+  );
+}
+
 export function ConsultCard({
   card,
+  latest,
   busy,
   onConvert,
   onConfirmCampaign,
@@ -727,6 +750,8 @@ export function ConsultCard({
               <Copy size={14}/> 复制下一句
             </button>
           </section>}
+          {latest && mode === "sales_coach" && card.salesIndustry != null && !card.salesClosed && onFollowPick &&
+            <CustomerFollowup key={seq} card={card} seq={seq} busy={busy} unlimited={unlimitedConsults} submit={onFollowPick} />}
           {card.drillPack && (
             <div className="da-biz-box">
               <div className="da-biz-head">

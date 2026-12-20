@@ -180,6 +180,7 @@ Page({
     largeText: false,
     expandedSeqs: {},
     openPosts: {}, replySelection: {}, convertSelection: {},
+    customerFollowOpen: false, customerFollowText: "", customerFollowFree: false,
     replyTools: {},
     planDays: {},
     openPairings: {},
@@ -345,6 +346,7 @@ Page({
     const showQuote = last?.kind === "knowledge_quote" && last.quote?.quoteId !== previous?.quote?.quoteId;
     this.setData({
       chat: c,
+      ...(change || last?.seq !== previous?.seq ? { customerFollowOpen:false, customerFollowText:"", customerFollowFree:false } : {}),
       ...(change ? { replySelection: {}, convertSelection: {}, replyTools: {}, openPosts: {}, openPairings: {}, deskEditing: false } : {}),
       ...(change && this.data.chat ? { text: "", asset: null, assetPhoto: "", shotClips: [], showShotClips: false, clipBusy: false, cinematicVideo: false, styleReference: null, blindBriefId: "" } : {}),
       ...draft?.fields,
@@ -497,6 +499,21 @@ Page({
   deskState(e) {
     this.setData({ deskEditing: e.detail.open });
   },
+  toggleCustomerFollow() {
+    this.setData({ customerFollowOpen:!this.data.customerFollowOpen });
+  },
+  inputCustomerFollow(e) {
+    const text = e.detail.value;
+    const last = this.data.turns[this.data.turns.length - 1];
+    const free = !!last?.card?.nextReplies?.some(option => option.label === text.trim());
+    this.setData({ customerFollowText:text, customerFollowFree:free });
+  },
+  sendCustomerFollow(e) {
+    const query = this.data.customerFollowText.trim();
+    const last = this.data.turns[this.data.turns.length - 1];
+    if (!query || !last || last.seq !== Number(e.currentTarget.dataset.seq)) return;
+    return this.runConsult("sales_coach", query, "", { replyTo:last.seq });
+  },
   selectSuggestion(e) {
     const { seq, index, group } = e.currentTarget.dataset;
     const field = group === "convert" ? "convertSelection" : "replySelection";
@@ -529,7 +546,7 @@ Page({
       },
     );
   },
-  runConsult(mode, query, assetId = "", { preserveDraft = true, previousText = "", tweakKind = "", recommendation } = {}) {
+  runConsult(mode, query, assetId = "", { preserveDraft = true, replyTo, previousText = "", tweakKind = "", recommendation } = {}) {
     return this.act(async (valid) => {
       const useRecommendation = recommendation?.homeKey && !this.data.chat?.project && !this.data.turns.length;
       const payload = {
@@ -539,6 +556,7 @@ Page({
         } : {}),
         mode,
         query,
+        ...(replyTo ? { replyTo } : {}),
         assetId,
         previousText,
         tweakKind,

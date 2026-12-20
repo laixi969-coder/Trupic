@@ -553,13 +553,14 @@ export default function PersonalAgent({
     tip?.("已填入" + (kind === "poster" ? "配图" : "视频") + "需求，尚未制作");
   }
 
-  async function runConsult({ mode, query, assetId, previousText, tweakKind, homeKey, homeOffset, reviewConversation, reviewSeq }, fromComposer = false) {
+  async function runConsult({ mode, query, replyTo, assetId, previousText, tweakKind, homeKey, homeOffset, reviewConversation, reviewSeq }, fromComposer = false) {
     await perform("send", async () => {
       const useRecommendation = homeKey && !project && !chat?.project && !chat?.messages.length;
       const body = {
         ...(useRecommendation ? { homeKey, homeOffset, reviewConversation } : {}),
         mode: mode || "knowledge",
         query: (query || "").trim(),
+        replyTo,
         assetId: assetId || "",
         previousText: previousText || "",
         tweakKind: tweakKind || "",
@@ -2136,9 +2137,11 @@ export default function PersonalAgent({
                             busy={!!busy}
                             onConvert={convertConsult}
                             onConfirmCampaign={confirmCampaign}
+                            latest={m === messages.at(-1)}
                             onFollowPick={(pick) =>
                               runConsult({
                                 mode: pick.mode || "playbook",
+                                replyTo: pick.replyTo,
                                 query: pick.query,
                               })
                             }

@@ -721,6 +721,25 @@ app.start()
   await produceChat.copy(click({ seq: answer.seq, text: follow.text, part: "follow" }));
   assert.match(clipboard, /没法确认/);
   assert.doesNotMatch(clipboard, /零农残|最在意|预算/);
+  produceChat.setData({ text:"未发出的海报草稿" });
+  produceChat.toggleCustomerFollow();
+  produceChat.inputCustomerFollow({ detail:{ value:"如果这批查不到报告怎么办？" } });
+  await produceChat.sendCustomerFollow(click({ seq:answer.seq }));
+  const next = produceChat.data.turns.at(-1);
+  assert.match(next.card.sayDirectly, /没法确认农残/);
+  assert.equal(produceChat.data.text, "未发出的海报草稿");
+  assert.equal(produceChat.data.customerFollowText, "");
+  assert.equal(produceChat.data.customerFollowOpen, false);
+  const beforeReview = produceChat.data.consultQuota;
+  const option = next.card.nextReplies[0];
+  produceChat.toggleCustomerFollow();
+  produceChat.inputCustomerFollow({ detail:{ value:option.label } });
+  assert.equal(produceChat.data.customerFollowFree, true);
+  await produceChat.sendCustomerFollow(click({ seq:answer.seq }));
+  assert.equal(produceChat.data.turns.at(-1).seq, next.seq);
+  await produceChat.sendCustomerFollow(click({ seq:next.seq }));
+  assert.equal(produceChat.data.turns.at(-1).card.sayDirectly, option.text);
+  assert.deepEqual(produceChat.data.consultQuota, beforeReview);
   produceChat.onHide();
 
   // Exercise the native ballot controls separately from the server-side eligibility tests.

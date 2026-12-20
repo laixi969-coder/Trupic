@@ -433,6 +433,14 @@ def register(app, services):
         queue_consult(c, t, cid, seq, dict(mode="design", query=query, design=review, assetId=asset))
         return seq
 
+    def preceding_sales(c, cid, before):
+        row = c.execute(
+            "SELECT kind,content FROM agent_message WHERE conversation=? AND seq<? ORDER BY seq DESC LIMIT 1",
+            (cid, before),
+        ).fetchone()
+        if row and row["kind"] == "consult":
+            return json.loads(row["content"]).get("card")
+
     def queue_consult(c, t, cid, user_seq, values):
         message(c, cid, "assistant", "text", {"text": "正在准备回复，请稍候。"})
         assistant_seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
@@ -513,10 +521,11 @@ def register(app, services):
                         previous_text=values.get("previousText", ""),
                         tweak_kind=values.get("tweakKind", ""),
                         history=history, recommendation=values.get("recommendation"),
+                        previous_sales=preceding_sales(c, cid, user_seq) if mode == "sales_coach" else None,
                     )
                 if values.get("recommendation"):
                     role_home.continue_reply(card, values["recommendation"])
-                if card.get("nextReplies") and card.get("mode") == "sales_coach":
+                if card.get("mode") == "sales_coach" and not card.get("businessAction") and not card.get("practice"):
                     card["salesIndustry"] = values["profile"].get("industry") or ""
                 if "consultUnits" in values:
                     card["consultUnits"] = values["consultUnits"]
@@ -860,6 +869,12 @@ def register(app, services):
         ):
             raise ValueError("问题最多 1200 字。")
         key = v.get("requestKey")
+        reply_to = v.get("replyTo")
+        if reply_to is not None and (
+            type(reply_to) is not int or reply_to < 1 or not v.get("conversation")
+            or mode != "sales_coach" or asset_id or previous_text or tweak_kind or "homeKey" in v
+        ):
+            raise ValueError("请在当前顾客对话下继续追问。")
         lead = None
         with db(True) as c:
             if "homeKey" in v:
@@ -883,13 +898,38 @@ def register(app, services):
                 "SELECT seq FROM agent_message WHERE conversation=? AND request_key=?",
                 (cid, key),
             ).fetchone() if key else None
+            prior = None
+            if not old and mode == "sales_coach" and not (lead or asset_id or previous_text or tweak_kind):
+                profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
+                industry = profile.get("industry") or ""
+                last = c.execute(
+                    "SELECT seq,kind,content FROM agent_message WHERE conversation=? ORDER BY seq DESC LIMIT 1",
+                    (cid,),
+                ).fetchone()
+                if last and last["kind"] == "consult":
+                    prior = json.loads(last["content"]).get("card") or {}
+                if reply_to is not None and (
+                    not prior or last["seq"] != reply_to or prior.get("mode") != "sales_coach"
+                    or prior.get("salesIndustry") != industry or prior.get("salesClosed")
+                ):
+                    abort(409, description="对话或行业已变化，请刷新后在最新回复下继续。")
+                if prior and (branch := sales_dialogue.replay_branch(prior, query, industry)):
+                    message(c, cid, "user", "text", {"text": query}, key=key)
+                    message(c, cid, "assistant", "consult", dict(mode="sales_coach", card=branch, recalled=[]))
+                    return jsonify(conversation=detail(c, cid, t), card=branch, consultQuota=daily_assistant.consult_quota(c, t))
             if old:
                 queued = c.execute(
                     "SELECT user_seq FROM agent_consult_request WHERE user_seq=? AND tenant=?",
                     (old["seq"], t),
                 ).fetchone()
                 if not queued:
-                    return jsonify(conversation=detail(c, cid, t), consultQuota=daily_assistant.consult_quota(c, t))
+                    saved = c.execute(
+                        "SELECT content FROM agent_message WHERE conversation=? AND seq>? ORDER BY seq LIMIT 1",
+                        (cid, old["seq"]),
+                    ).fetchone()
+                    candidate = json.loads(saved["content"]).get("card") if saved else None
+                    replay = candidate if candidate and candidate.get("replayedReply") else None
+                    return jsonify(conversation=detail(c, cid, t), card=replay, consultQuota=daily_assistant.consult_quota(c, t))
                 user_seq = old["seq"]
             elif not asset_id and not previous_text and audit_requested(query):
                 user_seq = record_audit(c, t, cid, query, key)
@@ -2181,13 +2221,14 @@ def register(app, services):
             )
             profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
             industry = profile.get("industry") or ""
+            previous = None
             if not has_open_task and last and last["kind"] == "consult":
                 previous = json.loads(last["content"]).get("card") or {}
                 if branch := sales_dialogue.replay_branch(previous, text, industry):
                     record()
                     message(c, cid, "assistant", "consult", dict(mode="sales_coach", card=branch, recalled=[]))
                     return cid, None
-            routed = intent_router.route_message(text, has_active_task=has_open_task, industry=industry)
+            routed = intent_router.route_message(text, has_active_task=has_open_task, industry=industry, previous_sales=previous)
             if routed["intent"] == "memory_remember" and routed.get("payload"):
                 user_seq = record()
                 reply_text = context_memory.handle_memory_command(

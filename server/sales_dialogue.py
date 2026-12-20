@@ -2,7 +2,9 @@
 
 import re
 
+from . import business_actions, business_practice
 from .industries import find_industry
+from .sales_topics import CLARIFICATIONS, SHOP_TOPICS, TOPICS
 from .sales_cases import CASES
 
 _RESIDUE = re.compile(r"农残|农药残留|残留农药")
@@ -21,7 +23,12 @@ def is_shopper_question(text, industry=""):
             and _paraphrase(text, industry)):
         return True
     if _RESIDUE.search(text):
-        return bool(re.search(r"担心|应对|怕|这批|这菜|有没|会不会|超标吗|有(?:农残|农药残留|残留农药)吗", text))
+        return bool(re.search(r"担心|应对|怕|这批|这菜|有没|会不会|超标吗|有(?:农残|农药残留|残留农药)(?:吗|怎么办)", text))
+    # Standalone shopping questions come after account help and production intents.
+    if (industry and len(text) <= 48 and _SHOPPER.search(text) and not _merchant_request(text)
+            and not re.search("科普|教我|活动策划|如何|怎么做|怎么设置|怎么写|平台|积分|充值|退款|发票|视频|海报|咨询费|制作费", text)
+            and (_shop_topic(text) or re.search("退订金|退定金", text))):
+        return True
     return bool(_SPRAYING.search(text) and _PRODUCE.search(text) and re.search(r"吗|没|是不是|有没有", text))
 
 
@@ -34,7 +41,7 @@ def _dialogue(question, reply, why, caution, *branches):
 
 def _speech(text):
     # Match the whole utterance. Never drop additional requests or a customer's refusal.
-    text = re.sub(r"^(?:顾客|客户|买家|客人)(?:说|问)[：:\s]*", "", (text or "").strip())
+    text = re.sub(r"^(?:顾客|客户|买家|客人)(?:又|再|接着)?(?:说|问|追问|补充)[：:\s]*", "", (text or "").strip())
     text = re.sub(r"[，,。]?\s*(?:怎么回(?:复)?|咋回|怎么答)[？?。]?$", "", text)
     return text.strip(" \n「」“”\"？?。！!")
 
@@ -54,7 +61,9 @@ def replay_branch(card, text, industry):
         if _speech(option["label"]) == _speech(text):
             return dict(
                 mode="sales_coach", title=option["label"], sayDirectly=option["text"],
-                source="replay", replayedReply=True, convertActions=[],
+                source="replay", replayedReply=True, convertActions=[], salesIndustry=industry,
+                salesContext=card.get("salesContext"), salesStep="replayed",
+                salesClosed=bool(_DECLINE.fullmatch(_speech(option["label"]))),
                 riskLevel=card["riskLevel"], complianceNotice=card.get("complianceNotice", ""),
                 caution=card.get("caution", ""),
             )
@@ -66,13 +75,15 @@ def industry_case(industry):
 
 
 def case_card(case, line=None):
-    return _dialogue(
+    card = _dialogue(
         line or case.question, case.reply,
         "先回答顾客问的那一点，再确认适用条件。核实后只说能确定的部分。",
         "示例中的问题不代表店内已有对应服务。以实际记录、标签或约定为准。",
         ("需要我说下具体情况吗？", case.follow),
         ("我先考虑一下", "好的，您慢慢考虑。有需要再联系我就好。"),
     )
+    card["salesContext"] = "primary"
+    return card
 
 
 def _paraphrase(text, industry):
@@ -82,16 +93,197 @@ def _paraphrase(text, industry):
     return None
 
 
+# Context is scoped to one persisted assistant turn. Never deserialize context
+# supplied by a client or treat a merchant command as another customer message.
+_COMMAND = re.compile(
+    r"搭两把手|TruPic|积分|平台退款|咨询次数|(?:帮我|给我|我要|想要|请你|麻烦你|咱们店)(?:做|写|生成|设计|出|发|安排|记|改)|"
+    r"做(?:一?[个张份条]|.{0,6}(?:海报|短视频|宣传图))|发圈|朋友圈|科普|文案|小红书笔记|改写|写一|改成.*(?:海报|视频|文案)|重写一|改短|"
+    r"上一条|刚才的回复|记住|忘掉|提醒我|待办|复盘|话术练习|怎么营销|客诉|投诉|差评|促销方案|"
+    r"帮顾客选|回访老客|怎么跟进|分节奏", re.I
+)
+_SHOPPER = re.compile(
+    r"[?？]|吗|嘛|咋|怎样|多久|多少|几[点天月次个]|怎么|能否|能不|可不|行不|多不多|大不大|值不值|啥时|啥样|啥费|几天|能搁|能撑|多长|怎么才|为啥|能.*不$|有没有|有没|"
+    r"会不会|是不是|算不|行吗|还是|要不要|哪[种个天款]|没呀|(?:谁|何时|能.*么|可以.*么|呢|不|没|么|吧|啊|呀)$"
+)
+_DECLINE = re.compile(r"^(?:那|好吧|嗯|我|算了|还是|这次|先|暂时|就|[,， ])*(?:不用|不需要|不要|不买|不办|不订|不约|不报|不考虑|算了|再想想|再看看|再考虑(?:一下)?|考虑一下)(?:了|啦|吧|哈|谢谢|啊|[,， ])*$")
+_POSTPONE = re.compile(r"(?:那|我|能|可以|还是|就){0,4}(?:晚点|改天|以后|回去|过几天|明天)再(?:想想|决定买?|考虑|说|看|买)(?:吧|不|吗|行吗|行不行)?")
+_PROOF = re.compile(
+    r"怎么(?:证明|确认|确定|核实|看出来|知道|写的)|(?:哪儿?|哪里|哪条|哪一条)(?:能|可以|上面|里)?(?:看|查|写|规定)|"
+    r"凭什么|谁说了算|能拿出|能(?:再)?查到|能看出来|(?:给我|能|可以|发我|让(?:我|咱们))(?:再|给我|发我|我|让)?看|"
+    r"能核(?:对|一下)|有.{0,6}(?:证据|依据|凭证|证明|记录|报告|约定|通知|保修单|写吗)"
+)
+_UNAVAILABLE = re.compile(
+    r"查不(?:到|着|出来)|找不到|拿不出|没写|没标|不肯写|丢了|不回(?:呢|消息)|"
+    r"没(?:有)?(?:记录|凭据|凭证|证明|资料|报告|依据|票据|单据)|"
+    r"(?:那|要是|如果|万一)(?:实在)?没有(?:呢|的话|怎么办|咋办|啊|$)|确认不了|没法确认"
+)
+_GUARANTEE = re.compile(
+    r"能.*(?:保证|打包票|确定吗|给个准话)|你确定|保证吗|说准点|肯定(?:吗|行|可以)|百分之百|百分百|一定能|保不保证"
+)
+_COST = re.compile(
+    r"(?:那|这个?|这样|还|要|得|需要?|会|另外?|再|多|加|大概|额外|我|花|收){0,7}"
+    r"(?:多少钱|花多少|费用怎么算|怎么收费|算钱|收费|付钱|加钱|补差价)(?:吗|呢|呀|啊|不|嘛|么)?"
+)
+_TIMING = re.compile(
+    r"(?:那|行|你|您|麻烦|帮我|大概|要|得|还|最晚|能|我|等|这边){0,7}(?:多久|几天|什么时候|几点|多长时间|啥时候)"
+    r"(?:能|才|有|查|看|好|给我|答复|确认|知道|结果|回复|出来|呢|啊|呀|到|等){0,8}"
+)
+_COMMON = re.compile("退费|退课|退订金|退定金|退卡|申诉|没到账|不到账|保质期|取消预约|过敏原")
+_RECEIPT = re.compile(r"报[告吿]|检测|证明|凭证|批次|这批|之前买|昨天买|查不|拿不|没有呢|肯定|保证|放心|给孩子|残留|零农残")
+
+
+def _specific_card(title, answer, evidence, kind, step):
+    proof = f"我先帮您核对{evidence}，把跟这次有关的部分指给您看。"
+    if step == "proof":
+        path = ("那查不到呢？", f"没有对应的{evidence}，我就没法确认，您先别急着定。")
+    else:
+        path = ("有什么依据吗？", proof)
+    card = _dialogue(
+        title, answer, f"这次要核对的是{evidence}。顾客已经说过的条件不用再问。",
+        "没查到的信息别当成事实。涉及他人资料时只核对相关部分，不转发原件。",
+        path, ("暂时不用了", "好的，您先考虑，有需要再找我就行。"),
+    )
+    card.update(salesContext=kind, salesStep=step)
+    return card
+
+
+def _continue(text, previous, evidence, kind, *, missing="", guarantee=""):
+    step = previous.get("salesStep")
+    if _UNAVAILABLE.search(text):
+        answer = missing or f"要是查不到{evidence}，这点就还不能确认。您先别急着定，等我查清楚再说。"
+        return _specific_card("暂时查不到怎么办？", answer, evidence, kind, "missing")
+    if _GUARANTEE.search(text):
+        answer = guarantee or f"这点我还不能保证。我先核对{evidence}，再告诉您哪些能确定。"
+        if step == "missing":
+            answer = f"现在缺少{evidence}，我没法给这个保证。您先不用定。"
+        return _specific_card("能给个准话吗？", answer, evidence, kind, "limit")
+    if _PROOF.search(text):
+        if re.search("哪里|哪儿|在哪|哪条|怎么写|谁说了算", text):
+            answer = f"要看{evidence}。我把相关的那一项找出来，咱们一起核对。"
+        elif re.search("怎么|核对|凭什么", text):
+            answer = f"可以对照{evidence}来核实。我把能对上的部分列给您，缺的也标出来。"
+        else:
+            answer = f"我帮您找一下{evidence}，只看和您这次有关的部分。"
+        return _specific_card("能看看依据吗？", answer, evidence, kind, "proof")
+    if _COST.fullmatch(text) or re.search(r"(?:另外|额外|还得|还要)(?:加钱|收[费钱])", text):
+        return _specific_card("还要另收费吗？", "我先查这项需不需要另外收费。要补钱的话，我把差价和总价一起报给您。",
+                              "这项服务的收费明细", "cost", "price")
+    if _TIMING.fullmatch(text) or re.search(r"(?:多久|什么时候|几点)(?:能|才)(?:知道|确认|查到|回复)|等多久", text):
+        return _specific_card("多久能确认？", f"我得先查一下{evidence}。要是不能当场确认，我先告诉您预计多久能回信。",
+                              evidence, kind, "timing")
+    return None
+
+
+def _merchant_request(text):
+    return _COMMAND.search(text) or business_actions.STOP.search(text) or business_practice.intent(text)
+
+
+def _shop_topic(text):
+    return next((kind for kind, topic in SHOP_TOPICS.items() if re.search(topic.cues, text)), None)
+
+
+def _shop_answer(line, previous, active):
+    kind = _shop_topic(line)
+    if active in SHOP_TOPICS:
+        topic = SHOP_TOPICS[active]
+        if not kind or kind == active:
+            if re.search(topic.detail_cues, line) and previous.get("salesStep") != "detail":
+                return _specific_card(topic.name, topic.detail_reply, topic.evidence, active, "detail")
+            if answer := _continue(line, previous, topic.evidence, active):
+                return answer
+    if kind:
+        topic = SHOP_TOPICS[kind]
+        return _specific_card(topic.name, topic.reply, topic.evidence, kind, "opening")
+
+
+def thread_answer(text, industry, previous=None, *, explicit=False):
+    """Resolve independent questions, new constraints and elliptical follow-ups in that order."""
+    if not text or len(text) > 180 or _merchant_request(text):
+        return None
+    last = previous if previous and previous.get("salesIndustry") == industry and previous.get("mode") == "sales_coach" else {}
+    continuing = bool(last) and not last.get("salesClosed")
+    active = last.get("salesContext") if continuing else None
+    line = _speech(text)
+    if not line:
+        return None
+    if (continuing or explicit) and (_DECLINE.fullmatch(line) or _POSTPONE.fullmatch(line)):
+        return dict(title="顾客暂时不需要", sayDirectly="好的，我先不打扰您了。",
+                    whyExplain="到此结束，等顾客主动联系。", caution="不要再追问或安排回访。", salesClosed=True)
+    ask = explicit or _SHOPPER.search(text) or re.match(r"^(?:顾客|客户|客人|买家)(?:说|问|追问)", text)
+    if not ask and not continuing:
+        return None
+    key = (find_industry(industry) or {}).get("id")
+    extra = TOPICS.get(key)
+    base = CLARIFICATIONS.get(key)
+    if case := exact_case(text):
+        return case_card(case)
+    if _RESIDUE.search(text) or (_SPRAYING.search(text) and _PRODUCE.search(text + industry)):
+        if (active != "residue" or not _RECEIPT.search(line)) and (explicit or is_shopper_question(text, industry)):
+            return residue_question(text, industry)
+    if active == "residue" and _RECEIPT.search(line) and not re.search("有机|采摘|今天到的|发货|配送|运费", line):
+        proof = "对应品名和批次的农残检测记录"
+        if _UNAVAILABLE.search(line):
+            answer = "没有这批的检测记录，就没法确认农残情况。别的批次测过也不能替这批作证。"
+        elif re.search("保证|肯定|放心|孩子|零农残|安全", line):
+            answer = "我不能保证零农残。即使有报告，也只能说明对应批次和检测项目的结果。您看清楚再决定。"
+        elif re.search("之前买|昨天买|上次买", line):
+            answer = "之前买的得按当时的日期和批次查，不能拿今天进货的报告来代替。"
+        else:
+            answer = "我先核对品名、批次和报告上的检测项目，确认能对应您问的这批，再给您看结果。"
+        return _specific_card("关于这批的农残检测", answer, proof, active, "detail")
+    if active == "residue" and (answer := _continue(line, last, "对应品名和批次的农残检测记录", active)):
+        return answer
+    if active == "cost" and (answer := _continue(line, last, "这项服务的收费明细", active)):
+        return answer
+    if not extra:
+        return _shop_answer(line, last, active) if continuing else None
+    match = re.search(extra.cues, line, re.I)
+    primary = re.search(CASES[key].cues, line, re.I)
+    detail = re.search(extra.detail_cues, line, re.I)
+    title = line if len(line) <= 56 and not re.search(r"\d{7}|@|https?://|^应对", line) else extra.name
+    followup = None
+    # A request for evidence, timing or recourse may repeat the subject of the last answer.
+    if active in ("extra", "primary"):
+        topic = base if active == "primary" else extra
+        evidence = topic.evidence
+        missing = extra.missing if active == "extra" else ""
+        if re.search("申诉|不到账|没到账|退款进度", line):
+            return local_answer(line, industry)
+        followup = _continue(line, last, evidence, active, missing=missing, guarantee=topic.guarantee)
+        if followup and last.get("salesStep") in ("detail", "proof", "limit", "replayed", "missing"):
+            return followup
+    if active == "extra" and detail and not primary:
+        return _specific_card(title, extra.detail_reply, extra.evidence, "extra", "detail")
+    if match and ask:
+        return _specific_card(title, extra.detail_reply if detail else extra.reply,
+                              extra.evidence, "extra", "detail" if detail else "opening")
+    if continuing and not primary:
+        if _COMMON.search(line) or re.search("网上|网购|隔壁|别家|同款|同行|改时间.*送|改.*配送时间", line):
+            if answer := local_answer(line, industry):
+                return answer
+        if answer := _shop_answer(line, last, active):
+            return answer
+    if active == "primary" and re.search(base.cues, line, re.I) and not re.search("怎么收费|还有货|能退吗|想退|要退款", line):
+        return _specific_card(title, base.reply, base.evidence, "primary", "detail")
+    if primary and ask and not re.search("鞋|过敏原|已经过敏|客诉|投诉|立刻退款|一定赔|保质期", line):
+        return case_card(CASES[key], title)
+    return followup
+
+
 def local_answer(text, industry):
     """Offline replies. A concrete objection takes priority over general price language."""
     if card := residue_question(text, industry):
         return card
     if case := exact_case(text):
         return case_card(case)
-    # Use only short customer utterances for keyword matching, never a long history.
-    if len(text) > 120:
+    # Keep merchant instructions out of the fallback as well as the fast router.
+    if len(text) > 120 or _merchant_request(text):
         return None
-    if re.search("理赔|一定赔|肯定赔|能赔吗|会赔吗", text) and re.search("保险|保单|承保|投保", text + industry):
+    if "申诉" in text:
+        topic = ("能再查一下处理结果吗？", "我先帮您核对处理理由和赔付明细，再查申请复核的入口、期限和需要补的材料。", "您收到处理结果了吗？")
+    elif re.search("退款进度|没到账|不到账", text):
+        topic = ("钱退到哪了？", "我先查订单的退款进度。已退还没到账的话，再对一下原支付渠道的退款流水或预授权解除记录。别发卡号和验证码。", "订单里显示处理中还是已退回？")
+    elif re.search("理赔|一定赔|肯定赔|能赔吗|会赔吗", text) and re.search("保险|保单|承保|投保", text + industry):
         topic = ("这次能赔吗？", "能不能赔要对照保单条款和实际情况，最终以保险公司的审核为准。我可以先帮您查保障范围和除外责任。", "您想先核对哪项保障？")
     elif re.search("丢件|损坏|赔偿|能赔吗|会赔吗", text):
         topic = ("遇到损失能赔吗？", "我先核对订单、发生的情况和赔付条件，确认能怎么处理再回复您。", "方便说说发生了什么吗？不用发个人信息。")
@@ -104,27 +296,15 @@ def local_answer(text, industry):
     elif re.search("治好|根治|包治|治得好|多久能好|保证.*效果", text) and re.search("诊所|医疗|牙科|口腔|推拿|养生|理疗|按摩|护理|医院|药房|药店", text + industry):
         topic = ("能保证效果吗？", "效果和时间我没法保证。我能先讲清服务内容和限制，具体诊疗要请医生评估。", "您想先了解服务流程还是注意事项？")
     elif re.search("退费|退课|取消预约|退订金|退定金|退卡", text):
-        topic = ("取消后能退费吗？", "我先查预约或合同里的取消期限、已用部分和扣费规则，核对后再告诉您可退金额和办理方式。", "您已经使用过这项服务了吗？")
+        topic = ("取消后能退费吗？", "我先查预约或合同里的退费期限、已用部分和扣费规则，核对后再告诉您可退金额和办理方式。", "您已经使用过这项服务了吗？")
     elif case := _paraphrase(text, industry):
         return case_card(case)
-    elif re.search("退款|退换|退货|换货|能退吗|能换吗|可以退吗|能不能退", text):
-        topic = ("可以退换吗？", "我先核对这单的退换条件和办理期限，再告诉您能怎么办、费用怎么算。", "您是刚收到，还是已经用过了？")
-    elif re.search("保修|质保|售后", text):
-        topic = ("售后怎么处理？", "我先查这款的保修期限、适用范围和办理方式，再跟您确认哪些情况需要另付费。", "您想了解的是哪一款？")
-    elif re.search("发货|配送|送货|运费|包邮|多久.*到货|什么时候.*到货|多久.*送到", text):
-        topic = ("配送怎么安排？", "我先核对发货时间、配送范围和运费，查到预计送达时间再跟您确认。", "送到哪个区就行，不用发详细地址。")
-    elif re.search("有货|现货|库存|缺货|补货", text):
-        topic = ("现在有货吗？", "我先查这款能拿到的库存和最早到货时间，确认后再答复您。", "您想要哪种规格、多少件？")
-    elif re.search("预约|有空位|有位置|改期|改时间|有档期", text):
-        topic = ("能安排时间吗？", "我先看一下可约的时段，再和您确认能不能安排。", "您想约哪天，上午还是下午方便？")
+    elif re.search("改时间.*送|改.*配送时间", text):
+        topic = ("可以改配送时间吗？", "我先看这单有没有出发，再跟配送员确认能改到哪个时间段。", "您希望改到几点？")
     elif re.search("网上|网购|隔壁|别家|同款|同行", text) and re.search("贵|便宜|差价|比价|价格", text):
         topic = ("别家怎么便宜一些？", "方便把您看到的那款发我看看吗？咱们先对一下规格、包含的服务和到手价，看看差价在哪儿。", "您看到的报价还要另付哪些费用？")
-    elif re.search("打折|砍价|优惠|超预算|便宜点", text):
-        topic = ("还能便宜点吗？", "我先核对这款能用的优惠和使用条件，算清最后要付多少，再看看有没有更合预算的选项。", "您希望总价控制在多少以内？")
-    elif re.search("多少钱|怎么收费|怎么卖|报价|什么价格|什么价位", text):
-        topic = ("怎么收费？", "我先把计价方式、包含的项目和另收费的部分列清楚，再按您要的数量算总价。", "您看中的是哪一款或哪项服务？")
     else:
-        return None
+        return _shop_answer(text, {}, None)
     title, reply, follow = topic
     card = _dialogue(title, reply, "先核对实际条件，再给顾客明确答复。", "不要承诺未经核实的价格、时效或结果。",
                      ("还没确认怎么办？", "我会把查到的情况和还不确定的地方分开说，您了解清楚再决定。"),
@@ -157,6 +337,7 @@ def residue_question(text, industry):
         ("有报告吗？", "我先核对一下品名和批次，能对上这批的报告，我拿给您看。"),
         ("查不到呢？", "查不到对应的记录，我就没法确认这批的农残情况。您可以等我核实清楚再决定。"),
     )
+    card["salesContext"] = "residue"
     card["followUp"] = "您问的是眼前这批，还是之前买回去的那批？"
     return card
 

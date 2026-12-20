@@ -2410,6 +2410,7 @@ def run_consult(
     tweak_kind="",
     history=None,
     recommendation=None,
+    previous_sales=None,
 ):
     if mode not in ("sales_coach", "knowledge", "playbook"):
         raise ValueError("不支持的咨询模式。")
@@ -2459,9 +2460,9 @@ def run_consult(
     overrides = skill_library.effective_versions(c, tenant) if c is not None else {}
     example = None
     if mode == "sales_coach" and not previous_text and not asset_id:
-        example = role_home.staff_example(recommendation)
-        if not example and (question := sales_dialogue.exact_case(query)):
-            example = sales_dialogue.case_card(question)
+        example = role_home.staff_example(recommendation) or sales_dialogue.thread_answer(
+            query, industry, previous_sales, explicit=True
+        )
     active_business_skill = (
         None
         if previous_text or asset_id or example
@@ -2639,7 +2640,7 @@ def run_consult(
         # No conversion of internal sales records, balances, draft commitments or unconfirmed offers.
         card["convertActions"] = []
         return card
-    if action in ("todo", "stop", "review", "drill") or (action == "slots" and not card["businessAction"]["scripts"]):
+    if card.get("salesClosed") or action in ("todo", "stop", "review", "drill") or (action == "slots" and not card["businessAction"]["scripts"]):
         card["convertActions"] = []
         return card
     if mode == "playbook":

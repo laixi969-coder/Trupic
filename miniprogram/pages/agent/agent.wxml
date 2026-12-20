@@ -196,6 +196,13 @@
         <block wx:if="{{!item.card.fromRecommendation && item.card.mode==='knowledge' && item.card.socialPost && openPosts[item.seq]}}">
           <view wx:for="{{item.card.keyPoints}}" wx:for-item="pt" wx:key="*this" class="sub">· {{pt}}</view>
         </block>
+        <view wx:if="{{index===turns.length-1 && item.card.mode==='sales_coach' && item.card.salesIndustry!=null && !item.card.salesClosed}}" class="customer-followup">
+          <button class="link" disabled="{{busy}}" bindtap="toggleCustomerFollow">{{customerFollowOpen?'收起追问':'顾客又问了'}}</button>
+          <block wx:if="{{customerFollowOpen}}">
+            <textarea value="{{customerFollowText}}" bindinput="inputCustomerFollow" maxlength="180" disabled="{{busy}}" auto-height focus="{{customerFollowOpen}}" aria-label="顾客的新消息" placeholder="贴上顾客的新消息，我接着帮你回" />
+            <button class="link" data-seq="{{item.seq}}" disabled="{{busy || !customerFollowText}}" bindtap="sendCustomerFollow">{{customerFollowFree?'回看下一句 · 免费':consultQuota.unlimited?'接着帮我回':'接着帮我回 · 1 次咨询'}}</button>
+          </block>
+        </view>
         <view wx:if="{{item.card.drillPack}}" class="biz-box">
           <view class="biz-head">
             <text class="playbook-label">模拟顾客提问</text>
