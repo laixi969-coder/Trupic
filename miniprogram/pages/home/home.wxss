@@ -2030,3 +2030,7 @@
 .preview-own { margin-left: auto; background: #bfefa7; }
 .preview-paper image, .preview-paper video { width: 100%; margin-top: 14rpx; border-radius: 8rpx; }
 .preview-caption { display: block; color: var(--muted); font-size: 24rpx; margin-top: 16rpx; }
+
+.today-inbox {display:flex;align-items:center;flex-wrap:wrap;gap:10rpx;background:#fff1e6;color:#79320e;padding:12rpx 22rpx;border-radius:24rpx;margin-bottom:18rpx;font-size:29rpx;line-height:1.5}
+.today-inbox text {flex:1 1 220rpx}
+.today-inbox .link {min-height:88rpx;padding:0 8rpx;margin:0;color:#a33913;font-size:inherit}

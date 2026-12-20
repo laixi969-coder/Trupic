@@ -92,23 +92,28 @@ def select(profile, pool, subject, risk, offset):
             replies = [r for r in replies if r["title"] != example["title"] or r["copyText"] != example["sayDirectly"]]
             replies.insert(0, _sample("fresh-residue", "sales_coach", example["title"], example["sayDirectly"],
                                       f"顾客说「{example['title']}」，怎么回？", risk))
+        if case := sales_dialogue.industry_case(key):
+            if not any(item["title"] == case.question for item in replies):
+                replies.insert(1 if replies else 0, _sample(
+                    f"question-{key}", "sales_coach", case.question, case.reply,
+                    f"顾客说「{case.question}」，怎么回？", risk))
         replies.extend([
             _sample(f"compare-{key}", "sales_coach", "网上看着一样，怎么便宜这么多？",
                     "方便把您看的那款发我看看吗？咱们先对一下具体内容和到手价，再看看差在哪儿。",
-                    f"顾客问{subject}为什么网上便宜，怎么回？", risk),
+                    "顾客说「网上看着一样，怎么便宜这么多？」，怎么回？", risk),
             _sample(f"budget-{key}", "sales_coach", "有点超预算，还能便宜点吗？",
-                    "您大概想控制在多少？我先了解一下您最在意哪一点，再看看有没有更合适的选择。",
-                    f"顾客觉得{subject}超预算，怎么回应？", risk),
+                    "我先核对有没有适用的优惠。您希望控制在多少钱以内？",
+                    "顾客说「有点超预算，还能便宜点吗？」，怎么回？", risk),
         ])
         follow = _choices([
-            ("我再考虑考虑吧。", "没问题，您慢慢想。要不要我把刚才聊的要点发给您？回头比较起来也方便。"),
+            ("我再考虑考虑吧。", "您慢慢想。要不要我把刚才聊的要点发给您？回头比较起来也方便。"),
             ("我先回去跟家里人商量。", "好呀，家里人比较关心哪一点？我可以把那部分整理一下，您也好跟他们说。"),
         ], offset)[0]
         return [
             dict(_choices(replies, offset)[0], tab="回顾客", tag="顾客说", copyLabel="复制回复", detail="看下一句"),
             dict(topic, tab="讲产品", tag="常见问题", copyLabel="复制讲解", detail="看讲解要点"),
             dict(_sample(f"follow-{offset % 2}-{key}", "sales_coach", *follow,
-                         f"顾客了解{subject}后说「{follow[0]}」，怎么自然跟进？", risk),
+                         f"顾客说「{follow[0]}」，怎么自然跟进？", risk),
                  tab="再跟进", tag="顾客说", copyLabel="复制回复", detail="跟进建议"),
         ]
 
@@ -163,6 +168,34 @@ def prepare(c, tenant, profile, items, offset=0):
     return items
 
 
+def staff_example(lead):
+    """Use the server-validated home choice without reclassifying an industry as an instruction."""
+    if not lead or lead.get("assetId") or lead["mode"] != "sales_coach":
+        return None
+    key = lead["id"]
+    if key.startswith("compare-"):
+        why = "先对齐规格、服务范围和最终价格，不猜测同行的质量。"
+        paths = [("确实是同款", "那就比最终到手价和包含的服务，我先把我们这边的明细查清楚。"),
+                 ("还能优惠吗？", "我先查一下您看的这款有哪些适用的优惠。")]
+    elif key.startswith("budget-"):
+        why = "了解顾客能接受的总价，再讨论能调整的部分。"
+        paths = [("预算不能再加了", "好，那我按这个上限找。哪些部分您希望保留？"),
+                 ("暂时不买了", "好的，您先不急着定。有需要再找我就好。")]
+    elif key.startswith("follow-0-"):
+        why = "先征得同意再发资料。没有约好时间就等顾客主动联系。"
+        paths = [("发我看看", "我把刚才提到的费用、包含的内容和还需要确认的事项分开列给您。"),
+                 ("先不用了", "好的，我就不打扰您了。")]
+    elif key.startswith("follow-1-"):
+        why = "给家人留足讨论空间，只提供顾客同意转述的信息。"
+        paths = [("家里人想看费用", "我帮您把总价、包含的项目和可能另收的费用分开列清楚。"),
+                 ("商量好再找你", "好的，您和家人慢慢商量。")]
+    else:
+        return None
+    return dict(title=lead["title"], sayDirectly=lead["copyText"], whyExplain=why,
+                caution="只说已核实的条件。顾客不愿继续时，停止跟进。",
+                nextReplies=[dict(label=label, text=text) for label, text in paths])
+
+
 def continue_reply(card, lead):
     # Never repurpose an internal instruction or an opt-out response as a customer message.
     if card.get("businessAction") or card.get("practice") or card.get("mode") != lead["mode"]:
@@ -178,15 +211,9 @@ def continue_reply(card, lead):
     card.update(sayDirectly=lead["copyText"], title=lead["title"])
     if card.get("nextReplies"):
         return
-    if lead["id"].startswith("follow-"):
-        paths = [("想再对比", "我把您刚才关心的两点列在一起，方便回去对比。"),
-                 ("暂时不需要", "好的，您慢慢考虑。有需要再来找我就行。")]
-    elif lead["id"].startswith("return-"):
+    if lead["id"].startswith("return-"):
         paths = [("用得不错", "谢谢您告诉我。下次有哪一点想换个试试吗？"),
                  ("体验不太好", "谢谢您愿意说。是哪个环节不太顺？我先帮您核实。")]
-    elif lead["id"].startswith(("budget-", "compare-")):
-        paths = [("说了预算", "好，我按这个范围找。您最不想舍掉的是哪一点？"),
-                 ("拿别家比价", "您把那款发给我看看？咱们把包含的内容和到手价对一下。")]
     else:
         paths = [("愿意再聊", "您最想先弄清哪一点？"),
                  ("想再考虑", "好，您慢慢想。需要我把刚才的要点整理给您吗？")]

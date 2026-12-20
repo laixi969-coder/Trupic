@@ -794,6 +794,22 @@ test(
     assert.equal(assistantHome.data.homeScenarios.length, 5);
     assert.ok(assistantHome.data.homeScenarios.every(s => s.shortLabel?.length <= 3));
     const initialQuota = (await api.request("agent")).consultQuota;
+    // The native home and settings screen share a real server-side daily receipt.
+    await history.toggleDailyReminder(input(true));
+    assert.equal(history.data.dailyReminder, true);
+    await history.changeReminderTime(input("00:00"));
+    assert.equal(history.data.reminderTime, "00:00");
+    await history.changeReminderTime(input("25:00"));
+    assert.equal(history.data.reminderTime, "00:00");
+    assert.match(history.data.error, /提醒时间/);
+    await assistantHome.loadHomePending();
+    assert.equal(assistantHome.data.homeReminder.due, true);
+    await assistantHome.acknowledgeReminder();
+    assert.equal(assistantHome.data.homeReminder.due, false);
+    assert.equal((await api.request("agent/reminders")).due, false);
+    await history.toggleDailyReminder(input(false));
+    await assistantHome.loadHomePending();
+    assert.equal(assistantHome.data.homeReminder.dailyReminder, false);
     const lead = assistantHome.data.homeLeadRec;
     assert.ok(lead.copyText);
     await assistantHome.homeCopyRec(click({ text: lead.copyText }));

@@ -1936,7 +1936,7 @@ def _synthesize_cold_consult(mode, query, profile, role, risk_level):
     ins = is_insurance_context(industry, clean_q)
 
     if mode == "sales_coach":
-        if reply := sales_dialogue.residue_question(clean_q, industry):
+        if reply := sales_dialogue.local_answer(clean_q, industry):
             return reply
         if re.search(r"准备下单|准备订|决定买|确定购买|确认下单|已确认.{0,20}合适.{0,12}下单", clean_q):
             say = "咱们先把款式、价格和交付时间核对好，都没问题的话现在就帮您定下来？"
@@ -1951,9 +1951,9 @@ def _synthesize_cold_consult(mode, query, profile, role, risk_level):
             why = "先问清还差什么信息，不催单反而好跟进。"
             follow = "您现在最想确认价格、用法，还是其他细节？"
         else:
-            say = "您先说说这次最在意什么，我按您的情况，把合适选择和关键条件讲清楚。"
-            why = "先摸清真实需求，再按核实过的信息推荐。"
-            follow = "您这次主要想解决什么问题？"
+            say = "这点我还不能确定。您指的是哪一款或哪项服务？我核实清楚再答复您。"
+            why = "还缺少判断依据，先确认具体对象，避免猜测。"
+            follow = "有名称或型号就行，不用发个人信息。"
         return {
             "title": (clean_q[:18] or f"{product}对客话术"),
             "sayDirectly": say,
@@ -2409,6 +2409,7 @@ def run_consult(
     previous_text="",
     tweak_kind="",
     history=None,
+    recommendation=None,
 ):
     if mode not in ("sales_coach", "knowledge", "playbook"):
         raise ValueError("不支持的咨询模式。")
@@ -2456,9 +2457,14 @@ def run_consult(
         risk = "L2"
 
     overrides = skill_library.effective_versions(c, tenant) if c is not None else {}
+    example = None
+    if mode == "sales_coach" and not previous_text and not asset_id:
+        example = role_home.staff_example(recommendation)
+        if not example and (question := sales_dialogue.exact_case(query)):
+            example = sales_dialogue.case_card(question)
     active_business_skill = (
         None
-        if previous_text or asset_id
+        if previous_text or asset_id or example
         else business_skills.select_skill(mode, query, role=role, overrides=overrides)
     )
 
@@ -2475,7 +2481,6 @@ def run_consult(
     direct = mode == "knowledge" and chosen_asset and chosen_asset["kind"] == "science" and (
         asset_id == chosen_asset["id"] or chosen_asset["id"].startswith("topic-")
     )
-    example = None
     if mode == "sales_coach" and not previous_text and not action:
         if (asset_id and chosen_asset and chosen_asset["kind"] == "sales_script"
                 and chosen_asset["id"] == asset_id and chosen_asset["sourceUrl"].startswith(("seed://", "auto://"))):
@@ -2504,6 +2509,13 @@ def run_consult(
                 card[field] = _ground_sales_text(card[field], query, profile, recalled)
         if not card.get("sayDirectly"):
             card = None
+    if (not card and mode == "sales_coach" and not previous_text and not action and not asset_id
+            and not (chosen_asset and not chosen_asset["sourceUrl"].startswith(("seed://", "auto://")))
+            and (not active_business_skill or active_business_skill["id"] == "business_sales_followup")):
+        example = sales_dialogue.local_answer(query, industry)
+        if example:
+            card = example
+            source = "cold_start"
     if not card:
         if previous_text and inferred_tweak:
             base = _synthesize_cold_consult(mode, query, profile, role, risk)

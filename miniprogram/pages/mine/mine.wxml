@@ -36,7 +36,11 @@
 
     <view class="panel mine-prefs-card">
       <view class="section-kicker pref-kicker">日常偏好</view>
-      <view class="line between pref-row"><text>每天提醒我看今日 3 条</text><switch checked="{{dailyReminder}}" bindchange="toggleDailyReminder" color="#d94e24"/></view>
+      <view class="line between pref-row"><text>每日站内提醒</text><switch checked="{{dailyReminder}}" disabled="{{!reminderWorkspace || reminderBusy}}" bindchange="toggleDailyReminder" color="#d94e24"/></view>
+      <view class="sub">{{reminderWorkspace?'到点后打开首页，查看今天的待办和推荐。不会发送微信消息。':'提醒设置暂不可用，请稍后刷新。'}}</view>
+      <picker wx:if="{{dailyReminder}}" mode="time" value="{{reminderTime}}" disabled="{{reminderBusy}}" bindchange="changeReminderTime">
+        <view class="line between pref-row"><text>每天（北京时间）</text><text>{{reminderTime}} ›</text></view>
+      </picker>
       <view class="line between pref-row pref-last"><text>大字模式（看得更清）</text><switch checked="{{largeText}}" bindchange="toggleLargeText" color="#d94e24"/></view>
     </view>
 

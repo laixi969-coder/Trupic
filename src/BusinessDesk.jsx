@@ -11,7 +11,7 @@ const line = (item, clock) => {
   return (item.due <= clock ? "已到期 · " : "") + date + " · " + item.status;
 };
 
-export function BusinessDesk({ summary, action, onChange, title = "经营待办" }) {
+export function BusinessDesk({ ref, summary, action, onChange, title = "经营待办" }) {
   const workspace = summary.workspace;
   const [board, setBoard] = useState(null);
   const [open, setOpen] = useState(false);
@@ -89,6 +89,15 @@ export function BusinessDesk({ summary, action, onChange, title = "经营待办"
     };
   }, [workspace, !!current, !!action]);
 
+  const panel = useRef(null);
+  React.useImperativeHandle(ref, () => ({
+    showToday() {
+      setOpen(true);
+      setAll(false);
+      if (!current) load();
+      panel.current?.scrollIntoView({ block:"start" });
+    },
+  }));
   const editor = useRef(null);
   useEffect(() => {
     if (open && current) editor.current?.scrollIntoView({block: "nearest"});
@@ -96,7 +105,7 @@ export function BusinessDesk({ summary, action, onChange, title = "经营待办"
   const drafts = action?.drafts || [];
   const rows = all && board ? [...board.items, ...board.recent] : data.top;
   return (
-    <section className={"biz-desk" + (data.dueCount ? " is-due" : "") + (current && open ? " is-editing" : "")}>
+    <section ref={panel} className={"biz-desk" + (data.dueCount ? " is-due" : "") + (current && open ? " is-editing" : "")}>
       <div className="biz-desk-head">
         <button
           type="button"

@@ -40,7 +40,7 @@ Page({
     error: "",
     largeText: false,
     dailyReminder: false,
-    subscribeTemplateIds: [],
+    reminderTime:"08:30", reminderWorkspace:"", reminderBusy:false,
     posterApprox: null,
     edit: false,
     saving: false,
@@ -65,29 +65,28 @@ Page({
     wx.setStorageSync("trupic.largeText", val);
     this.setData({ largeText: val });
   },
-  async toggleDailyReminder(e) {
-    const enable = !!e.detail.value;
-    if (enable && this.data.subscribeTemplateIds.length && wx.requestSubscribeMessage) {
-      try {
-        await new Promise((res) =>
-          wx.requestSubscribeMessage({
-            tmplIds: this.data.subscribeTemplateIds,
-            complete: () => res(),
-          }),
-        );
-      } catch (_) {}
-    }
-    this.setData({ dailyReminder: enable });
+  toggleDailyReminder(e) {
+    return this.saveReminder({ dailyReminder: !!e.detail.value });
+  },
+  changeReminderTime(e) {
+    return this.saveReminder({ reminderTime: e.detail.value });
+  },
+  async saveReminder(change) {
+    const workspace = this.data.reminderWorkspace;
+    if (!workspace || this.data.reminderBusy) return;
+    const previous = { dailyReminder:this.data.dailyReminder, reminderTime:this.data.reminderTime };
+    this.setData({ reminderBusy:true, error:"" });
     try {
-      await api.request("agent/preferences", "POST", { dailyReminder: enable });
-      if (wx.showToast) {
-        wx.showToast({
-          title: enable ? "已开启每日提醒，不打扰可随时关" : "已关闭每日提醒",
-          icon: "none",
-        });
-      }
+      const result = await api.request("agent/preferences", "POST", { workspace, ...change });
+      if (this.data.reminderWorkspace !== workspace) return;
+      if (result.workspace !== workspace) throw new Error("工作空间已切换，请刷新。");
+      this.setData({ dailyReminder:result.dailyReminder, reminderTime:result.reminderTime });
+      wx.showToast({title: result.dailyReminder ? "站内提醒 · 每天 " + result.reminderTime : "已关闭站内提醒", icon:"none"});
     } catch (err) {
-      this.setData({ dailyReminder: !enable, error: err?.message || "提醒设置未能保存。" });
+      if (this.data.reminderWorkspace === workspace)
+        this.setData({ ...previous, error:err.message || "提醒未能保存，请重试。" });
+    } finally {
+      if (this.data.reminderWorkspace === workspace) this.setData({ reminderBusy:false });
     }
   },
   onHide() {
@@ -115,7 +114,9 @@ Page({
         unlimitedConsults: !!state.unlimitedConsults,
         posterApprox,
         dailyReminder: !!agentHome?.reminders?.dailyReminder,
-        subscribeTemplateIds: agentHome?.reminders?.subscribeTemplateIds || [],
+        reminderTime: agentHome?.reminders?.reminderTime || "08:30",
+        reminderWorkspace: agentHome?.reminders?.workspace === state.workspace ? state.workspace : "",
+        reminderBusy:false,
         ledger: state.ledger,
         trialNote: state.trialNote || "",
         account: state.login || "",

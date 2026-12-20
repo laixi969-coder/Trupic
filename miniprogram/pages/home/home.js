@@ -154,6 +154,7 @@ Page({
     return this.loadHomePending();
   },
   onHide() {
+    clearTimeout(this.reminderClock);
     this.homeVisible = false;
     this.homeVisit = (this.homeVisit || 0) + 1;
     this.momentLoadVersion = (this.momentLoadVersion || 0) + 1;

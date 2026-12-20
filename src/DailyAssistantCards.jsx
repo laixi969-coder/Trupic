@@ -611,7 +611,7 @@ export function ConsultCard({
             </span>
           )}
         </div>
-        <span className="da-free-tag">{card.consultUnits != null && (card.consultUnits ? "本次 1 次咨询 · " : "不限次 · ")}0 制作积分</span>
+        <span className="da-free-tag">{card.replayedReply ? "回看下一句 · 不扣咨询次数 · " : card.consultUnits != null && (card.consultUnits ? "本次 1 次咨询 · " : "不限次 · ")}0 制作积分</span>
       </header>}
       <h3 className="da-card-title">{card.headline || card.title}</h3>
 

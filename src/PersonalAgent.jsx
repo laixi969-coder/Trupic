@@ -1,3 +1,4 @@
+import { useDailyReminder } from "./DailyReminder.jsx";
 import { reviewScreenshot } from "./ScreenshotReview.jsx";
 import { postAgentMessage, useAgentDraft, useReplyScroll } from "./agentConversation.js";
 import ShotClips, { clipInputs } from "./ShotClips.jsx";
@@ -974,6 +975,7 @@ export default function PersonalAgent({
     chat?.candidates?.length || 0,
   );
 
+  const reminder = useDailyReminder(home, setHome, tip);
   const profileOpen = showWelcome && (editing || (home.needsOnboarding && !seed && !input && !options.blindBriefId));
   const scenarioList = home.scenarios?.length
     ? home.scenarios
@@ -1491,6 +1493,7 @@ export default function PersonalAgent({
 
   return (
     <div className={"pa-shell " + (railCollapsed ? "rail-collapsed" : "")}>
+      {reminder.dialog}
       {railOpen && (
         <div
           className="pa-backdrop"
@@ -1830,25 +1833,9 @@ export default function PersonalAgent({
                 type="button"
                 className={"pa-util-icon" + (home.reminders?.dailyReminder ? " active" : "")}
                 aria-label="每日提醒"
-                aria-pressed={!!home.reminders?.dailyReminder}
-                title={home.reminders?.dailyReminder ? "每日提醒已开启" : "开启每日提醒"}
-                onClick={async () => {
-                  const next = !home.reminders?.dailyReminder;
-                  setHome((h) => ({
-                    ...h,
-                    reminders: { ...(h.reminders || {}), dailyReminder: next },
-                  }));
-                  try {
-                    await api("/agent/preferences", "POST", { dailyReminder: next });
-                    tip?.(next ? "已开启每日提醒，可随时关闭" : "已关闭每日提醒");
-                  } catch (e) {
-                    setHome((h) => ({
-                      ...h,
-                      reminders: { ...(h.reminders || {}), dailyReminder: !next },
-                    }));
-                    setError(e.message);
-                  }
-                }}
+                aria-haspopup="dialog"
+                title={reminder.enabled ? "站内提醒 · " + home.reminders.reminderTime : "设置每日提醒"}
+                onClick={reminder.open}
               >
                 <Bell size={16} />
               </button>
@@ -1985,6 +1972,7 @@ export default function PersonalAgent({
                   onRecognizePhoto={recognizeOnboardingPhoto}
                   onSkip={() => home.needsOnboarding ? saveQuickProfile() : setEditing(false)} />
               ) : ready && <>
+              {reminder.notice}
               <div className="min-hero-head">
                 {!home.homeGuide && <AssistantGreeting shopName={data.profile.name} role={home.businessRole} industry={home.industry} />}
                 <div className="da-identity-strip">
@@ -2074,7 +2062,7 @@ export default function PersonalAgent({
                 onScreenshot={() => screenshotFile.current?.click()}
                 onDraft={prepareCreativeDraft}
               >
-                {home.businessTodos && <BusinessDesk title={home.homeGuide?.desk} key={home.workspace} summary={home.businessTodos}
+                {home.businessTodos && <BusinessDesk ref={reminder.desk} title={home.homeGuide?.desk} key={home.workspace} summary={home.businessTodos}
                   onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
               </DailyRecommendations>
               </>}

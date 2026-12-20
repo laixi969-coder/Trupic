@@ -1,0 +1,16 @@
+.daily-dialog {width:min(92vw,400px);box-sizing:border-box;border:0;border-radius:20px;padding:22px;color:#302a24;background:#fff}
+.daily-dialog::backdrop {background:#261a145c}
+.daily-dialog h2 {font-size:20px;margin:0}
+.daily-dialog p {font-size:15px;color:#685d53;line-height:1.65}
+.daily-dialog label,.daily-actions {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.daily-dialog label {min-height:56px;font-size:16px;border-top:1px solid #eee8e3}
+.daily-dialog input {font:inherit;accent-color:#b43c10}
+.daily-dialog input[type=checkbox] {width:22px;height:22px}
+.daily-dialog input[type=time] {min-height:42px;max-width:100%;border-radius:9px;padding:0 8px;border:1px solid #ddd}
+.daily-actions {margin-top:16px}
+.daily-actions button {flex:1;min-height:44px;border-radius:12px;background:#f5f2ef;font-weight:600;color:#3e3731;border:none}
+.daily-actions button[type=submit] {background:#b43c10;color:white}
+.daily-notice {display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 12px;margin:6px 0 12px;background:#fff1e6;border-radius:14px;color:#79320e;line-height:1.5;font-size:15px;grid-column:1/-1}
+.daily-notice span {flex:1 1 110px}
+.daily-notice button {font:inherit;font-weight:600;background:transparent;border:0;color:#a33913;padding:4px;min-height:44px}
+.daily-notice [role=alert],.daily-dialog [role=alert] {color:#a42811;flex-basis:100%}

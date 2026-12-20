@@ -120,6 +120,7 @@ module.exports = {
     homeVerified: false,
     homePending: null,
     businessTodos: null,
+    homeReminder:null, reminderSaving:false, reminderDesk:false,
     homePendingState: "loading",
     homeVoiceState: "idle",
     homeVoiceLabel: voiceLabels.idle,
@@ -172,10 +173,48 @@ module.exports = {
       return this.homeVisible && this.data.homeVerified && this.data.personalAgent &&
         !this.data.studio && !this.data.legacyMoment && !this.data.homeNavigating;
     },
+    scheduleReminder() {
+      clearTimeout(this.reminderClock);
+      const workspace = this.workspace, visit = this.homeVisit;
+      const active = () => this.homeIsReady() && this.workspace === workspace && this.homeVisit === visit;
+      this.reminderClock = setTimeout(async () => {
+        if (!active()) return;
+        try {
+          const serial = this.reminderSerial;
+          const item = await api.request("agent/reminders");
+          if (active() && serial === this.reminderSerial && !this.data.reminderSaving && item.workspace === workspace)
+            this.setData({ homeReminder:item });
+        } catch (_) { /* A temporary disconnect must not interrupt typing. */ }
+        if (active()) this.scheduleReminder();
+      }, this.data.homeReminder?.dailyReminder ? 30000 : 60000);
+      this.reminderClock?.unref?.();
+    },
+    showReminderTodos() {
+      const desk = this.selectComponent("#today-desk");
+      if (!desk) return;
+      if (!desk.data.open) desk.toggle();
+      this.setData({ reminderDesk:false }, () => this.setData({ reminderDesk:true }));
+    },
+    async acknowledgeReminder() {
+      const item = this.data.homeReminder;
+      if (!item?.due || this.data.reminderSaving || item.workspace !== this.workspace) return;
+      const serial = this.reminderSerial = (this.reminderSerial || 0) + 1;
+      this.setData({ reminderSaving:true });
+      try {
+        const result = await api.request("agent/reminders/seen","POST",{ workspace:this.workspace, day:item.day });
+        if (this.reminderSerial === serial && result.workspace === this.workspace) this.setData({ homeReminder:result });
+      } catch (err) {
+        if (this.reminderSerial === serial) api.message(err);
+      } finally {
+        if (this.reminderSerial === serial) this.setData({ reminderSaving:false });
+      }
+    },
     homeDeskState(e) {
       this.setData({ homeDeskEditing: e.detail.open });
     },
     resetHomeAccount() {
+      clearTimeout(this.reminderClock);
+      this.reminderSerial = (this.reminderSerial || 0) + 1;
       this.homeEdits = {};
       this.endHomeVoice();
       this.homePhotoPicker = null;
@@ -185,7 +224,7 @@ module.exports = {
         homeGreeting: greetingText(), homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
         homeSavingProfile: false, homeRecognizingPhoto: false, homeDraftRole: "", homeDraftRoleLabel: "",
         homeIndustry: "", homeDraftIndustry: "", homeGuide: null, ...homeCards([]), homeScenarios: [],
-        homeRefreshOffset: 0, homeDeskEditing: false, homeShopName: "", businessTodos:null, homePending: null, homePendingState: "loading", legacyMoment: false });
+        homeRefreshOffset: 0, homeDeskEditing: false, homeReminder:null, reminderSaving:false, reminderDesk:false, homeShopName: "", businessTodos:null, homePending: null, homePendingState: "loading", legacyMoment: false });
     },
     startHomeVoiceController() {
       if (!this.homeIsReady() || this.homeVoice) return;
@@ -284,6 +323,7 @@ module.exports = {
         this.setData({
           homePending,
           businessTodos:result.businessTodos || null,
+          homeReminder:result.reminders || null,
           homePendingState: "ready",
           homeLargeText: !!wx.getStorageSync("trupic.largeText"),
           homeGreeting: greetingText(result.shopName, role, industry),
@@ -309,6 +349,7 @@ module.exports = {
           homeHistoryWorkCount: convs.filter((c) => c.hasWork).length,
           homeHistoryGroups: groupHomeHistory(convs, this.data.homeHistoryQuery, this.data.homeHistoryOnlyWork),
         });
+        this.scheduleReminder();
       } catch (_) {
         if (current()) this.setData({ homePending: null, homePendingState: "error" });
       }

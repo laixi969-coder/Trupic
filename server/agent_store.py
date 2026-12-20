@@ -194,6 +194,7 @@ def initialize():
         _ensure_column(c, "agent_memory", "hit_count", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(c, "agent_memory", "last_used", "TEXT")
         _ensure_column(c, "agent_memory", "origin", "TEXT NOT NULL DEFAULT 'manual'")
+        _ensure_column(c, "agent_preferences", "daily_seen", "TEXT")
         _ensure_column(c, "agent_preferences", "daily_reminder", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(c, "agent_preferences", "reminder_time", "TEXT NOT NULL DEFAULT '08:30'")
         _ensure_column(c, "agent_preferences", "festival_reminder", "INTEGER NOT NULL DEFAULT 1")
@@ -298,7 +299,7 @@ def run_status(c, task):
 
 def preferences(c, tenant):
     row = c.execute(
-        """SELECT weeks,last_sent,daily_reminder,reminder_time,festival_reminder
+        """SELECT weeks,last_sent,daily_reminder,reminder_time,festival_reminder,daily_seen
            FROM agent_preferences WHERE tenant=?""",
         (tenant,),
     ).fetchone()
@@ -313,6 +314,7 @@ def preferences(c, tenant):
     return dict(
         weeks=row["weeks"],
         last_sent=row["last_sent"],
+        dailySeen=row["daily_seen"],
         dailyReminder=bool(row["daily_reminder"]),
         reminderTime=row["reminder_time"] or "08:30",
         festivalReminder=bool(row["festival_reminder"]),

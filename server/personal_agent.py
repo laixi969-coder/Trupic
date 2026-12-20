@@ -33,6 +33,7 @@ from . import (
     pricing,
     print_material,
     role_home,
+    sales_dialogue,
     skill_library,
     visual_review,
     wallet,
@@ -511,10 +512,12 @@ def register(app, services):
                         asset_id=values.get("assetId"), recalled=recalled,
                         previous_text=values.get("previousText", ""),
                         tweak_kind=values.get("tweakKind", ""),
-                        history=history,
+                        history=history, recommendation=values.get("recommendation"),
                     )
                 if values.get("recommendation"):
                     role_home.continue_reply(card, values["recommendation"])
+                if card.get("nextReplies") and card.get("mode") == "sales_coach":
+                    card["salesIndustry"] = values["profile"].get("industry") or ""
                 if "consultUnits" in values:
                     card["consultUnits"] = values["consultUnits"]
             payload = {
@@ -709,8 +712,6 @@ def register(app, services):
             overrides = skill_library.effective_versions(c, t)
             plans = daily_assistant.list_content_plans(c, t, limit=5)
             pref = preferences(c, t)
-            tpl_env = (os.getenv("TRUPIC_WX_SUBSCRIBE_TEMPLATES") or "").strip()
-            subscribe_tpls = [x.strip() for x in tpl_env.split(",") if x.strip()]
             return jsonify(
                 workspace=t,
                 copyAuditEnabled=overrides.get(business_audit.SKILL, {}).get("enabled") is not False,
@@ -729,12 +730,7 @@ def register(app, services):
                     )
                 ],
                 weeks=pref["weeks"],
-                reminders={
-                    "dailyReminder": pref.get("dailyReminder", False),
-                    "reminderTime": pref.get("reminderTime", "08:30"),
-                    "festivalReminder": pref.get("festivalReminder", True),
-                    "subscribeTemplateIds": subscribe_tpls,
-                },
+                reminders=reminder_state(t, pref),
                 candidateCount=cand_count,
                 shopName=profile.get("name") or "",
                 businessRole=role,
@@ -1792,6 +1788,36 @@ def register(app, services):
             c.execute("INSERT INTO agent_project VALUES(?,?,?)", (pid, t, title))
         return jsonify(id=pid, title=title)
 
+    def reminder_state(t, pref):
+        # One inbox item per workspace and Beijing day. Offline clients catch up
+        # on their next visit. Reading never acknowledges another device's item.
+        moment = business_todos.current_time()
+        day = moment.date().isoformat()
+        due = (pref["dailyReminder"] and pref.get("dailySeen") != day
+               and moment.strftime("%H:%M") >= pref["reminderTime"])
+        return dict(workspace=t, channel="in_app", day=day, due=due,
+                    dailyReminder=pref["dailyReminder"], reminderTime=pref["reminderTime"],
+                    festivalReminder=pref["festivalReminder"], subscribeTemplateIds=[])
+
+    @app.get("/api/agent/reminders")
+    def read_reminder():
+        t = tenant()
+        with db() as c:
+            return jsonify(reminder_state(t, preferences(c, t)))
+
+    @app.post("/api/agent/reminders/seen")
+    def acknowledge_reminder():
+        t, v = tenant(), body()
+        if v.get("workspace") != t:
+            abort(409, description="工作空间已切换，请刷新。")
+        with db(True) as c:
+            current = reminder_state(t, preferences(c, t))
+            if current["day"] != v.get("day"):
+                abort(409, description="日期已变化，请刷新后查看今天的提醒。")
+            if current["due"]:
+                c.execute("UPDATE agent_preferences SET daily_seen=? WHERE tenant=?", (current["day"], t))
+            return jsonify(reminder_state(t, preferences(c, t)))
+
     @app.post("/api/agent/preferences")
     def agent_preferences():
         t, v = tenant(), body()
@@ -1800,10 +1826,14 @@ def register(app, services):
             weeks = v.get("weeks", cur["weeks"])
             if type(weeks) is not int or not 0 <= weeks <= 4:
                 raise ValueError("请选择推荐间隔。")
-            daily_rem = bool(v["dailyReminder"]) if "dailyReminder" in v else cur.get("dailyReminder", False)
-            fest_rem = bool(v["festivalReminder"]) if "festivalReminder" in v else cur.get("festivalReminder", True)
-            rem_time = str(v.get("reminderTime") or cur.get("reminderTime") or "08:30").strip()
-            if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", rem_time):
+            if v.get("workspace", t) != t:
+                abort(409, description="工作空间已切换，请刷新。")
+            daily_rem = v.get("dailyReminder", cur["dailyReminder"])
+            fest_rem = v.get("festivalReminder", cur["festivalReminder"])
+            if type(daily_rem) is not bool or type(fest_rem) is not bool:
+                raise ValueError("请选择是否开启提醒。")
+            rem_time = v.get("reminderTime", cur["reminderTime"])
+            if not isinstance(rem_time, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", rem_time):
                 raise ValueError("请选择有效的提醒时间（如 08:30）。")
             c.execute(
                 """INSERT INTO agent_preferences(tenant,weeks,last_sent,daily_reminder,reminder_time,festival_reminder)
@@ -1815,12 +1845,7 @@ def register(app, services):
                      festival_reminder=excluded.festival_reminder""",
                 (t, weeks, int(daily_rem), rem_time, int(fest_rem)),
             )
-        return jsonify(
-            weeks=weeks,
-            dailyReminder=daily_rem,
-            reminderTime=rem_time,
-            festivalReminder=fest_rem,
-        )
+            return jsonify(weeks=weeks, **reminder_state(t, preferences(c, t)))
 
     @app.post("/api/agent/conversations")
     def agent_create():
@@ -2154,7 +2179,15 @@ def register(app, services):
                 and task["status"]
                 in ("waiting_input", "waiting_copy", "waiting_script", "quoted")
             )
-            routed = intent_router.route_message(text, has_active_task=has_open_task)
+            profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
+            industry = profile.get("industry") or ""
+            if not has_open_task and last and last["kind"] == "consult":
+                previous = json.loads(last["content"]).get("card") or {}
+                if branch := sales_dialogue.replay_branch(previous, text, industry):
+                    record()
+                    message(c, cid, "assistant", "consult", dict(mode="sales_coach", card=branch, recalled=[]))
+                    return cid, None
+            routed = intent_router.route_message(text, has_active_task=has_open_task, industry=industry)
             if routed["intent"] == "memory_remember" and routed.get("payload"):
                 user_seq = record()
                 reply_text = context_memory.handle_memory_command(
@@ -2178,9 +2211,6 @@ def register(app, services):
                 and routed.get("materialKind")
                 and not has_open_task
             ):
-                profile = json.loads(
-                    c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
-                )
                 mat_kind = routed["materialKind"]
                 clean_title = re.sub(
                     r"^(?:请|帮我|给我|我要|想)?(?:做张|做个|生成|出张|设计|印个|打个)?(?:一张|一个)?",
@@ -2215,9 +2245,6 @@ def register(app, services):
                 return cid, None
             elif routed["intent"] == "content_plan" and not has_open_task:
                 daily_assistant.consume_consult(c, t)
-                profile = json.loads(
-                    c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
-                )
                 days = int(routed.get("days") or 7)
                 if days not in (3, 7, 30):
                     days = 7
@@ -2243,9 +2270,6 @@ def register(app, services):
                     routed.get("mode")
                     if routed["intent"] == "fast_consult"
                     else intent_router.infer_everyday_consult_mode(text)
-                )
-                profile = json.loads(
-                    c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
                 )
                 fmt = routed.get("visualFormat")
                 if fmt and last and re.search(r"这[个张段条些份]|刚才|上[面述]|前面|上一[条张]", text):

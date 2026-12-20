@@ -1,3 +1,4 @@
+import { useDailyReminder } from "./DailyReminder.jsx";
 import { reviewScreenshot } from "./ScreenshotReview.jsx";
 import { postAgentMessage, useAgentDraft, useReplyScroll } from "./agentConversation.js";
 import { copyContent as copyResult, saveContent } from "./contentUse.js";
@@ -612,24 +613,6 @@ export default function MiniProgramPreview({
     });
   }
 
-  async function toggleDailyReminder() {
-    const next = !home.reminders?.dailyReminder;
-    setHome((h) => ({
-      ...h,
-      reminders: { ...(h.reminders || {}), dailyReminder: next },
-    }));
-    try {
-      await api("/agent/preferences", "POST", { dailyReminder: next });
-      tip?.(next ? "已开启每日提醒，可随时关闭" : "已关闭每日提醒");
-    } catch (e) {
-      setHome((h) => ({
-        ...h,
-        reminders: { ...(h.reminders || {}), dailyReminder: !next },
-      }));
-      setError(e.message);
-    }
-  }
-
   function toggleLargeText() {
     const next = !largeText;
     setLargeText(next);
@@ -1031,9 +1014,11 @@ export default function MiniProgramPreview({
     );
   }
 
+  const reminder = useDailyReminder(home, setHome, tip);
   const profileOpen = screen === "home" && (editing || home.needsOnboarding);
   return (
     <div className="mp-stage">
+      {reminder.dialog}
       <div className="mp-desktop-bar">
         <span>搭两把手小程序体验 · 390×844 实时后端</span>
         <button type="button" onClick={() => onGo("home")}>
@@ -1331,7 +1316,8 @@ export default function MiniProgramPreview({
                 type="button"
                 className={"mp-drawer-util-btn" + (home.reminders?.dailyReminder ? " active" : "")}
                 aria-label="每日提醒"
-                onClick={toggleDailyReminder}
+                aria-haspopup="dialog"
+                onClick={reminder.open}
               >
                 <Bell size={15} />
               </button>
@@ -1388,6 +1374,7 @@ export default function MiniProgramPreview({
                         onRecognizePhoto={recognizeOnboardingPhoto}
                         onSkip={() => home.needsOnboarding ? saveQuickProfile() : setEditing(false)} />
                     ) : home.workspace && <>
+                      {reminder.notice}
                     {!home.homeGuide && <AssistantGreeting shopName={data.profile.name} role={home.businessRole} industry={home.industry} />}
                     <div className="mp-home-subbar">
                       <button
@@ -1448,7 +1435,7 @@ export default function MiniProgramPreview({
                       onScreenshot={() => screenshotRef.current?.click()}
                       onDraft={prepareCreativeDraft}
                     >
-                      {home.businessTodos && <BusinessDesk title={home.homeGuide?.desk} key={home.workspace} summary={home.businessTodos}
+                      {home.businessTodos && <BusinessDesk ref={reminder.desk} title={home.homeGuide?.desk} key={home.workspace} summary={home.businessTodos}
                         onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
                     </DailyRecommendations>
 
@@ -2093,11 +2080,12 @@ export default function MiniProgramPreview({
                 <button
                   type="button"
                   className="mp-menu-row"
-                  onClick={toggleDailyReminder}
+                  aria-haspopup="dialog"
+                  onClick={reminder.open}
                 >
-                  <span>每天提醒我看今日 3 条</span>
+                  <span>首页站内提醒</span>
                   <em className={"mp-switch-tag" + (home.reminders?.dailyReminder ? " on" : "")}>
-                    {home.reminders?.dailyReminder ? "已开" : "关闭"}
+                    {reminder.enabled ? home.reminders.reminderTime : "关闭"}
                   </em>
                 </button>
                 <button

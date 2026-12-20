@@ -153,8 +153,10 @@ class VoiceTests(TestCase):
 
     @skipUnless(os.getenv("TRUPIC_TEST_VOICE_LIVE") == "1", "requires local Mandarin voice and multilingual Whisper model")
     def test_real_chinese_round_trip(self):
-        source = self.client.post(API + "/speak", json={"text": "选第二组。"})
-        self.assertEqual((source.status_code, source.mimetype), (200, "audio/mpeg"))
+        # Exercise the local synthesizer even if a preceding test configured a provider.
+        with patch.dict(os.environ, {"TRUPIC_TTS_PROVIDER": "local"}):
+            source = self.client.post(API + "/speak", json={"text": "选第二组。"})
+        self.assertEqual((source.status_code, source.mimetype), (200, "audio/mpeg"), source.get_json(silent=True))
         self.assertGreater(len(source.data), 1000)
         response = upload(self.client, source.data)
         self.assertEqual(response.status_code, 200, response.json)

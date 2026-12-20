@@ -86,7 +86,7 @@
     </view>
   </view>
 
-  <scroll-view scroll-y class="assistant-scroll" scroll-into-view="{{homeDeskEditing?'today-desk':''}}">
+  <scroll-view scroll-y class="assistant-scroll" scroll-into-view="{{homeDeskEditing || reminderDesk?'today-desk':''}}">
     <view class="assistant-content">
       <view wx:if="{{homeShowProfile}}" class="onboard-card">
         <view class="onboard-head onboard-step2-head">
@@ -126,6 +126,11 @@
         </view>
       </view>
       <block wx:elif="{{homePendingState!=='loading'}}">
+      <view wx:if="{{homeReminder.due}}" class="today-inbox">
+        <text>{{businessTodos.todayCount?'今天有 '+businessTodos.todayCount+' 件待办':'看看今天的推荐，挑一条用得上的。'}}</text>
+        <button wx:if="{{businessTodos.todayCount}}" class="link" bindtap="showReminderTodos">看待办</button>
+        <button class="link" disabled="{{reminderSaving}}" bindtap="acknowledgeReminder">知道了</button>
+      </view>
       <view wx:if="{{!homeGuide}}" class="home-greeting">
         <view class="home-greeting-title">{{homeGreeting}}</view>
         <view class="home-greeting-sub">我是搭两把手，懂生意的随身助理。</view>
