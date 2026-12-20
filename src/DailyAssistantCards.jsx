@@ -118,7 +118,7 @@ const TWEAK_CHIPS = [
   { kind: "angle", label: "换一个角度", prompt: "换一个完全不同的角度重新给一版" },
 ];
 
-function CustomerPreview({ lead, staff, creator, shop, text, open, tip }) {
+function CustomerPreview({ lead, creator, shop, text, open, tip }) {
   const [media, setMedia] = useState(null);
   const picker = useRef(null);
   const element = useRef(null);
@@ -126,7 +126,7 @@ function CustomerPreview({ lead, staff, creator, shop, text, open, tip }) {
   useEffect(() => {
     if (open) element.current?.scrollIntoView({block:"nearest"});
   }, [open]);
-  const chat = staff || lead.mode === "sales_coach";
+  const chat = lead.mode === "sales_coach";
   const name = shop || (creator ? "我的账号" : "我的小店");
   return <aside ref={element} className={"customer-preview" + (open ? " is-open" : "")}
     aria-label={chat ? "顾客看到的对话" : creator ? "作品预览" : "顾客看到的朋友圈"}>
@@ -146,7 +146,6 @@ function CustomerPreview({ lead, staff, creator, shop, text, open, tip }) {
       </>}
     </div>
     {chat ? <div className="preview-chat">
-      {staff && <><small>顾客</small><p>{lead.title}</p></>}
       <small>{name}</small><p className="my-reply">{text || "填写回复后预览"}</p>
     </div> : <div className="preview-post">
       <span aria-hidden="true">{Array.from(name)[0]}</span>
@@ -161,14 +160,13 @@ function CustomerPreview({ lead, staff, creator, shop, text, open, tip }) {
 }
 
 export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen, tip, compact, unlimitedConsults,
-  guide, role, shop, project, editor, setEditor, onScreenshot, onDraft, children }) {
+  guide, role, shop, project, editor, setEditor, onDraft, children }) {
   const [preview, setPreview] = useState(false);
   const selected = editor.selected || 0;
   const setSelected = index => setEditor(old => ({ ...old, selected: index }));
   const [copiedId, setCopiedId] = useState("");
   if (!recommendations?.length) return children || null;
   const creator = guide && role === "solo_advisor";
-  const staff = guide && role === "staff_sales";
   const lead = recommendations[selected] || recommendations[0];
   const text = editor[lead.homeKey] ?? lead.copyText;
   const review = !project && !!lead.reviewConversation;
@@ -201,9 +199,6 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
               <RefreshCw size={14} /> {creator ? "换选题" : "换一批"}
             </button>
           </div>
-          {staff && <button type="button" className="role-shot" disabled={busy} onClick={onScreenshot}>
-            <Camera size={19} />传聊天截图，帮我回<span>{!unlimitedConsults && "1 次咨询"}<ChevronRight size={16} /></span>
-          </button>}
           {!creator && <div className="role-tabs">
             {recommendations.map((item, index) => (
               <button type="button" key={item.id} disabled={busy} aria-pressed={item === lead}
@@ -213,8 +208,7 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
           <article className="role-lead" aria-live="polite">
             <div className="role-kicker">{lead.tag}</div>
             <h2>{lead.title}</h2>
-            {staff && <div className="role-reply">可以这样{lead.mode === "knowledge" ? "讲" : "回"}</div>}
-            <textarea className="role-copy-edit" aria-label={staff ? "编辑回复" : "编辑文案"} maxLength={1200}
+            <textarea className="role-copy-edit" aria-label="编辑文案" maxLength={1200}
               rows={3} value={text} onChange={e => updateText(e.target.value)}/>
             <div className="role-copy-controls">
               <span>{changed ? "已编辑 · 咨询仍按原题" : "文字可改，免费复制"}</span>
@@ -243,7 +237,7 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
               onClick={() => setSelected(recommendations.indexOf(item))}>{item.title}<ChevronRight size={16}/></button>)}
           </div>}
         </div>
-        <CustomerPreview key={lead.homeKey || lead.id} lead={lead} staff={staff} creator={creator}
+        <CustomerPreview key={lead.homeKey || lead.id} lead={lead} creator={creator}
           shop={shop} text={text} open={preview} tip={tip}/>
       </section>
     );
@@ -563,7 +557,7 @@ export function ConsultCard({
     );
 
   const badgeText =
-    card.businessAction && mode === "playbook" ? "经营建议" :
+    card.businessAction?.internal || (card.businessAction && mode === "playbook") ? "经营建议" :
     mode === "screenshot_reply"
       ? "看截图回复"
       : mode === "sales_coach"

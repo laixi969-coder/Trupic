@@ -218,7 +218,7 @@ class SalesCoachTests(TestCase):
         asset_id = "inc-" + uuid.uuid4().hex
         with patch("server.model.route", return_value={"url": "", "model": ""}):
             home = post(self.client, "agent/profile/quick", industry=industry, businessRole="staff_sales").json
-        rec = home["recommendations"][0]
+        lead = home["recommendations"][0]
         # An industry recommendation can finish generating while the first reply is on screen.
         payload = {
             "scenario": "顾客反复问“这菜打药了吗”，犹豫不敢买",
@@ -234,17 +234,17 @@ class SalesCoachTests(TestCase):
             library = daily_assistant.build_recommendations(c, vars(studio), self.tenant,
                 {"industry": industry, "businessRole": "staff_sales"}, limit=50)
         asset = next(item for item in library if item.get("assetId") == asset_id)
-        self.assertEqual(asset["title"], rec["title"])
-        self.assertEqual(asset["copyText"], rec["copyText"])
+        self.assertNotIn(asset["title"], [r["title"] for r in home["recommendations"]])
+        rec = asset
         with patch("server.model.route", return_value={"url": "", "model": ""}):
-            self.assertEqual(self.client.get("/api/agent").json["recommendations"][0]["homeKey"], rec["homeKey"])
+            self.assertEqual(self.client.get("/api/agent").json["recommendations"][0]["homeKey"], lead["homeKey"])
             self.assertIn("这菜", rec["title"])
             self.assertIn("？", rec["title"])
             self.assertNotIn("应对", rec["title"] + rec["query"])
             self.assertIn("农残", rec["copyText"])
             self.assertIn("这批", rec["copyText"])
             self.assertIn("有没有", rec["copyText"])
-            body = {k: rec.get(k) for k in ("homeKey", "homeOffset", "mode", "assetId", "query")}
+            body = dict(mode=rec["mode"], assetId=asset_id, query=rec["query"], requestKey=uuid.uuid4().hex)
             result = post(self.client, "agent/consult", **body).json
             card = result["conversation"]["messages"][-1]["card"]
             self.assertEqual(card["sayDirectly"], rec["copyText"])
@@ -297,8 +297,11 @@ class SalesCoachTests(TestCase):
                      json.dumps({"scenario": scenario, "sayDirectly": "本店全部包退换。"}), studio.now()))
         with patch("server.model.route", return_value={"url": "", "model": ""}):
             home = post(self.client, "agent/profile/quick", industry=industry, businessRole="staff_sales").json
-            rec = home["recommendations"][0]
-            self.assertEqual(rec["title"], "你家羊肉串比隔壁贵两块。")
+            self.assertNotIn("你家羊肉串比隔壁贵两块。", [r["title"] for r in home["recommendations"]])
+            with db() as c:
+                library = daily_assistant.build_recommendations(c, vars(studio), self.tenant,
+                    {"industry": industry, "businessRole": "staff_sales"}, limit=50)
+            rec = next(r for r in library if r["title"] == "你家羊肉串比隔壁贵两块。")
             self.assertIn("分量", rec["copyText"])
             self.assertNotIn("包退换", rec["copyText"])
             other = self.client.get("/api/agent?refresh=1").json["recommendations"][0]

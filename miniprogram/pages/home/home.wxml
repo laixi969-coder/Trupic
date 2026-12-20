@@ -160,26 +160,21 @@
             <text>{{homeGuide.heading}}</text>
             <button class="rec-refresh" bindtap="homeRefreshRecs" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{homeRole==='solo_advisor'?'换选题':'换一批'}}</button>
           </view>
-          <button wx:if="{{homeRole==='staff_sales'}}" class="role-shot" bindtap="homeScreenshotReply" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
-            <image src="/images/assistant-camera.png" aria-hidden="true"/>传聊天截图，帮我回<text>{{homeConsultQuota.unlimited?'':'1 次咨询 '}}›</text>
-          </button>
           <view wx:if="{{homeRole!=='solo_advisor'}}" class="role-tabs">
             <button wx:for="{{homeRecommendations}}" wx:key="id" class="{{item.id===homeLeadRec.id?'active':''}}" data-id="{{item.id}}" bindtap="homeSelectRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{item.tab}}</button>
           </view>
           <view class="role-lead">
             <view class="role-kicker">{{homeLeadRec.tag}}</view>
             <view class="role-title">{{homeLeadRec.title}}</view>
-            <view wx:if="{{homeRole==='staff_sales'}}" class="role-reply">可以这样{{homeLeadRec.mode==='knowledge'?'讲':'回'}}</view>
-            <textarea class="role-copy" auto-height maxlength="1200" value="{{homeRecText}}" bindinput="homeEditRec" aria-label="{{homeRole==='staff_sales'?'编辑回复':'编辑文案'}}" cursor-spacing="88"/>
+            <textarea class="role-copy" auto-height maxlength="1200" value="{{homeRecText}}" bindinput="homeEditRec" aria-label="编辑文案" cursor-spacing="88"/>
             <view class="copy-options">
               <text>{{homeRecText!==homeLeadRec.copyText?'已编辑 · 咨询仍按原题':'文字可改，免费复制'}}</text>
               <button wx:if="{{homeRecText!==homeLeadRec.copyText}}" bindtap="homeRestoreRec">恢复原文</button>
               <button bindtap="homeTogglePreview">{{homePreviewOpen?'收起预览':homeRole==='solo_advisor'?'预览作品':'顾客视角'}}</button>
             </view>
             <view wx:if="{{homePreviewOpen}}" class="preview-paper">
-              <block wx:if="{{homeRole==='staff_sales' || homeLeadRec.mode==='sales_coach'}}">
+              <block wx:if="{{homeLeadRec.mode==='sales_coach'}}">
                 <view class="preview-heading">顾客看到的对话</view>
-                <view wx:if="{{homeRole==='staff_sales'}}" class="preview-bubble">{{homeLeadRec.title}}</view>
                 <view class="preview-bubble preview-own">{{homeRecText || '填写回复后预览'}}</view>
                 <text class="preview-caption">只复制回复，店内提醒留给自己</text>
               </block>
@@ -295,7 +290,7 @@
     </view>
     <view wx:elif="{{!homeCameraMenu && !homePlusMenu && homeActivePicks.length}}" class="quick-panel dock-tray">
       <view class="quick-head-row">
-        <text class="quick-head">{{homePanelHeading || (homeActiveScenario==='sales'?'顾客怎么问？':homeActiveScenario==='playbook'?'经营问题':'顾客常问')}}</text>
+        <text class="quick-head">{{homePanelHeading || (homeActiveScenario==='playbook'?'经营问题':'顾客常问')}}</text>
         <button class="tray-close-btn" bindtap="homeCloseDockMenus">×</button>
       </view>
       <scroll-view scroll-y class="dock-tray-scroll">
@@ -304,7 +299,6 @@
             <button class="{{!homePickGroupName?'chosen':''}}" bindtap="homePickGroup">常用</button>
             <button wx:for="{{homePickGroups}}" wx:key="*this" class="{{homePickGroupName===item?'chosen':''}}" data-group="{{item}}" bindtap="homePickGroup">{{item}}</button>
           </view>
-          <button wx:if="{{homeActiveScenario==='sales' && !homePickGroupName}}" class="pick-chip active" bindtap="homeScreenshotReply" disabled="{{homeNavigating}}">上传顾客截图</button>
           <button wx:for="{{homeActivePicks}}" wx:key="label" wx:if="{{(item.group || '')===homePickGroupName && (homePickGroupName || !homeFoldPicks || homeMorePicks || index<6)}}" class="pick-chip" data-item="{{item}}" bindtap="homeTapPick">{{item.label}}</button>
           <button wx:if="{{homeFoldPicks && !homePickGroupName}}" class="pick-chip" bindtap="homeToggleMorePicks">{{homeMorePicks?'收起':'更多问题'}}</button>
         </view>

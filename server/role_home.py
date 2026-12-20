@@ -3,8 +3,6 @@
 import hashlib
 import json
 
-from . import sales_dialogue
-
 
 GUIDES = {
     "store_owner": dict(
@@ -12,8 +10,8 @@ GUIDES = {
         placeholder="说说店里的经营难题…", section="今日经营建议",
     ),
     "staff_sales": dict(
-        role="店员", heading="顾客怎么说？", desk="跟进提醒",
-        placeholder="说说顾客的问题，帮你想回复…", section="接待话术",
+        role="店员", heading="今天想推进哪笔生意？", desk="跟进提醒",
+        placeholder="说说这笔生意卡在哪儿，比如老客加急，接了会耽误原单…", section="店员经营建议",
     ),
     "solo_advisor": dict(
         role="独立创作者", heading="今天创作点什么？", desk="创作待办",
@@ -23,10 +21,10 @@ GUIDES = {
 
 
 SCENARIO_LABELS = {
-    "staff_sales": {"sales": ("接待话术", "话术库"), "knowledge": ("产品讲解", "知识库"),
+    "staff_sales": {"knowledge": ("产品讲解", "知识库"),
                     "playbook": ("接待活动", "做活动")},
     "solo_advisor": {"today": ("选题计划", "排选题"), "knowledge": ("创作灵感", "找灵感"),
-                     "sales": ("沟通合作", "聊合作"), "material": ("宣传设计", "做设计")},
+                     "material": ("宣传设计", "做设计")},
 }
 
 
@@ -84,39 +82,6 @@ def select(profile, pool, subject, risk, offset):
                               f"选{subject}没头绪？先列出一定要有的两点，再说说哪些可以舍掉。把这两张清单放在一起，就好选多了。",
                               f"挑{subject}时，怎么根据需要缩小选择范围？", risk))
     topic = _choices(topics, offset)[0]
-    if role == "staff_sales":
-        replies = [r for r in pool if r["mode"] == "sales_coach" and r.get("assetId") and r.get("copyText")]
-        if sales_dialogue.fresh_food(key):
-            # Keep the same free replay key if incubation later supplies this exact example.
-            example = sales_dialogue.residue_question("农残", key)
-            replies = [r for r in replies if r["title"] != example["title"] or r["copyText"] != example["sayDirectly"]]
-            replies.insert(0, _sample("fresh-residue", "sales_coach", example["title"], example["sayDirectly"],
-                                      f"顾客说「{example['title']}」，怎么回？", risk))
-        if case := sales_dialogue.industry_case(key):
-            if not any(item["title"] == case.question for item in replies):
-                replies.insert(1 if replies else 0, _sample(
-                    f"question-{key}", "sales_coach", case.question, case.reply,
-                    f"顾客说「{case.question}」，怎么回？", risk))
-        replies.extend([
-            _sample(f"compare-{key}", "sales_coach", "网上看着一样，怎么便宜这么多？",
-                    "方便把您看的那款发我看看吗？咱们先对一下具体内容和到手价，再看看差在哪儿。",
-                    "顾客说「网上看着一样，怎么便宜这么多？」，怎么回？", risk),
-            _sample(f"budget-{key}", "sales_coach", "有点超预算，还能便宜点吗？",
-                    "我先核对有没有适用的优惠。您希望控制在多少钱以内？",
-                    "顾客说「有点超预算，还能便宜点吗？」，怎么回？", risk),
-        ])
-        follow = _choices([
-            ("我再考虑考虑吧。", "您慢慢想。要不要我把刚才聊的要点发给您？回头比较起来也方便。"),
-            ("我先回去跟家里人商量。", "好呀，家里人比较关心哪一点？我可以把那部分整理一下，您也好跟他们说。"),
-        ], offset)[0]
-        return [
-            dict(_choices(replies, offset)[0], tab="回顾客", tag="顾客说", copyLabel="复制回复", detail="看下一句"),
-            dict(topic, tab="讲产品", tag="常见问题", copyLabel="复制讲解", detail="看讲解要点"),
-            dict(_sample(f"follow-{offset % 2}-{key}", "sales_coach", *follow,
-                         f"顾客说「{follow[0]}」，怎么自然跟进？", risk),
-                 tab="再跟进", tag="顾客说", copyLabel="复制回复", detail="跟进建议"),
-        ]
-
     campaigns = []
     for r in pool:
         if r["mode"] != "playbook":
@@ -138,13 +103,21 @@ def select(profile, pool, subject, risk, offset):
         ("问问第一次来的客人，体验怎么样", "上次来过之后，感觉怎么样？有没有哪里没讲明白，或者还想多了解一点的？"),
         ("请熟客说说下次想要什么", "想听听您的意见，下次再来，您最希望我们多做点什么？说句实在话就好。"),
     ], offset)[0]
-    return [
+    recommendations = [
         dict(_choices(campaigns, offset)[0], tab="新客到店", tag="邀约文案", copyLabel="复制邀约", detail="活动方案"),
         dict(_sample(f"return-{offset % 2}-{key}", "sales_coach", *repeat,
                      f"新客第一次买完{subject}，怎么自然回访促成复购？", risk),
              tab="老客复购", tag="回访消息", copyLabel="复制回访", detail="复购建议"),
         dict(topic, tab="发圈获客", tag="朋友圈配文", copyLabel="复制配文", detail="看要点和配图建议"),
     ]
+
+    if role == "staff_sales":
+        invite, retention, _ = recommendations
+        return [
+            dict(topic, tab="讲产品", tag="产品讲解", copyLabel="复制讲解", detail="看讲解要点"),
+            invite, retention,
+        ]
+    return recommendations
 
 
 def prepare(c, tenant, profile, items, offset=0):
@@ -166,34 +139,6 @@ def prepare(c, tenant, profile, items, offset=0):
         if previous:
             item.update(reviewConversation=previous["id"], reviewSeq=previous["assistant_seq"])
     return items
-
-
-def staff_example(lead):
-    """Use the server-validated home choice without reclassifying an industry as an instruction."""
-    if not lead or lead.get("assetId") or lead["mode"] != "sales_coach":
-        return None
-    key = lead["id"]
-    if key.startswith("compare-"):
-        why = "先对齐规格、服务范围和最终价格，不猜测同行的质量。"
-        paths = [("确实是同款", "那就比最终到手价和包含的服务，我先把我们这边的明细查清楚。"),
-                 ("还能优惠吗？", "我先查一下您看的这款有哪些适用的优惠。")]
-    elif key.startswith("budget-"):
-        why = "了解顾客能接受的总价，再讨论能调整的部分。"
-        paths = [("预算不能再加了", "好，那我按这个上限找。哪些部分您希望保留？"),
-                 ("暂时不买了", "好的，您先不急着定。有需要再找我就好。")]
-    elif key.startswith("follow-0-"):
-        why = "先征得同意再发资料。没有约好时间就等顾客主动联系。"
-        paths = [("发我看看", "我把刚才提到的费用、包含的内容和还需要确认的事项分开列给您。"),
-                 ("先不用了", "好的，我就不打扰您了。")]
-    elif key.startswith("follow-1-"):
-        why = "给家人留足讨论空间，只提供顾客同意转述的信息。"
-        paths = [("家里人想看费用", "我帮您把总价、包含的项目和可能另收的费用分开列清楚。"),
-                 ("商量好再找你", "好的，您和家人慢慢商量。")]
-    else:
-        return None
-    return dict(title=lead["title"], sayDirectly=lead["copyText"], whyExplain=why,
-                caution="只说已核实的条件。顾客不愿继续时，停止跟进。",
-                nextReplies=[dict(label=label, text=text) for label, text in paths])
 
 
 def continue_reply(card, lead):

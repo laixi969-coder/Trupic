@@ -39,7 +39,7 @@ class DailyBusinessTests(TestCase):
 
     def test_six_picks_free_typing_and_metering(self):
         home = self.client.get("/api/agent").json
-        picks = {(s["mode"], p["label"]): p["query"] for s in home["scenarios"] for p in s.get("picks", [])}
+        picks = {(p.get("mode", s["mode"]), p["label"]): p["query"] for s in home["scenarios"] for p in s.get("picks", [])}
         for sid, mode, label, query in business_actions.PICKS:
             self.assertEqual(skill_library.BY_ID[sid]["status"], "integrated")
             self.assertEqual(picks[mode, label], query)

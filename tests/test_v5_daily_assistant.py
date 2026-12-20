@@ -86,7 +86,7 @@ class DailyAssistantV51Tests(TestCase):
         credits = self.credits()
         for role, label, tabs in (
             ("store_owner", "老板", ["新客到店", "老客复购", "发圈获客"]),
-            ("staff_sales", "店员", ["回顾客", "讲产品", "再跟进"]),
+            ("staff_sales", "店员", ["讲产品", "新客到店", "老客复购"]),
             ("solo_advisor", "独立创作者", [None] * 3),
         ):
             with self.subTest(role=role):
@@ -105,8 +105,8 @@ class DailyAssistantV51Tests(TestCase):
                         self.assertIn(r["title"], r["posterBrief"])
                         self.assertIn(r["copyText"], r["videoBrief"])
                 elif role == "staff_sales":
-                    self.assertEqual(recs[0]["copyLabel"], "复制回复")
-                    self.assertEqual(home["scenarios"][0]["id"], "sales")
+                    self.assertEqual(recs[0]["copyLabel"], "复制讲解")
+                    self.assertEqual(home["scenarios"][0]["id"], "knowledge")
                 else:
                     self.assertEqual(recs[0]["copyLabel"], "复制邀约")
                     self.assertEqual(recs[0]["mode"], "playbook")
@@ -121,15 +121,14 @@ class DailyAssistantV51Tests(TestCase):
         body = {k: rec[k] for k in ("homeKey", "homeOffset", "mode", "assetId", "query")}
         first = post(self.c, "agent/consult", requestKey="web", **body).json
         card = first["conversation"]["messages"][-1]["card"]
-        self.assertEqual(card["sayDirectly"], rec["copyText"])
-        self.assertIn("克重", card["sayDirectly"])
-        self.assertEqual(len(card["nextReplies"]), 2)
+        self.assertEqual(card["socialPost"], rec["copyText"])
+        self.assertIn("普洱", card["title"])
         self.assertEqual(card["consultUnits"], 1)
         seq = first["conversation"]["messages"][-1]["seq"]
-        self.assertEqual(post(self.c, "agent/content-use", action="copy", part="follow",
+        self.assertEqual(post(self.c, "agent/content-use", action="copy",
                               outcome="success", seq=seq, attempt=uuid.uuid4().hex).status_code, 200)
         with studio.db() as c:
-            self.assertIsNotNone(c.execute("SELECT 1 FROM content_use WHERE entry='follow_reply' AND target=?",
+            self.assertIsNotNone(c.execute("SELECT 1 FROM content_use WHERE entry='consult' AND target=?",
                                            (str(seq),)).fetchone())
         home = self.c.get("/api/agent").json
         self.assertEqual(home["recommendations"][0]["reviewConversation"], first["conversation"]["id"])
@@ -164,7 +163,7 @@ class DailyAssistantV51Tests(TestCase):
         self.assertTrue(other.get("/api/agent").json["needsOnboarding"])
         data = post(other, "agent/profile/quick", industry="茶叶 / 普洱", businessRole="staff_sales").json
         self.assertEqual(data["businessRole"], "staff_sales")
-        self.assertEqual(data["recommendations"][0]["mode"], "sales_coach")
+        self.assertEqual(data["recommendations"][0]["mode"], "knowledge")
         data = post(other, "agent/profile/quick", industry="奶茶 / 果饮").json
         self.assertEqual(data["businessRole"], "staff_sales")
         self.assertEqual(data["profile"]["industryTags"], ["奶茶 / 果饮"])
@@ -213,7 +212,7 @@ class DailyAssistantV51Tests(TestCase):
                 switched = post(self.c, "agent/profile/quick", industry="茶叶 / 普洱", businessRole="staff_sales").json
                 self.assertEqual(switched["industry"], "茶叶 / 普洱")
                 self.assertNotIn(industry, str(switched["recommendations"]))
-                self.assertEqual(switched["recommendations"][0]["assetId"], "seed-tea-script-price")
+                self.assertEqual(switched["recommendations"][0]["assetId"], "seed-tea-price-gap")
                 self.assertEqual(ask.call_count, 1)
             finally:
                 release.set()
@@ -264,20 +263,20 @@ class DailyAssistantV51Tests(TestCase):
 
         home0 = self.c.get("/api/agent").json
         self.assertTrue(home0["needsOnboarding"])
-        self.assertEqual(len(home0["scenarios"]), 5)
-        self.assertEqual([s["shortLabel"] for s in home0["scenarios"]], ["排几天", "做科普", "回顾客", "做活动", "做物料"])
+        self.assertEqual(len(home0["scenarios"]), 4)
+        self.assertEqual([s["shortLabel"] for s in home0["scenarios"]], ["排几天", "做科普", "做活动", "做物料"])
         for role in ("store_owner", "staff_sales", "solo_advisor"):
             scenarios = daily_assistant.build_scenarios({"businessRole": role})
-            self.assertEqual(len(set(s["shortLabel"] for s in scenarios)), 5)
-            self.assertEqual(scenarios[3]["shortLabel"], "找客户" if role == "solo_advisor" else "做活动")
+            self.assertEqual(len(set(s["shortLabel"] for s in scenarios)), 4)
+            self.assertEqual(scenarios[2]["shortLabel"], "找客户" if role == "solo_advisor" else "做活动")
             self.assertTrue(all(len(s["shortLabel"]) <= 3 for s in scenarios))
         self.assertTrue(len(home0["recommendations"]) >= 2)
         for r in home0["recommendations"]:
             self.assertNotIn("本店主打", r["title"])
             self.assertNotIn("我们家的东西", r.get("copyText", ""))
             self.assertTrue(r.get("preview"))
-        sales_sc = next(s for s in home0["scenarios"] if s["id"] == "sales")
-        self.assertTrue(len(sales_sc.get("picks", [])) >= 4)
+        self.assertNotIn("sales", [s["id"] for s in home0["scenarios"]])
+        self.assertFalse(any(r["mode"] == "sales_coach" for r in home0["recommendations"]))
 
         res = post(
             self.c,

@@ -345,7 +345,7 @@ def register(app, services):
             if (card.get("practice") or {}).get("kind") == "calendar":
                 card["practice"]["dates"] = business_practice.date_choices()
             kind = (card.get("businessAction") or {}).get("kind")
-            if card.get("mode") in ("knowledge", "sales_coach") and not card.get("practice") and kind != "stop" and kind not in business_playbooks.CASES:
+            if card.get("mode") in ("knowledge", "sales_coach") and not card.get("practice") and kind not in ("stop", "order_decision") and kind not in business_playbooks.CASES:
                 rates = rates or daily_assistant.credit_guide(c)
                 card["convertActions"] = daily_assistant.convert_actions_for(card.get("mode"), card.get("businessRole"), rates)
             if len(card.get("convertActions") or []) > 4:

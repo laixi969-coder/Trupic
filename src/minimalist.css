@@ -2143,7 +2143,7 @@ html[data-large-text="1"] .assistant-greeting p {
 
 /* The same actions and reading order are used in the phone preview and the workbench. */
 .role-home { width: 100%; min-width: 0; text-align: left; color: var(--ink); }
-.role-heading, .role-shot, .role-shot span, .role-topics button {
+.role-heading, .role-topics button {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
 }
 .role-home button { min-height: 44px; }
@@ -2167,7 +2167,7 @@ html[data-large-text="1"] .assistant-greeting p {
   left: 0; right: 0; border-radius: 4px;
 }
 .role-lead { background: #fff7ed; padding: 20px; border-radius: 16px; overflow-wrap: anywhere; }
-.role-kicker, .role-reply, .role-topics strong { font-size: 13px; color: var(--accent-ink); font-weight: 600; }
+.role-kicker, .role-topics strong { font-size: 13px; color: var(--accent-ink); font-weight: 600; }
 .role-lead h2 { margin: 9px 0; font-size: 20px; line-height: 1.45; text-wrap: pretty; }
 .role-lead .da-rec-preview { margin: 0 0 18px; max-height: none; font-size: 16px; line-height: 1.75; color: var(--ink-secondary); }
 .role-actions { gap: 9px; flex-wrap: wrap; }
@@ -2179,18 +2179,6 @@ html[data-large-text="1"] .assistant-greeting p {
 .role-actions .da-rec-copy:hover { background: #a53710; }
 .role-actions .da-rec-open { flex: 1.2; background: white; border: 1px solid var(--line-strong); white-space: nowrap; }
 .role-home .biz-desk { margin: 18px 0 4px; }
-.role-shot {
-  width: 100%; background: var(--accent-soft); border-radius: 12px; color: var(--accent-ink);
-  font-size: 15px; font-weight: 560; padding: 15px 14px; gap: 9px; margin: 4px 0 12px;
-}
-.role-shot span { margin-left: auto; font-weight: 450; font-size: 13px; }
-.role-staff_sales .role-lead { background: transparent; padding: 0 2px; }
-.role-staff_sales .role-kicker { color: var(--muted); }
-.role-staff_sales h2 {
-  background: #f3f2ef; font-size: 17px; font-weight: 550; width: fit-content;
-  padding: 12px 16px; border-radius: 2px 16px 16px; margin: 6px 0 18px;
-}
-.role-staff_sales .da-rec-preview { font-size: 17px; margin-top: 6px; color: var(--ink); }
 .role-solo_advisor .role-lead { background: #fff; border: 1px solid var(--line-strong); padding: 16px 18px 4px; }
 .role-solo_advisor h2 { font: 700 22px/1.35 "Songti SC","STSong",serif; }
 .role-formats { margin-top: 10px; border-top: 1px solid var(--line); }
@@ -2215,19 +2203,16 @@ html[data-large-text="1"] .assistant-greeting p {
 @media (max-height: 750px) {
   .role-heading { margin-bottom: 3px; }
   .role-tabs { margin-bottom: 10px; }
-  .role-shot { padding-block: 10px; margin-bottom: 5px; }
   .role-lead .da-rec-preview { margin-bottom: 12px; line-height: 1.6; }
 }
 
 @media (max-height: 650px) and (max-width: 420px) {
   .role-heading { margin-bottom: 0; }
   .role-tabs { margin-bottom: 6px; }
-  .role-home .role-kicker, .role-home .role-reply { display: none; }
   .role-lead { padding: 10px 12px; }
   .role-lead h2 { margin: 0 0 5px; font-size: 18px; }
   .role-lead .da-rec-preview { margin: 0 0 9px; font-size: 15px; line-height: 1.5; }
-  .role-staff_sales .role-lead h2 { font-size: 15px; padding: 7px 10px; }
-  .role-shot { margin: 0; }
+  .role-home .role-kicker { display: none; }
 }
 
 /* Recommendations share the same editor across desktop, phones and the mini-program preview. */
@@ -2260,7 +2245,6 @@ html[data-large-text="1"] .assistant-greeting p {
 .role-actions button { line-height: 1.4; }
 .role-home .role-tabs { flex-wrap: wrap; row-gap: 0; }
 .role-home .role-lead h2 { margin-top: 5px; }
-.role-home .role-shot { padding-block: 10px; }
 .customer-preview {
   min-width: 0; overflow-wrap: anywhere; padding: 12px 18px 17px; margin-top: 16px;
   background: #f0efe9; border-radius: 17px; display: none; color: var(--ink);

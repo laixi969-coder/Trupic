@@ -34,6 +34,7 @@ from . import (
     pricing,
     print_material,
     role_home,
+    order_advice,
     sales_dialogue,
     skill_library,
     wallet,
@@ -86,15 +87,6 @@ SCENARIOS = [
         "mode": "knowledge",
     },
     {
-        "id": "sales",
-        "label": "顾客这么问",
-        "shortLabel": "回顾客",
-        "desc": "点一下，马上知道怎么回",
-        "icon": "sales",
-        "action": "consult",
-        "mode": "sales_coach",
-    },
-    {
         "id": "playbook",
         "label": "搞个活动",
         "shortLabel": "做活动",
@@ -121,49 +113,6 @@ INDUSTRY_SUBJECTS = {
     "火锅 / 餐饮": "菜品",
     "保险经纪人": "保险",
 }
-
-SALES_PICKS = {
-    "茶叶 / 普洱": [
-        ("嫌贵", "顾客嫌这饼普洱太贵，怎么自然回应"),
-        ("网上更便宜", "顾客说网上同款便宜一半，怎么回"),
-        ("喝不出区别", "顾客说喝不出好茶差茶的区别，怎么回"),
-        ("再看看", "顾客试喝完说再转转看看，怎么留住他"),
-        ("送礼怕不懂", "顾客想送礼但怕买错，怎么推荐"),
-        ("怕存不好", "顾客担心买回去不会存放，怎么回"),
-    ],
-    "按摩 / 针灸 / 养生": [
-        ("一次能好吗", "顾客问按一次能不能彻底好，怎么回"),
-        ("嫌贵", "顾客嫌办卡太贵，怎么自然回应"),
-        ("怕被推销", "顾客说只体验一次别推销办卡，怎么回"),
-        ("怕疼", "顾客怕疼不敢按，怎么沟通"),
-        ("别家更便宜", "顾客说隔壁店更便宜，怎么回"),
-        ("回去想想", "顾客体验完说回去考虑，怎么跟进"),
-    ],
-    "火锅 / 餐饮": [
-        ("不知道点啥", "顾客拿不定主意点什么，怎么推荐"),
-        ("嫌贵", "顾客嫌菜价贵，怎么自然回应"),
-        ("等位太久", "顾客嫌等位太久想走，怎么留住"),
-        ("太辣了", "顾客说太辣吃不了，怎么回"),
-        ("要打折", "老顾客要求打折，怎么回"),
-        ("菜上慢了", "顾客催菜不高兴，怎么安抚"),
-    ],
-    "保险经纪人": [
-        ("年轻不需要", "客户觉得年轻身体好不需要保险，怎么回"),
-        ("保险都是骗人的", "客户说保险都是骗人的，怎么回"),
-        ("太贵了", "客户嫌保费太贵，怎么回"),
-        ("已经有社保", "客户说有社保就够了，怎么回"),
-        ("再考虑看看", "客户说再考虑看看，怎么温和跟进"),
-        ("网上买更便宜", "客户说网上买更便宜，怎么回"),
-    ],
-}
-GENERIC_SALES_PICKS = [
-    ("嫌贵", "顾客嫌价格贵，怎么自然回应"),
-    ("网上更便宜", "顾客说网上更便宜，怎么回"),
-    ("再看看", "顾客说再看看、再考虑，怎么跟进"),
-    ("不信效果", "顾客怀疑效果不信任，怎么回"),
-    ("回去商量", "顾客说要回去跟家人商量，怎么回"),
-    ("你家有啥不同", "顾客问你家和别家有什么不一样，怎么说"),
-]
 
 # Adapted from the cross-industry sales research in docs/research. These are
 # decision aids, not claims about the merchant or a fixed conversation script.
@@ -267,7 +216,6 @@ def build_scenarios(profile, specs=None, knowledge=(), overrides=None):
     profile = profile or {}
     industry = profile.get("industry") or ""
     role = infer_role(profile)
-    canonical = normalize_industry_key(industry)
     subject = subject_phrase(industry, profile.get("product") or "", role) or (
         "我们的服务" if role == "solo_advisor" else "我们家的东西"
     )
@@ -291,12 +239,6 @@ def build_scenarios(profile, specs=None, knowledge=(), overrides=None):
             ("谈异业合作", "想找周边互补门店老板聊异业互推合作，第一句怎么开口不尴尬？"),
         ]
     )
-    sales = [
-        *SALES_PICKS.get(canonical, GENERIC_SALES_PICKS),
-        ("顾客要商量", "顾客说需要再商量，怎么帮他确认下一步？"),
-        ("准备下单", "顾客已确认商品或方案和价格合适，怎么自然询问是否下单？"),
-        *role_sales_extra,
-    ]
     playbook = ADVISOR_PLAYBOOK_PICKS if role == "solo_advisor" else PLAYBOOK_PICKS
     picks = {
         "knowledge": [
@@ -305,7 +247,7 @@ def build_scenarios(profile, specs=None, knowledge=(), overrides=None):
         ] + [
             {"label": label, "query": q.format(s=subject)} for label, q in KNOWLEDGE_PICKS
         ],
-        "sales": [{"label": label, "query": q} for label, q in sales],
+        "sales": [{"label": label, "query": q} for label, q in role_sales_extra],
         "playbook": [{"label": label, "query": q} for label, q in playbook],
     }
     if (overrides or {}).get(business_practice.CALENDAR, {}).get("enabled") is not False:
@@ -322,6 +264,13 @@ def build_scenarios(profile, specs=None, knowledge=(), overrides=None):
         picks[target].insert(0, dict(label=label, query=query))
     for mode, pick in business_playbooks.picks(overrides, role):
         picks["sales" if mode == "sales_coach" else "playbook"].append(pick)
+    # Preserve existing business tools under their current groups, with no reply menu.
+    for pick in picks.pop("sales"):
+        item = dict(pick, mode="sales_coach")
+        if pick["label"] == business_audit.LABEL:
+            picks["playbook"].insert(1, item)
+        else:
+            picks["playbook"].append(item)
     picks["playbook"].extend(design_methods.picks(overrides))
     labels = role_home.SCENARIO_LABELS.get(role, {}) if role_home.guide(profile) else {}
     out = []
@@ -342,7 +291,7 @@ def build_scenarios(profile, specs=None, knowledge=(), overrides=None):
             item["pickGroups"] = list(dict.fromkeys(p["group"] for p in item["picks"] if p.get("group")))
         out.append(item)
     if role == "staff_sales" and labels:
-        out.sort(key=lambda sc: {"sales": 0, "knowledge": 1}.get(sc["id"], 2))
+        out.sort(key=lambda sc: sc["id"] != "knowledge")
     return out
 
 L3_PATTERN = re.compile(
@@ -1554,6 +1503,8 @@ def build_recommendations(c, services, tenant, profile, offset=0, limit=3, *, fo
         pool.extend(item for item in _cold_start_recommendations(industry, role, product)
                     if item["mode"] not in present_modes)
 
+    if for_home:
+        pool = [item for item in pool if item["mode"] != "sales_coach"]
     # Optionally mix in 1 verified real local event from existing weekly topics (when not solo_advisor storefront clash)
     try:
         weekly = services["weekly"](c, tenant, profile, services["history"](c, tenant))
@@ -2417,6 +2368,11 @@ def run_consult(
     role = infer_role(profile)
     industry = (profile or {}).get("industry") or ""
     product = (profile or {}).get("product") or ""
+    if mode == "sales_coach" and not (asset_id or previous_text or recommendation or business_audit.requested(query)):
+        if state := order_advice.resolve(query, industry, previous_sales):
+            answer = order_advice.advice(query, state)
+            answer["businessRole"] = role
+            return apply_compliance(answer, detect_risk_level(industry, query), industry=industry, query=query, mode=mode)
     # Keep the exact text for highlighting. Never send review copy to a model or rewrite the evidence.
     if not previous_text and not asset_id and business_audit.requested(query):
         overrides = skill_library.effective_versions(c, tenant) if c is not None else {}
@@ -2460,7 +2416,7 @@ def run_consult(
     overrides = skill_library.effective_versions(c, tenant) if c is not None else {}
     example = None
     if mode == "sales_coach" and not previous_text and not asset_id:
-        example = role_home.staff_example(recommendation) or sales_dialogue.thread_answer(
+        example = sales_dialogue.thread_answer(
             query, industry, previous_sales, explicit=True
         )
     active_business_skill = (
@@ -2598,6 +2554,7 @@ def run_consult(
         elif mode == "sales_coach":
             if isinstance(card.get("sayDirectly"), str) and len(card["sayDirectly"]) > 72:
                 card["sayDirectly"] = _trim_copy(card["sayDirectly"], 72)
+    card.pop("orderDecision", None)
     card["mode"] = mode
     card["source"] = source
     if not example:

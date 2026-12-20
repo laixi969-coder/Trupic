@@ -72,7 +72,7 @@ const choiceKey = () =>
   Date.now().toString(36) + Math.random().toString(36).slice(2);
 
 const consultLabels = {
-  sales_coach: "顾客这么问 · 对客话术",
+  sales_coach: "沟通建议",
   knowledge: "教顾客懂行 · 行业科普",
   playbook: "搞个活动 · 门店玩法",
 };
@@ -982,7 +982,6 @@ export default function PersonalAgent({
     ? home.scenarios
     : [
         { id: "today", label: "安排多天发圈", action: "content_plan" },
-        { id: "sales", label: "顾客这么问", action: "consult", mode: "sales_coach" },
         { id: "knowledge", label: "教顾客懂行", action: "consult", mode: "knowledge" },
         { id: "playbook", label: "搞个活动", action: "consult", mode: "playbook" },
         { id: "material", label: "做宣传物料", action: "material" },
@@ -1160,26 +1159,11 @@ export default function PersonalAgent({
           <div className="da-quick-panel pa-dock-tray">
             <div className="da-quick-head">
               <span>
-                {selectedScenario.panelHeading || (selectedScenario.id === "sales"
-                  ? "顾客怎么问？"
-                  : selectedScenario.id === "playbook"
+                {selectedScenario.panelHeading || (selectedScenario.id === "playbook"
                     ? "经营问题"
                     : "顾客常问")}
               </span>
               <div className="da-quick-head-tools">
-                {selectedScenario.id === "sales" && (
-                  <button
-                    type="button"
-                    className="da-quick-voice"
-                    disabled={!!busy || !ready}
-                    onClick={() => {
-                      setActiveScenario("");
-                      screenshotFile.current?.click();
-                    }}
-                  >
-                    <Camera size={14} /> 传顾客截图
-                  </button>
-                )}
                 {canRecord && (
                   <button
                     type="button"
@@ -1216,7 +1200,7 @@ export default function PersonalAgent({
                     requestAnimationFrame(() => textarea.current?.focus());
                     return tip?.("已填入示例，请编辑后发送" + (unlimitedConsults ? "" : " · 1 次咨询"));
                   }
-                  runConsult({mode:selectedScenario.mode, query:pick.query, assetId:pick.assetId});
+                  runConsult({mode:pick.mode || selectedScenario.mode, query:pick.query, assetId:pick.assetId});
                 }} />
             </div>
           </div>
@@ -2060,7 +2044,6 @@ export default function PersonalAgent({
                 project={project || chat?.project}
                 guide={home.homeGuide}
                 role={home.businessRole}
-                onScreenshot={() => screenshotFile.current?.click()}
                 onDraft={prepareCreativeDraft}
               >
                 {home.businessTodos && <BusinessDesk ref={reminder.desk} title={home.homeGuide?.desk} key={home.workspace} summary={home.businessTodos}

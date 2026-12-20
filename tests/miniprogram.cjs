@@ -791,7 +791,7 @@ test(
     }
     assert.equal(assistantHome.data.homeShowProfile, false);
     assert.match(assistantHome.data.homeGreeting, /^(早上好|中午好|下午好|晚上好)，.+？$/);
-    assert.equal(assistantHome.data.homeScenarios.length, 5);
+    assert.equal(assistantHome.data.homeScenarios.length, 4);
     assert.ok(assistantHome.data.homeScenarios.every(s => s.shortLabel?.length <= 3));
     const initialQuota = (await api.request("agent")).consultQuota;
     // The native home and settings screen share a real server-side daily receipt.
@@ -853,7 +853,7 @@ test(
     assistantHome.homePrepareDraft(click({kind: "poster"}));
     assert.equal(assistantHome.data.homeText, idea.posterBrief);
     assistantHome.homeInput(input(""));
-    for (const [id, tab, copyLabel] of [["staff_sales", "再跟进", "复制回复"], ["store_owner", "老客复购", "复制回访"]]) {
+    for (const [id, tab, copyLabel] of [["staff_sales", "讲产品", "复制讲解"], ["store_owner", "老客复购", "复制回访"]]) {
       assistantHome.homeToggleProfile();
       assistantHome.homeBackOnboardStep();
       assistantHome.homePickRole(click({id}));

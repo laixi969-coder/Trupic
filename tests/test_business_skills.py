@@ -206,9 +206,9 @@ class BusinessSkillsTests(TestCase):
         # Store owner vs solo advisor quick picks both surface P0 skills without role bleed.
         owner_scenarios = self.client.get("/api/agent").json["scenarios"]
         owner_playbook = next(s for s in owner_scenarios if s["id"] == "playbook")
-        owner_sales = next(s for s in owner_scenarios if s["id"] == "sales")
+        self.assertNotIn("sales", [s["id"] for s in owner_scenarios])
         self.assertIn("先算账再搞", [p["label"] for p in owner_playbook["picks"]])
-        self.assertIn("差评/客诉", [p["label"] for p in owner_sales["picks"]])
+        self.assertIn("差评/客诉", [p["label"] for p in owner_playbook["picks"]])
 
         post(
             self.client,
@@ -219,10 +219,10 @@ class BusinessSkillsTests(TestCase):
         )
         adv_scenarios = self.client.get("/api/agent").json["scenarios"]
         adv_playbook = next(s for s in adv_scenarios if s["id"] == "playbook")
-        adv_sales = next(s for s in adv_scenarios if s["id"] == "sales")
+        self.assertNotIn("sales", [s["id"] for s in adv_scenarios])
         self.assertIn("搭服务组合", [p["label"] for p in adv_playbook["picks"]])
-        self.assertNotIn("体验转正价", [p["label"] for p in adv_sales["picks"]])
-        self.assertIn("自然邀转介绍", [p["label"] for p in adv_sales["picks"]])
+        self.assertNotIn("体验转正价", [p["label"] for p in adv_playbook["picks"]])
+        self.assertIn("自然邀转介绍", [p["label"] for p in adv_playbook["picks"]])
 
         # Disabling a business skill via skill_switch turns off routing cleanly.
         with db(True) as c:

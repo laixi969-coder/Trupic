@@ -462,7 +462,7 @@ Page({
       this.setData({text:pick.query, consultMode:"", error:""});
       return wx.showToast({title:"已填示例，请编辑后发送" + (this.data.consultQuota?.unlimited ? "" : " · 1 次咨询"), icon:"none"});
     }
-    return this.runConsult(this.data.consultMode, pick.query, pick.assetId || "");
+    return this.runConsult(pick.mode || this.data.consultMode, pick.query, pick.assetId || "");
   },
   updateBusinessTodos(e) {
     if (this.workspace === e.detail.workspace) this.setData({businessTodos:e.detail});

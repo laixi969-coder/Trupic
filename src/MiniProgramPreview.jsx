@@ -1439,7 +1439,6 @@ export default function MiniProgramPreview({
                       editor={editor} setEditor={setEditor}
                       guide={home.homeGuide}
                       role={home.businessRole}
-                      onScreenshot={() => screenshotRef.current?.click()}
                       onDraft={prepareCreativeDraft}
                     >
                       {home.businessTodos && <BusinessDesk ref={reminder.desk} title={home.homeGuide?.desk} key={home.workspace} summary={home.businessTodos}
@@ -1645,9 +1644,7 @@ export default function MiniProgramPreview({
                             ? "选几天的内容？" + (unlimitedConsults ? "" : "共用 1 次咨询")
                             : selected.action === "material"
                               ? "物料用在哪里？"
-                              : selected.panelHeading || (selected.id === "sales"
-                                ? "顾客怎么问？"
-                                : selected.id === "playbook"
+                              : selected.panelHeading || (selected.id === "playbook"
                                   ? "经营问题"
                                   : "顾客常问")}
                         </span>
@@ -1704,21 +1701,8 @@ export default function MiniProgramPreview({
                               requestAnimationFrame(() => composerRef.current?.focus());
                               return tip?.("已填入示例，请编辑后发送" + (unlimitedConsults ? "" : " · 1 次咨询"));
                             }
-                            runConsult({mode:selected.mode, query:pick.query, assetId:pick.assetId});
+                            runConsult({mode:pick.mode || selected.mode, query:pick.query, assetId:pick.assetId});
                           }}>
-                        {selected.id === "sales" && (
-                          <button
-                            type="button"
-                            className="da-pick-chip active"
-                            disabled={!!busy}
-                            onClick={() => {
-                              setActiveScenario("");
-                              screenshotRef.current?.click();
-                            }}
-                          >
-                            上传顾客截图
-                          </button>
-                        )}
                         </BusinessPicks>
                       </div>
                     </div>

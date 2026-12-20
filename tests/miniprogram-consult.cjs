@@ -342,9 +342,8 @@ app.start()
   assert.ok(spoken.includes(pbTurn.card.highlight));
   assert.ok(spoken.includes(pbTurn.card.steps[0]));
 
-  const sales = agent.data.scenarios.find(s => s.id === "sales");
-  await agent.tapScenario(click({item:sales}));
-  await agent.tapConsultPick(click({item:sales.picks.find(p=>p.label==="网上更便宜") || sales.picks[0]}));
+  assert.ok(!agent.data.scenarios.some(s => s.id === "sales"));
+  await agent.runConsult("sales_coach", "顾客对比两份不同规格的报价，怎么回？");
   const reply = agent.data.turns.at(-1);
   assert.ok(reply.card.sayDirectly);
   await agent.copy(click({seq:reply.seq,text:reply.card.sayDirectly}));
@@ -368,9 +367,9 @@ app.start()
   await agent.copy(click({ seq: refTurn.seq, text: refTurn.card.shareTemplate, kind: "playbook" }));
   assert.equal(clipboard, refTurn.card.shareTemplate);
 
-  const followupPick = sales.picks.find((p) => p.label === "聊完没下文");
+  const followupPick = playbookSc.picks.find((p) => p.label === "聊完没下文");
   assert.ok(followupPick, "follow-up quick pick present");
-  await agent.tapScenario(click({ item: sales }));
+  await agent.tapScenario(click({ item: playbookSc }));
   await agent.tapConsultPick(click({ item: followupPick }));
   const fuTurn = agent.data.turns.at(-1);
   assert.equal(fuTurn.card.businessSkill.id, "business_sales_followup");
@@ -421,9 +420,9 @@ app.start()
   assert.equal(calTurn.card.calendarPlan.length, 3);
   assert.ok(calTurn.card.shareTemplate);
 
-  const drillPick = sales.picks.find((p) => p.label === "模拟对练");
+  const drillPick = playbookSc.picks.find((p) => p.label === "模拟对练");
   assert.ok(drillPick, "staff drill pick present");
-  await agent.tapScenario(click({ item: sales }));
+  await agent.tapScenario(click({ item: playbookSc }));
   await agent.tapConsultPick(click({ item: drillPick }));
   const drillTurn = agent.data.turns.at(-1);
   assert.equal(drillTurn.card.businessSkill.id, "business_staff_drill");
@@ -446,13 +445,13 @@ app.start()
   }
   assert.equal(spokenReply([drillTurn]), drillTurn.card.drillPack.customerLine);
   assert.equal(spokenReply([calTurn]), calTurn.card.highlight);
-  for (const [sc, label] of [[playbookSc, "生意日历"], [sales, "模拟对练"]]) {
+  for (const [sc, label] of [[playbookSc, "生意日历"], [playbookSc, "模拟对练"]]) {
     home.homeTapScenario(click({item: sc}));
     assert.ok(home.data.homeFoldPicks && !home.data.homeMorePicks);
-    const pick = home.data.homeActivePicks.slice(0, 6).find(p => p.label === label);
-    assert.ok(pick);
     home.homeToggleMorePicks();
     assert.equal(home.data.homeMorePicks, true);
+    const pick = home.data.homeActivePicks.find(p => p.label === label);
+    assert.ok(pick);
     home.homeTapPick(click({item: pick}));
     assert.equal(home.entry.consult.query, pick.query);
   }
@@ -464,7 +463,7 @@ app.start()
     ),
   );
   for (const [label, kind, group] of groupCases) {
-    const scenario = ["促成交", "留客户"].includes(group) ? sales : playbookSc;
+    const scenario = playbookSc;
     home.homeTapScenario(click({ item: scenario }));
     home.homePickGroup(click({ group }));
     assert.ok(home.data.homePickGroups.includes(group));
@@ -473,7 +472,7 @@ app.start()
     );
     assert.ok(item, label);
     home.homeTapPick(click({ item }));
-    assert.equal(home.entry.consult.mode, scenario.mode);
+    assert.equal(home.entry.consult.mode, item.mode || scenario.mode);
     assert.equal(home.entry.consult.query, item.query);
     await agent.tapScenario(click({ item: scenario }));
     agent.pickGroup(click({ group }));
@@ -508,7 +507,7 @@ app.start()
   }
   for (const [scenario, label, kind] of [
     [playbookSc,"今日待办","todo"], [playbookSc,"内容获客","leads"],
-    [sales,"帮顾客选","decision"], [sales,"首购到二购","second"],
+    [playbookSc,"帮顾客选","decision"], [playbookSc,"首购到二购","second"],
     [playbookSc,"空档补位","slots"], [playbookSc,"分段复盘","review"],
   ]) {
     const pick = scenario.picks.find(p => p.label === label);
@@ -609,11 +608,11 @@ app.start()
   await agent.tapNextPick(click({item:drillTurn.card.drillPack.drillQuestions[0]}));
   assert.equal(agent.data.turns.at(-1).card.practice.scenario,"pressure");
 
-  const auditPick = sales.picks.slice(0, 6).find(p => p.label === "发布前检查");
+  const auditPick = playbookSc.picks.slice(0, 6).find(p => p.label === "发布前检查");
   assert.ok(auditPick && agent.data.copyAuditEnabled);
   assert.ok(wxml.includes('bindtap="checkCopy"') && practiceWxml.includes('bindtap="checkCopy"'));
   const used = agent.data.consultQuota.used;
-  await agent.tapScenario(click({item:sales}));
+  await agent.tapScenario(click({item:playbookSc}));
   await agent.tapConsultPick(click({item:auditPick}));
   const audit = agent.data.turns.at(-1).seq;
   assert.equal(practice(audit).report, null);
@@ -698,14 +697,14 @@ app.start()
   assert.equal((await api.request("state")).credits, balance-4);
   agent.onHide();
 
-  // The sales preview, chat and clipboard must all use the same customer-facing lines.
+  // Sales support is available on request in regular chat, outside the home recommendations.
   await api.request("agent/profile/quick", "POST", { industry: "蔬菜 / 生鲜商超", businessRole: "staff_sales" });
   home.homeVisible = true;
   home.setData({ homeVerified: true, personalAgent: true, homeRefreshOffset: 0 });
   await home.loadHomePending();
   const produce = home.data.homeLeadRec;
-  assert.match(produce.title, /这菜.*打过药吗/);
-  assert.match(home.data.homeRecText, /农残.*检测记录/);
+  assert.equal(produce.tab, "讲产品");
+  assert.ok(!home.data.homeScenarios.some(item => item.id === "sales"));
   await home.homeCopyRec(click({ text: home.data.homeRecText }));
   assert.equal(clipboard, produce.copyText);
   home.homeTapRec(click({ item: produce }));
@@ -713,8 +712,11 @@ app.start()
   const produceChat = page("agent");
   produceChat.onLoad({ mode: "new" });
   await produceChat.onShow();
+  assert.equal(produceChat.data.turns.at(-1).card.socialPost, clipboard);
+  produceChat.input({detail:{value:"顾客担心这菜打过药吗，怎么回？"}});
+  await produceChat.send();
   const answer = produceChat.data.turns.at(-1);
-  assert.equal(answer.card.sayDirectly, clipboard);
+  assert.match(answer.card.sayDirectly, /农残.*检测记录/);
   produceChat.selectSuggestion(click({ seq: answer.seq, index: 1 }));
   const follow = answer.card.nextReplies[produceChat.data.replySelection["s" + answer.seq]];
   assert.match(follow.label, /查不到/);
@@ -740,6 +742,22 @@ app.start()
   await produceChat.sendCustomerFollow(click({ seq:next.seq }));
   assert.equal(produceChat.data.turns.at(-1).card.sayDirectly, option.text);
   assert.deepEqual(produceChat.data.consultQuota, beforeReview);
+  produceChat.setData({text:""});
+  await produceChat.fresh();
+  produceChat.input({detail:{value:"老客要求插单，会耽误其他订单，怎么办？"}});
+  await produceChat.send();
+  const decision = produceChat.data.turns.at(-1).card;
+  assert.equal(decision.businessAction.internal, true);
+  assert.match(decision.sayDirectly, /已确认/);
+  assert.equal(decision.convertActions.length, 0);
+  produceChat.input({detail:{value:"他可以多付加急费呢"}});
+  await produceChat.send();
+  assert.match(produceChat.data.turns.at(-1).card.sayDirectly, /失约/);
+  produceChat.input({detail:{value:"那怎么跟顾客说"}});
+  await produceChat.send();
+  const orderDraft = produceChat.data.turns.at(-1).card;
+  assert.equal(orderDraft.businessAction.internal, false);
+  assert.doesNotMatch(orderDraft.sayDirectly, /利润|成本|返工余量/);
   produceChat.onHide();
 
   // Exercise the native ballot controls separately from the server-side eligibility tests.

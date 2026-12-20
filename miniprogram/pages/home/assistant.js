@@ -755,7 +755,7 @@ module.exports = {
       this.openHomeAgent("mode=new", {
         workspace: this.workspace,
         consult: {
-          mode: this.data.homeActiveMode || "knowledge",
+          mode: pick.mode || this.data.homeActiveMode || "knowledge",
           query: pick.query,
           assetId: pick.assetId || "",
         },

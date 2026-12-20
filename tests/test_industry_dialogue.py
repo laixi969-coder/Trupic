@@ -27,16 +27,13 @@ class IndustryDialogueTests(TestCase):
                     recs = [daily_assistant.build_recommendations(
                         c, vars(studio), self.tenant, profile, offset=i, for_home=True
                     )[0] for i in (0, 1)]
-                    self.assertIn(case.question, [r["title"] for r in recs])
-                    lead = next(r for r in recs if r["title"] == case.question)
-                    self.assertEqual(lead["tab"], "回顾客")
-                    self.assertNotRegex(lead["title"], "^(应对|处理|话术|顾客说)")
-                    self.assertEqual(lead["copyText"], case.reply)
-                    for query in (lead["title"], lead["query"]):
+                    self.assertNotIn(case.question, [r["title"] for r in recs])
+                    self.assertTrue(all(r["tab"] == "讲产品" and r["mode"] == "knowledge" for r in recs))
+                    for query in (case.question, f"顾客说「{case.question}」，怎么回？"):
                         self.assertEqual(intent_router.classify_fast(query)["mode"], "sales_coach")
                         card = daily_assistant.run_consult(c, self.tenant, profile, "sales_coach", query)
                         self.assertEqual(card["title"], case.question)
-                        self.assertEqual(card["sayDirectly"], lead["copyText"])
+                        self.assertEqual(card["sayDirectly"], case.reply)
                         self.assertNotRegex(card["sayDirectly"], "您先说说|最在意什么|关键条件|全网最低|一定有效")
                         paths = card["nextReplies"]
                         self.assertEqual(paths[0]["text"], case.follow)
@@ -74,14 +71,16 @@ class IndustryDialogueTests(TestCase):
     def test_home_review_switch_and_explicit_stop(self):
         home = post(self.client, "agent/profile/quick", industry="奶茶 / 果饮", businessRole="staff_sales").json
         rec = home["recommendations"][0]
-        self.assertIn("小料", rec["copyText"])
-        body = {key: rec[key] for key in ("homeKey", "homeOffset", "mode", "query")}
+        self.assertEqual(rec["mode"], "knowledge")
+        body = {key: rec[key] for key in ("homeKey", "homeOffset", "mode", "query", "assetId")}
         first = post(self.client, "agent/consult", requestKey="web", **body).json
-        self.assertEqual(first["card"]["sayDirectly"], rec["copyText"])
-        self.assertIn("小料", first["card"]["nextReplies"][0]["text"])
+        self.assertEqual(first["card"]["socialPost"], rec["copyText"])
         again = post(self.client, "agent/consult", requestKey="wx", **body).json
         self.assertEqual(first["conversation"]["id"], again["conversation"]["id"])
         self.assertEqual(first["consultQuota"], again["consultQuota"])
+        direct = post(self.client, "agent/consult", mode="sales_coach", query="顾客问无糖奶茶的小料有糖吗怎么回？").json
+        self.assertIn("小料", direct["card"]["sayDirectly"])
+        self.assertTrue(direct["card"]["nextReplies"])
         post(self.client, "agent/profile/quick", industry="咖啡店", businessRole="staff_sales")
         self.assertEqual(post(self.client, "agent/consult", **body).status_code, 409)
         query = "顾客说这杯能换燕麦奶吗？后来又说别再联系我了，怎么回？"
@@ -137,9 +136,11 @@ class IndustryDialogueTests(TestCase):
                         first = post(web, "agent/consult", requestKey="web-" + key, **body)
                         self.assertEqual(first.status_code, 200, first.json.get("error"))
                         card = first.json["card"]
-                        self.assertEqual(card["sayDirectly"], lead["copyText"])
-                        self.assertEqual(card["title"], lead["title"])
-                        self.assertEqual(len(card["nextReplies"]), 2)
+                        self.assertNotIn("回顾客", [r["tab"] for r in deck])
+                        if lead["mode"] == "knowledge":
+                            self.assertEqual(card["socialPost"], lead["copyText"])
+                        else:
+                            self.assertEqual(card["businessAction"]["kind"], "second")
                         review = native.post("/api/agent/consult", headers={"X-Trupic-Native": "1"},
                                              json=dict(body, requestKey="wx-" + key))
                         self.assertEqual(review.status_code, 200, review.json.get("error"))
