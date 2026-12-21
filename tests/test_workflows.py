@@ -1063,6 +1063,41 @@ class WorkflowTests(unittest.TestCase):
             with self.c.get(path, headers={"X-Trupic-Native": "1"}) as local:
                 self.assertEqual(local.mimetype, "image/png")
 
+    def test_developer_feedback_is_private_and_does_not_require_a_work(self):
+        workspace = self.state()["workspace"]
+        text = "希望能保存配文草稿 " + uuid.uuid4().hex
+        before = self.state()["credits"]
+        for invalid in ("   ", None, ["message"], "长" * 501):
+            self.assertEqual(post(self.c, "feedback", workspace=workspace, message=invalid).status_code, 400)
+        self.assertEqual(post(self.c, "feedback", workspace="stale", message=text).status_code, 409)
+        for _ in range(2):
+            result = self.c.post("/api/feedback", headers={"X-Trupic-Surface": "preview"},
+                                 json={"workspace": workspace, "message": "  " + text, "source": "native"})
+            self.assertEqual(result.json, {"ok": True})
+        self.assertEqual(self.state()["credits"], before)
+        self.assertEqual(self.c.get("/api/admin/feedback").status_code, 403)
+        self.admin()
+        inbox = self.c.get("/api/admin/feedback?unread=1").json
+        matches = [r for r in inbox["items"] if r["message"] == text]
+        self.assertEqual(len(matches), 1)
+        row = matches[0]
+        self.assertEqual(row["source"], "preview")
+        self.assertNotIn("tenant", row)
+        self.assertNotIn("login", row)
+        self.assertIsNone(row["read_at"])
+        path = "admin/feedback/" + str(row["id"]) + "/read"
+        other = studio.app.test_client()
+        self.assertEqual(post(other, path).status_code, 403)
+        stamp = post(self.c, path).json["read_at"]
+        self.assertTrue(stamp)
+        self.assertEqual(post(self.c, path).json["read_at"], stamp)
+        after = self.c.get("/api/admin/feedback?unread=1").json
+        self.assertEqual(after["unread"], inbox["unread"] - 1)
+        self.assertNotIn(text, [r["message"] for r in after["items"]])
+        self.assertIn(text, [r["message"] for r in self.c.get("/api/admin/feedback").json["items"]])
+        earlier = self.c.get("/api/admin/feedback?before=" + str(row["id"])).json
+        self.assertNotIn(text, [r["message"] for r in earlier["items"]])
+
     def test_v3_private_work_feedback_and_support_reply(self):
         run = submit_with_copy(self.c, "jobs", **self.plan())
         self.assertEqual(self.finish(run.json["id"])["state"], "complete")
@@ -1083,6 +1118,8 @@ class WorkflowTests(unittest.TestCase):
         post(self.c, "admin/staff", login=login, role="support")
         self.assertEqual(post(support, "admin/login", login=login, password="test-support").status_code, 200)
         self.assertEqual(support.get("/api/admin/complaints").status_code, 200)
+        self.assertEqual(support.get("/api/admin/feedback").status_code, 403)
+        self.assertEqual(post(support, "admin/feedback/1/read").status_code, 403)
         self.assertEqual(support.get("/api/admin/task-costs").status_code, 403)
         self.assertEqual(
             post(

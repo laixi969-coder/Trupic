@@ -1,0 +1,15 @@
+.developer-feedback { display: grid; gap: 12px; }
+.developer-feedback .field { margin: 0; }
+.developer-feedback .field textarea { min-height: 130px; resize: vertical; }
+.developer-feedback > div, .feedback-inbox article {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.feedback-inbox article { padding: 18px 0; border-top: 1px solid var(--line); }
+.feedback-inbox article p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 5px 0 0; }
+.feedback-inbox article > :last-child { flex: none; }
+.feedback-inbox .inline { flex-wrap: wrap; margin-bottom: 12px; }
+.feedback-inbox [aria-pressed="true"] { background: #fbeddf; color: #933511; border-color: #ddac92; }
+.developer-feedback [role="alert"], .feedback-inbox [role="alert"] { color: #ac3117; }

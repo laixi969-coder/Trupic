@@ -104,6 +104,7 @@ export default function PersonalAgent({
   onGo,
   onOpenCredits,
   onOpenAccount,
+  onFeedback,
 }) {
   const [home, setHome] = useState({
       conversations: [],
@@ -1808,6 +1809,9 @@ export default function PersonalAgent({
               </button>
               <button type="button" onClick={() => { setRailOpen(false); onGo("studio"); }}>
                 进阶创作台
+              </button>
+              <button type="button" onClick={() => { setRailOpen(false); setMoreToolsOpen(false); onFeedback(); }}>
+                向开发者吐槽
               </button>
               <a href="#blind-review" onClick={() => setRailOpen(false)}>
                 参与作品评审

@@ -83,6 +83,7 @@ export default function MiniProgramPreview({
   onGo,
   onOpenCredits,
   onOpenAccount,
+  onFeedback,
 }) {
   const [tab, setTab] = useState("home"); // home | peer | mine
   const [screen, setScreen] = useState("home"); // home | chat
@@ -2154,6 +2155,10 @@ export default function MiniProgramPreview({
                 </button>
               </div>
               <div className="mp-menu-group">
+                <button type="button" className="mp-menu-row" onClick={onFeedback}>
+                  <span>向开发者吐槽</span>
+                  <ChevronRight size={15} />
+                </button>
                 <button
                   type="button"
                   className="mp-menu-row"

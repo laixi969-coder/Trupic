@@ -39,6 +39,15 @@ class CreativeDelivery(TestCase):
             self.assertNotIn("shareTo", json.dumps(asked.call_args.args[1]["候选"]))
             self.assertNotIn(first["reply"], prompt_agent.poster_words(p, rows[1]))
 
+    def test_copy_guards_distinguish_an_invitation_from_a_fake_visit(self):
+        facts = "到店可以自己压一杯。注水计时，到 1 分 15 秒搅匀后慢压。"
+        for bad in ("这周末去店里试了下，推荐你也来。", "我刚买了这款", "亲测好用",
+                    "保证不翻车", "拿铁杯比浓缩杯胖三圈", "计时2分15秒慢压", "等30秒", "限时免费"):
+            self.assertTrue(creative.unsupported_copy(bad, facts), bad)
+        for supported in ("这周末去店里试试？", "计时1分15秒搅匀后慢压", "你来压，我来计时。"):
+            self.assertFalse(creative.unsupported_copy(supported, facts), supported)
+        self.assertFalse(creative.unsupported_copy("我刚买了这款", "用户原话：我刚买了这款"))
+
     def test_photo_subtitle_keeps_public_product_evidence_only(self):
         p = creative.prepare("给陶瓷滤杯做品牌海报", {"product": "陶瓷滤杯"}, [],
                              dict(method="invite", name="邀请", id="t"), facts="先润纸。进货价30元。暂不提供试用。")
@@ -61,23 +70,31 @@ class CreativeDelivery(TestCase):
         p.update(kind="poster", autoCreation=True)
         row = dict(title="你折滤纸，我来倒水。", body="陶瓷滤杯", cta="进店预约",
                    shareTo="一起学手冲的同学", reply="那你也要负责洗滤杯。")
-        rows = [row, dict(row, title="说好请我喝咖啡，得是你冲的。")]
+        rows = [row, dict(row, title="说好请我喝咖啡，得是你冲的。"), dict(row, title="今天你来折。")]
+        exchanges = [
+            dict(index=0, quote="折到第几张", shareTo="教我手冲的同学", reply="明天就教，先练折纸。"),
+            dict(index=1, quote="泡茶的手", shareTo="爱泡茶的室友", reply="那你来温杯。"),
+            dict(index=2, quote="稿子里没有这句", shareTo="上次同游的朋友", reply="你记得带豆子。"),
+        ]
         hooks = [dict(index=i, hookFact="错摘了标题", hookLine="跟咖啡师学折滤纸") for i in range(2)]
         with patch.object(copy_choices, "preflight"), patch.object(
                 model, "route", return_value=dict(provider="test", model="writer", url="")), patch.object(
                 model, "ask", side_effect=[({"options": rows}, "writer"),
                     ({"lines": {"1": dict(row, title="你泡茶的手，借我冲一次。", body="免费试用", cta="无需预约"),
-                                "0": dict(row, title="折到第几张，你才肯教我？")}}, "editor"),
-                    ({"approved": [1, 0], "hooks": hooks}, "review")]) as asked:
+                                "0": dict(row, title="折到第几张，你才肯教我？"), "2": rows[2]}}, "editor"),
+                    ({"approved": [2, 1, 0], "hooks": hooks, "exchanges": exchanges}, "review")]) as asked:
             result = copy_choices.write_options(dict(plan=p, kind="poster", asset="sku"), "local")
         self.assertEqual([r["cta"] for r in result], ["可到店跟咖啡师学折滤纸"] * 2)
         self.assertEqual([r["title"] for r in result], ["你泡茶的手，借我冲一次。", "折到第几张，你才肯教我？"])
         self.assertEqual(result[0]["body"], "陶瓷滤杯")
+        self.assertEqual(result[0]["reply"], "那你来温杯。")
         self.assertEqual(result[0]["closingReview"]["hookFact"], result[0]["cta"])
         reader = str(asked.call_args.args[1]["候选"])
         self.assertIn("折到第几张", reader)
         self.assertNotIn(row["title"], reader)
         self.assertNotIn(row["reply"], reader)
+        self.assertEqual(set(asked.call_args.args[1]["候选"][0]), {"title", "body", "cta"})
+        self.assertEqual(result[0]["writingSkill"]["version"], "4.4.0")
 
     def test_photo_plan_survives_review_and_prints_only_the_real_sku(self):
         with tempfile.TemporaryDirectory() as tmp:

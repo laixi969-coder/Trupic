@@ -70,6 +70,7 @@ import BlindWorkspace from "./BlindReview.jsx";
 import MiniProgramPreview from "./MiniProgramPreview.jsx";
 import AutoCreate from "./AutoCreate.jsx";
 import {Support} from "./Support.jsx";
+import { DeveloperFeedback } from "./DeveloperFeedback.jsx";
 import ProductRegion from "./ProductRegion.jsx";
 import {
   FontPicker,
@@ -585,6 +586,7 @@ function App() {
           onGo={go}
           onOpenCredits={() => open("credits")}
           onOpenAccount={showAccount}
+          onFeedback={() => open("feedback")}
         />
       ) : agentMode ? (
         <PersonalAgent
@@ -597,6 +599,7 @@ function App() {
           onGo={go}
           onOpenCredits={() => open("credits")}
           onOpenAccount={showAccount}
+          onFeedback={() => open("feedback")}
         />
       ) : (
       <main className="main">
@@ -1685,8 +1688,12 @@ function App() {
           </div>
         </Modal>
       )}
+      {modal === "feedback" && (
+        <DeveloperFeedback key={data.workspace} workspace={data.workspace} onClose={close} />
+      )}
       {modal === "account" && (
         <Modal title="商家账号" onClose={close}>
+          <button type="button" className="textbtn" onClick={() => open("feedback")}>向开发者吐槽</button>
           {data.login ? (
             <>
               <p>

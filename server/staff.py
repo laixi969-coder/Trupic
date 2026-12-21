@@ -4,7 +4,7 @@ import json
 
 from flask import abort, jsonify, request, session
 from . import security, wallet
-from .store import audit, db, dump, now
+from .store import audit, db, dump, now, surface
 
 ROLES = {"operations": "运营", "support": "客服", "finance": "财务"}
 TABS = {
@@ -94,10 +94,69 @@ def register(app, services):
         CREATE TABLE IF NOT EXISTS complaint(id TEXT PRIMARY KEY,tenant TEXT NOT NULL,work TEXT NOT NULL,message TEXT NOT NULL,
             reply TEXT,created TEXT NOT NULL,closed TEXT);
         CREATE UNIQUE INDEX IF NOT EXISTS complaint_pending ON complaint(tenant,work,message) WHERE reply IS NULL;
+        CREATE TABLE IF NOT EXISTS product_feedback(
+            id INTEGER PRIMARY KEY, tenant TEXT NOT NULL, source TEXT NOT NULL,
+            message TEXT NOT NULL, created TEXT NOT NULL, read_at TEXT
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS feedback_pending ON product_feedback(tenant,message) WHERE read_at IS NULL;
+        CREATE INDEX IF NOT EXISTS feedback_unread ON product_feedback(id) WHERE read_at IS NULL;
         CREATE TABLE IF NOT EXISTS staff_role(tenant TEXT PRIMARY KEY,role TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS credit_adjustment(tenant TEXT,ref TEXT,actor TEXT NOT NULL,amount INTEGER NOT NULL,
             reason TEXT NOT NULL,created TEXT NOT NULL,PRIMARY KEY(tenant,ref));
         """)
+
+    @app.post("/api/feedback")
+    def send_feedback():
+        tenant = services["reqtenant"]()
+        values = services["body"]()
+        if values.get("workspace") != tenant:
+            abort(409, description="工作空间已切换，请刷新后再提交。")
+        message = services["string"](values.get("message"), 501)
+        if not message or len(message) > 500:
+            raise ValueError("请填写 1 到 500 字的意见。")
+        with db(True) as c:
+            security.hit_rate_limit(c, "feedback:" + tenant, 10, 60)
+            c.execute(
+                """INSERT INTO product_feedback(tenant,source,message,created) VALUES(?,?,?,?)
+                   ON CONFLICT(tenant,message) WHERE read_at IS NULL DO NOTHING""",
+                (tenant, surface() or "unknown", message, now()),
+            )
+        return jsonify(ok=True)
+
+    @app.get("/api/admin/feedback")
+    def feedback_inbox():
+        services["require_admin"]()
+        before = request.args.get("before", type=int)
+        unread = request.args.get("unread") == "1"
+        where = ["read_at IS NULL"] if unread else []
+        params = []
+        if before is not None:
+            if not 0 < before < 2**63:
+                raise ValueError("无效的分页位置。")
+            where.append("id < ?")
+            params.append(before)
+        sql = "SELECT id,source,message,created,read_at FROM product_feedback"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        with db() as c:
+            rows = c.execute(sql + " ORDER BY id DESC LIMIT 31", params).fetchall()
+            count = c.execute("SELECT count(*) FROM product_feedback WHERE read_at IS NULL").fetchone()[0]
+        return jsonify(items=[dict(r) for r in rows[:30]], more=len(rows) > 30, unread=count)
+
+    @app.post("/api/admin/feedback/<int:item_id>/read")
+    def read_feedback(item_id):
+        services["require_admin"]()
+        if not 0 < item_id < 2**63:
+            abort(404)
+        with db(True) as c:
+            row = c.execute("SELECT read_at FROM product_feedback WHERE id=?", (item_id,)).fetchone()
+            if not row:
+                abort(404)
+            stamp = row["read_at"] or now()
+            if not row["read_at"]:
+                c.execute("UPDATE product_feedback SET read_at=? WHERE id=?", (stamp, item_id))
+                audit(c, "superadmin", "已读产品反馈", str(item_id))
+        return jsonify(read_at=stamp)
 
     @app.route("/api/complaints", methods=["GET", "POST"])
     def work_complaints():

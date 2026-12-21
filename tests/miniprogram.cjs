@@ -478,6 +478,21 @@ test(
     }
     const mine = page("mine");
     await mine.load();
+    mine.toggleFeedback();
+    mine.writeFeedback(input("  "));
+    await mine.submitFeedback();
+    assert.ok(mine.data.feedbackError);
+    mine.writeFeedback(input("希望历史作品能加标签"));
+    const currentWorkspace = mine.data.workspace;
+    mine.setData({workspace: "expired"});
+    await mine.submitFeedback();
+    assert.ok(mine.data.feedbackError);
+    assert.equal(mine.data.feedbackText, "希望历史作品能加标签");
+    mine.setData({workspace: currentWorkspace});
+    await Promise.all([mine.submitFeedback(), mine.submitFeedback()]);
+    assert.equal(mine.data.feedbackSent, true);
+    assert.equal(mine.data.feedbackText, "");
+    mine.toggleFeedback();
     mine.edit();
     mine.setData({ form: { ...mine.data.form, name: "修改中的店名" } });
     confirmChange = false;
@@ -783,6 +798,12 @@ test(
     const adminSession = await ops("login", {password:"wx-fixture-admin"});
     assert.equal(adminSession.status, 200);
     const adminCookie = adminSession.headers.get("set-cookie").split(";")[0];
+    const inbox = await fetch("http://127.0.0.1:" + staffPort + "/api/admin/feedback?unread=1", {
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(inbox.status, 200);
+    const { items } = await inbox.json();
+    assert.deepEqual(items.map(r => [r.source, r.message]), [["native", "希望历史作品能加标签"]]);
     const assistantHome = page("home");
     assistantHome.onLoad();
     for (const bind of [true, false]) {

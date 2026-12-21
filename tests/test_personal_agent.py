@@ -880,7 +880,7 @@ class PersonalAgentTests(TestCase):
         )
         from server.typography import Typesetter
 
-        self.assertEqual(wenan.VERSION, "4.1.0")
+        self.assertEqual(wenan.VERSION, "4.4.0")
         self.assertTrue(wenan.broadcast_error("下班路过带盒红颜草莓回家"))
         self.assertEqual(wenan.broadcast_error("一人吃一半，别抢中间那颗"), "")
         fruit_plan = {"original": "主推丹东红颜草莓，现摘现发29.9元/盒，周末促销海报", "kind": "poster", "autoCreation": True}

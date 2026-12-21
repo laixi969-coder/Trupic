@@ -107,7 +107,7 @@ ARCHAIC_COUPLET = re.compile(
 BROADCAST_CLICHE = re.compile(
     r"^(?:第一次|亲手|自己)(?:来)?(?:体验|试试|动手|做|冲|压|手冲)(?:一[杯次份])?[！。]?$|"
     r"^.{1,16}(?:看着|看起来|摸起来)(?:就|真|很|很是|好)?(?:温润|润|漂亮|高级|好看|精致|小巧|好用)[！。]?$|"
-    r"下班路过(?:带|买)|等你来(?:挑|选|抢|尝)|欢迎进店|欢迎选购|品质有底气|好物推荐|超值特惠|限时特惠|别错过|错过再等"
+    r"这步别省|见真章|下班路过(?:带|买)|等你来(?:挑|选|抢|尝)|欢迎进店|欢迎选购|品质有底气|好物推荐|超值特惠|限时特惠|别错过|错过再等"
 )
 
 
@@ -142,11 +142,12 @@ def broadcast_error(title, brief=""):
     return ""
 
 
-SHARING = "社交货币与自传播"
-FORMATS[SHARING] = (ROOT / "references/social-currency.md").read_text(encoding="utf-8")
+SHARING = "社交货币与自发传播"
+ACTION_CLOSING = "商业文案的行动收口"
+STORE_CLOSING = (ROOT.parent / "trupic-commercial-poster/references/closing-copy.md").read_text(encoding="utf-8")
 CLOSING = "搭两把手海报补写与行动钩子"
 FORMATS[CLOSING] = CLOSING_HOOK
-SOURCE_REVISION = "8fcef7540b51017cbbdda13e7c30a49539b917e3"
+SOURCE_REVISION = "81dd72596d8763f1f50ff9f4c49c33929b2071e3"
 
 
 ACTION_TYPES = (
@@ -329,7 +330,7 @@ def sections(plan):
         chosen.append(SHARING)
     action = conversion(plan)
     if action:
-        chosen.append("卖货任务：让创意推动决策")
+        chosen.extend(("卖货任务：让创意推动决策", ACTION_CLOSING))
     if plan.get("kind") in ("poster", "copy") and not no_cta(plan) and not factual_only(brief) and (
             plan.get("kind") == "poster" or requires_closing(plan, action) or wants_additions(brief)):
         chosen.append(CLOSING)
@@ -346,10 +347,11 @@ def sections(plan):
 
 
 def instructions(plan):
-    text = (
-        CORE + "\n" + "\n".join("## " + s + "\n" + FORMATS[s] for s in sections(plan))
-    )
-    if wants_social_currency(plan):
+    selected = sections(plan)
+    text = CORE + "\n" + "\n".join("## " + s + "\n" + FORMATS[s] for s in selected)
+    if ACTION_CLOSING in selected:
+        text += "\n" + STORE_CLOSING
+    if SHARING in selected:
         text += "\n" + LINE_EDIT
     if re.search("冲奖|广告大奖|获奖级", plan["original"]):
         text += "\n" + AWARDS
@@ -532,7 +534,8 @@ def write_template_copy(template, brief):
         "3. 严禁写看图找细节的观察提问题；食品/餐饮/饮品必须突出真实口感与食欲；价格、折扣、日期只能使用用户提到的事实，不编造。\n"
         "4. 英文刊头/侧标槽位保留简短高级的英文短语。"
     )
-    user = f"模板名称：{template['name']}\n商家需求：{text}\n请为以下槽位写出成稿 JSON：\n{slots_desc}"
+    if wants_social_currency({**plan, "kind": "poster"}):
+        system += "\n" + HEADLINE_BRIEF
 
     fields = None
     try:

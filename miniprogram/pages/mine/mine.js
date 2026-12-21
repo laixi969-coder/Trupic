@@ -37,6 +37,12 @@ Page({
     trialNote: "",
     account: "",
     loaded: false,
+    workspace: "",
+    feedbackOpen: false,
+    feedbackText: "",
+    feedbackError: "",
+    feedbackBusy: false,
+    feedbackSent: false,
     error: "",
     largeText: false,
     dailyReminder: false,
@@ -59,6 +65,28 @@ Page({
   onShow() {
     this.setData({ largeText: !!wx.getStorageSync("trupic.largeText") });
     return this.load();
+  },
+  toggleFeedback() {
+    if (this.data.feedbackBusy) return;
+    this.setData({ feedbackOpen: !this.data.feedbackOpen, feedbackSent: false, feedbackError: "" });
+  },
+  writeFeedback(e) {
+    this.setData({ feedbackText: e.detail.value, feedbackError: "" });
+  },
+  async submitFeedback() {
+    const { workspace, feedbackText, feedbackBusy } = this.data;
+    const message = feedbackText.trim();
+    if (!workspace || feedbackBusy) return;
+    if (!message) return this.setData({ feedbackError: "请填写吐槽内容。" });
+    this.setData({ feedbackBusy: true, feedbackError: "" });
+    try {
+      await api.request("feedback", "POST", { workspace, message });
+      if (workspace === this.data.workspace) this.setData({ feedbackSent: true, feedbackText: "" });
+    } catch (err) {
+      if (workspace === this.data.workspace) this.setData({ feedbackError: err.message || "未能提交，请重试。" });
+    } finally {
+      if (workspace === this.data.workspace) this.setData({ feedbackBusy: false });
+    }
   },
   toggleLargeText(e) {
     const val = !!e.detail.value;
@@ -102,6 +130,10 @@ Page({
       const posterCost = agentHome?.creditGuide?.poster || 0;
       const posterApprox = !state.unlimitedCredits && posterCost > 0 ? Math.floor((state.credits || 0) / posterCost) : null;
       this.setData({
+        ...(this.data.workspace !== state.workspace ? {
+          workspace: state.workspace, feedbackOpen: false, feedbackText: "", feedbackSent: false,
+          feedbackBusy: false, feedbackError: "",
+        } : {}),
         works: state.works.map(({ id, title, kind }) => ({ id, title, kind, label: labels[kind] })),
         runs: runs.map((run) => ({
           ...run,

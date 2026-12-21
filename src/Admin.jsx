@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   ShieldCheck,
+  MessageSquare,
   ScanLine,
   BookOpen,
   GitBranch,
@@ -16,6 +17,7 @@ import { api, Blank, Busy, Field, Modal, PageHead, dateText } from "./ui.jsx";
 import ModelPlatforms from "./ModelPlatforms.jsx";
 import SkillLibrary from "./SkillLibrary.jsx";
 import Merchants from "./Merchants.jsx";
+import { FeedbackInbox } from "./DeveloperFeedback.jsx";
 import { GrowthAdmin } from "./Growth.jsx";
 import { FinanceAdmin } from "./Commerce.jsx";
 import { Analytics } from "./Analytics.jsx";
@@ -34,6 +36,7 @@ const tabs = [
   ["settings", "参考素材来源", Settings2],
   ["events", "营销日历", CalendarDays],
   ["merchants","商家与权限",Settings2],
+  ["feedback", "用户吐槽", MessageSquare],
   ["growth","渠道与增长",Settings2],
   ["finance","积分与套餐",Settings2],
   ["password", "管理密码", ShieldCheck],
@@ -185,6 +188,7 @@ function Management({tip,initialTab,initialLogin}) {
       ) : (
         <>
           {tab === "merchants" && <Merchants role={d.role} tip={tip} initialLogin={initialLogin}/>}
+          {tab === "feedback" && <FeedbackInbox />}
           {tab === "growth" && <GrowthAdmin tip={tip} />}
           {tab === "finance" && <FinanceAdmin tip={tip} />}
           {tab === "password" && <AdminPassword config={d.adminAuth} refresh={refresh} tip={tip} />}

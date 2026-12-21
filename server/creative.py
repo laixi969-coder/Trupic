@@ -49,7 +49,7 @@ UNKNOWN = re.compile(
     r"(?:打折|折扣|优惠价|满减|优惠力度|价格|折数|售价).{0,7}(?:待定|随便编|你来定|没定|未定)|(?:编造|捏造|虚构).{0,12}(?:价格|折扣|优惠|功效|销量)"
 )
 NUMCLAIM = re.compile(
-    r"\d+(?:\.\d+)?\s*(?:元|折|%|％|天|小时|年|分钟|份|杯|位|人|家|店|斤|克)"
+    r"\d+(?:\.\d+)?\s*(?:元|折|%|％|天|小时|年|分(?:钟)?\s*\d+\s*秒|分钟|秒|份|杯|位|人|家|店|斤|克)"
 )
 
 
@@ -183,9 +183,20 @@ def draft_copy(plan, variant=0):
     return draft
 
 
+COMPARISON = re.compile(
+    r"(?:比[^，。！？；\n]{1,14}?|翻了?)[零一二两三四五六七八九十百0-9]+(?:\.\d+)?(?:倍|圈|成|厘米|毫米)"
+)
+# An invitation is fine. A claimed past visit or endorsement needs evidence.
+TESTIMONIAL = re.compile(
+    r"(?:我(?:们)?|刚刚?|昨天|上次|这周末|今天)(?:刚|已经|亲自|特意|又)?"
+    r"(?:去(?:了)?(?:这家店|店里|门店)|到店|进店|来店里)?(?:试|买|吃|喝|体验|用|去)(?:过|了)"
+    r"|(?:亲测|实测)(?:有效|好用|好喝|好吃|好评)|保证不翻车"
+)
+
+
 def unconfirmed_number(content, known):
     def claims(text):
-        return {re.sub(r"\s+", "", match) for match in NUMCLAIM.findall(text)}
+        return {re.sub(r"\s+", "", match) for match in NUMCLAIM.findall(text) + COMPARISON.findall(text)}
 
     return bool(claims(content) - claims(known))
 
@@ -229,6 +240,7 @@ def unsupported_copy(content, known):
     return (
         RISK.search(content)
         or unconfirmed_number(content, known)
+        or any(m.group() not in known for m in TESTIMONIAL.finditer(content))
         or any(x in content and x not in known for x in guarded)
     )
 

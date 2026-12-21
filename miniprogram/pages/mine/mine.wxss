@@ -191,3 +191,15 @@
   gap: 12rpx;
   margin: 12rpx 0;
 }
+
+.mine-feedback .feedback-toggle {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0;
+  font-weight: 600;
+  color: var(--ink);
+}
+.mine-feedback .label, .mine-feedback .sub, .mine-feedback .field { margin-top: 14rpx; }
+.mine-feedback textarea.field { height: 220rpx; font-size: 28rpx; }
+.mine-feedback .primary { margin: 16rpx 0 0; width: auto; }
