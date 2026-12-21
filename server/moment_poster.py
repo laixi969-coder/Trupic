@@ -1,7 +1,6 @@
 """Editorial product and appointment layouts for an intact photographic silhouette."""
 
 import re
-from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageOps, ImageStat
 
@@ -9,7 +8,6 @@ from .poster_composition import picture_layout
 from .shot_detail import textured_patch
 
 
-PLATES = Path(__file__).with_name("scenes") / "moments"
 SET_BRIEFS = {
     "columns": "奶油白纸张棚拍，上方四成空白。下方是向右延伸的透视表格地面，最右一列荧光黄，薄灰细线。预留前景商品和列名位置。",
     "reply": "薄荷色日光摄影棚，水波折射在墙上形成宽阔的浅色对话气泡，上方三分之一供排字。气泡尖角朝下方中央。下半部为清透的空地面，侧边有水光。",
@@ -23,8 +21,11 @@ def conversation(copy, asset, size, ts, layers, background, repair):
         return (round(l * w), round(t * h), round(r * w), round(b * h))
 
     motif = copy["motif"]
-    with Image.open(background or PLATES / (motif + ".webp")) as im:
-        plate = im.convert("RGB").resize(size, Image.Resampling.LANCZOS)
+    if background:
+        with Image.open(background) as im:
+            plate = im.convert("RGB").resize(size, Image.Resampling.LANCZOS)
+    else:
+        plate = Image.new("RGB", size, "#eee9d7" if motif == "columns" else "#d9e4de")
     with Image.open(asset) as im:
         photo = im.convert("RGBA")
     overlay = Image.new("RGBA", size)
@@ -35,8 +36,6 @@ def conversation(copy, asset, size, ts, layers, background, repair):
         ts.draw(pen, title, box(0.053, 0.015, 0.94, 0.313), w * 0.23, "display", ink)
         if copy.get("posterDeck"):
             ts.draw(pen, copy["posterDeck"], box(0.057, 0.318, 0.95, 0.379), w * 0.042, "body", ink)
-        for label, x, y in (("AX", 0.075, 0.461), ("AY", 0.52, 0.432), ("AZ", 0.85, 0.402)):
-            ts.draw(pen, label, box(x, y, x + 0.11, y + 0.04), w * 0.043, "numeric", ink)
         area = box(0.065, 0.517 if repair else 0.51, 0.97, 0.972)
     else:
         ink = "#063e3b"

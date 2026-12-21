@@ -12,7 +12,7 @@ export default makeScene2D(function* (view) {
     board.add(new Img({src: backgrounds['./boards/' + shot.board] as string, width, height}));
     const ink = new Node({position: [-width / 2, -height / 2]});
     board.add(ink);
-    const progress = createSignal(0);
+    const progress = createSignal(shot.startInk);
     shot.paths.forEach((path, i) => {
       const end = () => clamp(0, 1, progress() * shot.paths.length - i);
       ink.add(new Line({
@@ -22,7 +22,7 @@ export default makeScene2D(function* (view) {
         fill: () => end() >= 1 && path.backgroundColor !== 'transparent' ? path.backgroundColor : null,
       }));
     });
-    yield* tween(shot.drawSeconds, value => progress(value));
+    yield* tween(shot.drawSeconds, value => progress(1 - (1 - shot.startInk) * (1 - value) ** 2));
     yield* waitFor(shot.end - shot.start - shot.drawSeconds);
     board.remove();
   }

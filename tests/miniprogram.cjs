@@ -1186,6 +1186,37 @@ test(
     qaPage.historySearchClear();
     qaPage.onUnload();
 
+    // Send only a photo, check the actual delivered matte before switching sources.
+    const photoChat = page("agent");
+    photoChat.onLoad({mode:"new"});
+    await photoChat.onShow();
+    const target = join(temp, "source.png");
+    execFileSync(join(root, ".venv/bin/python"), ["-c", [
+      "from PIL import Image, ImageDraw",
+      "import sys",
+      "im = Image.new('RGBA', (1200, 1500), (255, 255, 255, 0))",
+      "d = ImageDraw.Draw(im)",
+      "d.rectangle((220, 220, 980, 1280), '#225249')",
+      "d.ellipse((352, 490, 870, 1008), '#db4d27')",
+      "im.save(sys.argv[1])",
+    ].join("\n"), target]);
+    const source = await api.upload(target);
+    assert.equal(source.file, "subject.png");
+    photoChat.setData({asset:source, assetPhoto:target, text:""});
+    await photoChat.reviewCutout();
+    assert.equal(photoChat.data.cutoutReview.id, source.id);
+    assert.ok(readFileSync(photoChat.data.cutoutReview.path).length > 500);
+    photoChat.selectSource(click({mode:"cutout"}));
+    assert.equal(photoChat.data.asset.cutout, true);
+    await photoChat.reviewCutout();
+    assert.equal(photoChat.data.asset.cutout, false);
+    await photoChat.reviewCutout();
+    photoChat.selectSource(click({mode:"cutout"}));
+    await photoChat.send();
+    assert.equal(photoChat.data.chat.tasks.at(-1).asset, source.id);
+    assert.equal(photoChat.data.asset, null);
+    photoChat.onUnload();
+
     assert.deepEqual(errors, []);
   },
 );

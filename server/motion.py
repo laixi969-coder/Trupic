@@ -33,24 +33,6 @@ def frame(plan, shot, index, asset, size, variant, background, ts):
             a, b, c, d = art["protected"]
             center_x = (a + c) / 2
             center_y = (b + d) / 2
-        if index == 1 and not asset and plan.get("scenePhoto") and not background:
-            # Centers refer to features on the original, directed campaign plates.
-            portrait_details = {
-                "auto": (0.43, 0.70),
-                "tea": (0.71, 0.42),
-                "commerce": (0.71, 0.71),
-                "clean": (0.68, 0.49),
-                "beauty": (0.73, 0.54),
-                "home": (0.70, 0.64),
-                "retail": (0.64, 0.62),
-            }
-            center_x, center_y = portrait_details.get(
-                plan.get("sector"), (center_x, center_y)
-            )
-            if wide:
-                center_x, center_y = (
-                    (0.585, 0.67) if plan.get("sector") == "auto" else (0.78, 0.62)
-                )
         cw, ch = round(w / factor), round(h / factor)
         left = min(w - cw, max(0, round(center_x * w - cw / 2)))
         top = min(h - ch, max(0, round(center_y * h - ch / 2)))
@@ -125,7 +107,7 @@ def frame(plan, shot, index, asset, size, variant, background, ts):
             "serif" if art["type"] == "serif" else "display",
         )
         text(shot["caption"], (0.052, 0.905, 0.927, 0.959), 39)
-    if not asset and (background or plan.get("scenePhoto")):
+    if not asset and background:
         text(
             "创意场景示意",
             (0.74, 0.955 if wide else 0.025, 0.956, 0.989 if wide else 0.067),

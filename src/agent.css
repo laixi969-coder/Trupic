@@ -3124,3 +3124,13 @@ html[data-large-text="1"] .da-pm-list {
   font-size: 17px;
   line-height: 1.65;
 }
+
+.visual-credit {display:block; font-size:12px; line-height:1.6; color:#6a6157; margin:3px 0 6px;}
+.source-pair {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px;}
+.source-pair figure {margin:0; text-align:center;}
+.source-pair figure img {display:block; width:100%; height:min(39vh,320px); object-fit:contain; background:#e9e5df; border-radius:10px;}
+.source-review p {font-size:14px; margin:14px 0;}
+.print-source {display:flex; align-items:center; gap:16px;}
+.print-source img {width:92px; height:92px; background:#ebe8df; object-fit:contain; border-radius:8px;}
+.print-source label {display:flex; flex-direction:row; gap:6px; align-items:center; font-size:14px;}
+.print-source input[type=checkbox] {width:18px; height:18px; accent-color:#a83c11;}

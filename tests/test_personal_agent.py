@@ -189,6 +189,21 @@ class PersonalAgentTests(TestCase):
             t2["quoteId"],
         )
 
+    def test_photo_without_copy_service_accepts_a_title_and_keeps_the_same_source(self):
+        from pathlib import Path
+        with (Path(studio.__file__).parent / "scenes/matcha.webp").open("rb") as photo:
+            asset = self.c.post("/api/assets", data={"image": (photo, "本店原图.webp")}).json
+        with patch("server.model.engine_name", return_value=""), patch("server.model.chat_request") as chat:
+            task = self.card("用这张商品图做一张海报", options={"asset": asset["id"], "assetMode": "original"})
+            self.assertEqual(task["status"], "waiting_input")
+            self.assertIn("标题", task["note"])
+            updated = self.card("春日一杯茶", task=task["id"], revision=task["revision"])
+            self.assertEqual(updated["status"], "quoted", updated.get("note"))
+            self.assertEqual(updated["locked"]["title"], "春日一杯茶")
+            self.assertEqual(updated["asset"], asset["id"])
+            self.assertEqual(self.state["credits"], self.c.get("/api/state").json["credits"])
+            chat.assert_not_called()
+
     def test_candidates_and_delegation_still_require_approval(self):
         t = self.card("给茶店做一张春季海报，都由你决定")
         self.assertEqual(t["status"], "waiting_copy")

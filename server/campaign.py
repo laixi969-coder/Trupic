@@ -12,6 +12,20 @@ UNSUPPORTED = re.compile(
 )
 
 
+_PRIVATE = re.compile(
+    r"进货价|采购价|拿货价|成本价?|内部(?:价|资料|备注|使用|底价)|底价|毛利|净利|利润率?|员工提成|"
+    r"不要外传|不对外|不公开|勿公开|仅供店内|不要告诉顾客|待确认价格"
+)
+
+
+def public_facts(text):
+    """Only project public clauses into collateral. Leave the merchant profile intact."""
+    if not text or not _PRIVATE.search(text):
+        return text or ""
+    parts = re.split(r"(?<=[，。；;！？\n])|(?<=,)(?!\d)", text)
+    return "".join(p for p in parts if not _PRIVATE.search(p)).strip(" ，,。；;\n")
+
+
 def evidence_clauses(plan):
     sources = (
         plan["original"],
@@ -21,7 +35,7 @@ def evidence_clauses(plan):
     positive, excluded = [], []
     for source in sources:
         # Keep comma-delimited caveats with the feature they qualify.
-        for sentence in re.findall(r"[^。；;！？?\n]+[！？?]?", source):
+        for sentence in re.findall(r"[^。；;！？?\n]+[！？?]?", public_facts(source)):
             if UNSUPPORTED.search(sentence) or sentence.rstrip().endswith(
                 ("？", "?", "吗")
             ):
@@ -56,7 +70,7 @@ def quoted_specs(plan):
     )
     return [
         m.group()
-        for clause in re.split("[，。；;！?？\n]", facts)
+        for clause in re.split("[，。；;！?？\n]", public_facts(facts))
         if not re.search("不要|禁止|待定|未确认|不提|是否|未知|假设|比如|例如", clause)
         for m in SPECIFICATION.finditer(clause)
     ]
@@ -83,7 +97,7 @@ def offer_and_terms(plan, conditions):
     known = "。".join(
         (plan["original"], plan.get("facts", ""), plan["profile"].get("facts", ""))
     )
-    known = "，".join(part for part in re.split(r"[，,。；;！？?\n]", known)
+    known = "，".join(part for part in re.split(r"[，,。；;！？?\n]", public_facts(known))
                     if not re.search(r"比如|例如|举例|示例|假设|参考价|待定|待确认|未确认|不确定|竞品|别家", part))
     prices = dict.fromkeys(x.group().strip() for x in OFFER.finditer(known))
     return "，".join(prices), conditions(known)
@@ -110,7 +124,7 @@ def complete_body(plan, body, offer, terms):
     # Append confirmed facts and conditions after any stylistic shortening.
     lines = [body.strip()]
     for item in (*details, *quoted_specs(plan), offer, terms):
-        value = item.strip(" ，。；")
+        value = public_facts(item).strip(" ，。；")
         if value and value not in "。".join(lines):
             lines.append(value)
     return "".join(

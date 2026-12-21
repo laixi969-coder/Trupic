@@ -1260,3 +1260,5 @@
 .customer-followup {margin:12rpx 0}
 .customer-followup .link {min-height:88rpx;text-align:left;margin:0}
 .customer-followup textarea {box-sizing:border-box;width:100%;min-height:140rpx;border:1px solid var(--line);border-radius:20rpx;padding:20rpx;font-size:32rpx;line-height:1.6;color:inherit}
+
+.photo-review .quick-row image {width:46%; height:240rpx; background:#e9e5df; border-radius:16rpx;}

@@ -1,3 +1,4 @@
+import { PhotoSource } from "./PhotoSource.jsx";
 import { useDailyReminder } from "./DailyReminder.jsx";
 import { reviewScreenshot } from "./ScreenshotReview.jsx";
 import { postAgentMessage, useAgentDraft, useReplyScroll } from "./agentConversation.js";
@@ -639,6 +640,7 @@ export default function PersonalAgent({
       qrUrl: p.qrUrl || "",
       qrAsset: p.qrAsset || "",
       asset: p.asset || "",
+      assetMode: p.assetMode || "original",
       openChat: true,
     });
   }
@@ -1313,7 +1315,7 @@ export default function PersonalAgent({
               {asset && (
                 <span>
                   <img
-                    src={asset.original}
+                    src={options.assetMode === "cutout" ? asset.url : asset.original}
                     alt=""
                     onClick={() => setPanel("asset")}
                     style={{ cursor: "pointer" }}
@@ -1323,8 +1325,10 @@ export default function PersonalAgent({
                     onClick={() => setPanel("asset")}
                     title="核对包装标识"
                   >
-                    {asset.name}
+                    {options.assetMode === "cutout" ? "已用抠图" : asset.name}
                   </button>
+                  <PhotoSource asset={asset} cutout={options.assetMode === "cutout"} busy={busy}
+                    onSelect={use => change({ assetMode: use ? "cutout" : "original", assetConfirmed: use && !options.identityRegion })} />
                   <button
                     type="button"
                     aria-label="移除素材"

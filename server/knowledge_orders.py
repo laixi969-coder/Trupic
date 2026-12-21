@@ -162,6 +162,7 @@ def _render(tenant, row, route):
         payload = visuals.render_card(tenant, card, kind, profile, theme)
         payload.update(skills=method_names(methods["skills"]), renderMode="local")
     payload.update(
+        sourceLabel="模型生成" if route else "科普插画 · 本地绘制",
         cost=row["cost"],
         socialPost=card.get("socialPost") or "",
         photoPairing=card.get("photoPairing") or [],

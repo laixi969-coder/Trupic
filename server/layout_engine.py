@@ -370,7 +370,6 @@ def choose_recipe(size, seed_text, *, protected_subject=False, repair=False, arc
     safe_top = 0.105 if tall else margin_ratio
     safe_bottom = 0.105 if tall else margin_ratio
     ground_variant = int(u[9] * 4) % 4
-    serial_no = f"NO.{int(u[10] * 89 + 10):02d}"
 
     return dict(
         architecture=arch,
@@ -385,7 +384,6 @@ def choose_recipe(size, seed_text, *, protected_subject=False, repair=False, arc
         safeTop=round(safe_top, 3),
         safeBottom=round(safe_bottom, 3),
         groundVariant=ground_variant,
-        serial=serial_no,
     )
 
 
@@ -473,15 +471,6 @@ def _crop_macro_detail(photo, target_size):
     return ImageOps.fit(cropped, (max(1, target_size[0]), max(1, target_size[1])), method=Image.Resampling.LANCZOS)
 
 
-def _strip_price_from_subtitle(subtitle, price_tag):
-    """Avoid repeating the exact price inside subtitle when a dedicated Price Anchor Badge displays it."""
-    if not subtitle or not price_tag or price_tag not in subtitle:
-        return subtitle
-    cleaned = subtitle.replace(price_tag, "").strip(" ·，,。/|-")
-    cleaned = re.sub(r"\s*·\s*·\s*", " · ", cleaned)
-    return cleaned if len(cleaned) >= 4 else subtitle
-
-
 def _paste_arch_window(scene, fitted, rect, radius):
     """Paste photo through a clean top-arch architectural aperture mask."""
     x0, y0, x1, y1 = rect
@@ -562,7 +551,7 @@ def _pinterest_palette(seed_index, photo=None):
     )
 
 
-def _draw_starburst_sticker(draw, ts, price_tag, fill_rgb, unit, cx, cy, *, teeth=20, radius_ratio=0.095, label="尝鲜价"):
+def _draw_starburst_sticker(draw, ts, price_tag, fill_rgb, unit, cx, cy, *, teeth=20, radius_ratio=0.095, label="价格"):
     """Pinterest commercial scalloped starburst price sticker (Matcha Red Bean / Retail Promo style)."""
     if not price_tag:
         return None
@@ -595,10 +584,10 @@ def _draw_starburst_sticker(draw, ts, price_tag, fill_rgb, unit, cx, cy, *, teet
 
 
 def _draw_split_coupon(draw, ts, label, price_tag, pal, unit, anchor_x, anchor_y, *, align="right", scale=1.0):
-    """Pinterest two-segment commercial promo coupon badge (e.g. 周末特惠 | 29.9元/盒)."""
+    """Pinterest two-segment commercial promo coupon badge (e.g. 价格 | 29.9元/盒)."""
     if not price_tag:
         return None
-    l_txt = (label or "特惠价")[:5]
+    l_txt = (label or "价格")[:5]
     l_pts = max(14, round(unit * 0.025 * scale))
     p_pts = max(20, round(unit * 0.038 * scale))
     pad_x = round(unit * 0.020 * scale)
@@ -628,21 +617,6 @@ def _draw_split_coupon(draw, ts, label, price_tag, pal, unit, anchor_x, anchor_y
     ts.draw(draw, l_txt, (x0 + pad_x // 2, y0 + (bh - round(l_pts * 1.15)) // 2, x0 + lw - pad_x // 2, y0 + bh), l_pts, "body", left_ink, align="center")
     ts.draw(draw, price_tag, (x0 + lw + pad_x // 2, y0 + (bh - round(p_pts * 1.15)) // 2, x0 + total_w - pad_x // 2, y0 + bh), p_pts, "numeric", right_ink, align="center")
     return (x0, y0, x0 + total_w, y0 + bh)
-
-
-def _draw_barcode(draw, x0, y0, bw, bh, color_rgb, seed_text="搭两把手"):
-    """Authentic vector commercial barcode strip (inspired by LINLEE / SEIKO / 感官觉醒)."""
-    digest = hashlib.sha256(seed_text.encode("utf-8")).digest()
-    x = x0
-    i = 0
-    while x < x0 + bw - 3:
-        b = digest[i % len(digest)]
-        bar_w = 1 + (b % 4)
-        gap_w = 1 + ((b >> 3) % 3)
-        if x + bar_w <= x0 + bw:
-            draw.rectangle((x, y0, x + bar_w, y0 + bh), fill=(*color_rgb, 235))
-        x += bar_w + gap_w
-        i += 1
 
 
 def _draw_checkerboard(draw, x0, y0, bw, bh, col1, col2, cell=14):
@@ -706,10 +680,10 @@ def _draw_vertical_cjk(draw, ts, text, x0, y0, x1, y1, role, color_hex):
     cols = [c for c in cleaned.split("\n") if c]
     if not cols:
         return
-    if len(cols) == 1 and len(cols[0]) > 7:
+    if len(cols) > 2 or (len(cols) == 1 and len(cols[0]) > 7):
+        cols = ["".join(cols)]
         mid = (len(cols[0]) + 1) // 2
         cols = [cols[0][:mid], cols[0][mid:]]
-    cols = cols[:2]
     area_w = max(40, x1 - x0)
     area_h = max(80, y1 - y0)
     max_chars = max(len(c) for c in cols)
@@ -900,15 +874,10 @@ def compose_editorial_poster(
     offer = (copy.get("offer") or "").strip()
     terms = (copy.get("terms") or "").strip()
 
-    price_tag = ""
-    if offer and PRICE_RE.search(offer):
-        price_tag = PRICE_RE.search(offer).group(0).strip()
-    elif m := PRICE_RE.search(subtitle):
-        price_tag = m.group(0).strip()
-
-    price_num = re.search(r"\d+(?:\.\d+)?", price_tag or "")
-    has_price_in_text = bool(price_num and price_num.group(0) in (title + " " + subtitle))
-    footer = poster_footer(copy, "" if has_price_in_text else offer, terms)
+    # A threshold or a member price must never become an unconditional price badge.
+    price_tag = offer if PRICE_RE.fullmatch(offer) and not any(
+        offer in line for line in (title, subtitle, cta, terms)
+    ) else ""
 
     # Determine whether this architecture renders a dedicated high-contrast Price Anchor Badge
     shows_price_badge = bool(
@@ -918,13 +887,14 @@ def compose_editorial_poster(
             (arch == "gallery_inset" and not protected_subject and anchor == "bottom" and not wide)
             or (arch in ("full_bleed_scrim", "floating_card") and not protected_subject and not wide)
             or (arch in ("full_bleed_clean", "full_bleed_poster_type", "full_bleed_band", "full_bleed_editorial_edge") and not protected_subject)
-            or (arch in COLOR_BLOCK_ARCHITECTURES)
+            or (arch in COLOR_BLOCK_ARCHITECTURES and not (protected_subject and arch == 'color_block_diagonal'))
             or (arch in CURATED_CN_ARCHITECTURES)
             or (arch in ("ledger", "edge"))
             or (arch in ("offset", "ribbon", "window", "diagonal_bleed", "diptych_focus") and not wide)
         )
     )
-    display_subtitle = _strip_price_from_subtitle(subtitle, price_tag) if shows_price_badge else subtitle
+    display_subtitle = subtitle
+    footer = poster_footer(copy, "" if shows_price_badge else offer, terms)
 
     scene = Image.new("RGB", (w, h), pal["paper"])
     sd = ImageDraw.Draw(scene)
@@ -1174,19 +1144,20 @@ def compose_editorial_poster(
             box = (p_rect[0] + rel[0], p_rect[1] + rel[1], p_rect[0] + rel[2], p_rect[1] + rel[3])
         if image_layers is not None:
             image_layers.append(("stage", scene.copy(), (0, 0)))
-        # Top bar: brand left + serial right
+        # Top bar: brand left
         b_pad = round(unit * 0.024)
         bar_pts = max(16, round(unit * 0.030))
         if clean_brand:
             ts.draw(draw, clean_brand, (margin + b_pad, top_pad + (bar_h - round(bar_pts * 1.15)) // 2, w - margin - round(unit * 0.22), top_pad + bar_h), bar_pts, "body", a_ink_hex, align="left")
-        ts.draw(draw, recipe["serial"], (w - margin - round(unit * 0.22), top_pad + (bar_h - round(bar_pts * 1.15)) // 2, w - margin - b_pad, top_pad + bar_h), max(14, round(bar_pts * 0.85)), "numeric", a_ink_hex, align="right")
         # Headline in head_rect
         _typeset_block(draw, ts, (head_rect[0] + round(unit * 0.01), head_rect[1] + round(unit * 0.01), head_rect[2] - round(unit * 0.01), head_rect[3] - round(unit * 0.01)), standard_blocks(head_rect[2] - head_rect[0], 0.098 if not wide else 0.088, include_brand=False, include_sub=False, include_cta=False), pal, recipe, unit, v_align="center", align_override="center" if not wide else "left")
         # Bold promo price inside promo_rect
         p_pad = round(unit * 0.022)
-        if price_tag:
+        if price_tag or (wide and display_subtitle):
             p_pal = {**pal, "paper": block_b, "ink": b_ink, "muted": b_ink}
-            promo_blocks = [("cta", "本期主打", "body", 0.024, 0.0), ("title", price_tag, "numeric", 0.068 if not wide else 0.060, 0.010)]
+            promo_blocks = [("cta", "价格", "body", 0.024, 0.0), ("title", price_tag, "numeric", 0.068 if not wide else 0.060, 0.010)]
+            if not price_tag:
+                promo_blocks = []
             if wide and display_subtitle:
                 promo_blocks.append(("sub", display_subtitle, "body", 0.028, 0.012))
             _typeset_block(draw, ts, (promo_rect[0] + p_pad, promo_rect[1] + p_pad, promo_rect[2] - p_pad, promo_rect[3] - p_pad), promo_blocks, p_pal, recipe, unit, v_align="center", align_override="center")
@@ -1302,7 +1273,7 @@ def compose_editorial_poster(
             pad_c = round(unit * 0.024)
             _typeset_block(draw, ts, (head_cell[0] + pad_c, head_cell[1] + pad_c, head_cell[2] - pad_c, head_cell[3] - pad_c), standard_blocks(head_cell[2] - head_cell[0] - 2 * pad_c, 0.088, include_brand=True, include_sub=False, include_cta=False), pal, recipe, unit, align_override="left")
             p_pal = {**pal, "paper": block_a, "ink": _ink_for(block_a), "muted": _ink_for(block_a)}
-            p_blocks = [("cta", recipe["serial"], "numeric", 0.022, 0.0)]
+            p_blocks = []
             if price_tag:
                 p_blocks.append(("title", price_tag, "numeric", 0.056, 0.012))
             _typeset_block(draw, ts, (price_cell[0] + pad_c, price_cell[1] + pad_c, price_cell[2] - pad_c, price_cell[3] - pad_c), p_blocks, p_pal, recipe, unit, align_override="center")
@@ -1336,9 +1307,9 @@ def compose_editorial_poster(
         if image_layers is not None:
             image_layers.append(("stage", scene.copy(), (0, 0)))
         if wide:
-            _typeset_block(draw, ts, text_box, standard_blocks(text_box[2] - text_box[0], 0.092, include_brand=True, include_sub=True, include_cta=False), pal, recipe, unit, v_align="top", align_override="left")
+            _typeset_block(draw, ts, text_box, standard_blocks(text_box[2] - text_box[0], 0.092, include_brand=True, include_sub=True), pal, recipe, unit, v_align="top", align_override="left")
             if price_tag:
-                _draw_split_coupon(draw, ts, "特惠价", price_tag, pal, unit, margin, h - margin - round(unit * 0.085), align="left", scale=0.92)
+                _draw_split_coupon(draw, ts, "价格", price_tag, pal, unit, margin, h - margin - round(unit * 0.085), align="left", scale=0.92)
         else:
             _typeset_block(draw, ts, text_box, standard_blocks(text_box[2] - text_box[0], 0.100, include_brand=True, include_sub=False, include_cta=False), pal, recipe, unit, v_align="center", align_override="left")
             bot_blocks = []
@@ -1347,7 +1318,7 @@ def compose_editorial_poster(
             if footer and footer != display_subtitle:
                 bot_blocks.append(("cta", footer, "body", 0.028, 0.012))
             if price_tag:
-                _draw_split_coupon(draw, ts, "周末特惠", price_tag, pal, unit, w - margin, foot_y0 + max(0, (h - bot_pad - foot_y0 - round(unit * 0.072)) // 2), align="right", scale=0.90)
+                _draw_split_coupon(draw, ts, "价格", price_tag, pal, unit, w - margin, foot_y0 + max(0, (h - bot_pad - foot_y0 - round(unit * 0.072)) // 2), align="right", scale=0.90)
                 if bot_blocks:
                     _typeset_block(draw, ts, (margin, foot_y0, w - margin - round(unit * 0.44), h - bot_pad), bot_blocks, pal, recipe, unit, v_align="center", align_override="left")
             elif bot_blocks:
@@ -1385,7 +1356,7 @@ def compose_editorial_poster(
             r_pal = {**pal, "paper": promo_band, "ink": promo_ink, "muted": promo_ink}
             r_blocks = []
             if price_tag:
-                r_blocks += [("cta", "促销特惠", "body", 0.025, 0.0), ("title", price_tag, "numeric", 0.078, 0.008)]
+                r_blocks += [("cta", "价格", "body", 0.025, 0.0), ("title", price_tag, "numeric", 0.078, 0.008)]
             if display_subtitle:
                 r_blocks.append(("sub", display_subtitle, "body", 0.028, 0.018))
             if footer and footer != display_subtitle:
@@ -1396,7 +1367,6 @@ def compose_editorial_poster(
             m_pts = max(17, round(unit * 0.028))
             masthead = f"FRESH.  {clean_brand}" if clean_brand else "FRESH."
             ts.draw(draw, masthead, (margin, top_pad, w - margin - round(unit * 0.20), top_pad + round(m_pts * 1.4)), m_pts, "display", "#fffdf7", align="left")
-            ts.draw(draw, recipe["serial"], (w - margin - round(unit * 0.20), top_pad + 2, w - margin, top_pad + round(m_pts * 1.4)), max(14, round(m_pts * 0.82)), "numeric", "#e8e4dc", align="right")
             _typeset_block(draw, ts, (margin, top_pad + round(unit * 0.048), w - margin, round(h * 0.34)), standard_blocks(w - 2 * margin, 0.102, include_brand=False, include_sub=False, include_cta=False), pal, recipe, unit, v_align="top", align_override="left")
             # Bottom bold full-width promo conversion band: LEFT giant price | RIGHT store specs + CTA
             band_y0 = seam_y + round(unit * 0.024)
@@ -1404,7 +1374,7 @@ def compose_editorial_poster(
             split_x = round(w * 0.49)
             p_pal = {**pal, "paper": promo_band, "ink": promo_ink, "muted": promo_ink}
             if price_tag:
-                left_blocks = [("cta", "促销特惠", "body", 0.024, 0.0), ("title", price_tag, "numeric", 0.088, 0.006)]
+                left_blocks = [("cta", "价格", "body", 0.024, 0.0), ("title", price_tag, "numeric", 0.088, 0.006)]
                 _typeset_block(draw, ts, (margin, band_y0, split_x - round(unit * 0.02), band_y1), left_blocks, p_pal, recipe, unit, v_align="center", align_override="left")
                 draw.line((split_x, band_y0 + round(unit * 0.012), split_x, band_y1 - round(unit * 0.012)), fill=(*promo_ink, 115), width=max(1, round(unit * 0.002)))
                 right_x0 = split_x + round(unit * 0.032)
@@ -1420,7 +1390,7 @@ def compose_editorial_poster(
 
     elif arch == "social_sticker_zine":
         # Curated #03 (LINLEE) x #04 ({不被}定义) x #11 (阿水大杯茶):
-        # 100% FULL-BLEED HERO PHOTO + neon/emerald viewfinder brackets + tilted stickers + bottom barcode & checkerboard directly over full-bleed!
+        # 100% FULL-BLEED HERO PHOTO + neon/emerald viewfinder brackets + tilted stickers + bottom caption & checkerboard directly over full-bleed!
         zine_sets = (
             ((14, 168, 78), (210, 248, 36)),   # Emerald + Acid Lime (#03 / #11)
             ((24, 96, 232), (252, 214, 24)),   # Klein Cobalt + Bright Yellow (#08 / #09)
@@ -1429,7 +1399,7 @@ def compose_editorial_poster(
         brand_col, sticker_hi = zine_sets[int(_seed_floats(f"{seed_text}|zine", 1)[0] * len(zine_sets)) % len(zine_sets)]
         fitted = ImageOps.fit(photo.convert("RGB"), (w, h), method=Image.Resampling.LANCZOS, centering=(0.5, 0.54))
         box = (0, 0, w, h)
-        # Apply smooth optical feather only on top quiet zone & bottom barcode strip so hero subject stays radiant
+        # Apply smooth optical feather only on top quiet zone & bottom caption strip so hero subject stays radiant
         scene = _apply_directional_scrim(fitted, "top", tint=(10, 12, 12), coverage=0.45 if not wide else 0.50, strength=0.80)
         scene = _apply_directional_scrim(scene, "bottom", tint=(10, 12, 12), coverage=0.22 if not wide else 0.28, strength=0.86)
         pal = _enforce_contrast({**pal, "paper": (14, 16, 15), "ink": LIGHT_INK, "muted": (232, 228, 220), "accent": brand_col, "dark": True})
@@ -1444,7 +1414,6 @@ def compose_editorial_poster(
         top_ink = "#%02x%02x%02x" % _ink_for(brand_col)
         b_pts = max(17, round(unit * 0.032))
         ts.draw(draw, clean_brand or "FRESH DROP", (margin, (top_bar_h - round(b_pts * 1.15)) // 2, w - margin - round(unit * 0.22), top_bar_h), b_pts, "display", top_ink, align="left")
-        ts.draw(draw, recipe["serial"], (w - margin - round(unit * 0.22), (top_bar_h - round(b_pts * 1.0)) // 2, w - margin, top_bar_h), max(14, round(b_pts * 0.8)), "numeric", top_ink, align="right")
         # Viewfinder brackets floating directly over the full-bleed photo's upper negative space
         if wide:
             vf_rect = (margin, top_bar_h + round(unit * 0.045), round(w * 0.56), round(h * 0.64))
@@ -1458,20 +1427,13 @@ def compose_editorial_poster(
         # Tilted high-contrast sticker tapes pinning the social headline to the full-bleed scene
         if price_tag:
             _draw_tilted_sticker(layer, ts, price_tag, brand_col, unit, vf_rect[2] - round(unit * 0.14), vf_rect[3] - round(unit * 0.01), angle=-6, scale=0.96)
-        short_hook = footer if (footer and len(footer) <= 8) else ("本周主打" if not terms else terms[:6])
-        _draw_tilted_sticker(layer, ts, short_hook, sticker_hi, unit, vf_rect[0] + round(unit * 0.17), vf_rect[1] + round(unit * 0.01), angle=5, scale=0.84)
-        # White vector barcode + clean subtitle/CTA floating over bottom dark optical feather
-        bc_w = round((foot_rect[2] - foot_rect[0]) * 0.28)
-        bc_h = max(26, round((foot_rect[3] - foot_rect[1]) * 0.66))
-        bc_y = foot_rect[1] + max(0, ((foot_rect[3] - foot_rect[1]) - bc_h) // 2)
-        _draw_barcode(draw, foot_rect[0], bc_y, bc_w, bc_h, LIGHT_INK, seed_text=f"{title}|{recipe['serial']}")
         info_blocks = []
         if display_subtitle:
             info_blocks.append(("sub", display_subtitle, "body", 0.032, 0.0))
         if footer and footer != display_subtitle:
             info_blocks.append(("cta", footer, "body", 0.026, 0.010))
         if info_blocks:
-            _typeset_block(draw, ts, (foot_rect[0] + bc_w + round(unit * 0.030), foot_rect[1], foot_rect[2], foot_rect[3]), info_blocks, pal, recipe, unit, v_align="center", align_override="left")
+            _typeset_block(draw, ts, foot_rect, info_blocks, pal, recipe, unit, v_align="center", align_override="left")
 
     elif arch == "neon_highlighter_poster":
         # Curated #04 ({不被}定义) x #14 (遇见达利) x #16 (站酷) x #23 (噪音实体化):
@@ -1522,16 +1484,13 @@ def compose_editorial_poster(
             left_x1 = px0 - round(unit * 0.028)
         else:
             left_x1 = bot_rect[2]
-        bc_w = round((left_x1 - bot_rect[0]) * 0.34)
-        bc_h = max(26, round((bot_rect[3] - bot_rect[1]) * 0.62))
-        _draw_barcode(draw, bot_rect[0], bot_rect[1] + ((bot_rect[3] - bot_rect[1]) - bc_h) // 2, bc_w, bc_h, LIGHT_INK, seed_text=f"NEON|{title}")
         b_blocks = []
         if display_subtitle:
             b_blocks.append(("sub", display_subtitle, "body", 0.030, 0.0))
         if footer and footer != display_subtitle:
             b_blocks.append(("cta", footer, "body", 0.025, 0.010))
         if b_blocks:
-            _typeset_block(draw, ts, (bot_rect[0] + bc_w + round(unit * 0.022), bot_rect[1], max(bot_rect[0] + bc_w + 80, left_x1), bot_rect[3]), b_blocks, pal, recipe, unit, v_align="center", align_override="left")
+            _typeset_block(draw, ts, (bot_rect[0], bot_rect[1], max(bot_rect[0] + 80, left_x1), bot_rect[3]), b_blocks, pal, recipe, unit, v_align="center", align_override="left")
 
     elif arch == "oriental_vertical_frame":
         # Curated #20 (APPLE 運命の果実) x #21 (COMING SOON 長沙) x #01 (香港首家):
@@ -1661,11 +1620,10 @@ def compose_editorial_poster(
         if image_layers is not None:
             image_layers.append(("stage", scene.copy(), (0, 0)))
         if not wide:
-            # Put brand + serial index cleanly inside the Swiss side ledger box
+            # Put brand cleanly inside the Swiss side ledger box
             meta_blocks = []
             if clean_brand:
                 meta_blocks.append(("brand", clean_brand, "body", 0.028, 0.0))
-            meta_blocks.append(("cta", recipe["serial"], "numeric", 0.024, 0.016))
             _typeset_block(draw, ts, (meta_x0 + round(unit * 0.02), top_pad + round(unit * 0.025), meta_x1 - round(unit * 0.02), top_pad + p_h - round(unit * 0.025)), meta_blocks, pal, recipe, unit, v_align="top", align_override="left")
         # Main title & subtitle in the spacious mid ledger band
         mid_blocks = standard_blocks(title_box[2] - title_box[0], 0.098, include_brand=wide, include_sub=True, include_cta=False)

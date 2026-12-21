@@ -3719,10 +3719,9 @@ class WorkflowTests(unittest.TestCase):
                     self.assertEqual(video["avg_frame_rate"], "24/1")
             response.close()
 
-    def test_industry_examples_share_live_rules(self):
-        from server.design import DIRECTIONS
-        from server.posters import SCENES
-
+    def test_industry_examples_use_uploaded_images_only(self):
+        with Path("server/scenes/matcha.webp").open("rb") as photo:
+            asset = self.c.post("/api/assets", data={"image": (photo, "原图.webp")}).json
         examples = self.state()["posterExamples"]
         self.assertEqual(len(examples), 7)
         for row in examples:
@@ -3731,11 +3730,11 @@ class WorkflowTests(unittest.TestCase):
                 "preview",
                 kind="poster",
                 brief=row["brief"],
-                posterStyle=row["style"],
+                posterStyle=row["style"], asset=asset["id"], assetMode="original", assetConfirmed=True,
             ).json["plan"]
             self.assertEqual(plan["sector"], row["id"])
-            self.assertEqual(plan["scenePhoto"], DIRECTIONS[row["id"]]["plate"])
-            self.assertTrue((SCENES / (plan["scenePhoto"] + ".webp")).is_file())
+            self.assertFalse(plan["scenePhoto"])
+            self.assertEqual(plan["visualSource"], "photograph")
             self.assertNotIn("8折", row["brief"])
         for brief in (
             "给入耳式耳机做电商图",

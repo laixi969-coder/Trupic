@@ -16,7 +16,7 @@ from .model import failure_reason, reserve_provider_call, route
 from .store import db, now
 from .design import DIRECTIONS
 from . import atlas_image, qwen_image, reference_style
-from .moment_poster import PLATES, SET_BRIEFS
+from .moment_poster import SET_BRIEFS
 
 
 def request_generation(endpoint, key, payload, timeout=95):
@@ -56,9 +56,8 @@ def generate_scene(selected, folder, plan, asset, kind, fresh, strict, name="con
     cfg = dict(imageUrl=selected["url"], imageModel=selected["model"], imageKey=selected["key"])
     moment = plan.get("moment") if kind == "poster" and asset and asset.name == "subject.png" else None
     mode = plan.get("design", {}).get("photoLayout")
-    preset = PLATES / (mode + ".webp") if moment and mode in SET_BRIEFS else None
     if kind == "copy" or not (cfg["imageUrl"] and cfg["imageModel"]):
-        return (preset, "ImageGen 商业布景 · 实拍分层") if preset else (None, "本地排版")
+        return None, "本地排版"
     if asset and asset.name != "subject.png" and not plan.get("autoCreation"):
         return None, "原图排版"
     # A revision reuses the same approved scene. No extra provider billing,
@@ -72,7 +71,7 @@ def generate_scene(selected, folder, plan, asset, kind, fresh, strict, name="con
     if path.exists():
         return path, cfg["imageModel"]
     if not fresh:
-        return (preset, "ImageGen 商业布景 · 实拍分层") if preset else (None, "本地排版")
+        return None, "本地排版"
     prompt = (
         "为商家营销设计摄影背景，全幅商业摄影、清楚的主光方向、视觉集中、无文字、无商标。仅作概念配图，"
         "不要虚构门店的陈设、产品包装、优惠或品牌。"
@@ -178,8 +177,6 @@ def generate_scene(selected, folder, plan, asset, kind, fresh, strict, name="con
             if atlas_image.matches(selected) and isinstance(exc, ValueError):
                 raise
             raise ValueError("图片生成接口未返回可用画面，请检查图片连接后重试此项。") from exc
-        if preset:
-            return preset, "ImageGen 商业布景 · 图像服务未返回可用画面"
         return None, "本地排版（图像服务未返回可用画面）"
     except Exception as exc:
         reason = failure_reason(exc)

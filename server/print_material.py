@@ -28,7 +28,6 @@ from . import paper_goods
 PT_PER_MM = 72.0 / 25.4
 ROOT_DIR = Path(__file__).resolve().parent
 FONTS_DIR = ROOT_DIR / "fonts"
-SCENES_DIR = ROOT_DIR / "scenes"
 SANS_FONT_PATH = FONTS_DIR / "SourceHanSansCN-Medium.otf"
 SERIF_FONT_PATH = FONTS_DIR / "SourceHanSerifCN-SemiBold.otf"
 NUM_FONT_PATH = FONTS_DIR / "BarlowCondensed-Bold.ttf"
@@ -597,20 +596,6 @@ def _prepare_qr_plate(qr_asset_path, size_px=560):
     return im, buf.getvalue()
 
 
-def artwork(title, subtitle):
-    # Only match an actual subject. Terms such as “满100元” never become a price.
-    subject = f"{title} {subtitle}"
-    for pattern, theme, scene in (
-        ("可颂|牛角包", "viennoiserie", "bakery"),
-        ("火锅|涮肉|毛肚", "food-promo", "hotpot"),
-        ("抹茶拿铁|抹茶牛奶", "matcha", "matcha-campaign"),
-        ("秀芽|绿茶|红茶|普洱|茶叶|茶席|茶馆|品茗|试茶|茶汤", "tea-editorial", None),
-    ):
-        if re.search(pattern, subject):
-            return theme, SCENES_DIR / (scene + ".webp") if scene else None
-    return "typographic", None
-
-
 def preflight_material(spec, params, asset_path=None, qr_asset_path=None):
     """Validate physical dimensions, safe zones, QR target/screenshot, and honest raster DPI before quoting."""
     kind = spec["kind"]
@@ -662,13 +647,23 @@ def preflight_material(spec, params, asset_path=None, qr_asset_path=None):
     warnings = []
     effective_dpi = None
     image_ok = True
-    if asset_path and Path(asset_path).is_file():
+    source = "typographic"
+    if asset_path and kind != "floor_sticker":
         with Image.open(asset_path) as im:
             iw, ih = im.size
-        box_w_mm = content_w * 0.92
-        box_h_mm = content_h * 0.38
+            if "A" in im.getbands():
+                bounds = im.getchannel("A").getbbox()
+                if not bounds:
+                    raise ValueError("抠图主体为空，请使用原图。")
+                iw, ih = bounds[2] - bounds[0], bounds[3] - bounds[1]
+                source = "cutout"
+            else:
+                source = "original"
         if kind in PAPER_FORMATS:
             box_w_mm, box_h_mm = paper_goods.photo_area(dict(width=content_w, height=content_h), kind)
+        else:
+            footer = paper_goods.display_footer(content_w, content_h, details, qr_mode != "none")
+            box_w_mm, box_h_mm = paper_goods.display_photo_area(content_w, content_h, footer)
         scale = min(box_w_mm / max(1, iw), box_h_mm / max(1, ih))
         placed_w_mm = iw * scale
         placed_h_mm = ih * scale
@@ -689,10 +684,11 @@ def preflight_material(spec, params, asset_path=None, qr_asset_path=None):
         )
     ):
         raise ValueError("预约名片缺少预约方式。请补充公开电话、二维码，或写明到店如何预约。")
-    theme, scene = artwork(title, subtitle)
     if kind not in PAPER_FORMATS and kind != "floor_sticker" and not asset_path:
-        warnings.append("当前使用示意图，请确认与实物相符，或上传本店实拍。" if scene or theme == "tea-editorial"
-                        else "当前未用商品照片。上传门店或商品实拍，可让顾客看见实物。")
+        warnings.append("当前是纯文字排版。需要展示实物时，请上传本店原图。")
+    if asset_path and not image_ok:
+        source = "typographic"
+        warnings.append("原图清晰度不足，当前预览未使用这张图。")
     return {
         "kind": kind,
         "specName": spec["name"],
@@ -716,7 +712,9 @@ def preflight_material(spec, params, asset_path=None, qr_asset_path=None):
         "minDpi": spec["minDpi"],
         "effectiveDpi": effective_dpi,
         "imageResolutionOk": image_ok,
-        "artDirection": theme,
+        "artDirection": source,
+        "sourceLabel": {"original": "商家原图 · 印刷排版", "cutout": "原图抠图 · 印刷排版",
+                        "typographic": "纯文字排版"}[source],
         "colorSpace": "sRGB 制作版 PDF（待广告店转 CMYK）",
         "textMode": "文字已转曲（防缺字）",
         "qrUrl": qr_url,

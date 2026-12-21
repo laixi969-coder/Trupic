@@ -106,12 +106,13 @@ def full_poster_prompt(plan, copy):
     brief = [f"为「{subject}」设计一张完整的中文广告海报，{ratio}，目标尺寸 {output['width']} × {output['height']}。"]
     brief.extend(methods)
     priorities = poster_reflow.print_priorities(plan, copy)
-    from .poster_recipes import merchant_model_sample
-    if merchant_model_sample(plan):
+    from .poster_recipes import selected_layout
+    if layout := selected_layout(plan):
         brief.extend((
-            "按商家选中的成品样张做同款，保留标题字重、相对字号、照片与留白的占比、分区和强调色。"
+            layout.get("layout") or layout.get("prompt") or "",
+            "按所选版式安排标题字重、相对字号、照片与留白的占比、分区和强调色。"
             "商品的外形、材质、原色、包装与可辨标识依据本次商品图。"
-            "缩放或裁切照片时保留商品的辨识特征。将样张的文案区域按本次字数重新排布。",
+            "缩放或裁切照片时保留商品的辨识特征。按本次字数安排文案区域。",
             "商家要求：" + plan["original"],
             plan.get("revisionInstruction") or "",
             reference_style.direction(style) if (style := reference_style.from_plan(plan)) else "",
@@ -228,7 +229,7 @@ def full_poster_prompt(plan, copy):
         if recipe.get("layout"):
             brief.append("版式参考：" + recipe["layout"])
         if recipe.get("photoDirection"):
-            brief.append("以所附样张底图为视觉参考，" + recipe["photoDirection"])
+            brief.append("画面方向：" + recipe["photoDirection"])
     if study_mode := plan.get("posterStudy"):
         from .visual_studies import DIRECTIONS
         brief.append(DIRECTIONS[study_mode])

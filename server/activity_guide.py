@@ -21,8 +21,11 @@ def render(values, photo=None, qr=None):
     notes = [line.strip() for line in fields["notes"].splitlines() if line.strip()]
     if len(notes) > 4:
         raise ValueError("最多可填写四组分区注解。")
-    with Image.open(photo or ROOT / "server/scenes/monthly-guide.webp") as source:
-        plate = ImageOps.fit(ImageOps.exif_transpose(source).convert("RGB"), SIZE)
+    if photo:
+        with Image.open(photo) as source:
+            plate = ImageOps.fit(ImageOps.exif_transpose(source).convert("RGB"), SIZE)
+    else:
+        plate = Image.new("RGB", SIZE, "#233360")
     # A continuous left-hand shade keeps white text legible on lighter uploaded photos.
     shade = Image.new("L", (1600, 1))
     shade.putdata([round(112 * max(0, 1-x/860)) for x in range(1600)])

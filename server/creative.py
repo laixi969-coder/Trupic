@@ -8,7 +8,7 @@ import re
 from . import humanizer, model, wenan
 from .campaign import (
     LOCKED, OFFER,
-    complete_body,
+    complete_body, public_facts,
     offer_and_terms,
 )
 from .design import GALLERY, direction
@@ -69,6 +69,9 @@ def uidnum(value):
 
 
 def prepare(brief, profile, history, rule, reference="", facts=""):
+    facts = public_facts(facts)
+    if profile.get("facts"):
+        profile = {**profile, "facts": public_facts(profile["facts"])}
     sector, art = direction(brief, profile)
     saved_sector = direction("", profile)[0]
     if sector != saved_sector and saved_sector != "general":
@@ -132,23 +135,9 @@ def prepare(brief, profile, history, rule, reference="", facts=""):
     match = next((c for c in CASES if c["id"] == reference), None)
     if not match:
         match = CASES[(list(METHODS).index(method) + uidnum(sc[1]) % 3) % len(CASES)]
-    photo = {"台球": "pool", "火锅": "hotpot", "日常护理": "care"}.get(sc[1], "")
-    context = brief + " " + profile.get("product", "")
-    for pat, what in (
-        ("抹茶", "matcha"),
-        ("柑橘|橙汁|鲜橙", "citrus"),
-        ("可颂|牛角包", "bakery"),
-    ):
-        if re.search(pat, context):
-            photo = what
-            break
-    if art.get("plateMatch") and re.search(art["plateMatch"], context, re.I):
-        photo = art["plate"]
-    elif sector not in ("general", "tea"):
-        photo = ""
     return dict(
         sector=sector,
-        scenePhoto=photo,
+        scenePhoto="",
         method=method,
         angle=METHODS[method],
         goal=goal,

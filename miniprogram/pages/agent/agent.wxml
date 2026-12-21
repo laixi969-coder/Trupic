@@ -476,7 +476,7 @@
       </block>
     </block>
     <block wx:elif="{{item.kind==='knowledge_card' && item.knowledgeCard}}">
-      <view class="between"><view class="card-state">{{item.knowledgeCard.formatLabel || "剧情科普单图"}} · 3:4 朋友圈图</view><text class="sub">{{item.knowledgeCard.cost > 0 ? item.knowledgeCard.cost + ' 积分' : '免费'}}</text></view>
+      <view class="between"><view class="card-state">{{item.knowledgeCard.formatLabel || "剧情科普单图"}} · {{item.knowledgeCard.sourceLabel || "3:4 朋友圈图"}}</view><text class="sub">{{item.knowledgeCard.cost > 0 ? item.knowledgeCard.cost + ' 积分' : '免费'}}</text></view>
       <view class="request-line">{{item.knowledgeCard.headline}}</view>
       <view wx:if="{{item.knowledgeCard.pages && item.knowledgeCard.pages.length > 1}}" class="quick-row">
         <button wx:for="{{item.knowledgeCard.pages}}" wx:for-item="pg" wx:for-index="pidx" wx:key="id" class="scenario-pill {{item.activePageIndex===pidx?'active':''}}" data-card-id="{{item.knowledgeCard.id}}" data-index="{{pidx}}" bindtap="pickSeriesPage">0{{pg.index}} {{pg.label}}</button>
@@ -504,6 +504,7 @@
     <block wx:elif="{{item.kind==='material_quote' && item.quote}}">
       <view class="between"><view class="card-state">{{item.quote.spec.shortName || item.quote.preflight.specName}}</view><text class="sub">{{item.quote.preflight.widthMm}}×{{item.quote.preflight.heightMm}}mm · 预览免费</text></view>
       <view class="request-line">{{item.quote.preflight.title}}</view>
+      <view wx:if="{{item.quote.preflight.sourceLabel}}" class="sub">{{item.quote.preflight.sourceLabel}}</view>
       <image wx:if="{{item.quote.previewDataUrl}}" class="mat-preview-img" src="{{item.quote.previewDataUrl}}" mode="widthFix"/>
       <view wx:if="{{item.quote.preflight.kind!=='floor_sticker'}}" class="quick-row">
         <button class="scenario-pill {{item.quote.preflight.style==='editorial'?'active':''}}" data-quote="{{item.quote}}" data-style="editorial" bindtap="restyleMaterialQuote" disabled="{{busy}}">高级质感风</button>
@@ -519,6 +520,7 @@
       <view class="between"><view class="card-state">制作版 PDF 已就绪</view><text class="sub">{{item.material.report.widthMm}}×{{item.material.report.heightMm}}mm</text></view>
       <view class="request-line">{{item.material.title}}</view>
       <image class="mat-preview-img" src="{{previewFiles[item.material.id + (materialGuides[item.material.id] ? '_guide' : '')]}}" mode="widthFix" data-url="{{materialGuides[item.material.id] ? item.material.guideUrl : item.material.previewUrl}}" bindtap="previewServerImage"/>
+      <view wx:if="{{item.material.report.sourceLabel}}" class="sub">{{item.material.report.sourceLabel}}</view>
       <view class="sub">印前规格：{{item.material.report.textMode}} · {{item.material.report.colorSpace}}</view>
       <view class="quick-row">
         <button class="primary" data-seq="{{item.seq}}" data-material="{{item.material}}" bindtap="shareMaterialPdf" disabled="{{busy}}">分享印刷 PDF</button>
@@ -573,7 +575,7 @@
       <button wx:if="{{item.card.canCancel}}" class="link" data-action="cancel" data-card="{{item.card}}" bindtap="stage" disabled="{{busy}}">取消任务</button>
       <view wx:for="{{item.card.items}}" wx:for-item="out" wx:key="job" class="line"><text>{{out.label}}　{{out.stage}}</text>
         <view wx:if="{{out.state==='failed'}}" class="error">生成失败。{{out.error}}</view>
-        <block wx:if="{{out.state==='complete'}}"><text selectable>{{out.text}}</text><view class="quick-row"><button wx:if="{{out.text}}" class="link" data-work="{{out.work}}" data-version="{{out.version}}" data-text="{{out.text}}" bindtap="copy">复制文案</button><button class="link" data-id="{{out.work}}" bindtap="result">查看与保存</button><button class="link" data-work="{{out.work}}" data-version="{{out.version}}" bindtap="blindReview">{{out.version>1?"盲评这两版":"评价首稿"}}</button><button wx:if="{{out.offerReadback}}" class="link" data-proof="{{out.offerReadback}}" bindtap="showOfferCheck">查看核对记录</button><button wx:if="{{out.offerPoster && out.post}}" class="primary" data-work="{{out.work}}" data-version="{{out.version}}" data-poster="{{out.offerPoster}}" data-post="{{out.post}}" bindtap="saveAndCopyOffer" disabled="{{busy}}">存图并复制文案，去发朋友圈</button><button wx:if="{{out.modelPoster}}" class="link" data-url="{{out.modelPoster}}" bindtap="viewOfferPoster">查看模型创意稿</button><button wx:if="{{out.offerPoster}}" class="link" data-url="{{out.offerPoster}}" bindtap="viewOfferPoster">查看活动海报</button><button wx:if="{{out.post}}" class="link" data-work="{{out.work}}" data-version="{{out.version}}" data-url="{{out.post}}" bindtap="copyPost">复制发布配文</button><button wx:if="{{out.subtitles}}" class="link" data-work="{{out.work}}" data-version="{{out.version}}" data-text="只换片尾口吻" bindtap="quickRevise" disabled="{{busy}}">只换片尾口吻</button><button wx:if="{{out.kind!=='copy'}}" class="link" data-work="{{out.work}}" data-version="{{out.version || 1}}" data-text="换一张" bindtap="quickRevise" disabled="{{busy}}">换一张</button><button class="link" data-work="{{out.work}}" data-version="{{out.version || 1}}" data-text="文案短一点" bindtap="quickRevise" disabled="{{busy}}">短一点</button></view></block></view>
+        <block wx:if="{{out.state==='complete'}}"><view wx:if="{{out.sourceLabel}}" class="sub">{{out.sourceLabel}}</view><text selectable>{{out.text}}</text><view class="quick-row"><button wx:if="{{out.text}}" class="link" data-work="{{out.work}}" data-version="{{out.version}}" data-text="{{out.text}}" bindtap="copy">复制文案</button><button class="link" data-id="{{out.work}}" bindtap="result">查看与保存</button><button class="link" data-work="{{out.work}}" data-version="{{out.version}}" bindtap="blindReview">{{out.version>1?"盲评这两版":"评价首稿"}}</button><button wx:if="{{out.offerReadback}}" class="link" data-proof="{{out.offerReadback}}" bindtap="showOfferCheck">查看核对记录</button><button wx:if="{{out.offerPoster && out.post}}" class="primary" data-work="{{out.work}}" data-version="{{out.version}}" data-poster="{{out.offerPoster}}" data-post="{{out.post}}" bindtap="saveAndCopyOffer" disabled="{{busy}}">存图并复制文案，去发朋友圈</button><button wx:if="{{out.modelPoster}}" class="link" data-url="{{out.modelPoster}}" bindtap="viewOfferPoster">查看模型创意稿</button><button wx:if="{{out.offerPoster}}" class="link" data-url="{{out.offerPoster}}" bindtap="viewOfferPoster">查看活动海报</button><button wx:if="{{out.post}}" class="link" data-work="{{out.work}}" data-version="{{out.version}}" data-url="{{out.post}}" bindtap="copyPost">复制发布配文</button><button wx:if="{{out.subtitles}}" class="link" data-work="{{out.work}}" data-version="{{out.version}}" data-text="只换片尾口吻" bindtap="quickRevise" disabled="{{busy}}">只换片尾口吻</button><button wx:if="{{out.kind!=='copy'}}" class="link" data-work="{{out.work}}" data-version="{{out.version || 1}}" data-text="换一张" bindtap="quickRevise" disabled="{{busy}}">换一张</button><button class="link" data-work="{{out.work}}" data-version="{{out.version || 1}}" data-text="文案短一点" bindtap="quickRevise" disabled="{{busy}}">短一点</button></view></block></view>
     </block>
     <block wx:else><text selectable>{{item.text}}</text><view wx:if="{{item.recalledText}}" class="recalled-tag">已参考记忆：{{item.recalledText}}</view></block>
   </view>
@@ -621,6 +623,12 @@
           <label class="material-line"><text>副标题</text><input class="mp-field" maxlength="80" placeholder="选填" value="{{materialForm.subtitle}}" data-key="subtitle" bindinput="materialInput"/></label>
           <label class="material-line"><text>正文</text><textarea class="mp-field" maxlength="240" placeholder="价格、说明或规则，每行一项" value="{{materialForm.details}}" data-key="details" bindinput="materialInput"/></label>
           <view class="sub" wx:if="{{materialNote}}">{{materialNote}}</view>
+          <view class="quick-row" wx:if="{{materialForm.specKind!=='floor_sticker'}}">
+            <button class="small-action" bindtap="chooseMaterialPhoto" disabled="{{busy}}">{{materialForm.asset ? '更换原图' : '添加本店原图'}}</button>
+            <image wx:if="{{materialForm.asset && materialForm.originalPath}}" style="width:116rpx;height:116rpx;background:#eee" mode="aspectFit" src="{{materialForm.assetMode==='cutout'?materialForm.cutoutPath:materialForm.originalPath}}"/>
+            <button class="small-action" wx:if="{{materialForm.asset && (materialForm.canCutout || materialForm.assetMode==='cutout')}}" disabled="{{busy}}" bindtap="toggleMaterialPhoto">{{materialForm.assetMode==='cutout'?'改用原图':'使用抠图'}}</button>
+            <button class="link" wx:if="{{materialForm.asset}}" bindtap="clearMaterialPhoto" disabled="{{busy}}">移除</button>
+          </view>
           <button wx:if="{{materialForm.specKind!=='floor_sticker'}}" class="link" bindtap="toggleMaterialExtras" aria-expanded="{{materialExtras}}">{{materialExtras?'收起选填内容 ⌃':'风格和二维码 ⌄'}}</button>
           <block wx:if="{{materialExtras && materialForm.specKind!=='floor_sticker'}}">
             <view class="quick-row">
@@ -675,9 +683,19 @@
     <view wx:if="{{cinematicVideo}}" class="attachment">
       <text>广告大片运镜（3D运镜/液体/扫光）</text><button class="small-action" bindtap="toggleCinematicVideo" disabled="{{busy || callActive}}">移除</button>
     </view>
-    <view wx:if="{{asset}}" class="attachment">
-      <image wx:if="{{assetPhoto}}" src="{{assetPhoto}}" mode="aspectFill"/>
-      <text>{{asset.name || '商品照片'}}</text><button class="small-action" bindtap="removePhoto" disabled="{{busy || callActive}}">移除</button>
+    <view wx:if="{{asset && cutoutReview && cutoutReview.id===asset.id}}" class="photo-review">
+      <view class="sub">左侧为原图，右侧为抠图。请核对边缘、包装文字和标识。</view>
+      <view class="quick-row"><image src="{{assetPhoto}}" mode="aspectFit"/><image src="{{cutoutReview.path}}" mode="aspectFit"/></view>
+      <view class="quick-row">
+        <button class="small-action" data-mode="original" bindtap="selectSource">保留原图</button>
+        <button class="small-action" data-mode="cutout" bindtap="selectSource">确认用抠图</button>
+      </view>
+    </view>
+    <view wx:elif="{{asset}}" class="attachment">
+      <image wx:if="{{assetPhoto}}" src="{{asset.cutout ? asset.cutoutPath : assetPhoto}}" mode="aspectFit"/>
+      <text>{{asset.cutout ? '已用抠图' : (asset.name || '商品照片')}}</text>
+      <button wx:if="{{asset.file==='subject.png'}}" class="small-action" bindtap="reviewCutout" disabled="{{busy || callActive}}">{{asset.cutout?'改用原图':'核对抠图'}}</button>
+      <button class="small-action" bindtap="removePhoto" disabled="{{busy || callActive}}">移除</button>
     </view>
     <shot-clips wx:if="{{showShotClips && !consultMode}}" clips="{{shotClips}}" brief="{{text}}" workspace="{{styleWorkspace}}" disabled="{{busy || callActive}}" bind:change="changeClips" bind:busychange="clipBusy"/>
     <style-reference wx:if="{{!consultMode && (showRefPicker || styleReference)}}" selected="{{styleReference}}" workspace="{{styleWorkspace}}" disabled="{{busy || styleBusy || callActive}}" bind:upload="uploadStyle" brief="{{text}}" bind:briefchange="input" bind:change="changeStyle" />

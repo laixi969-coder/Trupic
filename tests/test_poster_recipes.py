@@ -22,6 +22,11 @@ class GalleryTests(TestCase):
         with studio.db(True) as c:
             wallet.grant(c, self.state["workspace"], "同款测试", "gallery-test:" + self.state["workspace"], 160)
 
+    def upload(self, name="matcha"):
+        with Path("server/scenes", name + ".webp").open("rb") as photo:
+            asset = self.client.post("/api/assets", data={"image": (photo, "门店原图.webp")}).json
+        return dict(asset=asset["id"], assetMode="original", assetConfirmed=True)
+
     def test_art_title_png_is_a_separate_owned_layer_and_svg_uses_the_verified_ink(self):
         from PIL import ImageDraw, ImageFont
         from server.typography import SANS
@@ -39,7 +44,7 @@ class GalleryTests(TestCase):
         with patch.object(model_poster, "connection", return_value=("image",dict(provider="test",model="title"))), \
              patch.object(model_poster, "render_draft", side_effect=generate), \
              patch.object(model_poster, "review_words", side_effect=lambda tile, ref, words: {"status": "matched", "readback": words}):
-            preview = post(self.client, "preview", brief=row["brief"], recipeId=row["id"], kind="poster",fontId="art-title").json
+            preview = post(self.client, "preview", brief=row["brief"], recipeId=row["id"], kind="poster",fontId="art-title", **self.upload("gallery/style-product")).json
             self.assertEqual(preview["plan"]["posterOutput"], "art-title")
             self.assertIn("黑纸", preview["recipeChoice"]["fullPosterPrompt"])
             with patch.object(studio.pool, "submit"):
@@ -84,7 +89,7 @@ class GalleryTests(TestCase):
             Image.new("RGB",(512,512),"white").save(folder/"model-poster.png")
             maker = TitleArt(tmp,plan)
             with patch.object(model_poster,"render_draft"), patch.object(model_poster,"review_words", return_value={"status":"matched","readback":["多了一个字"]}):
-                _,overlay,_ = compose((540,720),plan,draft,None,None,Typesetter(),maker)
+                _,overlay,_ = compose((540,720),plan,draft,Path("server/scenes/matcha.webp"),None,Typesetter(),maker)
             self.assertEqual(maker.receipt["status"],"typeset")
             self.assertTrue(maker.layer.getbbox())
             self.assertNotEqual(overlay.tobytes(),maker.layer.tobytes())
@@ -182,7 +187,7 @@ class GalleryTests(TestCase):
     def test_incompatible_photo_omits_old_sample_copy_and_keeps_merchant_approved_words(self):
         from server.copy_choices import recipe_draft
         recipe = self.state["posterRecipes"][0]
-        q = post(self.client, "preview", kind="poster", recipeId=recipe["id"], brief=recipe["brief"]).json
+        q = post(self.client, "preview", kind="poster", recipeId=recipe["id"], brief=recipe["brief"], **self.upload()).json
         spec = studio.quotes.loads(q["quote"])["spec"]
         spec["plan"]["sourceReview"] = {"sampleCopyFits":False}
         self.assertIsNone(recipe_draft(spec))
@@ -218,6 +223,10 @@ class GalleryTests(TestCase):
                 if row["style"] == "ipscene":
                     self.assertEqual(post(self.client, "preview", **options).status_code, 400)
                     options.update(asset=asset["id"], assetMode="original", assetConfirmed=True)
+                else:
+                    blocked = post(self.client, "preview", **options)
+                    self.assertIn("上传", blocked.json["error"])
+                    options.update(asset=asset["id"], assetMode="original", assetConfirmed=True)
                 response = post(self.client, "preview", **options)
                 self.assertEqual(response.status_code, 200, response.json.get("error"))
                 preview = response.json
@@ -233,10 +242,9 @@ class GalleryTests(TestCase):
                 self.assertIn(plan["skillPlan"]["posterDesign"]["image"], preview["fullPosterPrompt"])
                 self.assertIn(row["prompt"], plan["promptBrief"]["prompts"]["image"])
                 self.assertIn(row["prompt"], preview["fullPosterPrompt"])
-                if row["style"] != "ipscene":
-                    self.assertEqual(plan["scenePhoto"], "gallery/" + row["id"])
-                    self.assertEqual(row["photoPrompt"], plan["posterRecipe"]["photoPrompt"])
-                    self.assertIn(GALLERY["photos"][row["id"]]["prompt"], preview["fullPosterPrompt"])
+                self.assertFalse(plan["scenePhoto"])
+                self.assertNotIn("photoPrompt", plan["posterRecipe"])
+                self.assertEqual(plan["visualSource"], "photograph")
                 choice = preview["recipeChoice"]
                 self.assertEqual(choice["title"], title)
                 self.assertEqual(choice["cta"], closing)
@@ -264,7 +272,7 @@ class GalleryTests(TestCase):
                                      ("case-matcha", "使用鲜奶。", "第二杯半价")):
             with self.subTest(recipe=recipe):
                 row = next(r for r in self.state["posterRecipes"] if r["id"] == recipe)
-                params = dict(brief=row["brief"], kind="poster", recipeId=recipe)
+                params = dict(brief=row["brief"], kind="poster", recipeId=recipe, **self.upload())
                 unrelated = post(self.client, "preview", **params, facts=facts).json
                 self.assertNotIn(claim, unrelated["recipeChoice"]["cta"])
                 confirmed = post(self.client, "preview", **params, facts=row["sampleClosing"]).json
@@ -278,7 +286,7 @@ class GalleryTests(TestCase):
         self.assertTrue(all(r.status_code == 200 and r.mimetype == "image/webp" for r in previews))
         self.assertNotEqual(previews[0].data, previews[1].data)
         self.assertEqual(self.client.get("/api/poster-recipes/industry-tea/type/missing.webp").status_code, 404)
-        params = dict(kind="poster", brief=row["brief"], recipeId=row["id"], fontId="face:oblique")
+        params = dict(kind="poster", brief=row["brief"], recipeId=row["id"], fontId="face:oblique", **self.upload())
         quote = post(self.client, "preview", **params).json
         plan = studio.quotes.loads(quote["quote"])["spec"]["plan"]
         self.assertEqual((plan["design"]["titleFace"], plan["posterOutput"]), ("oblique", "layered"))
@@ -288,31 +296,31 @@ class GalleryTests(TestCase):
         self.assertEqual(next(i["spec"]["plan"]["design"]["titleFace"] for i in specs if i["spec"]["kind"] == "poster"), "oblique")
         ts = Typesetter()
         ts.audit_text = []
-        compose((540,720), plan, quote["recipeChoice"], None, None, ts)
+        compose((540,720), plan, quote["recipeChoice"], Path("server/scenes/matcha.webp"), None, ts)
         self.assertIn(" ".join(load_face(FONT_DIR / FACES["oblique"][1], 20).getname()), ts.used)
         first = ts.audit_text[0][0]
         self.assertGreater(first[3]-first[1], first[2]-first[0])
         self.assertEqual(ts.audit_text[0][3], row["sampleTitle"])
         ts.audit_text = []
         two_phrases = {**quote["recipeChoice"], "title": "玻璃一转，光先落下来"}
-        compose((540,720), plan, two_phrases, None, None, ts)
+        compose((540,720), plan, two_phrases, Path("server/scenes/matcha.webp"), None, ts)
         self.assertGreater(ts.audit_text[0][0][0], ts.audit_text[1][0][0])
         self.assertEqual("".join(s[3] for s in ts.audit_text[:2]), two_phrases["title"])
         self.assertEqual(post(self.client, "preview", **{**params, "fontId":"face:missing"}).status_code, 400)
         moved = post(self.client, "preview", kind="poster", recipeId=row["id"],
-                     brief=row["brief"]+"标题放在照片下方，用得意黑。").json
+                     brief=row["brief"]+"标题放在照片下方，用得意黑。", **self.upload()).json
         self.assertEqual(moved["recipeChoice"]["title"], row["sampleTitle"])
         relocated = studio.quotes.loads(moved["quote"])["spec"]["plan"]
         self.assertEqual(relocated["posterRecipe"]["typePosition"], "top")
         self.assertEqual(relocated["design"]["titleFace"], "oblique")
         moved_types = Typesetter()
         moved_types.audit_text = []
-        _, _, picture = compose((720,540), relocated, moved["recipeChoice"], None, None, moved_types)
+        _, _, picture = compose((720,540), relocated, moved["recipeChoice"], Path("server/scenes/matcha.webp"), None, moved_types)
         self.assertGreater(moved_types.audit_text[0][0][1], picture[3])
 
     def test_changed_subject_uses_the_selected_art_and_new_merchant_copy(self):
         params = dict(brief="给陶瓷茶杯做一张海报，主标题用「把春色盛在手里」", recipeId="industry-beauty",
-                      deliveryMode="image", ratio="portrait")
+                      deliveryMode="image", ratio="portrait", **self.upload())
         result = post(self.client, "creations/plan", **params)
         self.assertEqual(result.status_code, 200, result.json.get("error"))
         quote = result.json
@@ -327,7 +335,7 @@ class GalleryTests(TestCase):
         plan = version["plan"]
         self.assertEqual(version["title"], "把春色盛在手里")
         self.assertEqual(plan["sector"], "home")
-        self.assertEqual(plan["scenePhoto"], "gallery/industry-home")
+        self.assertFalse(plan["scenePhoto"])
         self.assertNotIn("photoPrompt", plan["posterRecipe"])
         self.assertEqual(visual_sector(plan), "beauty")
         self.assertEqual(plan["design"]["id"], "editorial")
@@ -341,10 +349,10 @@ class GalleryTests(TestCase):
     def test_switching_the_product_does_not_reuse_the_original_goods_or_title(self):
         row = next(r for r in self.state["posterRecipes"] if r["id"] == "industry-tea")
         args = dict(brief=row["brief"], kind="poster", recipeId=row["id"])
-        switched = post(self.client, "preview", **args, promotedItem="陶瓷茶杯").json
+        switched = post(self.client, "preview", **args, promotedItem="陶瓷茶杯", **self.upload()).json
         plan = studio.quotes.loads(switched["quote"])["spec"]["plan"]
         self.assertIsNone(switched.get("recipeChoice"))
-        self.assertEqual(plan["scenePhoto"], "gallery/industry-home")
+        self.assertFalse(plan["scenePhoto"])
         self.assertNotIn("抹茶", plan["original"])
         unknown = post(self.client, "preview", **args, promotedItem="抹茶饼干")
         self.assertEqual(unknown.status_code, 400)
@@ -361,12 +369,12 @@ class GalleryTests(TestCase):
     def test_writing_and_independent_review_receive_the_selected_recipe(self):
         row = next(r for r in self.state["posterRecipes"] if r["id"] == "industry-tea")
         quote = post(self.client, "preview", kind="poster", brief=row["brief"] + "邀请顾客到店体验。",
-                     recipeId=row["id"], fontId="face:oblique").json["quote"]
+                     recipeId=row["id"], fontId="face:oblique", **self.upload()).json["quote"]
         replies = [dict(title=title, body="杯壁的两种颜色还没混开。", cta="转一下杯子，看看奶纹绕到哪儿。",
                         visualIdea="把杯壁分界线放到标题下方。", emphasis=title[:3], englishAccent="MATCHA LATTE")
                    for title in ("慢点搅，还有一层绿", "牛奶绕了个弯", "先看看杯壁，再喝一口")]
         hooks = [{"index": i, "hookFact": "杯壁" if i != 1 else "没有依据的赠品", "hookLine": "转一下杯子"} for i in range(3)]
-        with patch.object(model, "route", return_value={"provider": "fixture", "model": "writer"}), \
+        with patch.object(model, "route", side_effect=lambda channel: {"provider": "fixture", "model": "" if channel == "vision" else "writer"}), \
              patch.object(model, "ask", side_effect=[({"options": replies}, "writer"), ({"approved": [0, 1, 2], "hooks": hooks}, "reviewer")]) as asked:
             result = post(self.client, "copy-options", quote=quote)
         self.assertEqual(result.status_code, 200, result.json)
@@ -399,7 +407,8 @@ class GalleryTests(TestCase):
             preview = res.json
         spec = studio.quotes.loads(preview["quote"])["spec"]
         self.assertEqual(spec["plan"]["posterOutput"], "model")
-        self.assertIn("商家选中的成品样张", preview["fullPosterPrompt"])
+        self.assertIn("按所选版式", preview["fullPosterPrompt"])
+        self.assertNotIn("所附样张底图", preview["fullPosterPrompt"])
         self.assertNotIn("满版出血商业摄影", preview["fullPosterPrompt"])
         replies = [
             dict(title="先别搅", body="宇治初摘抹茶", cta="", visualIdea="满版微距侧逆光，呈现深绿抹茶坠入厚乳的云雾感。",
@@ -426,7 +435,7 @@ class GalleryTests(TestCase):
             self.assertTrue(wenan.generic_closing(generic, plan))
         self.assertFalse(wenan.generic_closing(row["sampleClosing"], plan))
         request = "给抹茶拿铁做海报，只要主标题，主标题用「喝之前，先转半圈」"
-        choice = post(self.client, "preview", kind="poster", brief=request, recipeId=row["id"]).json["recipeChoice"]
+        choice = post(self.client, "preview", kind="poster", brief=request, recipeId=row["id"], **self.upload()).json["recipeChoice"]
         self.assertEqual(choice["cta"], "")
         self.assertNotIn(row["sampleClosing"], choice["fullPosterPrompt"])
 
@@ -445,7 +454,7 @@ class GalleryTests(TestCase):
                         result = creative.generate_copy(plan)
                     self.assertEqual(bool(result.get("closingReview")), accepted, result)
 
-    def test_recipe_model_uses_the_plate_and_the_reviewed_copy(self):
+    def test_recipe_model_uses_only_the_reviewed_prompt_without_a_photo(self):
         recipe = next(r for r in self.state["posterRecipes"] if r["id"] == "industry-tea")
         cfg = dict(provider="test", model="gpt-image-1", url="https://model.example/v1/images/generations", key="")
         with patch.object(model, "route", return_value=cfg), patch.object(model, "engine_name", return_value=""):
@@ -455,14 +464,14 @@ class GalleryTests(TestCase):
             self.assertEqual(plan["posterOutput"], "model")
             prompt = result["recipeChoice"]["fullPosterPrompt"]
             stream = io.BytesIO()
-            with Image.open(model_poster.gallery_reference(plan)) as plate:
-                plate.resize((480, 640)).save(stream, "PNG")
-            with patch.object(model_poster, "request_edit", return_value=stream.getvalue()) as edit:
+            Image.new("RGB", (480, 640), "white").save(stream, "PNG")
+            with patch.object(model_poster, "request_generation", return_value=stream.getvalue()) as generate:
                 model_poster.render_draft(studio.DATA / self.state["workspace"] / "test-draft",
-                                          plan["modelPoster"], prompt, model_poster.gallery_reference(plan), plan["output"])
-            sent, reference, instruction, *_ = edit.call_args.args
-            self.assertTrue(sent["url"].endswith("/edits"))
-            self.assertGreater(reference.width, 300)
+                                          plan["modelPoster"], prompt, None, plan["output"])
+            url, _, sent, _ = generate.call_args.args
+            self.assertTrue(url.endswith("/generations"))
+            self.assertNotIn("image", sent)
+            instruction = sent["prompt"]
             self.assertIn(recipe["sampleTitle"], instruction)
             self.assertIn(result["recipeChoice"]["cta"], instruction)
             self.assertNotIn(recipe["sampleClosing"], instruction)
@@ -510,7 +519,7 @@ class GalleryTests(TestCase):
             self.assertEqual(response.status_code, 400)
         url = "https://studio.example:8443"
         path = "/api/preview"
-        body = dict(kind="poster", brief="给抹茶拿铁做张海报", recipeId="industry-tea")
+        body = dict(kind="poster", brief="给茶店做张纯文字营业通知")
         for origin, status in ((url, 200), ("https://studio.example", 403), ("http://studio.example:8443", 403)):
             response = self.client.post(path, base_url=url, headers={"Origin": origin}, json=body)
             self.assertEqual(response.status_code, status, response.json)
@@ -538,7 +547,7 @@ class GalleryTests(TestCase):
 
     def test_only_the_current_producer_can_publish_and_settle_a_poster(self):
         row = self.state["posterRecipes"][0]
-        q = post(self.client, "preview", kind="poster", brief=row["brief"], recipeId=row["id"]).json
+        q = post(self.client, "preview", kind="poster", brief=row["brief"], recipeId=row["id"], **self.upload()).json
         with patch.object(studio.pool, "submit"):
             job = post(self.client, "jobs", quote=q["quote"], confirmedCost=q["cost"], confirmed=True,
                        copyChoice=q["recipeChoice"]["token"], requestKey="claimed-poster").json

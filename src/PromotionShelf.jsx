@@ -66,6 +66,7 @@ export default function PromotionShelf({ workspace, works, onOpen, onSaved, onCh
         {group.conversation && <button type="button" className="textbtn" onClick={()=>onChat(group.conversation)}>回到原对话核对或改稿</button>}
         {group.checkOffers && <p className="offer-check">同一对话里有不同金额或折扣，请核对后再使用。原稿未改动。</p>}
         {group.items.map(f=><div className="promotion-file" key={f.source}>
+          {f.sourceLabel && <small className="visual-credit">{f.sourceLabel}</small>}
           {group.checkOffers && f.offerText && <b className="offer-check">{f.offerText}</b>}
           {f.work ? <button className="textbtn" type="button" onClick={()=>onOpen(f.work)}>{f.kind} · {f.title} · V{f.version}</button> :
             <><b>{f.kind} · {f.title}</b>

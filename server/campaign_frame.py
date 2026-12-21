@@ -5,7 +5,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFilter, ImageOps, ImageStat
 import numpy as np
 
-from .posters import SCENES, backdrop, extend_edges, luminance
+from .posters import backdrop, extend_edges, luminance
 from .poster_quality import best_p10_ink
 from .design import DIRECTIONS, visual_sector
 from .poster_composition import LAYOUTS, boxes as reference_boxes, picture_layout
@@ -90,8 +90,6 @@ def photograph(plan, asset, background, size, index, image_layers, repair, ts, d
     treatment = art.get("composition")
     if not index and treatment in LAYOUTS:
         source = asset or background
-        if not source and (name := plan.get("scenePhoto")):
-            source = SCENES / (name + ".webp")
         photo = None
         if source:
             with Image.open(source) as opened:
@@ -214,11 +212,6 @@ def photograph(plan, asset, background, size, index, image_layers, repair, ts, d
         # Preserve a continuous photographic setting beyond the edges of the source.
         cropped = placed if detail else placed.crop(tuple(v - position[i % 2] for i, v in enumerate(visible)))
         return extend_edges(cropped.convert("RGB"), size, visible), box
-    path = background or (SCENES / "optics-light.webp" if art.get("optics") else None)
-    if projection and not background:
-        path = SCENES / "optics-projection.webp"
-    if art.get("orchard") and not background:
-        path = SCENES / "orchard-ip.webp"
     macro = material_plate(photo, bounds, size) if material else None
     if macro is not None:
         scene = macro
@@ -236,8 +229,8 @@ def photograph(plan, asset, background, size, index, image_layers, repair, ts, d
         ).resize(size, Image.Resampling.BILINEAR)
     elif art.get("print"):
         scene = print_plate(photo, size, art["print"], image_layers)
-    elif path:
-        with Image.open(path) as plate:
+    elif background:
+        with Image.open(background) as plate:
             scene = ImageOps.fit(plate.convert("RGB"), size, Image.Resampling.LANCZOS)
             if plan.get("videoBackground"):
                 scene = video_stage(scene)
@@ -349,7 +342,7 @@ def campaign_frame(
                            and (first == "offer" or methods.intersection({"promotion", "paid_social"})))
         # Use the infinite parametric editorial layout engine for clean commercial posters
         # (eliminates muddy blurred edge-stretching while preserving protected product fidelity).
-        hero_path = asset or background or (SCENES / (plan["scenePhoto"] + ".webp") if plan.get("scenePhoto") else None)
+        hero_path = asset or background
         use_editorial = (
             not shot
             and not plan.get("layoutOverride")
@@ -387,7 +380,7 @@ def campaign_frame(
         photo_area, entries = grid_layout(
             size, ts, brand, grid_copy, "" if "moment" in plan else art.get("detail"), mode, first,
             body=copy.get("body") if plan.get("bundleRole") else "",
-            logo=bool(logo_path), has_picture=bool(asset or background or plan.get("scenePhoto")),
+            logo=bool(logo_path), has_picture=bool(asset or background),
             group_offer=group_offer, style=style,
         )
         if group_offer:

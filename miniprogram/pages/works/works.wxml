@@ -15,6 +15,7 @@
       <button wx:if="{{g.conversation}}" class="link" data-id="{{g.conversation}}" bindtap="openChat">回到原对话核对或改稿</button>
       <view wx:if="{{g.checkOffers}}" class="offer-check">同一对话里有不同金额或折扣，请核对后再使用。原稿未改动。</view>
       <view class="file" wx:for="{{g.items}}" wx:key="source">
+<view wx:if="{{item.sourceLabel}}" class="sub">{{item.sourceLabel}}</view>
         <view wx:if="{{g.checkOffers && item.offerText}}" class="offer-check">{{item.offerText}}</view>
         <button wx:if="{{item.work}}" class="open" data-id="{{item.work}}" bindtap="open">{{item.kind}} · {{item.title}} · V{{item.version}} ›</button>
         <button wx:else class="open" data-file="{{item}}" bindtap="preview">{{item.pdf?'打开印刷 PDF':'查看科普图'}} · {{item.title}} ›</button>

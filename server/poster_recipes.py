@@ -2,7 +2,6 @@
 
 import json
 import re
-from pathlib import Path
 
 from .creative import CASES, unsupported_copy
 from .design import GALLERY, STYLES, industry_examples, visual_requests
@@ -81,16 +80,11 @@ def selected_recipe(key):
     return RECIPES[key]
 
 
-def merchant_model_sample(plan):
-    """Resolve the same published artwork the merchant selected, including saved plans."""
-    if plan.get("posterOutput") != "model" or plan.get("visualSource") not in ("photograph", "cutout"):
-        return None
+def selected_layout(plan):
     recipe = plan.get("posterRecipe") or {}
-    # Automatically chosen study scaffolds have an id but no gallery craft method.
-    if recipe.get("craftMethod") and (sample := RECIPES.get(recipe.get("id"))):
-        name = sample["image"].partition("?")[0].lstrip("/")
-        return Path(__file__).resolve().parents[1] / "public" / name
-    return None
+    if (plan.get("posterOutput") == "model" and plan.get("visualSource") in ("photograph", "cutout")
+            and recipe.get("craftMethod") and recipe.get("id") in RECIPES):
+        return recipe
 
 
 def matches_subject(recipe, text):
@@ -128,8 +122,7 @@ def apply_recipe(plan, recipe, asset, promoted):
     photo = GALLERY["photos"][recipe["id"]]
     known = " ".join((plan["original"], plan.get("facts", ""), json.dumps(plan.get("profile", {}), ensure_ascii=False)))
     subject = promoted or plan["original"]
-    if asset:
-        plan["scenePhoto"] = ""
+    plan["scenePhoto"] = ""
     if matches_subject(recipe, subject):
         plan["posterRecipe"]["sampleClosing"] = reusable_line(photo, "closing", known)
         plan["posterRecipe"]["layout"] = recipe["layout"]
@@ -143,9 +136,6 @@ def apply_recipe(plan, recipe, asset, promoted):
         if plan["original"] == recipe["brief"] or type_only or re.search(r"沿用样张(?:定稿|标题|文案)", plan["original"]):
             plan["posterRecipe"]["sampleTitle"] = reusable_line(photo, "title", known)
         if not asset and recipe["style"] != "ipscene":
-            if photo.get("surface"):
-                plan["posterRecipe"]["surface"] = photo["surface"]
-            plan["scenePhoto"] = "gallery/" + recipe["id"]
             plan["posterRecipe"]["photoPrompt"] = recipe["photoPrompt"]
             plan["posterRecipe"]["photoDirection"] = photo["prompt"]
     else:
@@ -153,8 +143,6 @@ def apply_recipe(plan, recipe, asset, promoted):
         alternate = next((r for r in RECIPES.values() if r["style"] != "ipscene" and matches_subject(r, subject)), None)
         if alternate:
             plan["posterRecipe"]["sampleClosing"] = reusable_line(GALLERY["photos"][alternate["id"]], "closing", known)
-        if not asset:
-            plan["scenePhoto"] = "gallery/" + alternate["id"] if alternate else ""
     directions = visual_requests(plan["original"])
     for pattern, mount, instruction in TITLE_POSITIONS:
         if re.search(pattern, directions):

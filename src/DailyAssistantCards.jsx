@@ -1482,7 +1482,7 @@ export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, 
     <article className="da-card da-material-card">
       <header className="da-card-head">
         <span className="da-badge">
-          <Sparkles size={11} /> {knowledgeCard.formatLabel || "剧情科普单图"} · 3:4 朋友圈图
+          <Sparkles size={11} /> {knowledgeCard.formatLabel || "剧情科普单图"} · {knowledgeCard.sourceLabel || "3:4 朋友圈图"}
         </span>
         <span className="da-free-tag">{cardCost > 0 ? `${cardCost} 积分` : "免费"}</span>
       </header>
@@ -1710,6 +1710,7 @@ export function MaterialQuoteCard({ quoteData, busy, onProduce, onRestyle, onEdi
         </span>
       </header>
       <h3 className="da-card-title">{pf.title}</h3>
+      {pf.sourceLabel && <small className="visual-credit">{pf.sourceLabel}</small>}
       {quoteData.previewDataUrl && (
         <div className="da-quote-preview-box">
           <img
@@ -1775,6 +1776,7 @@ export function MaterialResultCard({ material, seq }) {
           <span className="da-badge">
             <Check size={11} /> 制作版 PDF 已就绪
           </span>
+          {r.sourceLabel && <span className="da-badge subtle">{r.sourceLabel}</span>}
           {r.qrVerified === true && (
             <span className="da-badge subtle">矢量二维码已验真</span>
           )}
@@ -1884,7 +1886,7 @@ function materialForm(spec, params) {
   return {
     versions, index: 0, widthMm: params?.widthMm ?? spec.widthMm, heightMm: params?.heightMm ?? spec.heightMm,
     style: params?.style || "editorial", qrUrl: params?.qrUrl || "", qrAsset: params?.qrAsset || "",
-    qrHint: "", asset: params?.asset || "", bleedMm: params?.bleedMm,
+    qrHint: "", asset: params?.asset || "", assetMode: params?.assetMode || "original", bleedMm: params?.bleedMm,
     tiers: params?.tiers || (spec.legacy && spec.kind === "floor_sticker" ?
       [1.5, 1.8, 2].map(meters => ({meters, label: meters + "m"})) : undefined),
   };
@@ -1902,6 +1904,9 @@ export function MaterialBuilderForm({
   const [qrUrlOpen, setQrUrlOpen] = useState(!!initialParams?.qrUrl);
   const [qrBusy, setQrBusy] = useState(false);
   const qrFileRef = useRef(null);
+  const photoInput = useRef(null);
+  const [uploads, setUploads] = useState([]);
+  const [addingPhoto, setAddingPhoto] = useState(false);
   const activeSpec = specs.find(s => s.kind === specKind);
   const activePlace = placements.find(p => p.kinds.includes(specKind));
   const subSpecs = activePlace ? activePlace.kinds.map(k => specs.find(s => s.kind === k)).filter(Boolean) : specs;
@@ -1927,6 +1932,25 @@ export function MaterialBuilderForm({
     if (id === "phone") return onQuickPoster?.();
     if (place) pickSpec(place.specKind);
   };
+  const photos = [...uploads.filter(u => !assets.some(a => a.id === u.id)), ...assets];
+  const selected = photos.find(a => a.id === asset);
+  const addPhoto = async e => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setAddingPhoto(true);
+    try {
+      const upload = new FormData();
+      upload.append("image", file);
+      const photo = await api("/assets", "POST", upload);
+      setUploads(rows => [photo, ...rows]);
+      update({asset: photo.id, assetMode: "original", photoError: ""});
+    } catch (err) {
+      update({photoError: err.message || "原图上传失败，请重试。"});
+    } finally {
+      setAddingPhoto(false);
+    }
+  };
   const handleQrFile = async e => {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -1950,7 +1974,7 @@ export function MaterialBuilderForm({
     specKind, widthMm, heightMm, style, title: copy.title.trim(),
     subtitle: copy.subtitle.trim(), details: copy.details.trim(),
     qrUrl: floor ? "" : qrUrl.trim(), qrAsset: floor ? "" : qrAsset, asset: floor ? "" : asset,
-    bleedMm: form.bleedMm, tiers: form.tiers, openChat: true,
+    assetMode: form.assetMode, bleedMm: form.bleedMm, tiers: form.tiers, openChat: true,
   });
   return (
     <div className="material-simple">
@@ -2005,6 +2029,22 @@ export function MaterialBuilderForm({
         {activeSpec.draftNote && <span className="material-note">{activeSpec.draftNote}</span>}
         {!floor && (
           <>
+            <div className="da-inline-tools">
+              <input type="file" accept="image/jpeg,image/png,image/webp" ref={photoInput} hidden onChange={addPhoto} />
+              <button type="button" className="da-link-muted" disabled={busy || addingPhoto} onClick={() => photoInput.current?.click()}>
+                {addingPhoto ? "上传中…" : asset ? "更换原图" : "添加本店原图"}
+              </button>
+              {asset && <button type="button" className="da-link-muted" disabled={addingPhoto || busy}
+                onClick={() => update({asset:"", assetMode:"original", photoError:""})}>移除</button>}
+            </div>
+            {form.photoError && <div role="alert">{form.photoError}</div>}
+            {asset && <div className="print-source">
+              {selected && <img src={form.assetMode === "cutout" ? selected.url : selected.original} alt={selected.name} />}
+              {selected?.file === "subject.png" ?
+                <label><input type="checkbox" checked={form.assetMode === "cutout"}
+                  onChange={e => update({assetMode:e.target.checked ? "cutout" : "original"})} /> 使用抠图</label>
+                : <small>{form.assetMode === "cutout" ? "原图抠图" : "商家原图"}</small>}
+            </div>}
             <button type="button" className="da-link-muted material-extra" aria-expanded={extras}
               onClick={() => setExtras(!extras)}>
               {extras ? "收起选填内容" : "风格、配图和二维码"} <ChevronDown size={15}/>
@@ -2018,10 +2058,10 @@ export function MaterialBuilderForm({
                       onClick={() => update({style: st.id})}>{st.label}</button>
                   ))}
                 </div>
-                {assets.length > 0 && (
-                  <select aria-label="本店配图" value={asset} onChange={e => update({asset: e.target.value})}>
+                {photos.length > 0 && (
+                  <select aria-label="本店配图" value={asset} onChange={e => update({asset: e.target.value, assetMode: "original", photoError: ""})}>
                     <option value="">选择本店配图（选填）</option>
-                    {assets.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                    {photos.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
                   </select>
                 )}
                 <div className="da-qr-upload-box">
@@ -2049,7 +2089,7 @@ export function MaterialBuilderForm({
           {sizeInvalid ? `宽度 80–3000 毫米，高度 ${minHeight}–5000 毫米` : !copy.title.trim() ? "请保留主标题，或换一版。" : error}
         </div>}
         <span>导出 PDF 需 {activeSpec.creditCost} 积分</span>
-        <button type="button" className="da-primary-btn" disabled={busy || qrBusy || !copy.title.trim() || sizeInvalid}
+        <button type="button" className="da-primary-btn" disabled={busy || qrBusy || addingPhoto || !copy.title.trim() || sizeInvalid}
           onClick={preview}><Eye size={16}/> {busy ? "预览中…" : "免费预览"}</button>
       </div>
     </div>

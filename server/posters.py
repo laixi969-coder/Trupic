@@ -7,13 +7,12 @@ from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageOps, ImageStat
 
 from .design import DIRECTIONS, choose_style, visual_sector
 from .media import PALETTES, picture
-from .campaign import poster_footer
+from .campaign import poster_footer, public_facts
 from .poster_quality import best_p10_ink
 from .typography import Typesetter
 from .lettering import apply_lettering
 
 SCENES = Path(__file__).with_name("scenes")
-CAMPAIGN = {art["plate"] for art in DIRECTIONS.values() if art.get("plate")}
 
 
 def extend_edges(photo, size, box):
@@ -39,50 +38,11 @@ def extend_edges(photo, size, box):
     return stage
 
 
-def frame_campaign(photo, size, protected):
-    """Crop around the protected product silhouette; extend light only where needed."""
-    w, h = size
-    a, b, c, d = protected
-    scale = min(
-        max(w / photo.width, h / photo.height),
-        w * 0.98 / ((c - a) * photo.width),
-        h * 0.68 / ((d - b) * photo.height),
-    )
-    sw, sh = round(photo.width * scale), round(photo.height * scale)
-
-    def offset(canvas, source, start, end, low, high, center):
-        preferred = (canvas - source) * center
-        return round(
-            max(
-                low * canvas - start * source,
-                min(preferred, high * canvas - end * source),
-            )
-        )
-
-    x = offset(w, sw, a, c, 0.01, 0.99, 0.69)
-    y = offset(h, sh, b, d, 0.245, 0.925, 0.61)
-    box = max(0, x), max(0, y), min(w, x + sw), min(h, y + sh)
-    src = tuple((v - (x if i % 2 == 0 else y)) / scale for i, v in enumerate(box))
-    src = (
-        max(0, src[0]),
-        max(0, src[1]),
-        min(photo.width, src[2]),
-        min(photo.height, src[3]),
-    )
-    visible = photo.crop(src)
-    if box == (0, 0, w, h):
-        return visible.resize(size, Image.Resampling.LANCZOS)
-    return extend_edges(visible, size, box)
-
-
 def backdrop(
     plan, asset, size, style, variant, scene, background, art, graphic_type=None, photo_box=None
 ):
     w, h = size
-    name = plan.get("scenePhoto") or ""
-    if name == "matcha":
-        name = "matcha-campaign"
-    path = asset or background or (SCENES / (name + ".webp") if name else None)
+    path = asset or background
     if not path:
         return picture(
             plan, None, size, variant, scene, None, art["ink"], art["accent"]
@@ -96,11 +56,6 @@ def backdrop(
             )
         else:
             photo = ImageOps.exif_transpose(source).convert("RGB")
-    if graphic_type and not asset and not background and name in CAMPAIGN:
-        with Image.open(SCENES / "masks" / (name + ".png")) as silhouette:
-            photo = apply_lettering(
-                photo, plan, graphic_type, art, style, silhouette, bleed=w <= h
-            )
     if cutout:
         x, y = (w - photo.width, round(h * 0.10)) if w > h else (0, round(h * 0.31))
         return extend_edges(photo, size, (x, y, x + photo.width, y + photo.height))
@@ -109,51 +64,21 @@ def backdrop(
         mounted = Image.new("RGB", size, art["paper"])
         mounted.paste(photo.resize((right - left, bottom - top), Image.Resampling.LANCZOS), (left, top))
         return mounted
-    # Campaign plates have a known title area. Wide crops preserve the whole subject
-    # and extend the actual light into the opposite side of the frame.
-    directed = not asset and (background or name in CAMPAIGN)
-    if not asset and (background or name.startswith("gallery/")):
+    if not asset and background:
         scale = min(w / photo.width, h / photo.height)
         pw, ph = round(photo.width * scale), round(photo.height * scale)
         x, y = w - pw, h - ph
         return extend_edges(photo, size, (x, y, w, h))
-    if directed and w / h <= 1.10:
-        protected = art.get("protected") if not background else None
-        if protected:
-            return frame_campaign(photo, size, protected)
-        return ImageOps.fit(
-            photo, size, Image.Resampling.LANCZOS, centering=(0.69, 0.61)
-        )
-    if directed:
-        # Trim only the deliberately empty upper part of the portrait master.
-        if photo.height > photo.width:
-            photo = photo.crop(
-                (0, round(photo.height * 0.22), photo.width, photo.height)
-            )
-        scale = min(w * 0.68 / photo.width, h / photo.height)
-        pw, ph = round(photo.width * scale), round(photo.height * scale)
-        x = w - pw
-        y = h - ph
-    else:
-        # Merchant snapshots retain their complete framing and legible packaging.
-        wide = w > h
-        scale = min(
-            w * (0.49 if wide else 1) / photo.width,
-            h * (0.82 if wide else 0.51) / photo.height,
-        )
-        pw, ph = max(1, round(photo.width * scale)), max(1, round(photo.height * scale))
-        x = w - pw if wide else (w - pw) // 2
-        y = (h - ph) // 2 if wide else round(h * 0.31 + (h * 0.51 - ph) / 2)
-    if not directed and not cutout and not photo_box:
-        # A clean mount preserves the full product and avoids stretched edge pixels and labels.
-        paper = Image.new("RGB", size, art["paper"])
-        if not wide:
-            factor = min(w * .90 / photo.width, h * .505 / photo.height)
-            pw, ph = max(1, round(photo.width * factor)), max(1, round(photo.height * factor))
-            x, y = (w - pw) // 2, round(.565 * h - ph / 2)
-        paper.paste(photo.resize((pw, ph), Image.Resampling.LANCZOS), (x, y))
-        return paper
-    return extend_edges(photo, size, (x, y, x + pw, y + ph))
+    # Use a clean mount to retain the full frame and legible packaging.
+    wide = w > h
+    scale = min(w * (.49 if wide else .90) / photo.width,
+                h * (.82 if wide else .505) / photo.height)
+    pw, ph = max(1, round(photo.width * scale)), max(1, round(photo.height * scale))
+    x = w - pw if wide else (w - pw) // 2
+    y = (h - ph) // 2 if wide else round(.565 * h - ph / 2)
+    paper = Image.new("RGB", size, art["paper"])
+    paper.paste(photo.resize((pw, ph), Image.Resampling.LANCZOS), (x, y))
+    return paper
 
 
 def screen_ink(image, art):
@@ -208,16 +133,14 @@ def poster(
         art = {**art, "ink": "#202a30", "accent": "#e98a57", "paper": "#ffedc0"}
     ts = typesetter or Typesetter()
     img = backdrop(plan, asset_path, size, style, variant, scene, background, art, ts, photo_box)
-    if (asset_path or background or plan.get("scenePhoto") not in CAMPAIGN | {"matcha"}) and (
-        plan.get("lettering", "auto") != "auto" or not (asset_path or plan.get("scenePhoto"))
-    ):
+    if plan.get("lettering", "auto") != "auto" or not asset_path:
         img = apply_lettering(
             img,
             plan,
             ts,
             art,
             style,
-            margin=bool(asset_path or background or plan.get("scenePhoto")),
+            margin=bool(asset_path or background),
         )
     if style == "screenprint" and not asset_path:
         img = screen_ink(img, art)
@@ -239,7 +162,7 @@ def poster(
         else:
             title = re.sub(r"^(「[^」]{2,5}」)(?=.{4,}$)", r"\1\n", title)
     offer = copy.get("offer", "")
-    lead = plan.get("facts") or plan["profile"].get("facts", "")
+    lead = public_facts(plan.get("facts") or plan["profile"].get("facts", ""))
     headings = copy.get("writingSkill", {}).get("posterHeadings")
     if dense or headings:
         lead = copy["body"]
@@ -305,9 +228,7 @@ def poster(
         text(body, (0.055, 0.43, 0.945, 0.81), 96)
         text(cta, (0.055, 0.83, 0.945, 0.95), 68, "display", accent=True)
         return img
-    custom_photo = bool(asset_path) or (
-        not background and plan.get("scenePhoto") not in CAMPAIGN | {"matcha"}
-    )
+    custom_photo = bool(asset_path) or not background
     if custom_photo and not wide and offer:
         # All text above the complete source photograph. The footer carries conditions.
         headline_first = style != "swiss"
@@ -492,6 +413,6 @@ def poster(
         42 if recipe or not headings else 30,
         "body" if headings else "display",
     )
-    if not recipe and not asset_path and (background or plan.get("scenePhoto")):
+    if not recipe and not asset_path and background:
         text("创意场景示意", (0.758, 0.93, 0.953, 0.969), 18, "body", align="right")
     return img

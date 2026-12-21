@@ -418,13 +418,3 @@ def ensure_blueprint(plan, copy=None):
     if chosen:
         plan["autoBlueprint"] = chosen
     return chosen
-
-
-def active_blueprint_sample(plan):
-    """Resolve the artwork file path for an auto-selected blueprint on a direct model poster."""
-    if not eligible(plan):
-        return None
-    bp = plan.get("autoBlueprint") or ensure_blueprint(plan)
-    if not isinstance(bp, dict):
-        return None
-    return artwork_path(bp.get("id"))

@@ -1,3 +1,4 @@
+import { PhotoSource } from "./PhotoSource.jsx";
 import { useDailyReminder } from "./DailyReminder.jsx";
 import { reviewScreenshot } from "./ScreenshotReview.jsx";
 import { postAgentMessage, useAgentDraft, useReplyScroll } from "./agentConversation.js";
@@ -516,6 +517,7 @@ export default function MiniProgramPreview({
       qrUrl: p.qrUrl || "",
       qrAsset: p.qrAsset || "",
       asset: p.asset || "",
+      assetMode: p.assetMode || "original",
       openChat: true,
     });
   }
@@ -676,7 +678,7 @@ export default function MiniProgramPreview({
       const c = screen === "chat" ? chat : null;
       const opts =
         customOpts ?? (rawText == null ?
-        { ...(asset ? { asset: asset.id, assetMode: "original" } : {}), ...(references.length ? {references} : {}),
+        { ...(asset ? { asset: asset.id, assetMode: asset.cutout ? "cutout" : "original", assetConfirmed: !!asset.cutout } : {}), ...(references.length ? {references} : {}),
           ...(shotClips.length ? {kind: "video", shotClips: clipInputs(shotClips), ...(cinematicVideo ? {videoMotion: "cinematic"} : {})}
             : cinematicVideo ? {kind: "video", videoMotion: "cinematic"}
             : recipeDraft && screen === "home" ? {kind: "poster", recipeId: recipeDraft.id, fontId: recipeDraft.fontId} : {}) } : {});
@@ -1769,8 +1771,10 @@ export default function MiniProgramPreview({
                     )}
                     {asset && (
                       <span className="mp-att-chip">
-                        <img src={asset.original} alt={asset.name} />
-                        <span>{asset.name}</span>
+                        <img src={asset.cutout ? asset.url : asset.original} alt={asset.name} />
+                        <span>{asset.cutout ? "已用抠图" : asset.name}</span>
+                        <PhotoSource asset={asset} cutout={asset.cutout} busy={busy}
+                          onSelect={cutout => setAsset({ ...asset, cutout })} />
                         <button type="button" onClick={() => setAsset(null)}>
                           <X size={11} />
                         </button>
@@ -1940,7 +1944,7 @@ export default function MiniProgramPreview({
                         <div className="mp-work-detail-head">
                           <b>{selectedWork.title || "未命名作品"}</b>
                           <small>
-                            {({ poster: "海报", copy: "文案", video: "短片" })[selectedWork.kind] || "作品"} · V{selectedWork.current || 1}
+                            {({ poster: "海报", copy: "文案", video: "短片" })[selectedWork.kind] || "作品"} · V{selectedWork.current || 1}{ver.sourceLabel && " · " + ver.sourceLabel}
                           </small>
                         </div>
                         {copyContent && (

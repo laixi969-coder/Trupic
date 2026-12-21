@@ -73,6 +73,7 @@ from .auto_pipeline import shared_copy
 from .voice import register as register_voice
 from .model_tools import register as register_model_tools
 from .skill_library import attach as attach_skills, catalog as skill_library_catalog, effective_versions, manage_version, import_package
+from .visual_subject import UPLOAD_MESSAGE, needs_original
 from .visual_review import (
     FIDELITY,
     LayoutOverflow,
@@ -1301,6 +1302,8 @@ def preview():
         s = plan_spec(c, t, body())
         cost = pricing.snapshot(s, pricing.current(c))
     model_poster.plan_draft(s)
+    if needs_original(s):
+        raise ValueError(UPLOAD_MESSAGE)
     preflight(s, DATA / t / "assets")
     optimize(s)
     poster_prompt = None
@@ -1464,6 +1467,8 @@ def enqueue(t, v, work=None, *, moment=False, agent_reserve=None):
                     owner(c, "asset", s["asset"], t)
             else:
                 s = plan_spec(c, t, v)
+            if needs_original(s):
+                raise ValueError(UPLOAD_MESSAGE)
             if s["kind"] == "poster" and not moment:
                 apply_choice(s, selected_copy(quotes, v))
             cost = pricing.quoted_cost(s) if v.get("quote") and not moment else pricing.snapshot(s, pricing.current(c))
@@ -1558,7 +1563,7 @@ def make_revision_quote(t, id, v):
             art_selection = dict(channel=channel, provider=cfg["provider"], model=cfg["model"])
         if spec["plan"].get("posterOutput") == "model":
             additions = isinstance(instruction, dict) and "approvedAddition" in instruction
-            has_reference = bool(spec.get("asset") or model_poster.gallery_reference(spec["plan"]) or action == "region" or additions)
+            has_reference = bool(spec.get("asset") or action == "region" or additions)
             if action == "ratio" and not has_reference:
                 # Concept art has no source photo. Reuse the selected edition if the
                 # configured model supports editing, otherwise retain text-only routing.
@@ -1781,7 +1786,7 @@ def produce_job(id):
                 c.execute("UPDATE job SET copy_checkpoint=?,spec=? WHERE id=?", (dump(cp), dump(s), id))
         if s["kind"] == "poster" and p.get("posterOutput") == "model":
             stage("正在用图像模型绘制整张海报和文字")
-            reference = ap.with_name("original.png") if ap else model_poster.gallery_reference(p)
+            reference = ap.with_name("original.png") if ap else None
             if source := s.get("ratioReference"):
                 reference = DATA / t / "works" / source["work"] / str(source["version"]) / "poster.png"
                 cp["fullPosterPrompt"] += "\n参考上一画幅的商品、主色、材质和光向，按本次目标尺寸重新取景排字。仅保留当前定稿各一次。"
@@ -1799,6 +1804,7 @@ def produce_job(id):
                 c.execute("UPDATE job SET visual_review=? WHERE id=?", (dump(visual), id))
             if visual["status"] == "blocked":
                 raise ValueError(visual["attempts"][-1]["issues"][0])
+            cp["sourceLabel"] = creative_display.visual_label(s, cp, None)
             finish_version(j, s, cp, checks, dest)
             return
         if p.get("artTitleModel") and s.get("titleArtSourceVersion"):
@@ -1850,7 +1856,7 @@ def produce_job(id):
             p["videoBackground"] = str(prepare_background(dest, p, cp, cfg=cfg))
             background, visual_engine = None, cfg["model"]
         elif s["kind"] == "poster" and p.get("posterRecipe") and p.get("posterOutput") in ("layered", "art-title"):
-            background, visual_engine = None, "商品原图排版" if ap else "同款底图与文字排版"
+            background, visual_engine = None, "商品原图排版" if ap else "本地排版"
         elif (n == 1 or s.get("regenerateModelPoster")) and p.get("modelPoster"):
             background, visual_engine = None, "商品分层排版"
         elif s.get("regionEdit"):
@@ -2069,7 +2075,7 @@ def produce_job(id):
                     if ap
                     else (
                         "内置场景图已标注为创意示意。"
-                        if background or p.get("scenePhoto")
+                        if background
                         else "采用文字构图。"
                     )
                 ),
@@ -2243,6 +2249,7 @@ def produce_job(id):
                 s["filmEvidence"] = film_evidence.fingerprint(dest / "edit.zip")
             except Exception:
                 app.logger.warning("No comparable ending for job %s", id, exc_info=True)
+        cp["sourceLabel"] = creative_display.visual_label(s, cp, background)
         finish_version(j, s, cp, checks, dest)
     except Exception as e:
         app.logger.exception("Generation failed for %s", id)

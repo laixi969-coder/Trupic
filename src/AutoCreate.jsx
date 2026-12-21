@@ -207,11 +207,11 @@ export default function AutoCreate({ assets, draft, patch, refresh, textRef, che
         <CreationSpecs {...{draft, patch, prices, profile, durations}} />
         <div className="auto-inputs">
           <div className="auto-source">
-            <div className="auto-field-title">商品图 <small>选填</small></div>
+            <div className="auto-field-title">商品图 <small>商品展示请上传原图</small></div>
             {selected ? (
               <div className="auto-preview">
-                <img src={selected.original} alt={selected.name} />
-                <span>{selected.name} · {draft.assetMode === "original" ? "使用原图" : "使用处理后的图片"}</span>
+                <img src={draft.assetMode === "original" ? selected.original : selected.url} alt={selected.name} />
+                <span>{selected.name} · {draft.assetMode === "original" ? "使用原图" : selected.file === "subject.png" ? "使用抠图" : selected.action}</span>
                 <div>
                   <button type="button" className="textbtn" disabled={!!busy} onClick={() => selectAsset("")}><X size={14} />移除商品图</button>
                   <button type="button" className="textbtn" onClick={() => checkAsset(selected)}>核对商品素材</button>

@@ -418,6 +418,7 @@ export default function AgentTask({
                   </a>
                 )
               )}
+              {i.sourceLabel && <small className="visual-credit">{i.sourceLabel}</small>}
               {i.text && <p className="agent-copy-result">{i.text}</p>}
               {i.modelPosterReview && i.modelPosterReview.status !== "matched" && <p>创意稿读字 · {i.modelPosterReview.reason}</p>}
               {i.modelPosterReview?.appearance && i.modelPosterReview.appearance.status !== "pass" && <p>创意稿画面对照 · {i.modelPosterReview.appearance.reason}</p>}

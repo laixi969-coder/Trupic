@@ -2,7 +2,7 @@
   <view class="between insp-head">
     <view>
       <view class="title">灵感库</view>
-      <view class="sub">看实拍样张，直接套用同款版式</view>
+      <view class="sub">样张仅供参考，制作请上传本店原图</view>
     </view>
     <button class="new" bindtap="create">自主创作</button>
   </view>
@@ -71,6 +71,6 @@
     <button class="link" bindtap="togglePhotoPrompt">{{showPhotoPrompt?'收起底图提示词':'查看样张底图的原始提示词'}}</button>
     <text wx:if="{{showPhotoPrompt}}" class="note" user-select>{{selected.photoPrompt}}</text>
     <view class="heading spaced">制作步骤</view><view wx:for="{{selected.steps}}" wx:key="*this" class="note">{{index+1}}. {{item}}</view>
-    <button class="primary spaced" bindtap="use">做同款</button>
+    <button class="primary spaced" bindtap="use">使用这个版式</button>
   </view>
 </block>

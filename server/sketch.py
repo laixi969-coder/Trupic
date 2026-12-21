@@ -175,6 +175,8 @@ class Sketch:
         left, top, w, h = box
         scale = min(w / 200, h / 150)
         x, y = left + (w - scale * 200) / 2, top + (h - scale * 150) / 2
+        parent = self.group
+        self.group = ET.SubElement(parent, "g", {"data-illustration": subject})
         for points, fill in illustrations()[subject]:
             self.path(
                 [(x + a * scale, y + b * scale) for a, b in points],
@@ -182,11 +184,27 @@ class Sketch:
                 weight=max(1.5, 2.15 * scale),
             )
 
+        self.group = parent
+
     def text(self, words, box, size, color=INK, role="body", align="left"):
         if not words:
             return
+        if role == "serif" and "\n" not in words:
+            # Break long headlines at a natural pause instead of isolating a final character.
+            width = box[2] - box[0]
+            lines = self.types.wrap(words, round(size), role, width)
+            if len(lines) == 2 and len(lines[1]) <= 4:
+                breaks = [i for i, ch in enumerate(words, 1)
+                          if ch in "，：、？。！" and min(i, len(words) - i) >= 3
+                          and self.types.width(words[i:], round(size), role) <= width]
+                if breaks:
+                    at = min(breaks, key=lambda i: abs(2 * i - len(words)))
+                    words = words[:at] + "\n" + words[at:]
         self.types.draw(self.draw, words, box, size, role, color, align=align)
-        for (x, baseline), run, font, _ in self.types.editable_text[-1]:
+        runs = self.types.editable_text[-1]
+        if any(font.size < min(self.size) * .022 for _, _, font, _ in runs):
+            raise ValueError("小屏上文字太小，请精简文字或拆分成多张图。")
+        for (x, baseline), run, font, _ in runs:
             ascent, descent = font.getmetrics()
             family = font.getname()[0]
             ET.SubElement(

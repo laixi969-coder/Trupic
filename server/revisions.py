@@ -10,11 +10,11 @@ from .prompt_agent import optimize
 
 def change_picture(spec, cp, keep_sample):
     from . import poster_blueprint
-    from .poster_recipes import merchant_model_sample
+    from .poster_recipes import selected_layout
     plan = spec["plan"]
     if spec["kind"] == "copy":
         raise ValueError("纯文案作品无需换图。")
-    if keep_sample and merchant_model_sample(plan):
+    if keep_sample and selected_layout(plan):
         plan["revisionInstruction"] = "沿用选定样张的图文分区和标题层级，重新安排商品取景与局部细节。"
         return
     plan.pop("posterRecipe", None)

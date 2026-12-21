@@ -72,7 +72,7 @@ class PosterBlueprintTests(unittest.TestCase):
                 mag_report = model_poster.review_words(img, None, ["回甘慢一点", "OOLONG LATTE"])
             self.assertEqual(mag_report["status"], "matched", mag_report)
 
-    def test_direct_photo_poster_passes_side_by_side_blueprint_and_protects_graphic_craft(self):
+    def test_direct_photo_poster_passes_only_the_original_and_protects_graphic_craft(self):
         plan = dict(
             original="给乌龙奶茶做一张清透商业海报",
             subject="乌龙奶茶",
@@ -92,18 +92,8 @@ class PosterBlueprintTests(unittest.TestCase):
         self.assertIn("OOLONG MILK TEA", copy["fullPosterPrompt"])
         self.assertIn("OOLONG MILK TEA", poster_words(plan, copy))
 
-        sample = poster_blueprint.artwork_path(bp["id"])
-
         def fake_render(stage, selection, prompt, combined, output):
-            # Must receive the side-by-side sheet: left = product photo, right = curated blueprint artwork
-            with Image.open(combined) as sheet:
-                self.assertEqual(sheet.getpixel((10, sheet.height // 2)), (90, 50, 30))
-                with Image.open(sample) as ref:
-                    ref.thumbnail((850, 1100), Image.Resampling.LANCZOS)
-                    self.assertEqual(
-                        sheet.getpixel((sheet.width - 10, 10)),
-                        ref.convert("RGB").getpixel((ref.width - 10, 10)),
-                    )
+            self.assertEqual(combined, product)
             stage.mkdir()
             Image.new("RGB", (540, 720), "white").save(stage / "model-poster.png")
 
@@ -121,12 +111,12 @@ class PosterBlueprintTests(unittest.TestCase):
             report = model_poster.deliver(Path(tmp), {}, plan, copy, product)
 
         self.assertEqual(report["attempts"], 1)
-        self.assertIn("右图为高审美商业海报版式参考", draws.call_args.args[2])
+        self.assertNotIn("右图为高审美商业海报版式参考", draws.call_args.args[2])
         system_msg = checked.call_args.args[1][0]["content"]
         self.assertIn("不得以「多余装饰」为由要求移除", system_msg)
         user_content = checked.call_args.args[1][-1]["content"]
-        # 4 images: original photo + curated blueprint + thumbnail + generated poster
-        self.assertEqual(sum(item.get("type") == "image_url" for item in user_content), 4)
+        # 3 images: original photo + thumbnail + generated poster
+        self.assertEqual(sum(item.get("type") == "image_url" for item in user_content), 3)
 
     def test_change_picture_rotates_direct_poster_to_a_fresh_blueprint(self):
         plan = dict(

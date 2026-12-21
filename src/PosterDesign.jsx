@@ -13,6 +13,7 @@ export function PosterRecipeDialog({ recipe, onClose, onUse }) {
         <img src={preview} alt={recipe.name + "标题试排"} />
         <div>
           <h3>文案和排版</h3>
+          <p>样张仅供参考。请上传本店原图，制作时可保留背景或确认抠图。</p>
           <p>{recipe.sampleTitle}</p>
           <p>{recipe.sampleClosing}</p>
           <p>{recipe.copyDirection}</p>
@@ -38,7 +39,7 @@ export function PosterRecipeDialog({ recipe, onClose, onUse }) {
           </details>
           <h3>制作步骤</h3>
           <ol>{recipe.steps.map(step => <li key={step}>{step}</li>)}</ol>
-          <button className="primary" onClick={() => onUse({ ...recipe, fontId: artwork ? "art-title" : face ? "face:" + face : "profile" })}>做同款</button>
+          <button className="primary" onClick={() => onUse({ ...recipe, fontId: artwork ? "art-title" : face ? "face:" + face : "profile" })}>使用这个版式</button>
         </div>
       </div>
     </Modal>

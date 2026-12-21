@@ -397,10 +397,8 @@ def render_spec(template, values, photo=None, *, theme=None, tokens_override=Non
     effective_filter = explicit if explicit is not None else theme_filter
     size = tuple(template.get("canvas") or SIZE)
 
-    scene_name = template.get("scene")
-    photo_path = photo or (ROOT / "scenes" / f"{scene_name}.webp" if scene_name else None)
-    if photo_path and Path(photo_path).is_file():
-        with Image.open(photo_path) as raw:
+    if photo and Path(photo).is_file():
+        with Image.open(photo) as raw:
             transposed = ImageOps.exif_transpose(raw)
             source = transposed.convert("RGBA") if _has_transparency(transposed) else transposed.convert("RGB")
     else:

@@ -53,9 +53,10 @@ def library(c, tenant, enabled):
                           ON v.id=m.conversation AND v.tenant=m.tenant AND v.archived=0
                           WHERE m.tenant=? AND m.status='delivered' ORDER BY m.rowid DESC LIMIT 60""", (tenant,)):
         base = '/api/agent/materials/' + r["id"] + '/file/'
-        printed = json.loads(r["report"]).get("printedText") or [r["title"]]
+        report = json.loads(r["report"])
+        printed = report.get("printedText") or [r["title"]]
         add(r, "印刷", r["title"], "print:" + r["id"], "\n".join(printed),
-            pdf=base+"pdf", images=[base+"preview"])
+            sourceLabel=report.get("sourceLabel"), pdf=base+"pdf", images=[base+"preview"])
     for r in c.execute("""SELECT m.seq,m.created,m.content,v.id conversation,v.title topic
                           FROM conversation v JOIN agent_message m ON m.conversation=v.id
                           WHERE v.tenant=? AND v.archived=0 AND m.kind='knowledge_card'
@@ -63,7 +64,7 @@ def library(c, tenant, enabled):
         card = json.loads(r["content"])["knowledgeCard"]
         images = [p["imageUrl"] for p in card.get("pages") or [card] if p.get("imageUrl")]
         if images:
-            add(r, "科普图", card.get("headline") or "科普图", "image:" + str(r["seq"]), card.get("headline") or "", images=images)
+            add(r, "科普图", card.get("headline") or "科普图", "image:" + str(r["seq"]), card.get("headline") or "", images=images, sourceLabel=card.get("sourceLabel"))
     for r in c.execute("""SELECT w.id,w.kind,w.current,w.created,v.id conversation,v.title topic,
                          ver.copy public_copy
                          FROM work w JOIN version ver ON ver.work=w.id AND ver.n=w.current
@@ -82,7 +83,7 @@ def library(c, tenant, enabled):
         copy = json.loads(r["public_copy"])
         public = "\n".join(str(copy.get(k) or "") for k in ("title", "offer", "body", "terms", "cta"))
         add(r, label, copy.get("title") or label, f"work:{r['id']}:{r['current']}", public,
-            work=r["id"], version=r["current"])
+            work=r["id"], version=r["current"], sourceLabel=copy.get("sourceLabel"))
     for group in groups.values():
         group["checkOffers"] = len({f["offerText"] for f in group["items"] if f["offerText"]}) > 1
     tomorrow = todos.current_time().date() + dt.timedelta(days=1)

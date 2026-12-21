@@ -57,35 +57,6 @@ def connection(has_reference):
     raise ValueError("模型整图需要支持当前素材的图像连接，请在模型平台配置参考图编辑或整图生成。")
 
 
-def gallery_reference(plan):
-    from .poster_recipes import RECIPES
-
-    name = plan.get("scenePhoto") or ""
-    key = name.removeprefix("gallery/")
-    if name.startswith("gallery/") and key in RECIPES:
-        return Path(__file__).parent / "scenes" / "gallery" / (key + ".webp")
-    return None
-
-
-def gallery_input(folder, product, sample):
-    """Give single-image edit providers both references without cropping either."""
-    panels = []
-    for path in (product, sample):
-        with Image.open(path) as image:
-            panel = ImageOps.exif_transpose(image).convert("RGB")
-            panel.thumbnail((850, 1100), Image.Resampling.LANCZOS)
-            panels.append(panel)
-    left, right = panels
-    gutter = 24
-    sheet = Image.new("RGB", (left.width + gutter + right.width, max(left.height, right.height)), "#888888")
-    sheet.paste(left, (0, (sheet.height - left.height) // 2))
-    sheet.paste(right, (left.width + gutter, (sheet.height - right.height) // 2))
-    digest = hashlib.sha256(sheet.tobytes()).hexdigest()[:16]
-    path = folder / f"gallery-input-{digest}.png"
-    sheet.save(path)
-    return path
-
-
 def plan_draft(spec):
     plan = spec["plan"]
     if spec["kind"] != "poster" or plan.get("moment"):
@@ -95,8 +66,8 @@ def plan_draft(spec):
     explicit = EXPLICIT.search(affirmative) or NO_LOCAL_LAYOUT.search(brief)
     art_title = plan.get("artTitleRequested") or re.search(r"独立(?:艺术)?标题层|艺术字标题|艺术标题层", affirmative)
     if art_title and not NO_MODEL.search(brief) and not explicit and not plan.get("brandType") and not plan.get("titleTypeface"):
-        if not spec.get("asset") and not gallery_reference(plan):
-            raise ValueError("请上传商品照片或选择有底图的样张，用于合成独立艺术标题。")
+        if not spec.get("asset"):
+            raise ValueError("请上传商品照片，用于合成独立艺术标题。")
         if not plan.get("posterRecipe"):
             from .poster_recipes import RECIPES
             template = RECIPES["style-product"]
@@ -115,13 +86,11 @@ def plan_draft(spec):
         # Only the typesetter loads the merchant's actual font file.
         plan.pop("modelPoster", None)
         plan["posterOutput"] = "layered"
-        if plan.get("posterRecipe") and not spec.get("asset") and not plan.get("scenePhoto") and plan.get("posterStudy") != "pixel-paper":
-            raise ValueError("请上传商品图，方便用所选字体排版。")
         return
     if plan.get("posterRecipe"):
         if not (NO_MODEL.search(brief) or LAYERED.search(affirmative) or (spec.get("identityRegion") and not explicit)):
             try:
-                channel, cfg = connection(bool(spec.get("asset") or gallery_reference(plan)))
+                channel, cfg = connection(bool(spec.get("asset")))
             except ValueError:
                 if explicit:
                     raise
@@ -130,8 +99,6 @@ def plan_draft(spec):
                 plan["posterOutput"] = "model"
                 return
         plan["posterOutput"] = "layered"
-        if not spec.get("asset") and not plan.get("scenePhoto") and plan.get("posterStudy") != "pixel-paper":
-            raise ValueError("请上传这款商品的照片，方便按所选样张制作海报。")
         return
     if plan.get("bundleRole"):
         return
@@ -394,10 +361,6 @@ def review_appearance(target, original, method):
     content = [{"type": "text", "text": method["visual"] + "\n复核重点为" + method["qa"]}]
     if original:
         content.extend(source_images(original, None))
-    if sample := method.get("gallerySample"):
-        sample_label = method.get("gallerySampleLabel") or "商家选定的版式样张，核对大标题、图文比例和装饰位置"
-        with Image.open(sample) as image:
-            content.extend(image_message(sample_label, image))
     if prior := method.get("beforeRepair"):
         with Image.open(prior) as image:
             image.thumbnail((280, 360), Image.Resampling.LANCZOS)
@@ -482,47 +445,8 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
                 review_spec["visual"] += " 本稿排版与取景：" + concept
         review_spec["qa"] += " " + review_brief(plan, copy)
         review_spec["thumbnailReview"] = True
-    from . import poster_blueprint
-    from .poster_recipes import merchant_model_sample
+    # A layout choice supplies art direction, never extra reference pixels.
     render_input = original
-    if product_reference and original and not region and not layout_reference and (sample := merchant_model_sample(plan)):
-        render_input = gallery_input(folder, original, sample)
-        prompt += (
-            "\n输入是两张并排的参考：左图为商品原图，右图为商家选定的成品样张。"
-            "输出一张独立海报。以右图为版式底稿，把其中的商品替换为左图商品。"
-            "先看右图商品占照片框的宽度和高度，按相近比例为新商品取景；裁去多余环境，保留实物细节。"
-            "依样张的字重、字面大小和对齐线排入定稿。保留实物表面，禁止添加原商品没有的标识。"
-        )
-        review_spec.update(gallerySample=sample, visual=plan["original"],
-                           qa="对照商品原图核对实物与包装，检查有无虚构商标；再对照样张核对主体在照片框内的占比、标题的字重、主次与分区。"
-                              "忽略因文案替换、省略未提供的信息及适配画幅产生的差别。明显丢失样张的主要视觉特征时返修。")
-    elif (product_reference and original and not region and not layout_reference and not photo_space(plan)
-          and (bp_sample := poster_blueprint.active_blueprint_sample(plan))):
-        render_input = gallery_input(folder, original, bp_sample)
-        bp = plan.get("autoBlueprint") or {}
-        bleed_note = (
-            "保持满版出血商业摄影（Full-Bleed），让左图商品与环境光影、玻璃/材质折射、接触影和连续负空间自然融为一体，"
-            "严禁退化成纯色白底贴圆角矩形照片框或 PPT 卡片。"
-            if bp.get("fullBleed", True)
-            else "保留右图的平面画框、色带或网格结构，把照片框内主体完整替换为左图商品并统一光影。"
-        )
-        prompt += (
-            "\n输入是两张并排的参考：左图为本次商品原图，右图为高审美商业海报版式参考。"
-            "输出一张独立完整的中文商业海报（严禁输出左右拼图或灰色分隔条）。"
-            "以右图的杂志级视觉完成度为标准，借用右图的层级节奏、1px 眉标与细线精度、主标题字形雕塑感与体量反差、宽字距副标层级和色彩氛围，"
-            "但不要机械照抄右图骨架：结合左图商品的真实轮廓、朝向与净空，主动调整至少 2 个结构变量（如文字主轴位置、主体占幅比例、道具节奏或辅色块形态），"
-            f"将画面主体完整替换为左图商品；{bleed_note}"
-            "严格保留左图商品的容器材质、形状与表面状态，严禁在杯身/包装上添加原图没有的商标、图标或文字。"
-            "右图中的原商品、原文字、原品牌与无关英文全部清除；除定稿列表外，留白处严禁编造任何副文案、诗句或说明。"
-        )
-        review_spec.update(
-            gallerySample=bp_sample,
-            gallerySampleLabel=f"自动匹配的商业版式参考（{bp.get('name', '精选版式')}），核对主体占比、标题字重层级与平面设计完成度",
-            visual=plan["original"] + "\n" + review_spec["visual"],
-            qa=review_spec["qa"] + "\n对照商品原图核对实物容器、轮廓与包装，检查有无虚构商标或商品被遮挡；再对照版式参考核对主标题字重与视觉层级、图文分区和商业设计完成度。"
-               "忽略因文案替换、省略未提供的促销标签/副文案/说明文字及适配画幅产生的差别。"
-               "正当的细线、角标、色带或画框构件应予以保留，不要判为多余装饰；但若退化成原图未裁切、只浮两行小字或明显丢失版式层级时应返修。",
-        )
     for method in skill_plan.get("designMethods", []):
         review_spec["qa"] += " " + method["qa"]
         review_spec["thumbnailReview"] = True

@@ -17,7 +17,7 @@ from .typography import Typesetter
 
 def _board(content, shot, index, count, size, types, terms):
     w, h = size
-    paper, accent, sage, clay = kv.PALETTES["illustration"]
+    paper, accent, sage, clay = kv.palette(content)
     page = Sketch(size, paper, types)
     page.layer("heading")
     page.text(
@@ -233,17 +233,23 @@ def render(folder, plan, copy, custom_font=None):
                         content, shot, i, len(shots), size, types, copy.get("terms")
                     )
                     nframes = (shot["end"] - shot["start"]) * 24
-                    draw_frames = min(36, nframes // 2)
+                    draw_frames = min(42, nframes // 2)
+                    # The opening frame already contains the first complete contour.
+                    start_ink = min(.40, max(.18, 1 / max(1, len(paths))))
                     name = f"shot-{i + 1}.svg"
                     (tmp / name).write_bytes(svg)
                     timeline.append(
                         dict(
-                            shot, board=name, paths=paths, drawSeconds=draw_frames / 24
+                            shot, board=name, paths=paths, startInk=start_ink, drawSeconds=draw_frames / 24
                         )
                     )
                     start, end = shot["start"], shot["end"]
+                    caption = shot["line"]
+                    if i == len(shots) - 1 and (terms := copy.get("terms")) and terms not in caption:
+                        caption += "\n" + terms
                     cues.append(
-                        f"{i + 1}\n00:00:{start:02d},000 --> 00:00:{end:02d},000\n{shot['line']}\n"
+                        f"{i + 1}\n00:{start//60:02d}:{start%60:02d},000 --> "
+                        f"00:{end//60:02d}:{end%60:02d},000\n{caption}\n"
                     )
                     thumb = page.image.resize((80, 80))
                     entry = {
@@ -262,7 +268,8 @@ def render(folder, plan, copy, custom_font=None):
                     still = page.image.tobytes()
                     for tick in range(nframes):
                         if tick < draw_frames:
-                            im = _stroke_frame(base, paths, tick / draw_frames)
+                            progress = 1 - (1 - start_ink) * (1 - tick / draw_frames) ** 2
+                            im = _stroke_frame(base, paths, progress)
                             sequence.append(im.resize((80, 80)))
                             encoder.stdin.write(im.tobytes())
                         else:

@@ -1029,6 +1029,7 @@ function App() {
                     formats[work.kind].name +
                     " · " +
                     dateText(work.created) +
+                    (versionData.sourceLabel ? " · " + versionData.sourceLabel : "") +
                     " · 版本 " +
                     version +
                     (work.kind !== "copy" && versionData.plan.output

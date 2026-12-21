@@ -3,6 +3,7 @@
 import re
 
 from .design import visual_requests
+from .visual_subject import drawing
 from .sketch import INK, Sketch
 from .store import DATA, ident
 
@@ -242,6 +243,8 @@ def card_content(card):
 
 def _subject(words, context, default):
     for text in (words, context):
+        if subject := drawing(text):
+            return subject
         for pattern, name in (
             (r"串味|异味|分开放|分开存|隔离存", "separate"),
             (r"封口|密封|袋口|封好|夹紧", "seal"),
@@ -334,7 +337,7 @@ def _story_single(page, content, colors, top, bottom):
     hero = (bottom - top) * (.48 if len(points) == 3 else .59)
     page.layer("story-scene")
     page.rect(50, top, 800, hero, sage)
-    subject = _subject(" ".join(points), content["title"], "notes")
+    subject = drawing(content["title"]) or _subject(" ".join(points), content["title"], "notes")
     question = content["question"]
     if question != content["title"] and question not in points:
         page.art(subject, (438, top + 16, 380, hero - 32))
@@ -371,7 +374,7 @@ def _story_contrast(page, content, colors, top, bottom):
     page.rect(50, y2, 800, half_h, sage, INK, 3)
     page.rect(70, y2 + 18, 176, 46, accent)
     page.text("这样看", (76, y2 + 23, 240, y2 + 59), 24, paper, align="center")
-    page.art("guide", (68, y2 + 76, 255, half_h - 92))
+    page.art(drawing(content["title"]) or "guide", (68, y2 + 76, 255, half_h - 92))
     page.text(right_line, (332, y2 + 84, 826, y2 + half_h - 22), 30, INK)
 
 
@@ -388,7 +391,7 @@ def _story_dialogue(page, content, colors, top, bottom):
     art_y = top + 204 + height
     art_h = bottom - art_y
     page.art("reader", (76, art_y, 300, art_h))
-    page.art(_subject(reply, content["title"], "notes"), (340, art_y, 210, art_h))
+    page.art(drawing(content["title"]) or _subject(reply, content["title"], "notes"), (340, art_y, 210, art_h))
     page.art("guide", (516, art_y, 310, art_h))
 
 
@@ -438,6 +441,19 @@ def _save_sketch(folder, page):
     return cid, url, url + "/source/svg", url + "/source/excalidraw"
 
 
+def palette(content, theme="illustration"):
+    if theme != "illustration":
+        return PALETTES[theme]
+    subject = drawing(content["title"]) or drawing(content.get("question", ""))
+    if subject in ("coffee", "croissant"):
+        return ("#fff7ea", "#863b24", "#efd8b9", "#f3c9ab")
+    if subject in ("camera", "phone", "timer"):
+        return ("#f6f7f4", "#214758", "#c8e2dc", "#d5dfef")
+    if subject in ("bloom", "fabric"):
+        return ("#fff8f4", "#84394c", "#e7e3d7", "#f3d6cc")
+    return PALETTES[theme]
+
+
 def render_card(tenant, card, kind, profile=None, theme=None):
     norm_kind = normalize_format(kind)
     if norm_kind not in STORY_FORMATS:
@@ -447,7 +463,7 @@ def render_card(tenant, card, kind, profile=None, theme=None):
     shop = (profile or {}).get("name", "")
     folder = DATA / tenant / "knowledge_cards"
     folder.mkdir(parents=True, exist_ok=True)
-    colors = PALETTES[resolved_theme]
+    colors = palette(content, resolved_theme)
 
     if norm_kind == STORY_SERIES:
         plan = _story_series_plan(content)

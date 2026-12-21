@@ -8,7 +8,8 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from flask import abort, jsonify, send_file
 from itsdangerous import BadSignature
 
-from .campaign import LOCKED, OFFER, storyboard
+from .visual_subject import UPLOAD_MESSAGE, needs_original
+from .campaign import LOCKED, OFFER, public_facts, storyboard
 from .creative import copy_inputs
 from .film_edit import downloadable_edit
 from .copy_choices import apply_choice, poster_for_copy, recipe_option, selected_copy
@@ -81,7 +82,7 @@ def factual_lines(brief, extra, profile):
     """Keep user-provided product facts, excluding requests and sample instructions."""
     values = []
     for text, confirmed in ((profile.get("facts", ""), True), (extra, True), (brief, False)):
-        for clause in re.split(r"[。；;\n，,]", text):
+        for clause in re.split(r"[。；;\n，,]", public_facts(text)):
             # Canvas dimensions are a delivery requirement, never a product specification.
             clause = PIXELS.sub("", clause)
             clause = clause.strip(" ·")
@@ -185,6 +186,8 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     if asset and v.get("assetMode") != "original":
         asset["path"] = DATA / tenant / "assets" / asset_id / "subject.png"
         cutout = qualified_cutout(asset, confirmed or bool(asset.get("suppliedTransparency")))
+        if not cutout and v.get("assetMode") == "cutout":
+            return dict(ready=False, message="抠图轮廓不完整，请改用原图或重新上传。", questions=[])
         if cutout:
             asset_mode = "cutout"
         elif asset["file"] == "adjusted.png":
@@ -324,6 +327,8 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
             p["bundleSkill"] = "brand"
         if role in ("poster", "alternate") or p.get("posterRecipe"):
             model_poster.plan_draft(spec)
+        if needs_original(spec):
+            return dict(ready=False, message=UPLOAD_MESSAGE, questions=[], action="upload-photo")
         optimize(spec,infer=False)
         spec["replacement"]=copy.deepcopy(cp)
         if role == "guideline":
@@ -354,7 +359,7 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
                         if r["spec"]["plan"].get("autoBlueprint")), None):
         common["autoBlueprint"] = {k: auto_bp[k] for k in ("id", "name", "category", "tag", "image") if k in auto_bp}
     from . import model
-    notes = ["已采用商家提供的商品图与资料。" if asset else "根据经营需求与已确认资料创作，配图使用示意场景或文字构图。"]
+    notes = ["已采用商家提供的商品图与资料。" if asset else "按已确认资料排版，未提供原图时不代配商品照片。"]
     if style and any(i["spec"]["kind"] == "poster" for i in specs):
         notes.append("海报沿用所选参考的色板与留白，风格已存入本店素材库。")
     if common.get("autoBlueprint") and not v.get("recipeId"):
@@ -365,7 +370,7 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     elif any(row["spec"]["plan"].get("posterOutput") == "art-title" for row in specs):
         notes.append("单独生成艺术标题，合成后校字。交付海报及透明标题 PNG。")
     elif any(row["spec"]["plan"].get("posterOutput") == "layered" for row in specs):
-        notes.append("本次按分层海报制作，使用商品原图或示意底图排印定稿。")
+        notes.append("本次按分层海报制作，保留商家上传的素材和可编辑文字。")
     elif any(row["spec"]["plan"].get("modelPoster") for row in specs):
         notes.append("同一份确认文案交付模型整张创意稿与精确分层稿，可在结果页对照。")
     if route["workflow"] in SHOP_PAGES:
@@ -425,6 +430,7 @@ def register(app, services):
                                 spoken=proof["spoken"], post=proof["post"], subtitles=proof["srt"],
                                 burned=" ".join(line["text"] for cue in proof["burnedCaptions"] for line in cue["readback"]))
             items.append({**item, "stage":job["stage"], "cost":job["cost"], "promptEngine":spec["plan"].get("promptBrief", {}).get("engine"),
+                          "sourceLabel": cp.get("sourceLabel") if done else "",
                           "offerReadback": readback, "version":job["version"],
                           "titleLayer": base + "/title-layer" if done and cp.get("titleArtReview") and (DATA / row["tenant"] / "works" / job["work"] / str(job["version"]) / "title-layer.png").is_file() else None,
                           "titleArtReview": cp.get("titleArtReview") if done else None,
@@ -479,6 +485,8 @@ def register(app, services):
                 raise ValueError("创作费用已更新，请查看按钮旁的积分后重试。")
             services["enough"](c, t, q["cost"])
             visuals = [e["spec"] for e in q["items"] if e["spec"]["kind"] != "copy"]
+            if any(needs_original(s) for s in visuals):
+                raise ValueError(UPLOAD_MESSAGE)
             if locked_copy is not None or any(s["kind"] == "poster" for s in visuals):
                 chosen = locked_copy if locked_copy is not None else selected_copy(quotes, v)
                 copy_fields = {k: chosen[k] for k in ("title", "body", "cta", "offer", "terms")}

@@ -902,6 +902,31 @@ Page({
       this.setData({ materialSize: "宽 " + (widthMm || "—") + " × 高 " + (heightMm || "—") + " 毫米" });
     }
   },
+  chooseMaterialPhoto() {
+    wx.chooseMedia({
+      count: 1, mediaType: ["image"], sizeType: ["original"],
+      success: r => this.act(async valid => {
+        const path = r.tempFiles[0].tempFilePath;
+        const asset = await api.upload(path);
+        if (valid()) this.setData({
+          "materialForm.asset": asset.id, "materialForm.assetMode": "original",
+          "materialForm.originalPath": path, "materialForm.canCutout": asset.file === "subject.png",
+          "materialForm.cutoutPath": "",
+        });
+      }),
+    });
+  },
+  clearMaterialPhoto() { this.setData({ "materialForm.asset": "", "materialForm.assetMode": "original" }); },
+  toggleMaterialPhoto() {
+    const f = this.data.materialForm;
+    if (!f.asset) return;
+    if (f.assetMode === "cutout") return this.setData({ "materialForm.assetMode": "original" });
+    return this.act(async valid => {
+      const path = await api.download("/api/assets/" + f.asset + "/image");
+      if (valid() && this.data.materialForm.asset === f.asset)
+        this.setData({ "materialForm.assetMode": "cutout", "materialForm.cutoutPath": path });
+    });
+  },
   uploadMaterialQr() {
     wx.chooseMedia({
       count: 1,
@@ -933,6 +958,7 @@ Page({
         heightMm: Number(f.heightMm),
         style: f.style,
         asset: f.specKind === "floor_sticker" ? "" : f.asset || "",
+        assetMode: f.assetMode || "original",
         bleedMm: f.bleedMm, tiers: f.tiers,
         title: f.title.trim(),
         subtitle: (f.subtitle || "").trim(),
@@ -963,6 +989,7 @@ Page({
         qrUrl: p.qrUrl || "",
         qrAsset: p.qrAsset || "",
         asset: removePhoto ? "" : p.asset || "",
+        assetMode: p.assetMode || "original",
         openChat: true,
         conversation: this.data.chat?.id || null,
       });
@@ -1190,7 +1217,7 @@ Page({
       const payload = {
         text,
         options: {
-          ...(!preserveDraft && this.data.asset ? { asset: this.data.asset.id, assetMode: "original" } : {}),
+          ...(!preserveDraft && this.data.asset ? { asset: this.data.asset.id, assetMode: this.data.asset.cutout ? "cutout" : "original", assetConfirmed: !!this.data.asset.cutout } : {}),
           ...(!preserveDraft && this.data.shotClips?.length ? { kind: "video", shotClips: this.data.shotClips.map(({id,shot,start}) => ({id,shot,start:Number(start || 0)})) } : {}),
           ...(!preserveDraft && this.data.cinematicVideo ? { kind: "video", videoMotion: "cinematic" } : {}),
           ...(!preserveDraft && this.data.styleReference ? { references: style.references(this.data.styleReference) } : {}),
@@ -1233,7 +1260,7 @@ Page({
   send() {
     this.switchAudioOff();
     return this.sendText(
-      this.data.text.trim() || (this.data.shotClips.length ? "用实拍素材制作商品短片" : this.data.cinematicVideo ? (this.data.asset ? "用这张商品图制作商业广告大片短片" : "制作一条商业广告大片短片") : ""),
+      this.data.text.trim() || (this.data.shotClips.length ? "用实拍素材制作商品短片" : this.data.cinematicVideo ? (this.data.asset ? "用这张商品图制作商业广告大片短片" : "制作一条商业广告大片短片") : this.data.asset ? "用这张商品图做一张海报" : ""),
       this.ref ? { action: "new", workRef: this.ref } : {},
       { preserveDraft: false },
     );
@@ -1359,17 +1386,34 @@ Page({
   addPhoto() {
     this.switchAudioOff();
     wx.chooseMedia({
+      sizeType: ["original"],
       count: 1,
       mediaType: ["image"],
       success: (r) =>
         this.act(async (valid) => {
           const assetPhoto = r.tempFiles[0].tempFilePath;
           const asset = await api.upload(assetPhoto);
-          if (valid()) this.setData({ asset, assetPhoto });
+          if (valid()) this.setData({ asset, assetPhoto, cutoutReview: null });
         }),
     });
   },
-  removePhoto() { this.setData({ asset: null, assetPhoto: "" }); },
+  reviewCutout() {
+    const asset = this.data.asset;
+    if (!asset || asset.file !== "subject.png") return;
+    if (asset.cutout) return this.setData({ asset: { ...asset, cutout: false } });
+    return this.act(async (valid) => {
+      const path = await api.download(asset.url);
+      if (valid() && this.data.asset?.id === asset.id)
+        this.setData({ cutoutReview: { id: asset.id, path } });
+    });
+  },
+  selectSource(e) {
+    const { asset, cutoutReview } = this.data;
+    if (!asset || asset.id !== cutoutReview?.id) return;
+    const cutout = e.currentTarget.dataset.mode === "cutout";
+    this.setData({ asset: { ...asset, cutout, cutoutPath: cutoutReview.path }, cutoutReview: null });
+  },
+  removePhoto() { this.setData({ asset: null, assetPhoto: "", cutoutReview: null }); },
   result(e) {
     wx.navigateTo({
       url: "/pages/result/result?id=" + e.currentTarget.dataset.id,

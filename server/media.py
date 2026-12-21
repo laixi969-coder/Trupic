@@ -88,8 +88,8 @@ def inspect_upload(source, folder):
                 raise ValueError("请选择 JPG、PNG 或 WebP 图片。")
             if raw.width * raw.height > 32_000_000:
                 raise ValueError("图片超过 3200 万像素，请先缩小。")
-            original_size = raw.size
             image = ImageOps.exif_transpose(raw).convert("RGBA")
+            original_size = image.size
             alpha = image.getchannel("A")
             supplied_subject = image if alpha.getextrema()[0] < 240 else None
             canvas = Image.new("RGB", image.size, "white")
@@ -227,10 +227,8 @@ def picture(plan, asset_path, area, variant, scene, background, dark, accent):
                     fitted,
                 )
             return area_img
-    elif background or plan.get("scenePhoto"):
-        with Image.open(
-            background or ROOT / "server" / "scenes" / (plan["scenePhoto"] + ".webp")
-        ) as photograph:
+    elif background:
+        with Image.open(background) as photograph:
             if scene == 1 or variant % 2:
                 ow, oh = photograph.size
                 photograph = photograph.crop(

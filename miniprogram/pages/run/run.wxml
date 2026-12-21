@@ -8,6 +8,7 @@
   </view>
   <view wx:for="{{items}}" wx:key="job" class="panel">
     <view class="heading">{{item.label}}</view>
+<view wx:if="{{item.sourceLabel}}" class="sub">{{item.sourceLabel}}</view>
     <view wx:if="{{item.text}}" class="spaced"><text selectable>{{item.text}}</text></view>
     <image wx:if="{{item.preview && item.media}}" class="poster" src="{{item.media}}" mode="widthFix"/>
     <video wx:if="{{item.video && item.media}}" class="movie" src="{{item.media}}" controls muted/>

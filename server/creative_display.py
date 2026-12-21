@@ -71,3 +71,34 @@ def audit_entry(row, method_labels):
             label = method_labels[method]
             return {**row, "target": f"{label} · 修订 {revision}" if revision.isdigit() else label}
     return row
+
+
+def visual_label(spec, copy, background):
+    """Credit the delivered media, independently of any copywriting model."""
+    plan = spec["plan"]
+    if spec["kind"] == "copy":
+        return ""
+    if plan.get("knowledgeVisual"):
+        return "科普插画 · 本地动画"
+    if plan.get("posterOutput") == "model" and copy.get("posterModel"):
+        return "模型生成整图"
+    if spec.get("filmSourceVersion"):
+        return "沿用上版画面"
+    if spec.get("regionEdit"):
+        return "沿用原作 · 局部修图"
+    parts = []
+    if spec.get("asset"):
+        parts.append("原图抠图" if plan.get("visualSource") == "cutout" else "商家原图")
+    if plan.get("shotClips"):
+        parts.append("实拍视频")
+    if plan.get("videoBackground") or plan.get("videoHeroFrames"):
+        parts.append("模型视频")
+    elif background:
+        parts.append("模型背景")
+    if (copy.get("titleArtReview") or {}).get("status") == "matched":
+        parts.append("模型艺术字")
+    if not parts:
+        parts.append("文字排版" if spec["kind"] == "poster" else "文字动画")
+    if copy.get("modelPosterEngine"):
+        parts.append("另附模型创意稿")
+    return " · ".join(parts)

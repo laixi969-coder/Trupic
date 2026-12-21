@@ -31,6 +31,7 @@ from . import (
     knowledge_orders,
     knowledge_visuals,
     material_formats,
+    model,
     pricing,
     print_material,
     promotion_history,
@@ -55,7 +56,7 @@ from .agent_store import (
     project_for,
     run_status,
 )
-from .campaign import storyboard
+from .campaign import LOCKED, storyboard
 from .store import DATA, audit, db, dump, ident, now
 from .creative_display import method_names
 
@@ -126,6 +127,16 @@ def build_plan(services, tid, tenant):
                 locked = json.loads(task["locked"]) if task["locked"] else None
                 if result["ready"] and values.get("ownCopy"):
                     locked = planner.provided_copy(values["ownCopy"], result)
+                elif (result["ready"] and not locked and values["kind"] == "poster" and values.get("asset")
+                      and not model.engine_name()):
+                    poster = copy_choices.poster_for_copy({"autoCreation": True, **result})
+                    if poster and not copy_choices.recipe_draft(poster):
+                        if title := LOCKED.search(poster["plan"]["original"]):
+                            locked = planner.provided_copy(title[1], result)
+                        else:
+                            mode = "抠图" if poster["plan"].get("visualSource") == "cutout" else "原图"
+                            result = dict(ready=False, awaitingTitle=True,
+                                          message=f"已保留{mode}。请直接回复海报标题。有副标题或活动条件，可以另起一行。")
                 elif result["ready"] and values.get("knowledgeVisual") and values["kind"] == "video":
                     locked = result["items"][0]["spec"]["replacement"]
         except ValueError as exc:
@@ -137,8 +148,8 @@ def build_plan(services, tid, tenant):
         if not result["ready"]:
             note = (result.get("questions") or [result["message"]])[0]
             c.execute(
-                "UPDATE agent_task SET status='waiting_input',note=? WHERE id=?",
-                (note, tid),
+                "UPDATE agent_task SET status='waiting_input',note=?,brief=? WHERE id=?",
+                (note, dump({"awaitingTitle": bool(result.get("awaitingTitle"))}), tid),
             )
             event(c, task, "waiting_input", {"text": note})
             return
@@ -264,6 +275,7 @@ def task_view(c, services, row):
             "modelPosterReview",
             "titleLayer",
             "titleArtReview",
+            "sourceLabel",
             "offerReadback",
             "post",
             "text",
@@ -1405,16 +1417,29 @@ def register(app, services):
             updated = c.execute("SELECT * FROM knowledge_asset WHERE id=?", (aid,)).fetchone()
             return jsonify(item=daily_assistant._row_to_asset(updated))
 
+    def material_photo(c, tenant, params):
+        asset = (params.get("asset") or "").strip()
+        if not asset:
+            return None
+        row = owner(c, "asset", asset, tenant)
+        folder = DATA / tenant / "assets" / row["id"]
+        if params.get("assetMode") == "cutout":
+            if json.loads(row["info"])["file"] != "subject.png" or not (folder / "subject.png").is_file():
+                raise ValueError("这张图没有可用的抠图，请选用原图。")
+            path = folder / "subject.png"
+        else:
+            path = folder / "original.png"
+        if not path.is_file():
+            raise ValueError("找不到已选照片，请重新上传。")
+        return path
+
     def _quote_offline_material(c, t, v):
         spec = print_material.get_spec(c, (v.get("specKind") or v.get("specId") or "x_stand").strip())
         if not spec:
             raise ValueError("不支持的线下物料规格。")
         spec["shortName"] = material_formats.SHORT_NAMES.get(spec["kind"], spec["name"])
-        asset_id = (v.get("asset") or "").strip()
-        asset_path = None
-        if asset_id:
-            arow = owner(c, "asset", asset_id, t)
-            asset_path = DATA / t / "assets" / arow["id"] / "original.png"
+        asset_id = (v.get("asset") or "").strip() if spec["kind"] != "floor_sticker" else ""
+        asset_path = material_photo(c, t, v) if asset_id else None
         qr_asset_id = (v.get("qrAsset") or "").strip()
         qr_asset_path = None
         if qr_asset_id:
@@ -1436,6 +1461,7 @@ def register(app, services):
             "qrAsset": qr_asset_id,
             "tiers": preflight["tiers"],
             "asset": asset_id,
+            "assetMode": "cutout" if asset_path and asset_path.name == "subject.png" else "original",
         }
         quote_payload = {
             "offlineMaterial": True,
@@ -1742,11 +1768,7 @@ def register(app, services):
             spec = print_material.get_spec(c, payload["specId"])
             if not spec:
                 raise ValueError("物料规格已停用。")
-            asset_id = payload["params"].get("asset") or ""
-            asset_path = None
-            if asset_id:
-                arow = owner(c, "asset", asset_id, t)
-                asset_path = DATA / t / "assets" / arow["id"] / "original.png"
+            asset_path = material_photo(c, t, payload["params"])
             qr_asset_id = payload["params"].get("qrAsset") or ""
             qr_asset_path = None
             if qr_asset_id:
@@ -2699,6 +2721,10 @@ def register(app, services):
                 "edit": planner.revision_request(brief, previous["workRef"]["version"]),
             }
         else:
+            if (revise and task["status"] == "waiting_input" and json.loads(task["brief"] or "{}").get("awaitingTitle")
+                    and not options.get("asset") and not options.get("ownCopy")
+                    and not planner.OWN_COPY.search(brief) and not LOCKED.search(brief)):
+                options = {**options, "ownCopy": brief}
             locked = json.loads(task["locked"]) if revise and task["locked"] else None
             corrected = revise and planner.correct_price(previous, locked, brief)
             if corrected and locked:

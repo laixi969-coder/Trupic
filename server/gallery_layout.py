@@ -179,22 +179,20 @@ def anchored_scene(photo, size, surface, layout, protect_photo=False):
                    "body": [4, 87, 44, 98, 39, "left"], "closing": [48, 87, 96, 98, 44, "right"]}, box
 
 
-def compose(size, plan, copy, asset, background, types, artist=None, *, repair=False):
+def compose(size, plan, copy, asset, background, types, artist=None, *, repair=False, example=None):
     recipe = plan["posterRecipe"]
     layout = recipe["typesetting"]
     face = plan.get("design", {}).get("titleFace") or recipe["titleFace"]
     position = recipe.get("typePosition")
     direction = position or layout["mount"]
-    photo_path = asset or background
-    if not photo_path and plan.get("scenePhoto"):
-        photo_path = SCENES / (plan["scenePhoto"] + ".webp")
+    photo_path = asset or background or example
     photo = None
     if photo_path:
         with Image.open(photo_path) as source:
             photo = ImageOps.exif_transpose(source).convert("RGBA" if "A" in source.getbands() else "RGB")
     elif plan.get("posterStudy") != "pixel-paper":
-        raise ValueError("请提供商品照片或选择含底图的样张。")
-    stock = not asset and not background and plan.get("scenePhoto") == "gallery/" + recipe["id"]
+        raise ValueError("请上传本店商品或门店原图。样张只用于预览版式。")
+    stock = example is not None
     # A gallery plate is framed for 3:4. A different product or aspect ratio gets a
     # separate photo region so that the attested original remains fully visible.
     portrait = 0.69 <= size[0] / size[1] <= 0.84
@@ -364,10 +362,10 @@ def sample_preview(recipe_id, face):
     from .typography import Typesetter
 
     recipe = RECIPES[recipe_id]
-    plan = {"posterRecipe": recipe, "scenePhoto": "gallery/" + recipe_id, "design": {"titleFace": face}, "titleTypeface": face}
+    plan = {"posterRecipe": recipe, "design": {"titleFace": face}, "titleTypeface": face}
     copy = {"title": recipe["sampleTitle"], "body": "", "cta": recipe["sampleClosing"]}
-    asset = SCENES / "gallery" / (recipe_id + ".webp") if recipe["style"] == "ipscene" else None
-    plate, overlay, _ = compose((540, 720), plan, copy, asset, None, Typesetter())
+    example = SCENES / "gallery" / (recipe_id + ".webp")
+    plate, overlay, _ = compose((540, 720), plan, copy, None, None, Typesetter(), example=example)
     plate.paste(overlay, mask=overlay.getchannel("A"))
     out = BytesIO()
     plate.save(out, format="WEBP", quality=89)
