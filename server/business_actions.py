@@ -151,9 +151,11 @@ def slot_plan(query, solo):
         h, m, end_h, end_m = map(int, ranges[0])
         minutes = (end_h - h) * 60 + end_m - m
     elif not ranges and (
-        duration_input := re.search(r"(?:空档|空闲|空出|可用|空了|空着)\s*(\d{1,4})\s*(小时|分钟)", query)
+        duration_input := re.search(r"(?:空档|空闲|空出|可用|空了|空着)\s*(\d{1,4}|[一二两三四五六七八九十])\s*个?(小时|分钟)(?!半)", query)
     ):
-        minutes = int(duration_input[1]) * (60 if duration_input[2] == "小时" else 1)
+        raw = duration_input[1].replace("两", "二")
+        quantity = int(raw) if raw.isdecimal() else "零一二三四五六七八九十".index(raw)
+        minutes = quantity * (60 if duration_input[2] == "小时" else 1)
     if minutes > 0:
         duration = re.search(r"(?:每单|每次|每人|项目|服务)(?:耗时|需要|时长)?\s*(\d{1,4})\s*分钟", query)
         gap = re.search(r"(?:整理|间隔|转场|休息)\s*(\d{1,4})\s*分钟", query)
@@ -173,6 +175,9 @@ def slot_plan(query, solo):
                     "stage": "空档补位",
                     "todo": "核实可用时段",
                 }
+        if not capacity:
+            missing = ("整理时间" if duration else "每次服务时长" if gap else "每次服务和整理各用多久")
+            capacity = f"先留住原价，核对这 {minutes} 分钟是否连续。还差{missing}，算好能接几单再按顺序问候补。"
     activity = "面谈" if solo else "服务"
     return {
         "title": f"{activity}空档 · 先问候补，再开放预约",

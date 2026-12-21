@@ -727,6 +727,21 @@ test(
     assert.equal(album, film.media);
     progress.onHide();
     // History: delete one, undo, delete all, undo; industry as several tags plus a custom one.
+    const shelf = page("works");
+    await shelf.onShow();
+    assert.ok(shelf.data.works.length, shelf.data.error);
+    assert.ok(shelf.data.visibleGroups.length);
+    const product = shelf.data.visibleGroups[0].items[0];
+    assert.ok(product.work);
+    shelf.edit(click({file:product}));
+    await shelf.save(click({later:1}));
+    assert.equal(shelf.data.visibleGroups[0].items[0].review.status, "待处理", shelf.data.error);
+    shelf.edit(click({file:shelf.data.visibleGroups[0].items[0]}));
+    shelf.outcome(input("6 人体验，3 人购买"));
+    await shelf.save(click({}));
+    assert.equal(shelf.data.visibleGroups[0].items[0].review.outcome,"6 人体验，3 人购买", shelf.data.error);
+    shelf.open(click({id:product.work}));
+    assert.equal(route,"/pages/result/result?id="+product.work);
     const history = page("mine");
     await history.load();
     assert.equal(history.data.account, "wechat-owner");

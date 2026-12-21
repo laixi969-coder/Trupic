@@ -14,7 +14,7 @@ function Settings({ current, busy, error, save, close }) {
       onCancel={e => { e.preventDefault(); if (!busy) close(); }}>
       <form onSubmit={e => { e.preventDefault(); save({ dailyReminder:enabled, reminderTime:time || current.reminderTime }); }}>
         <h2 id="daily-heading">每日提醒</h2>
-        <p>到点后，打开首页就能看到今天的待办和推荐。仅在站内显示，不会发送微信消息。</p>
+        <p>到点后，打开首页就能看到今天的待办，有事才提醒。仅在站内显示，不会发送微信消息。</p>
         <label>在首页提醒我
           <input type="checkbox" checked={enabled} disabled={busy} onChange={e => setEnabled(e.target.checked)}/>
         </label>
@@ -98,10 +98,10 @@ export function useDailyReminder(home, setHome, tip) {
     open: () => { setError(""); edit(true); },
     dialog: editing && workspace && <Settings key={workspace} current={reminders || {}}
       busy={busy} error={error} save={save} close={() => { setError(""); edit(false); }}/>,
-    notice: enabled && reminders.due && reminders.workspace === workspace && (
+    notice: enabled && count > 0 && reminders.due && reminders.workspace === workspace && (
       <section className="daily-notice" aria-label="今日站内提醒">
         <Bell size={17} aria-hidden="true"/>
-        <span role="status">{count ? "今天有 " + count + " 件待办" : "看看今天的推荐，挑一条用得上的。"}</span>
+        <span role="status">今天有 {count} 件待办</span>
         {count > 0 && <button type="button" onClick={() => desk.current?.showToday()}>看待办</button>}
         <button type="button" disabled={busy} onClick={() => save(null)}>知道了</button>
         {error && !editing && <span role="alert">{error}</span>}

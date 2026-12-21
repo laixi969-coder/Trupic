@@ -21,7 +21,7 @@ def _board(content, shot, index, count, size, types, terms):
     page = Sketch(size, paper, types)
     page.layer("heading")
     page.text(
-        "科普小动画",
+        content["title"] if index else "",
         (0.07 * w, 0.028 * h, 0.66 * w, 0.089 * h),
         min(w, h) * 0.037,
         accent,

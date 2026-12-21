@@ -597,174 +597,18 @@ def _prepare_qr_plate(qr_asset_path, size_px=560):
     return im, buf.getvalue()
 
 
-def _art_direction(title, subtitle, details, kind, style="editorial"):
-    """Select commercial art direction (palette, typography personality, scene visual, hero hook)."""
-    combined = f"{title} {subtitle} {details}"
-    style = style if style in VALID_STYLE_IDS else "editorial"
-    # Extract oversized promotional numeral/offer hook (e.g. 7.8折, 29.9元, 满100减30, 免费试喝)
-    hook_num = ""
-    hook_unit = ""
-    hook_kicker = "限时门店活动"
-    if m := re.search(r"(\d+(?:\.\d+)?)\s*(折)", combined):
-        hook_num, hook_unit = m.group(1), m.group(2)
-        hook_kicker = "最高享"
-    elif m := re.search(r"[¥￥]?\s*(\d+(?:\.\d+)?)\s*(元|块)", combined):
-        hook_num, hook_unit = m.group(1), m.group(2)
-        hook_kicker = "到店特惠"
-    elif m := re.search(r"立减\s*(\d+(?:\.\d+)?)\s*(元)?", combined):
-        hook_num, hook_unit = "-" + m.group(1), "元"
-        hook_kicker = "进店立减"
-    elif "免费" in combined:
-        hook_num, hook_unit = "0", "元体验"
-        hook_kicker = "进店福利"
-
-    if re.search(r"火锅|牛油|麻辣|烧烤|串串|餐饮|肥牛|毛肚|跳远", combined):
-        base = {
-            "theme": "food-promo",
-            "titleFont": SANS_FONT_PATH,
-            "bg": (28, 16, 14),
-            "panel": (42, 20, 17),
-            "card": (253, 246, 232),
-            "primary": (208, 46, 30),
-            "accent": (244, 184, 58),
-            "ink": (34, 22, 18),
-            "lightInk": (255, 250, 240),
-            "scene": SCENES_DIR / "hotpot.webp",
-            "tag": "热辣到店 · 互动福利",
-            "hookNum": hook_num,
-            "hookUnit": hook_unit,
-            "hookKicker": hook_kicker,
-        }
-    elif re.search(r"茶|普洱|熟普|生普|抹茶|品鉴|茶馆", combined):
-        base = {
-            "theme": "tea-editorial",
-            "titleFont": SERIF_FONT_PATH,
-            "bg": (23, 44, 34),
-            "panel": (30, 56, 43),
-            "card": (248, 245, 236),
-            "primary": (26, 66, 46),
-            "accent": (198, 148, 72),
-            "ink": (26, 44, 34),
-            "lightInk": (250, 247, 238),
-            "scene": SCENES_DIR / "matcha-campaign.webp",
-            "tag": "当季好茶 · 到店品鉴",
-            "hookNum": hook_num,
-            "hookUnit": hook_unit,
-            "hookKicker": hook_kicker,
-        }
-    elif re.search(r"按摩|推拿|针灸|养生|美容|护肤|肩颈|美业|理疗", combined):
-        base = {
-            "theme": "wellness-calm",
-            "titleFont": SERIF_FONT_PATH,
-            "bg": (44, 38, 34),
-            "panel": (60, 50, 44),
-            "card": (250, 247, 242),
-            "primary": (146, 98, 72),
-            "accent": (218, 172, 114),
-            "ink": (46, 38, 34),
-            "lightInk": (252, 248, 242),
-            "scene": SCENES_DIR / "beauty.webp",
-            "tag": "身心舒缓 · 专属礼遇",
-            "hookNum": hook_num,
-            "hookUnit": hook_unit,
-            "hookKicker": hook_kicker,
-        }
-    else:
-        base = {
-            "theme": "modern-retail",
-            "titleFont": SANS_FONT_PATH,
-            "bg": (20, 46, 35),
-            "panel": (28, 60, 46),
-            "card": (249, 247, 240),
-            "primary": (24, 68, 48),
-            "accent": (222, 92, 42),
-            "ink": (24, 42, 33),
-            "lightInk": (252, 250, 244),
-            "scene": SCENES_DIR / "retail.webp",
-            "tag": "门店精选 · 到店礼遇",
-            "hookNum": hook_num,
-            "hookUnit": hook_unit,
-            "hookKicker": hook_kicker,
-        }
-
-    if style == "promo_bright":
-        base.update(
-            {
-                "theme": base["theme"] + "-promo",
-                "style": "promo_bright",
-                "titleFont": SANS_FONT_PATH,
-                "bg": (196, 34, 24),
-                "panel": (154, 24, 18),
-                "card": (255, 251, 240),
-                "primary": (154, 24, 18),
-                "accent": (250, 198, 48),
-                "ink": (36, 20, 16),
-                "lightInk": (255, 252, 244),
-            }
-        )
-    elif style == "clean_paper":
-        base.update(
-            {
-                "theme": base["theme"] + "-paper",
-                "style": "clean_paper",
-                "titleFont": SERIF_FONT_PATH,
-                "bg": (246, 242, 234),
-                "panel": (235, 228, 216),
-                "card": (255, 255, 255),
-                "primary": base["primary"],
-                "accent": base["accent"],
-                "ink": (34, 34, 32),
-                "lightInk": (28, 36, 30),
-            }
-        )
-    else:
-        base["style"] = "editorial"
-    return base
-
-
-def _split_rule_bullets(details):
-    raw = (details or "").strip()
-    if not raw:
-        return ["到店即可参与，详情请询店内工作人员"]
-    parts = [p.strip() for p in re.split(r"[；;。\n]+", raw) if p.strip()]
-    return parts[:4] or [raw]
-
-
-def _prepare_art_plate(src_path, target_w_px, target_h_px, tint_rgb, dark_strength=0.42):
-    """Crop-fill and editorial-grade a photographic plate for commercial print cohesion."""
-    with Image.open(src_path) as raw:
-        im = raw.convert("RGB")
-        sw, sh = im.size
-        target_ratio = target_w_px / max(1.0, target_h_px)
-        src_ratio = sw / max(1.0, sh)
-        if src_ratio > target_ratio:
-            nw = int(sh * target_ratio)
-            left = (sw - nw) // 2
-            im = im.crop((left, 0, left + nw, sh))
-        else:
-            nh = int(sw / target_ratio)
-            top = (sh - nh) // 2
-            im = im.crop((0, top, sw, top + nh))
-        im = im.resize((target_w_px, target_h_px), Image.Resampling.LANCZOS)
-        im = ImageEnhance.Contrast(im).enhance(1.08)
-        im = ImageEnhance.Color(im).enhance(1.05)
-
-    # Smooth vertical gradient overlay so top & bottom edges seamlessly carry crisp vector type
-    arr = np.asarray(im, dtype=np.float32)
-    h, w, _ = arr.shape
-    y = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None, None]
-    # Strong readability vignette at top & bottom, clear photographic heart in middle
-    alpha = np.clip(
-        dark_strength * (0.85 * np.exp(-((y) / 0.28) ** 2) + 0.92 * np.exp(-((1.0 - y) / 0.26) ** 2) + 0.22),
-        0.0,
-        0.82,
-    )
-    tint = np.array(tint_rgb, dtype=np.float32)[None, None, :]
-    blended = arr * (1.0 - alpha) + tint * alpha
-    out = Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8), mode="RGB")
-    buf = io.BytesIO()
-    out.save(buf, format="JPEG", quality=92)
-    return out, buf.getvalue()
+def artwork(title, subtitle):
+    # Only match an actual subject. Terms such as “满100元” never become a price.
+    subject = f"{title} {subtitle}"
+    for pattern, theme, scene in (
+        ("可颂|牛角包", "viennoiserie", "bakery"),
+        ("火锅|涮肉|毛肚", "food-promo", "hotpot"),
+        ("抹茶拿铁|抹茶牛奶", "matcha", "matcha-campaign"),
+        ("秀芽|绿茶|红茶|普洱|茶叶|茶席|茶馆|品茗|试茶|茶汤", "tea-editorial", None),
+    ):
+        if re.search(pattern, subject):
+            return theme, SCENES_DIR / (scene + ".webp") if scene else None
+    return "typographic", None
 
 
 def preflight_material(spec, params, asset_path=None, qr_asset_path=None):
@@ -785,8 +629,10 @@ def preflight_material(spec, params, asset_path=None, qr_asset_path=None):
     title = (params.get("title") or "").strip()
     if not title or len(title) > 40:
         raise ValueError("请填写物料主标题（1–40 字）。")
-    subtitle = (params.get("subtitle") or "").strip()[:80]
-    details = (params.get("details") or "").strip()[:240]
+    subtitle = (params.get("subtitle") or "").strip()
+    details = (params.get("details") or "").strip()
+    if len(subtitle) > 80 or len(details) > 240:
+        raise ValueError("副标题最多 80 字，正文最多 240 字。请缩短后再预览，避免遗漏条件。")
     qr_url = (params.get("qrUrl") or "").strip()
     qr_mode = "none"
     if qr_url:
@@ -836,7 +682,17 @@ def preflight_material(spec, params, asset_path=None, qr_asset_path=None):
     if kind == "floor_sticker" and height_mm < 1800:
         warnings.append("地贴高度低于 1800mm，建议 2400–2500mm 覆盖 2.0m 刻度。")
 
-    art = _art_direction(title, subtitle, details, kind, style=style)
+    copy = "\n".join([title, subtitle, details])
+    if kind == "business_card" and re.search("预约|订座|预订", copy) and not (
+        qr_mode != "none" or re.search(
+            r"(?:\d[ -]?){7,13}|(?:微信|公众号|小程序|邮箱|地址)[：:]\s*\S{2,}|(?:前台|店内|现场|柜台|私信|到店).{0,6}(?:登记|预约|预订|订座)|https?://\S+", copy
+        )
+    ):
+        raise ValueError("预约名片缺少预约方式。请补充公开电话、二维码，或写明到店如何预约。")
+    theme, scene = artwork(title, subtitle)
+    if kind not in PAPER_FORMATS and kind != "floor_sticker" and not asset_path:
+        warnings.append("当前使用示意图，请确认与实物相符，或上传本店实拍。" if scene or theme == "tea-editorial"
+                        else "当前未用商品照片。上传门店或商品实拍，可让顾客看见实物。")
     return {
         "kind": kind,
         "specName": spec["name"],
@@ -860,7 +716,7 @@ def preflight_material(spec, params, asset_path=None, qr_asset_path=None):
         "minDpi": spec["minDpi"],
         "effectiveDpi": effective_dpi,
         "imageResolutionOk": image_ok,
-        "artDirection": art["theme"],
+        "artDirection": theme,
         "colorSpace": "sRGB 制作版 PDF（待广告店转 CMYK）",
         "textMode": "文字已转曲（防缺字）",
         "qrUrl": qr_url,
@@ -894,7 +750,7 @@ def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None,
     w_mm, h_mm, bl = pf["widthMm"], pf["heightMm"], pf["bleedMm"]
     pw_mm, ph_mm = pf["mediaWidthMm"], pf["mediaHeightMm"]
     sb = pf["safeBoxMm"]
-    art = _art_direction(pf["title"], pf["subtitle"], pf["details"], kind, style=pf.get("style", "editorial"))
+
 
     ops = []
     image_xobjects = []
@@ -910,7 +766,6 @@ def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None,
     # Optional QR matrix (vector) OR embedded original QR screenshot
     qr_matrix = None
     qr_verified = None
-    qr_box_trim = None
     qr_pil = None
     if pf["qrUrl"]:
         qr_matrix = _generate_qr_matrix(pf["qrUrl"])
@@ -922,33 +777,12 @@ def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None,
         image_xobjects.append(("ImQr", qr_pil.width, qr_pil.height, qr_jpg))
         qr_verified = False
 
-    # Choose focal photographic visual (merchant HD photo first; else curated industry scene plate)
-    plate_pil = None
-    plate_box_trim = None
-    used_merchant_photo = False
     paper_image = None
-    if kind not in PAPER_FORMATS and kind != "floor_sticker":
-        src_img = None
-        if asset_path and Path(asset_path).is_file() and pf["imageResolutionOk"]:
-            src_img = Path(asset_path)
-            used_merchant_photo = True
-        elif art["scene"].is_file():
-            src_img = art["scene"]
-        if src_img:
-            plate_pil, plate_jpg = _prepare_art_plate(
-                src_img,
-                target_w_px=1200,
-                target_h_px=960,
-                tint_rgb=art["bg"] if art.get("style") != "clean_paper" else (24, 34, 28),
-                dark_strength=0.18 if art.get("style") == "clean_paper" else (0.34 if used_merchant_photo else 0.45),
-            )
-            image_xobjects.append(("Im1", plate_pil.width, plate_pil.height, plate_jpg))
-
     calibration_checks = []
     safe_zone_passed = True
     used_elements_bounds = []
 
-    if kind in PAPER_FORMATS:
+    if kind != "floor_sticker":
         paper_image, ops, image_xobjects = paper_goods.compose(pf, asset_path, qr_matrix, qr_pil)
     elif kind == "floor_sticker":
         # High-energy athletic track commercial floor sticker (exact 1:1 mm calibration!)
@@ -1105,175 +939,6 @@ def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None,
                 align="center",
                 box_w_mm=safe_w - 16,
             )
-    else:
-        # === COMMERCIAL ART-DIRECTED POSTER / STANDEE COMPOSITION ===
-        # Reading hierarchy:
-        #   Zone 1 (Top 36%): 3-meter Eye-Catcher — industry tag + oversized title + giant numeric offer hook
-        #   Zone 2 (Mid 36%): 1-meter Visual Focal Point — full-bleed framed photography plate + diagonal accent stripe
-        #   Zone 3 (Bot 28%): 0.5-meter Action & Rules — structured bulleted rules + QR code + crisp CTA footer
-        inner_pad = max(12.0, safe_w * 0.055)
-        ix = safe_x + inner_pad
-        iw = safe_w - 2 * inner_pad
-
-        # Full-bleed rich dark editorial background (eliminates dead beige void!)
-        _pdf_rect(ops, 0, 0, pw_mm, ph_mm, fill_rgb=art["bg"])
-        # Architectural subtle side framing lines inside bleed/safe rhythm
-        _pdf_rect(ops, 0, ph_mm - bl - max(8.0, h_mm * 0.008), pw_mm, bl + max(8.0, h_mm * 0.008), fill_rgb=art["accent"])
-
-        # --- ZONE 1: TOP EYE-CATCHER (3m viewing distance) ---
-        z1_top = safe_top + max(6.0, sb["height"] * 0.01)
-        # Small tracked category tag pill
-        tag_h = max(13.0, min(32.0, sb["height"] * 0.024))
-        tag_w = min(iw * 0.62, _measure_text_mm(art["tag"], SANS_FONT_PATH, tag_h * 0.56) + tag_h * 1.4)
-        _pdf_rect(ops, ix, pdf_y(z1_top + tag_h), tag_w, tag_h, fill_rgb=art["accent"])
-        _pdf_text_outlined(
-            ops,
-            art["tag"],
-            ix,
-            pdf_y(z1_top + tag_h * 0.72),
-            tag_h * 0.54,
-            (255, 255, 255),
-            SANS_FONT_PATH,
-            align="center",
-            box_w_mm=tag_w,
-        )
-
-        # Oversized display headline (left-aligned editorial Swiss hierarchy, generous padding!)
-        cur_y = z1_top + tag_h + max(10.0, sb["height"] * 0.016)
-        title_size = max(14.0, min(64.0, iw / max(5.2, min(9.5, len(pf["title"]))) * 0.96))
-        title_lines = _wrap_text_mm(pf["title"], art["titleFont"], title_size, iw, max_lines=3)
-        for ln in title_lines:
-            cur_y += title_size * 1.12
-            _pdf_text_outlined(ops, ln, ix, pdf_y(cur_y), title_size, art["lightInk"], art["titleFont"])
-            cur_y += title_size * 0.14
-        used_elements_bounds.append((sb["left"] + inner_pad, z1_top, sb["left"] + safe_w - inner_pad, cur_y))
-
-        # Giant Commercial Offer / Discount Numeral Block (if numeric offer detected) OR bold subtitle banner
-        cur_y += max(8.0, sb["height"] * 0.014)
-        if art["hookNum"]:
-            num_h = max(28.0, min(142.0, sb["height"] * 0.112))
-            strip_h = num_h * 1.24
-            _pdf_rect(ops, ix, pdf_y(cur_y + strip_h), iw, strip_h, fill_rgb=art["primary"])
-            _pdf_rect(ops, ix, pdf_y(cur_y + strip_h), max(5.0, iw * 0.018), strip_h, fill_rgb=art["accent"])
-            num_size = num_h * 0.80
-            num_w = _measure_text_mm(art["hookNum"], NUM_FONT_PATH, num_size)
-            unit_size = num_size * 0.42
-            unit_w = _measure_text_mm(art["hookUnit"], SANS_FONT_PATH, unit_size)
-            kicker_size = max(9.0, num_size * 0.24)
-            k_x = ix + max(14.0, iw * 0.045)
-            _pdf_text_outlined(ops, art["hookKicker"], k_x, pdf_y(cur_y + strip_h * 0.28), kicker_size, art["accent"], SANS_FONT_PATH)
-            _pdf_text_outlined(ops, art["hookNum"], k_x, pdf_y(cur_y + strip_h * 0.84), num_size, (255, 255, 255), NUM_FONT_PATH)
-            _pdf_text_outlined(ops, art["hookUnit"], k_x + num_w + 5, pdf_y(cur_y + strip_h * 0.80), unit_size, art["accent"], SANS_FONT_PATH)
-            if pf["subtitle"]:
-                cond_x = k_x + num_w + unit_w + max(16.0, iw * 0.04)
-                cond_w = (ix + iw - 14) - cond_x
-                if cond_w > iw * 0.25:
-                    cond_sz = max(8.5, min(21.0, num_size * 0.23))
-                    clines = _wrap_text_mm(pf["subtitle"], SANS_FONT_PATH, cond_sz, cond_w, max_lines=3)
-                    cy = cur_y + (strip_h - len(clines) * cond_sz * 1.38) * 0.5
-                    for cl in clines:
-                        cy += cond_sz * 1.25
-                        _pdf_text_outlined(ops, cl, cond_x, pdf_y(cy), cond_sz, art["lightInk"], SANS_FONT_PATH)
-            cur_y += strip_h
-        elif pf["subtitle"]:
-            sub_sz = max(9.5, min(28.0, title_size * 0.46))
-            sub_lines = _wrap_text_mm(pf["subtitle"], SANS_FONT_PATH, sub_sz, iw - 24, max_lines=2)
-            bar_h = len(sub_lines) * sub_sz * 1.4 + sub_sz * 0.8
-            _pdf_rect(ops, ix, pdf_y(cur_y + bar_h), iw, bar_h, fill_rgb=art["primary"])
-            sy = cur_y + sub_sz * 0.35
-            for sl in sub_lines:
-                sy += sub_sz * 1.26
-                _pdf_text_outlined(ops, sl, ix + 12, pdf_y(sy), sub_sz, art["lightInk"], SANS_FONT_PATH)
-            cur_y += bar_h
-
-        # --- ZONE 2: PHOTOGRAPHIC / VISUAL FOCAL PLATE (1m viewing distance) ---
-        cur_y += max(12.0, sb["height"] * 0.020)
-        z3_height = max(56.0, sb["height"] * (0.21 if qr_matrix else 0.18))
-        z2_avail = (h_mm - safe_bottom - z3_height - max(12.0, sb["height"] * 0.018)) - cur_y
-        plate_h = max(48.0, min(z2_avail, sb["height"] * 0.48))
-        if plate_pil is not None and plate_h >= 40:
-            plate_box_trim = (sb["left"] + inner_pad, cur_y, iw, plate_h)
-            # Crisp thin gold/accent editorial border around photography plate
-            _pdf_rect(ops, ix - 1.5, pdf_y(cur_y + plate_h + 1.5), iw + 3.0, plate_h + 3.0, stroke_rgb=art["accent"], line_mm=max(0.6, w_mm * 0.002))
-            ops.append(
-                f"q {_mm(iw):.2f} 0 0 {_mm(plate_h):.2f} {_mm(ix):.2f} {_mm(pdf_y(cur_y + plate_h)):.2f} cm /Im1 Do Q"
-            )
-            # Editorial corner caption badge overlaid cleanly inside photo bottom-left
-            cap_text = "实拍主图" if used_merchant_photo else "门店氛围视觉 · 到店体验"
-            cap_sz = max(7.0, min(15.0, iw * 0.028))
-            cap_w = _measure_text_mm(cap_text, SANS_FONT_PATH, cap_sz) + cap_sz * 1.4
-            cap_h = cap_sz * 1.8
-            _pdf_rect(ops, ix + 10, pdf_y(cur_y + plate_h - 10), cap_w, cap_h, fill_rgb=art["bg"])
-            _pdf_text_outlined(ops, cap_text, ix + 10, pdf_y(cur_y + plate_h - 10 - cap_h * 0.28), cap_sz, art["accent"], SANS_FONT_PATH, align="center", box_w_mm=cap_w)
-            used_elements_bounds.append((sb["left"] + inner_pad, cur_y, sb["left"] + safe_w - inner_pad, cur_y + plate_h))
-            cur_y += plate_h + max(12.0, sb["height"] * 0.022)
-
-        # --- ZONE 3: STRUCTURED RULES CARD + QR / ACTION BAR (0.5m viewing distance) ---
-        card_top = cur_y
-        card_bottom = h_mm - safe_bottom - 4.0
-        card_h = max(48.0, card_bottom - card_top)
-        _pdf_rect(ops, ix, pdf_y(card_top + card_h), iw, card_h, fill_rgb=art["card"])
-        _pdf_rect(ops, ix, pdf_y(card_top + max(4.0, card_h * 0.022)), iw, max(4.0, card_h * 0.022), fill_rgb=art["accent"])
-
-        # Allocate QR column on right when qr_matrix or qr_pil present
-        qr_col_w = 0.0
-        if qr_matrix or qr_pil is not None:
-            qr_size = max(26.0, min(115.0, iw * 0.27, card_h * 0.56))
-            qr_col_w = qr_size + 22.0
-            qr_x_trim = (sb["left"] + safe_w - inner_pad) - qr_size - 12.0
-            qr_y_top = card_top + (card_h - qr_size) * 0.42
-            qr_box_trim = (qr_x_trim, qr_y_top, qr_size, qr_size)
-            _pdf_rect(ops, bl + qr_x_trim - 2.5, pdf_y(qr_y_top + qr_size + 2.5), qr_size + 5, qr_size + 5, fill_rgb=(255, 255, 255), stroke_rgb=art["primary"], line_mm=0.6)
-            if qr_matrix:
-                n = len(qr_matrix)
-                cell = qr_size / n
-                ops.append(_rgb_ops((16, 24, 20), stroke=False))
-                for r_idx, row in enumerate(qr_matrix):
-                    for c_idx, val in enumerate(row):
-                        if val:
-                            mx = bl + qr_x_trim + c_idx * cell
-                            my = pdf_y(qr_y_top + (r_idx + 1) * cell)
-                            ops.append(f"{_mm(mx):.2f} {_mm(my):.2f} {_mm(cell + 0.08):.2f} {_mm(cell + 0.08):.2f} re f")
-            else:
-                ops.append(
-                    f"q {_mm(qr_size):.2f} 0 0 {_mm(qr_size):.2f} {_mm(bl + qr_x_trim):.2f} {_mm(pdf_y(qr_y_top + qr_size)):.2f} cm /ImQr Do Q"
-                )
-            _pdf_text_outlined(
-                ops,
-                "扫码了解详情",
-                bl + qr_x_trim - 4,
-                pdf_y(qr_y_top + qr_size + max(9.0, qr_size * 0.18)),
-                max(6.5, min(14.0, qr_size * 0.14)),
-                art["ink"],
-                SANS_FONT_PATH,
-                align="center",
-                box_w_mm=qr_size + 8,
-            )
-            used_elements_bounds.append((qr_x_trim, qr_y_top, qr_x_trim + qr_size, qr_y_top + qr_size))
-
-        # Structured bulleted rules on left of card (easy to scan!)
-        text_col_w = iw - qr_col_w - 24.0
-        bullets = _split_rule_bullets(pf["details"])
-        head_sz = max(8.5, min(22.0, card_h * 0.082))
-        body_sz = max(7.5, min(20.0, text_col_w * 0.046, card_h * 0.072))
-        ry = card_top + max(12.0, card_h * 0.08) + head_sz
-        _pdf_text_outlined(ops, "参与方式 · 活动说明", ix + 14, pdf_y(ry), head_sz, art["primary"], SANS_FONT_PATH)
-        ry += max(6.0, head_sz * 0.45)
-        _pdf_line(ops, ix + 14, pdf_y(ry), ix + 14 + text_col_w * 0.45, pdf_y(ry), art["accent"], max(0.5, w_mm * 0.002))
-        ry += max(6.0, body_sz * 0.4)
-        for idx, btext in enumerate(bullets):
-            blines = _wrap_text_mm(btext, SANS_FONT_PATH, body_sz, text_col_w - body_sz * 1.4, max_lines=2)
-            for li, bln in enumerate(blines):
-                ry += body_sz * 1.38
-                if ry < card_top + card_h - body_sz * 1.4:
-                    if li == 0:
-                        _pdf_rect(ops, ix + 14, pdf_y(ry - body_sz * 0.15), body_sz * 0.55, body_sz * 0.55, fill_rgb=art["accent"])
-                    _pdf_text_outlined(ops, bln, ix + 14 + body_sz * 1.1, pdf_y(ry), body_sz, art["ink"], SANS_FONT_PATH)
-        used_elements_bounds.append((sb["left"] + inner_pad, card_top, sb["left"] + safe_w - inner_pad, card_top + card_h))
-
-        # Rollup bottom roller shading (non-critical bleed strip)
-        if kind == "rollup" and safe_bottom >= 150:
-            _pdf_rect(ops, 0, 0, pw_mm, bl + safe_bottom * 0.85, fill_rgb=art["panel"])
 
     # Crop marks in bleed margin
     if bl >= 2:
@@ -1298,7 +963,7 @@ def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None,
         metadata={
             "title": f"{pf['specName']} - {pf['title']}",
             "subject": f"Trim {w_mm}x{h_mm}mm | Bleed {bl}mm | {pf['colorSpace']}",
-            "keywords": f"{kind},{art['theme']},{pf['title']}",
+            "keywords": f"{kind},{pf['artDirection']},{pf['title']}",
         },
         image_xobjects=image_xobjects,
     )
@@ -1310,8 +975,7 @@ def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None,
     if paper_image is not None:
         _save_guides(paper_image, pf, paper_image.width / pw_mm, preview_path, guide_path)
     else:
-        _render_preview_pngs(pf, art, plate_pil, plate_box_trim, used_merchant_photo,
-                             qr_matrix, qr_box_trim, preview_path, guide_path, qr_pil=qr_pil)
+        _floor_preview(pf, preview_path, guide_path)
 
     report = {
         **pf,
@@ -1333,9 +997,7 @@ def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None,
     }
 
 
-def _render_preview_pngs(
-    pf, art, plate_pil, plate_box_trim, used_merchant_photo, qr_matrix, qr_box_trim, preview_path, guide_path, qr_pil=None
-):
+def _floor_preview(pf, preview_path, guide_path):
     w_mm, h_mm, bl = pf["widthMm"], pf["heightMm"], pf["bleedMm"]
     pw_mm, ph_mm = pf["mediaWidthMm"], pf["mediaHeightMm"]
     sb = pf["safeBoxMm"]
@@ -1405,133 +1067,6 @@ def _render_preview_pngs(
             bx = bl + sb["left"] + sb["width"] - bw
             draw.rectangle([px(bx), px(ty + 5), px(bx + bw), px(ty + 61)], fill=t_col)
             draw.text((px(bx + bw / 2), px(ty + 33)), tier["label"], fill=(255, 255, 255), font=bf, anchor="mm")
-    else:
-        im = Image.new("RGB", (W, H), art["bg"])
-        draw = ImageDraw.Draw(im)
-        inner_pad = max(12.0, sb["width"] * 0.055)
-        ix_trim = sb["left"] + inner_pad
-        iw = sb["width"] - 2 * inner_pad
-
-        draw.rectangle([0, 0, W, px(bl + max(8.0, h_mm * 0.008))], fill=art["accent"])
-
-        # Zone 1: Tag + Oversized Title + Giant Numeral Offer Block
-        z1_top = sb["top"] + max(6.0, sb["height"] * 0.01)
-        tag_h = max(13.0, min(32.0, sb["height"] * 0.024))
-        tag_f = _pil_font(SANS_FONT_PATH, max(10, px(tag_h * 0.54)))
-        tag_w = min(iw * 0.62, _measure_text_mm(art["tag"], SANS_FONT_PATH, tag_h * 0.56) + tag_h * 1.4)
-        draw.rectangle([px(bl + ix_trim), px(bl + z1_top), px(bl + ix_trim + tag_w), px(bl + z1_top + tag_h)], fill=art["accent"])
-        draw.text((px(bl + ix_trim + tag_w / 2), px(bl + z1_top + tag_h / 2)), art["tag"], fill=(255, 255, 255), font=tag_f, anchor="mm")
-
-        cur_y = z1_top + tag_h + max(10.0, sb["height"] * 0.016)
-        title_size = max(14.0, min(64.0, iw / max(5.2, min(9.5, len(pf["title"]))) * 0.96))
-        tf = _pil_font(art["titleFont"], max(14, px(title_size)))
-        for ln in _wrap_text_mm(pf["title"], art["titleFont"], title_size, iw, max_lines=3):
-            draw.text((px(bl + ix_trim), px(bl + cur_y)), ln, fill=art["lightInk"], font=tf)
-            cur_y += title_size * 1.26
-
-        cur_y += max(8.0, sb["height"] * 0.014)
-        if art["hookNum"]:
-            num_h = max(28.0, min(142.0, sb["height"] * 0.112))
-            strip_h = num_h * 1.24
-            draw.rectangle([px(bl + ix_trim), px(bl + cur_y), px(bl + ix_trim + iw), px(bl + cur_y + strip_h)], fill=art["primary"])
-            draw.rectangle([px(bl + ix_trim), px(bl + cur_y), px(bl + ix_trim + max(5.0, iw * 0.018)), px(bl + cur_y + strip_h)], fill=art["accent"])
-            num_size = num_h * 0.80
-            nf = _pil_font(NUM_FONT_PATH, max(20, px(num_size)))
-            uf = _pil_font(SANS_FONT_PATH, max(12, px(num_size * 0.42)))
-            kf = _pil_font(SANS_FONT_PATH, max(10, px(num_size * 0.24)))
-            kx = bl + ix_trim + max(14.0, iw * 0.045)
-            draw.text((px(kx), px(bl + cur_y + strip_h * 0.12)), art["hookKicker"], fill=art["accent"], font=kf)
-            draw.text((px(kx), px(bl + cur_y + strip_h * 0.30)), art["hookNum"], fill=(255, 255, 255), font=nf)
-            num_w = _measure_text_mm(art["hookNum"], NUM_FONT_PATH, num_size)
-            draw.text((px(kx + num_w + 5), px(bl + cur_y + strip_h * 0.56)), art["hookUnit"], fill=art["accent"], font=uf)
-            if pf["subtitle"]:
-                unit_w = _measure_text_mm(art["hookUnit"], SANS_FONT_PATH, num_size * 0.42)
-                cond_x = kx + num_w + unit_w + max(16.0, iw * 0.04)
-                cond_w = (bl + ix_trim + iw - 14) - cond_x
-                if cond_w > iw * 0.25:
-                    csz = max(8.5, min(21.0, num_size * 0.23))
-                    cf = _pil_font(SANS_FONT_PATH, max(10, px(csz)))
-                    clines = _wrap_text_mm(pf["subtitle"], SANS_FONT_PATH, csz, cond_w, max_lines=3)
-                    cy = cur_y + (strip_h - len(clines) * csz * 1.38) * 0.5
-                    for cl in clines:
-                        draw.text((px(cond_x), px(bl + cy)), cl, fill=art["lightInk"], font=cf)
-                        cy += csz * 1.32
-            cur_y += strip_h
-        elif pf["subtitle"]:
-            sub_sz = max(9.5, min(28.0, title_size * 0.46))
-            sf = _pil_font(SANS_FONT_PATH, max(11, px(sub_sz)))
-            sub_lines = _wrap_text_mm(pf["subtitle"], SANS_FONT_PATH, sub_sz, iw - 24, max_lines=2)
-            bar_h = len(sub_lines) * sub_sz * 1.4 + sub_sz * 0.8
-            draw.rectangle([px(bl + ix_trim), px(bl + cur_y), px(bl + ix_trim + iw), px(bl + cur_y + bar_h)], fill=art["primary"])
-            sy = cur_y + sub_sz * 0.4
-            for sl in sub_lines:
-                draw.text((px(bl + ix_trim + 12), px(bl + sy)), sl, fill=art["lightInk"], font=sf)
-                sy += sub_sz * 1.32
-            cur_y += bar_h
-
-        # Zone 2: Photography visual focal plate
-        if plate_pil is not None and plate_box_trim:
-            px_t, py_t, pw_t, ph_t = plate_box_trim
-            draw.rectangle([px(bl + px_t - 1.5), px(bl + py_t - 1.5), px(bl + px_t + pw_t + 1.5), px(bl + py_t + ph_t + 1.5)], outline=art["accent"], width=2)
-            resized = plate_pil.resize((max(10, px(pw_t)), max(10, px(ph_t))), Image.Resampling.LANCZOS)
-            im.paste(resized, (px(bl + px_t), px(bl + py_t)))
-            cap_text = "实拍主图" if used_merchant_photo else "门店氛围视觉 · 到店体验"
-            cap_sz = max(7.0, min(15.0, iw * 0.028))
-            cf = _pil_font(SANS_FONT_PATH, max(10, px(cap_sz)))
-            cap_w = _measure_text_mm(cap_text, SANS_FONT_PATH, cap_sz) + cap_sz * 1.4
-            cap_h = cap_sz * 1.8
-            draw.rectangle([px(bl + px_t + 10), px(bl + py_t + ph_t - 10 - cap_h), px(bl + px_t + 10 + cap_w), px(bl + py_t + ph_t - 10)], fill=art["bg"])
-            draw.text((px(bl + px_t + 10 + cap_w / 2), px(bl + py_t + ph_t - 10 - cap_h / 2)), cap_text, fill=art["accent"], font=cf, anchor="mm")
-            cur_y = py_t + ph_t + max(12.0, sb["height"] * 0.022)
-
-        # Zone 3: Rules card + QR
-        card_top = cur_y
-        card_h = max(48.0, (h_mm - sb["bottom"] - 4.0) - card_top)
-        draw.rectangle([px(bl + ix_trim), px(bl + card_top), px(bl + ix_trim + iw), px(bl + card_top + card_h)], fill=art["card"])
-        draw.rectangle([px(bl + ix_trim), px(bl + card_top), px(bl + ix_trim + iw), px(bl + card_top + max(4.0, card_h * 0.022))], fill=art["accent"])
-
-        qr_col_w = 0.0
-        if (qr_matrix or qr_pil is not None) and qr_box_trim:
-            qx, qy, qs, _ = qr_box_trim
-            qr_col_w = qs + 22.0
-            draw.rectangle([px(bl + qx - 2.5), px(bl + qy - 2.5), px(bl + qx + qs + 2.5), px(bl + qy + qs + 2.5)], fill=(255, 255, 255), outline=art["primary"], width=1)
-            if qr_matrix:
-                n = len(qr_matrix)
-                cell = qs / n
-                for r_idx, row in enumerate(qr_matrix):
-                    for c_idx, val in enumerate(row):
-                        if val:
-                            draw.rectangle(
-                                [px(bl + qx + c_idx * cell), px(bl + qy + r_idx * cell), px(bl + qx + (c_idx + 1) * cell), px(bl + qy + (r_idx + 1) * cell)],
-                                fill=(16, 24, 20),
-                            )
-            elif qr_pil is not None:
-                q_resized = qr_pil.resize((max(16, px(qs)), max(16, px(qs))), Image.Resampling.LANCZOS)
-                im.paste(q_resized, (px(bl + qx), px(bl + qy)))
-            qf = _pil_font(SANS_FONT_PATH, max(10, px(max(6.5, min(14.0, qs * 0.14)))))
-            draw.text((px(bl + qx + qs / 2), px(bl + qy + qs + max(9.0, qs * 0.16))), "扫码了解详情", fill=art["ink"], font=qf, anchor="mm")
-
-        text_col_w = iw - qr_col_w - 24.0
-        head_sz = max(8.5, min(22.0, card_h * 0.082))
-        body_sz = max(7.5, min(20.0, text_col_w * 0.046, card_h * 0.072))
-        hf = _pil_font(SANS_FONT_PATH, max(11, px(head_sz)))
-        bf = _pil_font(SANS_FONT_PATH, max(10, px(body_sz)))
-        ry = card_top + max(12.0, card_h * 0.08)
-        draw.text((px(bl + ix_trim + 14), px(bl + ry)), "参与方式 · 活动说明", fill=art["primary"], font=hf)
-        ry += head_sz * 1.45
-        draw.line([px(bl + ix_trim + 14), px(bl + ry), px(bl + ix_trim + 14 + text_col_w * 0.45), px(bl + ry)], fill=art["accent"], width=2)
-        ry += body_sz * 0.7
-        for btext in _split_rule_bullets(pf["details"]):
-            for li, bln in enumerate(_wrap_text_mm(btext, SANS_FONT_PATH, body_sz, text_col_w - body_sz * 1.4, max_lines=2)):
-                if ry + body_sz < card_top + card_h - body_sz * 0.6:
-                    if li == 0:
-                        draw.rectangle([px(bl + ix_trim + 14), px(bl + ry + body_sz * 0.25), px(bl + ix_trim + 14 + body_sz * 0.55), px(bl + ry + body_sz * 0.8)], fill=art["accent"])
-                    draw.text((px(bl + ix_trim + 14 + body_sz * 1.1), px(bl + ry)), bln, fill=art["ink"], font=bf)
-                ry += body_sz * 1.42
-
-        if kind == "rollup" and sb["bottom"] >= 150:
-            draw.rectangle([0, px(bl + h_mm - sb["bottom"] * 0.85), W, H], fill=art["panel"])
-
     return _save_guides(im, pf, scale, preview_path, guide_path)
 
 
@@ -1571,60 +1106,19 @@ def render_quote_preview_data_url(spec, params, asset_path=None, qr_asset_path=N
     import tempfile
 
     pf = preflight_material(spec, params, asset_path=asset_path, qr_asset_path=qr_asset_path)
-    art = _art_direction(pf["title"], pf["subtitle"], pf["details"], pf["kind"], style=pf.get("style", "editorial"))
+
 
     qr_matrix = _generate_qr_matrix(pf["qrUrl"]) if pf.get("qrUrl") else None
     qr_pil = None
     if not qr_matrix and pf.get("qrMode") == "embedded_image" and qr_asset_path and Path(qr_asset_path).is_file():
         qr_pil, _ = _prepare_qr_plate(qr_asset_path, size_px=360)
 
-    if pf["kind"] in PAPER_FORMATS:
+    if pf["kind"] != "floor_sticker":
         im, _, _ = paper_goods.compose(pf, asset_path, qr_matrix, qr_pil)
         return _watermarked_preview(im)
 
-    plate_pil = None
-    plate_box_trim = None
-    used_merchant_photo = False
-    if pf["kind"] != "floor_sticker":
-        src_img = None
-        if asset_path and Path(asset_path).is_file() and pf["imageResolutionOk"]:
-            src_img = Path(asset_path)
-            used_merchant_photo = True
-        elif art["scene"].is_file():
-            src_img = art["scene"]
-        if src_img:
-            plate_pil, _ = _prepare_art_plate(
-                src_img,
-                target_w_px=640,
-                target_h_px=520,
-                tint_rgb=art["bg"] if art.get("style") != "clean_paper" else (24, 34, 28),
-                dark_strength=0.18 if art.get("style") == "clean_paper" else (0.34 if used_merchant_photo else 0.45),
-            )
-            sb = pf["safeBoxMm"]
-            inner_pad = max(12.0, sb["width"] * 0.055)
-            iw = sb["width"] - 2 * inner_pad
-            plate_y = sb["top"] + sb["height"] * 0.34
-            plate_h = sb["height"] * 0.36
-            plate_box_trim = (sb["left"] + inner_pad, plate_y, iw, plate_h)
-
-    qr_box_trim = None
-    if (qr_matrix or qr_pil is not None) and pf["kind"] != "floor_sticker":
-        sb = pf["safeBoxMm"]
-        inner_pad = max(12.0, sb["width"] * 0.055)
-        iw = sb["width"] - 2 * inner_pad
-        card_top = sb["top"] + sb["height"] * 0.74
-        card_h = max(48.0, (pf["heightMm"] - sb["bottom"] - 4.0) - card_top)
-        qs = max(26.0, min(115.0, iw * 0.27, card_h * 0.56))
-        qx = (sb["left"] + sb["width"] - inner_pad) - qs - 12.0
-        qy = card_top + (card_h - qs) * 0.42
-        qr_box_trim = (qx, qy, qs, qs)
-
     with tempfile.TemporaryDirectory() as tmp:
-        p1 = Path(tmp) / "p.png"
-        p2 = Path(tmp) / "g.png"
-        im = _render_preview_pngs(
-            pf, art, plate_pil, plate_box_trim, used_merchant_photo, qr_matrix, qr_box_trim, p1, p2, qr_pil=qr_pil
-        )
+        im = _floor_preview(pf, Path(tmp) / "p.png", Path(tmp) / "g.png")
         return _watermarked_preview(im)
 
 

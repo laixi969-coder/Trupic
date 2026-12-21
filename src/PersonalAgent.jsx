@@ -18,6 +18,7 @@ import {
   Gift,
   ImagePlus,
   Images,
+  Clapperboard,
   LayoutTemplate,
   Lightbulb,
   LoaderCircle,
@@ -40,7 +41,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { api, AssistantGreeting, AssistantIdentity, Brand, Modal, scenarioLabel, tagline } from "./ui.jsx";
+import { api, AssistantGreeting, AssistantIdentity, Brand, Modal, creationDock, scenarioLabel, tagline } from "./ui.jsx";
 import { RatioPicker, shapes } from "./CreationSpecs.jsx";
 import ProductRegion from "./ProductRegion.jsx";
 import AgentTask, { kinds, states } from "./AgentTask.jsx";
@@ -78,6 +79,8 @@ const consultLabels = {
 };
 
 const scenarioIcons = {
+  poster: Images,
+  video: Clapperboard,
   today: Megaphone,
   knowledge: Lightbulb,
   sales: MessageCircleQuestion,
@@ -600,7 +603,7 @@ export default function PersonalAgent({
         asset: uploaded.id,
         photoKind,
         note: photoKind ? details : "",
-        reviewedScreenshot: !photoKind,
+        reviewedScreenshot: !photoKind, analysisOnly: !photoKind,
         conversation: chat?.id || null,
         project: chat?.project || project || null,
         requestKey: choiceKey(),
@@ -986,7 +989,21 @@ export default function PersonalAgent({
         { id: "playbook", label: "搞个活动", action: "consult", mode: "playbook" },
         { id: "material", label: "做宣传物料", action: "material" },
       ];
-  const selectedScenario = scenarioList.find((s) => s.id === activeScenario);
+  const dock = creationDock(home, scenarioList);
+  const selectedScenario = [...dock, ...scenarioList].find((s) => s.id === activeScenario);
+  function stageRequest(action) {
+    if (action.target) {
+      setConsultMode("");
+      return setActiveScenario(action.target);
+    }
+    if (workRef || options.ownCopy || options.shotClips?.length || options.blindBriefId)
+      return tip?.("请先处理已有作品或分镜");
+    setActiveScenario("");
+    setConsultMode("");
+    change({kind: ""});
+    setInput(old => action.prompt + old.replace(/^(做一张海报|做一条短视频|图解科普|写一条朋友圈文案)，/, ""));
+    requestAnimationFrame(() => textarea.current?.focus());
+  }
   const canSubmit = !!(input.trim() || options.ownCopy || options.asset || options.shotClips?.length);
 
   const submitComposer = () => {
@@ -1047,8 +1064,8 @@ export default function PersonalAgent({
             >
               <Camera size={16} />
               <span>
-                <b>传顾客聊天截图</b>
-                <small>直接给 3 句微信回复</small>
+                <b>分析聊天截图</b>
+                <small>先看顾虑和风险，需要时再拟回复</small>
               </span>
             </button>
           </div>
@@ -1189,6 +1206,8 @@ export default function PersonalAgent({
               </div>
             </div>
             <div className="da-quick-chips">
+              {selectedScenario.tools?.map(tool => <button type="button" className="da-pick-chip"
+                key={tool.label} onClick={() => stageRequest(tool)}>{tool.label}</button>)}
               <BusinessPicks key={selectedScenario.id} scenario={selectedScenario} busy={!!busy || !ready}
                 onPick={(pick) => {
                   setActiveScenario("");
@@ -1207,7 +1226,7 @@ export default function PersonalAgent({
         )}
 
         <div className="pa-scenario-strip" aria-label="快捷经营场景">
-          {scenarioList.map((sc) => {
+          {dock.map((sc) => {
             const Icon = scenarioIcons[sc.id] || Sparkles;
             const isActive = activeScenario === sc.id;
             return (
@@ -1220,6 +1239,7 @@ export default function PersonalAgent({
                 onClick={() => {
                   setCameraMenuOpen(false);
                   setPlusMenuOpen(false);
+                  if (sc.prompt) return stageRequest(sc);
                   if (sc.action === "material") {
                     setActiveScenario("");
                     setConsultMode("");
@@ -1783,10 +1803,10 @@ export default function PersonalAgent({
                 小程序版
               </button>
               <button type="button" onClick={() => { setRailOpen(false); onGo("studio"); }}>
-                原创作台
+                进阶创作台
               </button>
               <a href="#blind-review" onClick={() => setRailOpen(false)}>
-                商家盲评
+                参与作品评审
               </a>
             </div>
           )}

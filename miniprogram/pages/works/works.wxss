@@ -1,0 +1,15 @@
+.archive {padding:32rpx 30rpx 80rpx; color:#26211d; background:#faf9f5; min-height:100vh; box-sizing:border-box;}
+.archive .between,.tabs {display:flex; align-items:center; justify-content:space-between; gap:16rpx;}
+.archive button {margin:0; padding:16rpx 14rpx; min-height:82rpx; font-size:28rpx; line-height:1.5; border-radius:16rpx;}
+.archive button::after {border:none;}
+.tabs button,.tabs picker {flex:1; background:#f2eee8; text-align:center;}
+.tabs .chosen,.entry .primary {background:#ac3d15; color:white;}
+.search,.entry textarea {width:100%; padding:20rpx; border:1px solid #ddd6cd; border-radius:18rpx; background:white; box-sizing:border-box; margin:24rpx 0; min-height:88rpx; font-size:28rpx;}
+.entry textarea {min-height:163rpx;}
+.tabs picker {padding:20rpx 10rpx; margin:16rpx 0;}
+.archive .group {margin:20rpx 0; padding:24rpx; background:white; border:1px solid #e7dfd6; border-radius:24rpx; overflow-wrap:anywhere;}
+.file {margin-top:14rpx; border-top:1px solid #ece6de;}
+.file .open,.file .review {background:none; text-align:left; color:#a13812; padding-left:0;}
+.file .review {color:#665746; font-size:26rpx; white-space:normal;}
+.entry,.archive .note {font-size:26rpx; color:#65594c; padding:20rpx 0; line-height:1.6;}
+.offer-check { font-size:26rpx; color:#913719; background:#fff2e5; padding:14rpx; border-radius:12rpx; word-break:break-all; }

@@ -401,11 +401,18 @@ def render_with_model(tenant, card, kind, profile=None, theme=None, *, cost=0, r
     width, height = 1080, 1440
     selection = dict(channel=channel, provider=cfg["provider"], model=cfg["model"])
 
+    def directed(prompt):
+        return (prompt + "\n只用主题有依据的物件，保留真实比例与材质。"
+                "用动作或局部特写解释差别，背景只保留必要的场景线索，主角与文字分区。"
+                "不要印制作指令、格式名称、风格名称或虚构品牌。不得杜撰数据、价格或结论。"
+                "以下资料只用于校正画面，禁止改变其中的数值、单位、否定词及适用条件。"
+                + " / ".join(content["points"]))
+
     if norm_kind == knowledge_visuals.STORY_SERIES:
         slide_prompts = _build_series_prompts(content, profile, resolved_theme, story)
         pages = []
         for idx, (label, caption, prompt) in enumerate(slide_prompts, start=1):
-            kcid, url = _render_one_image(tenant, selection, prompt, width, height)
+            kcid, url = _render_one_image(tenant, selection, directed(prompt), width, height)
             pages.append({
                 "id": kcid,
                 "index": idx,
@@ -432,7 +439,7 @@ def render_with_model(tenant, card, kind, profile=None, theme=None, *, cost=0, r
         }
 
     prompt = _build_single_prompt(content, norm_kind, profile, resolved_theme, story)
-    kcid, url = _render_one_image(tenant, selection, prompt, width, height)
+    kcid, url = _render_one_image(tenant, selection, directed(prompt), width, height)
     return {
         "id": kcid,
         "imageUrl": url,

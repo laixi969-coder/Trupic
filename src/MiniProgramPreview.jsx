@@ -38,7 +38,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { api, AssistantGreeting, AssistantIdentity, Brand, Modal, scenarioLabel, tagline } from "./ui.jsx";
+import { api, AssistantGreeting, AssistantIdentity, Brand, Modal, creationDock, scenarioLabel, tagline } from "./ui.jsx";
 import AgentTask, { states } from "./AgentTask.jsx";
 import AgentMemory from "./AgentMemory.jsx";
 import {
@@ -60,6 +60,7 @@ import {
   groupConversations,
 } from "./DailyAssistantCards.jsx";
 import WorkHistory from "./WorkHistory.jsx";
+import PromotionShelf from "./PromotionShelf.jsx";
 import "./mp.css";
 
 const root = "/agent/conversations";
@@ -191,6 +192,14 @@ export default function MiniProgramPreview({
     }
   }
   const [activeScenario, setActiveScenario] = useState("");
+  const dock = creationDock(home);
+  function stageRequest(action) {
+    if (action.target) return setActiveScenario(action.target);
+    if (recipeDraft || shotClips.length || cinematicVideo) return tip?.("请先处理已有样式或分镜");
+    setActiveScenario("");
+    setText(old => action.prompt + old.replace(/^(做一张海报|做一条短视频|图解科普|写一条朋友圈文案)，/, ""));
+    requestAnimationFrame(() => composerRef.current?.focus());
+  }
   const [refreshOffset, setRefreshOffset] = useState(0);
   const [largeText, setLargeText] = useState(() => {
     try {
@@ -446,7 +455,7 @@ export default function MiniProgramPreview({
         asset: uploaded.id,
         photoKind,
         note: photoKind ? details : "",
-        reviewedScreenshot: !photoKind,
+        reviewedScreenshot: !photoKind, analysisOnly: !photoKind,
         conversation: screen === "chat" ? chat?.id || null : null,
         requestKey: uid(),
       });
@@ -1560,8 +1569,8 @@ export default function MiniProgramPreview({
                     >
                       <Camera size={15} />
                       <span>
-                        <b>传顾客聊天截图</b>
-                        <small>直接给 3 句微信回复</small>
+                        <b>分析聊天截图</b>
+                        <small>先看顾虑和风险，需要时再拟回复</small>
                       </span>
                     </button>
                   </div>
@@ -1629,7 +1638,7 @@ export default function MiniProgramPreview({
                 )}
 
                 {!cameraMenuOpen && !plusMenuOpen && home.scenarios?.length > 0 && (() => {
-                  const selected = home.scenarios.find((s) => s.id === activeScenario);
+                  const selected = [...dock, ...home.scenarios].find((s) => s.id === activeScenario);
                   if (!selected) return null;
                   return (
                     <div
@@ -1692,6 +1701,8 @@ export default function MiniProgramPreview({
                               {pl.label} · {pl.desc}
                             </button>
                           ))}
+                        {selected.tools?.map(tool => <button type="button" className="da-pick-chip"
+                          key={tool.label} onClick={() => stageRequest(tool)}>{tool.label}</button>)}
                         <BusinessPicks key={selected.id} scenario={selected} busy={!!busy}
                           onPick={(pick) => {
                             setActiveScenario("");
@@ -1711,7 +1722,7 @@ export default function MiniProgramPreview({
 
                 {home.scenarios?.length > 0 && (
                   <div className="mp-scenario-strip" aria-label="快捷经营场景">
-                    {home.scenarios.map((sc) => {
+                    {dock.map((sc) => {
                       return (
                         <button
                           key={sc.id}
@@ -1725,6 +1736,7 @@ export default function MiniProgramPreview({
                           onClick={() => {
                             setCameraMenuOpen(false);
                             setPlusMenuOpen(false);
+                            if (sc.prompt) return stageRequest(sc);
                             setActiveScenario((cur) => (cur === sc.id ? "" : sc.id));
                           }}
                         >
@@ -1975,8 +1987,10 @@ export default function MiniProgramPreview({
                 <>
                   <div className="mp-peer-head">
                     <b>我的作品</b>
+                    <button type="button" className="da-pick-chip" onClick={() => setTab("peer")}>找灵感</button>
                     <small>共 {data.works.length} 份成品，点开可保存或继续修改。</small>
                   </div>
+                  <PromotionShelf key={data.workspace} workspace={data.workspace} works={data.works} onOpen={openWorkDetail} onSaved={syncHome} onChat={openChat}/>
                   <div className="mp-works-filters">
                     {[
                       ["all", "全部"],
@@ -2172,11 +2186,11 @@ export default function MiniProgramPreview({
           </button>
           <button
             type="button"
-            className={tab === "peer" ? "active" : ""}
-            onClick={() => setTab("peer")}
+            className={tab === "works" || tab === "peer" ? "active" : ""}
+            onClick={() => {setTab("works"); setSelectedWork(null);}}
           >
-            <Compass size={20} />
-            <span>灵感库</span>
+            <Images size={20} />
+            <span>作品</span>
           </button>
           <button
             type="button"

@@ -804,6 +804,12 @@ class DailyAssistantV51Tests(TestCase):
         self.assertEqual(q.status_code, 200, q.json)
         pf = q.json["preflight"]
         self.assertFalse(pf["imageResolutionOk"])
+        before = self.credits()
+        rejected = post(self.c, "agent/materials/produce", quote=q.json["quote"],
+                        confirmedCost=q.json["cost"], requestKey=uuid.uuid4().hex)
+        self.assertEqual(rejected.status_code, 400)
+        self.assertIn("清晰度", str(rejected.json))
+        self.assertEqual(self.credits(), before)
         self.assertLess(pf["effectiveDpi"], 200)
         self.assertTrue(any("低于建议值" in w for w in pf["warnings"]))
         self.assertIn("sRGB", pf["colorSpace"])

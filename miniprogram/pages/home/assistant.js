@@ -1,3 +1,4 @@
+const { creationDock, stage } = require("../../lib/creation-dock");
 const { reviewShot } = require("../../lib/review-shot");
 const uptake = require("../../lib/content-use");
 const api = require("../../lib/api");
@@ -146,7 +147,7 @@ module.exports = {
     ...homeCards([]),
     homeWeekStrip: [],
     homeUpcomingNode: null,
-    homeScenarios: [],
+    homeScenarios: [], homeDock: [],
     homeActiveScenario: "",
     homeActivePicks: [],
     homeActiveMode: "",
@@ -223,7 +224,7 @@ module.exports = {
       this.setData({ ...emptyDraft, ...industryList([]), homeShowProfile: false, homeNeedsOnboarding: false,
         homeGreeting: greetingText(), homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
         homeSavingProfile: false, homeRecognizingPhoto: false, homeDraftRole: "", homeDraftRoleLabel: "",
-        homeIndustry: "", homeDraftIndustry: "", homeGuide: null, ...homeCards([]), homeScenarios: [],
+        homeIndustry: "", homeDraftIndustry: "", homeGuide: null, ...homeCards([]), homeScenarios: [], homeDock: [],
         homeRefreshOffset: 0, homeDeskEditing: false, homeReminder:null, reminderSaving:false, reminderDesk:false, homeShopName: "", businessTodos:null, homePending: null, homePendingState: "loading", legacyMoment: false });
     },
     startHomeVoiceController() {
@@ -343,7 +344,7 @@ module.exports = {
           ...homeCards(recs, recs.findIndex(r => r.homeKey === this.data.homeLeadRec?.homeKey), this.homeEdits, this.data.homeLeadRec),
           homeWeekStrip: result.weekStrip || [],
           homeUpcomingNode: null,
-          homeScenarios: result.scenarios || [],
+          homeScenarios: result.scenarios || [], homeDock: creationDock(result),
           homeConsultQuota: result.consultQuota || null,
           homeConversations: convs,
           homeHistoryWorkCount: convs.filter((c) => c.hasWork).length,
@@ -523,7 +524,7 @@ module.exports = {
           ...homeCards(recs, 0, this.homeEdits),
           homeWeekStrip: res.weekStrip || this.data.homeWeekStrip,
           homeUpcomingNode: (res.weekStrip || this.data.homeWeekStrip || []).slice(0, 5).find((d) => d.badge && d.badge !== "周末") || null,
-          homeScenarios: res.scenarios || this.data.homeScenarios,
+          homeScenarios: res.scenarios || this.data.homeScenarios, homeDock: creationDock(res),
           homeConsultQuota: res.consultQuota || this.data.homeConsultQuota,
           homeActiveScenario: "",
           homeActivePicks: [],
@@ -599,7 +600,9 @@ module.exports = {
       const poster = e.currentTarget.dataset.kind === "poster";
       const original = poster ? lead?.posterBrief : lead?.videoBrief;
       const text = this.data.homeRecText.trim();
-      const brief = text && original?.replace(lead.copyText, () => text).slice(0, 1200);
+      const brief = text && (original ? original.replace(lead.copyText, () => text)
+        : (poster ? "做一张海报，使用这段文案：" : "做一条短视频，使用这段文案：") + text);
+      if (brief.length > 1200) return wx.showToast({title:"文字太长，请精简后再制作",icon:"none"});
       if (!brief || !this.homeIsReady() || this.data.homeVoiceState !== "idle") return;
       if (this.data.homeText.trim()) return wx.showToast({ title: "请先处理已有草稿", icon: "none" });
       this.setData({
@@ -661,6 +664,13 @@ module.exports = {
     homeTapScenario(e) {
       const sc = e.currentTarget.dataset.item;
       if (!sc) return;
+      if (sc.prompt) {
+        const draft = stage(sc.prompt, this.data.homeText);
+        if (draft.length > 1200) return wx.showToast({title:"请先精简草稿",icon:"none"});
+        this.setData({homeText:draft, homeHasText:true, homeDraftFocus:true, homeActiveScenario:"",
+          homeCameraMenu:false, homePlusMenu:false, homeActiveMode:"", homeActivePicks:[]});
+        return;
+      }
       const next = this.data.homeActiveScenario === sc.id ? "" : sc.id;
       this.setData({
         homeCameraMenu: false,
@@ -745,6 +755,8 @@ module.exports = {
     homeTapPick(e) {
       const pick = e.currentTarget.dataset.item;
       if (!pick) return;
+      if (pick.prompt) return this.homeTapScenario(e);
+      if (pick.target) return this.homeTapScenario({currentTarget:{dataset:{item:this.data.homeScenarios.find(s=>s.id===pick.target)}}});
       if (pick.draft) {
         if (this.data.homeText.trim()) return wx.showToast({title:"请先处理已有草稿", icon:"none"});
         this.setData({homeText:pick.query, homeHasText:true, homeDraftFocus:true, homeActiveScenario:"",
@@ -831,7 +843,7 @@ module.exports = {
     },
     homeGoInspiration() {
       this.setData({ homeDrawerOpen: false });
-      wx.switchTab && wx.switchTab({ url: "/pages/inspiration/inspiration" });
+      wx.navigateTo({ url: "/pages/inspiration/inspiration" });
     },
     homeGoMine() {
       this.setData({ homeDrawerOpen: false });
@@ -839,7 +851,7 @@ module.exports = {
     },
     homeGoWorks() {
       this.setData({ homeDrawerOpen: false });
-      wx.switchTab && wx.switchTab({ url: "/pages/mine/mine" });
+      wx.switchTab && wx.switchTab({ url: "/pages/works/works" });
     },
     homeToggleLargeText() {
       const next = !this.data.homeLargeText;

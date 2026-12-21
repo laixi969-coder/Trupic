@@ -304,7 +304,7 @@ export function BusinessPicks({ scenario, busy, onPick, children }) {
   const [expanded, setExpanded] = useState(false);
   const groups = scenario.pickGroups || [];
   const selected = groups.includes(group) ? group : "";
-  const picks = (scenario.picks || []).filter((p) => (p.group || "") === selected);
+  const picks = (scenario.picks || []).filter((p) => (p.group || "") === selected && p.label !== "今日待办");
   const collapsible = !selected && ["sales", "playbook"].includes(scenario.id) && picks.length > 6;
   return (
     <>

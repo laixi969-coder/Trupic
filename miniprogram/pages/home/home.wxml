@@ -126,8 +126,8 @@
         </view>
       </view>
       <block wx:elif="{{homePendingState!=='loading'}}">
-      <view wx:if="{{homeReminder.due}}" class="today-inbox">
-        <text>{{businessTodos.todayCount?'今天有 '+businessTodos.todayCount+' 件待办':'看看今天的推荐，挑一条用得上的。'}}</text>
+      <view wx:if="{{homeReminder.due && businessTodos.todayCount}}" class="today-inbox">
+        <text>今天有 {{businessTodos.todayCount}} 件待办</text>
         <button wx:if="{{businessTodos.todayCount}}" class="link" bindtap="showReminderTodos">看待办</button>
         <button class="link" disabled="{{reminderSaving}}" bindtap="acknowledgeReminder">知道了</button>
       </view>
@@ -168,7 +168,7 @@
             <view class="role-title">{{homeLeadRec.title}}</view>
             <textarea class="role-copy" auto-height maxlength="1200" value="{{homeRecText}}" bindinput="homeEditRec" aria-label="编辑文案" cursor-spacing="88"/>
             <view class="copy-options">
-              <text>{{homeRecText!==homeLeadRec.copyText?'已编辑 · 咨询仍按原题':'文字可改，免费复制'}}</text>
+              <text>{{homeRecText!==homeLeadRec.copyText?'已编辑 · 制作使用当前文字':'文字可改，免费复制'}}</text>
               <button wx:if="{{homeRecText!==homeLeadRec.copyText}}" bindtap="homeRestoreRec">恢复原文</button>
               <button bindtap="homeTogglePreview">{{homePreviewOpen?'收起预览':homeRole==='solo_advisor'?'预览作品':'顾客视角'}}</button>
             </view>
@@ -191,9 +191,9 @@
             </view>
             <view class="role-actions">
               <button class="rec-btn-primary" data-text="{{homeRecText}}" bindtap="homeCopyRec" disabled="{{homeNavigating || !homeRecText}}">{{homeLeadRec.copyLabel}}</button>
-              <button class="rec-btn-ghost" data-item="{{homeLeadRec}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{homeLeadRec.reviewConversation?'回看建议 · 免费':homeLeadRec.detail + (homeConsultQuota.unlimited?'':' · 1 次咨询')}}</button>
+              <button wx:if="{{homeLeadRec.copyText===homeRecText}}" class="rec-btn-ghost" data-item="{{homeLeadRec}}" bindtap="homeTapRec" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{homeLeadRec.reviewConversation?'回看建议 · 免费':homeLeadRec.detail + (homeConsultQuota.unlimited?'':' · 1 次咨询')}}</button>
             </view>
-            <view wx:if="{{homeRole==='solo_advisor'}}" class="role-formats">
+            <view wx:if="{{homeRole==='solo_advisor' || homeRecText!==homeLeadRec.copyText}}" class="role-formats">
               <button data-kind="poster" bindtap="homePrepareDraft" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">起草配图需求</button>
               <button data-kind="video" bindtap="homePrepareDraft" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">起草视频需求</button>
             </view>
@@ -246,8 +246,8 @@
         <view class="dock-pop-sub">做海报或宣传图</view>
       </button>
       <button class="dock-pop-item" bindtap="homePickScreenshotFromMenu" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
-        <view class="dock-pop-title">传顾客聊天截图</view>
-        <view class="dock-pop-sub">直接给 3 句微信回复</view>
+        <view class="dock-pop-title">分析聊天截图</view>
+        <view class="dock-pop-sub">先看顾虑和风险，需要时再拟回复</view>
       </button>
     </view>
 
@@ -307,7 +307,7 @@
 
     <view wx:if="{{homeScenarios.length}}" class="scenario-strip">
       <view class="scenario-strip-inner">
-        <button wx:for="{{homeScenarios}}" wx:key="id" class="scenario-pill-btn {{homeActiveScenario===item.id?'active':''}}" data-item="{{item}}" bindtap="homeTapScenario" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
+        <button wx:for="{{homeDock}}" wx:key="id" class="scenario-pill-btn {{homeActiveScenario===item.id?'active':''}}" data-item="{{item}}" bindtap="homeTapScenario" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
           <text>{{item.shortLabel || item.label}}</text>
         </button>
       </view>

@@ -92,6 +92,13 @@ export function Brand() {
 export const tagline = "懂生意的随身助理";
 
 const compactLabels = { today: "发圈", knowledge: "做科普", playbook: "做活动", material: "做物料" };
+export function creationDock(home, fallback) {
+  const scenarios = home.scenarios?.length ? home.scenarios : fallback || [];
+  return home.creationDock?.map(item => ({
+    ...scenarios.find(s => s.id === item.id), shortLabel: item.label, ...item,
+  })) || scenarios;
+}
+
 export function scenarioLabel(scenario) {
   return scenario.shortLabel || (scenario.label.length <= 3 ? scenario.label : compactLabels[scenario.id] || scenario.label);
 }

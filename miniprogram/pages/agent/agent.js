@@ -1,3 +1,4 @@
+const { creationDock, stage } = require("../../lib/creation-dock");
 const { reviewShot } = require("../../lib/review-shot");
 const uptake = require("../../lib/content-use");
 const api = require("../../lib/api");
@@ -237,7 +238,7 @@ Page({
         historyWorkCount: convs.filter((c) => c.hasWork).length,
         showHistory: route.mode === "history",
         recommendations: home.recommendations || [],
-        scenarios: home.scenarios || [],
+        scenarios: home.scenarios || [], creationDock: creationDock(home),
         consultQuota: home.consultQuota || null,
         creditGuide: home.creditGuide,
         knowledgeVisualCost: (home.creditGuide && home.creditGuide.knowledgeVisual) || 0,
@@ -443,7 +444,19 @@ Page({
   tapScenario(e) {
     const sc = e.currentTarget.dataset.item;
     if (!sc) return;
-    if (sc.action === "content_plan") return this.generatePlan(7);
+    if (sc.prompt) {
+      const draft = stage(sc.prompt, this.data.text);
+      if (draft.length > 1200 || this.data.shotClips?.length || this.data.cinematicVideo)
+        return wx.showToast({title:"请先处理已有草稿",icon:"none"});
+      this.setData({text:draft, consultMode:"", error:""});
+      return;
+    }
+    if (sc.action === "content_plan") {
+      return wx.showActionSheet({itemList:["3 天","7 天","30 天"], success:({tapIndex}) => {
+        this.setData({consultMode:""});
+        this.generatePlan([3,7,30][tapIndex]);
+      }});
+    }
     if (sc.action === "material") return this.openMaterialBuilder("x_stand");
     if (sc.mode === "playbook" && !(sc.picks && sc.picks.length)) {
       return this.runConsult("playbook", "最近店里客人少，推荐一个花钱少、好上手的门店小活动", "");
@@ -457,6 +470,8 @@ Page({
   },
   tapConsultPick(e) {
     const pick = e.currentTarget.dataset.item;
+    if (pick.prompt) return this.tapScenario(e);
+    if (pick.target) return this.tapScenario({currentTarget:{dataset:{item:this.data.scenarios.find(s=>s.id===pick.target)}}});
     if (pick.draft) {
       if (this.data.text.trim() || this.data.shotClips?.length || this.data.cinematicVideo) return wx.showToast({title:"请先处理已有草稿", icon:"none"});
       this.setData({text:pick.query, consultMode:"", error:""});
@@ -584,7 +599,7 @@ Page({
     return this.act(async (valid) => {
       const res = await api.request("agent/consult/screenshot", "POST", {
         asset: assetId,
-        reviewedScreenshot: true,
+        reviewedScreenshot: true, analysisOnly: true,
         note,
         conversation: this.data.chat?.id || null,
         requestKey: key(),
@@ -613,7 +628,7 @@ Page({
           if (!valid()) return;
           const res = await api.request("agent/consult/screenshot", "POST", {
             asset: uploaded.id,
-            reviewedScreenshot: !photoKind,
+            reviewedScreenshot: !photoKind, analysisOnly: !photoKind,
             photoKind: photoKind || "",
             note,
             conversation: this.data.chat?.id || null,
@@ -933,7 +948,7 @@ Page({
     });
   },
   restyleMaterialQuote(e) {
-    const { quote, style } = e.currentTarget.dataset;
+    const { quote, style, removePhoto } = e.currentTarget.dataset;
     const p = quote?.params || quote?.preflight || {};
     return this.act(async (valid) => {
       const res = await api.request("agent/materials/quote", "POST", {
@@ -947,7 +962,7 @@ Page({
         details: p.details || "",
         qrUrl: p.qrUrl || "",
         qrAsset: p.qrAsset || "",
-        asset: p.asset || "",
+        asset: removePhoto ? "" : p.asset || "",
         openChat: true,
         conversation: this.data.chat?.id || null,
       });
@@ -1097,7 +1112,7 @@ Page({
   goInspiration() {
     this.switchAudioOff();
     this.setData({ showHistory: false });
-    wx.switchTab && wx.switchTab({ url: "/pages/inspiration/inspiration" });
+    wx.navigateTo({ url: "/pages/inspiration/inspiration" });
   },
   toggleCameraMenu() {
     this.setData({ cameraMenuOpen: !this.data.cameraMenuOpen, plusMenuOpen: false });

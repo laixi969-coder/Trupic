@@ -16,7 +16,7 @@ _FACTORS = {
     "barbecue": ("串数、份量和桌位费", "烤炉排单和桌位"),
     "coffee": ("杯型、用豆和加料", "吧台排单和备豆情况"),
     "milk_tea": ("杯型和小料", "门店出杯队列"),
-    "bakery": ("尺寸、夹层和装饰", "烘焙排单和装饰工时"),
+    "bakery": ("原料、份量和包装", "烘焙排单和制作工时"),
     "world_food": ("尺寸、饼底和加料", "烤炉排单"),
     "bar": ("酒水、低消和服务费", "当晚卡座预订情况"),
     "fruit": ("果肉净重和切配费", "当天到货和切配进度"),
@@ -338,7 +338,7 @@ def advice(query, state):
         text = "上次的款项已经结清了。这次咱们先把每一步做什么、什么时候结款写清楚，再安排，您看行吗？"
     elif stage == "draft" and key == "rush" and state.get("condition") == "boundary":
         text = f"您要的这个时间我确实排不开。我再确认一下{capacity}，把最早能安排的时间发您，您看看还来得及吗？"
-    elif key == "rush" and code == "bakery" and stage == "recommendation":
+    elif key == "rush" and code == "bakery" and "蛋糕" in query and stage == "recommendation":
         text = "先保住已确认的蛋糕订单。从取货时间倒推冷却、裱花和配送，看看有没有现成胚。时间只够简款，就给老客选按时拿简款或改天做定制。"
     else:
         text = getattr(choice, stage).format(cost=cost, capacity=capacity)

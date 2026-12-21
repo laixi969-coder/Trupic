@@ -12,6 +12,7 @@ from .campaign import (
     offer_and_terms,
 )
 from .design import GALLERY, direction
+from .industry_notes import brief_for
 
 CASES = [
     dict(id=key, title=GALLERY["photos"]["case-" + key]["title"], industry=industry, kind="营销海报",
@@ -26,7 +27,7 @@ CASES = [
 # Visual categories supply a subject and camera cue for layout.
 SCENES = [
     ('台球|桌球|球房', '台球', '撞球的一瞬'),
-    ('火锅|锅底|涮肉|聚餐', '火锅', '围桌的距离'),
+    ('火锅|锅底|涮肉', '火锅', '围桌的距离'),
     ('抹茶|奶茶|茶饮|咖啡|柑橘|饮品|果茶|饮料', '饮品', '手边的一杯'),
     ('面包|可颂|烘焙|甜品|蛋糕', '烘焙', '清晨的第一口'),
     ('美容|护肤|美甲|护理|美发', '日常护理', '日常的一刻'),
@@ -168,7 +169,7 @@ def prepare(brief, profile, history, rule, reference="", facts=""):
 
 def promotion_terms(brief):
     conditions = re.compile(
-        r"^(?:本周末(?:供应|有效|适用)|仅(?:限|供|面向)|限(?:堂食|外带|本店|到店|每人|每桌|每单)|每(?:位|人|单|桌)限|不可(?:叠加|同享)|不(?:与其他优惠|叠加|同享|适用|参与)|活动(?:时间|日期)|有效期|截至)"
+        r"^(?:(?:本周|周|星期)[一二三四五六日天末](?:午市|晚市|上午|下午|晚上|\s*\d{1,2}[:点时])|本周末(?:供应|有效|适用)|仅(?:限|供|面向)|限(?:堂食|外带|本店|到店|每人|每桌|每单)|每(?:位|人|单|桌)限|不可(?:叠加|同享)|不(?:与其他优惠|叠加|同享|适用|参与)|活动(?:时间|日期)|有效期|截至)"
     )
     clauses = (part.strip() for part in re.split(r"[，。；！？\n]", brief))
     return "，".join(dict.fromkeys(part for part in clauses if conditions.match(part)))
@@ -337,6 +338,13 @@ def generate_copy(plan, variant=0, *, revision_note=""):
     creative_title = poster and wenan.social_headline(plan)
     if poster:
         prompt += wenan.POSTER_HEADINGS
+    if not narrated and (focus := brief_for(plan["profile"].get("industry"))):
+        prompt += (f" 从顾客选择时的实际顾虑出发。可参考这个问题，不可照抄或据此承诺。“{focus.choice}”"
+                   " 只选原始资料支持的细节。缺少条件不编优惠，不输出内部经营判断。")
+        if plan.get("kind") == "video":
+            prompt += " 开头让人认出商品，中段字幕说出一个镜头能验证的差别，片尾留给已确认的条件，三镜不重复。"
+        if poster:
+            prompt += " 标题和主图合起来只讲一个吸引点，保留完整的交易门槛、时段和例外条件。"
     if hook_required:
         prompt += " 本次需要闭环。末句写顾客能借商品细节验证、比较或回应的一步。"
     if not action and not poster and not narrated and not hook_required:

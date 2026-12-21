@@ -1,0 +1,45 @@
+<view class="page archive">
+  <view class="between"><view class="title">我的作品</view><button class="link" bindtap="inspiration">找灵感 ›</button></view>
+  <input type="text" class="search" placeholder="搜作品、活动或效果记录" value="{{query}}" bindinput="filter"/>
+  <view class="tabs">
+    <button class="{{scope==='recent'?'chosen':''}}" data-scope="recent" bindtap="scope">按活动查看</button>
+    <button class="{{scope==='works'?'chosen':''}}" data-scope="works" bindtap="scope">全部创作</button>
+  </view>
+  <view wx:if="{{error}}" class="error">{{error}}<button class="link" bindtap="refresh">刷新</button></view>
+  <view wx:if="{{busy}}" class="note">正在同步…</view>
+  <block wx:if="{{archive && scope==='recent'}}">
+    <view class="note">近期作品按同一段对话归在一起。科普图和印刷文件也在这里。</view>
+    <view wx:if="{{!visibleGroups.length}}" class="note">{{query?'没有匹配的活动':'做好第一份作品后，可以在这里找回。'}}</view>
+    <view class="group" wx:for="{{visibleGroups}}" wx:key="key" wx:for-item="g">
+      <view class="heading">{{g.title}}</view>
+      <button wx:if="{{g.conversation}}" class="link" data-id="{{g.conversation}}" bindtap="openChat">回到原对话核对或改稿</button>
+      <view wx:if="{{g.checkOffers}}" class="offer-check">同一对话里有不同金额或折扣，请核对后再使用。原稿未改动。</view>
+      <view class="file" wx:for="{{g.items}}" wx:key="source">
+        <view wx:if="{{g.checkOffers && item.offerText}}" class="offer-check">{{item.offerText}}</view>
+        <button wx:if="{{item.work}}" class="open" data-id="{{item.work}}" bindtap="open">{{item.kind}} · {{item.title}} · V{{item.version}} ›</button>
+        <button wx:else class="open" data-file="{{item}}" bindtap="preview">{{item.pdf?'打开印刷 PDF':'查看科普图'}} · {{item.title}} ›</button>
+        <button wx:if="{{archive.canReview && item.review.status!=='已结束'}}" class="review" data-file="{{item}}" bindtap="edit">
+          {{item.review.outcome ? '已记录 · '+item.review.outcome : item.review ? '已约复盘 · '+item.review.due : '记效果或约个提醒'}}
+        </button>
+        <view wx:if="{{editing===item.source}}" class="entry">
+          <text>{{archive.question}}</text>
+          <textarea value="{{outcome}}" bindinput="outcome" maxlength="150" auto-height placeholder="写实际结果和下次想保留的做法"/>
+          <button class="primary" disabled="{{busy || !outcome}}" bindtap="save">保存结果</button>
+          <view wx:if="{{!item.review.outcome && !outcome}}">
+            <view class="note">也可以稍后再记</view>
+            <view class="tabs">
+              <picker mode="date" value="{{date}}" bindchange="date">{{date}} ▾</picker>
+              <picker mode="time" value="{{time}}" bindchange="time">{{time}} ▾</picker>
+            </view>
+            <button disabled="{{busy}}" data-later="1" bindtap="save">加入经营待办</button>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+  <block wx:elif="{{archive}}">
+    <button class="open group" wx:for="{{filtered}}" wx:key="id" bindtap="open" data-id="{{item.id}}">{{item.label}} · {{item.title}} · V{{item.version}} ›</button>
+    <view class="note" wx:if="{{!filtered.length}}">当前列表中没有匹配的创作。</view>
+    <button class="link" wx:if="{{works.length<total}}" disabled="{{busy}}" bindtap="more">加载更多</button>
+  </block>
+</view>

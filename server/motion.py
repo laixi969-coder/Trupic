@@ -82,7 +82,9 @@ def frame(plan, shot, index, asset, size, variant, background, ts):
             d, value, bounds, scale * min(w, h) / 1080, role, "#fff9ea", align, "middle"
         )
 
-    brand = plan["profile"].get("name") or "搭两把手"
+    brand = plan["profile"].get("name") or ""
+    if brand == shot["line"]:
+        brand = ""
     text(
         brand,
         (
@@ -98,14 +100,14 @@ def frame(plan, shot, index, asset, size, variant, background, ts):
         # Keep the photograph intact and set the headline in an editorial margin.
         text(
             shot["line"],
-            (0.05, 0.34, 0.44, 0.63) if wide else (0.05, 0.824, 0.84, 0.92),
+            (0.05, 0.34, 0.44, 0.63) if wide else (0.05, 0.818, 0.92, 0.903),
             84,
             "serif",
         )
         text(
             shot["caption"],
-            (0.05, 0.68, 0.44, 0.88) if wide else (0.05, 0.925, 0.94, 0.976),
-            30,
+            (0.05, 0.68, 0.44, 0.88) if wide else (0.05, 0.905, 0.927, 0.959),
+            39,
         )
     elif wide:
         text(
@@ -118,11 +120,11 @@ def frame(plan, shot, index, asset, size, variant, background, ts):
     else:
         text(
             shot["line"],
-            (0.05, 0.825, 0.94, 0.927),
+            (0.05, 0.818, 0.923, 0.903),
             93,
             "serif" if art["type"] == "serif" else "display",
         )
-        text(shot["caption"], (0.052, 0.929, 0.943, 0.976), 30)
+        text(shot["caption"], (0.052, 0.905, 0.927, 0.959), 39)
     if not asset and (background or plan.get("scenePhoto")):
         text(
             "创意场景示意",

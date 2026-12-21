@@ -2,6 +2,9 @@
 
 import hashlib
 import json
+import re
+
+from .industry_notes import BRIEFS, brief_for
 
 
 GUIDES = {
@@ -54,10 +57,24 @@ def select(profile, pool, subject, risk, offset):
     """Keep a stable purpose for each tab even when refreshing or changing industry."""
     role = profile["businessRole"]
     key = profile["industry"]
+    brief = brief_for(key)
+    if profile.get("product"):
+        # An industry can cover several unrelated products. Never silently switch the subject.
+        pool = [r for r in pool if subject in r["title"] and subject in r.get("copyText", "")]
     topics = [r for r in pool if r["mode"] == "knowledge" and r.get("copyText")]
     # Prefer a directly relevant headline when one industry includes multiple products.
     terms = (subject[:2], key.split(" / ")[-1])
     topics.sort(key=lambda r: not any(term in r["title"] for term in terms))
+    if not topics and brief:
+        title = f"第一次选{subject}，从哪儿开始？"
+        copy = f"挑{subject}，先想想这个问题：{brief.choice}说说你的偏好，我帮你对照着选。"
+        if brief == BRIEFS["tea"] and (match := re.search(r"([生熟])普(?!洱)", subject)):
+            title = f"{subject}里的“{match[0]}”，是哪类普洱茶？"
+            copy = f"“{match[0]}”就是普洱{match[1]}茶的简称。看{subject}时，还想了解哪一项？"
+        elif brief == BRIEFS["insurance"]:
+            title = f"聊{subject}，保单上要看哪几页？"
+            copy = f"聊到{subject}，把保险责任和除外条款放在一起看。具体范围以正式条款为准。"
+        topics.append(_sample(f"explain-{key}", "knowledge", title, copy, title, risk))
     if not topics:
         topics.append(_sample(f"explain-{key}", "knowledge", f"第一次了解{subject}，先问什么？",
                               "先说清自己想解决的问题，再问有哪些选择、分别包含什么，最后对照预算做决定。",
@@ -91,6 +108,10 @@ def select(profile, pool, subject, risk, offset):
             campaigns.append(dict(r, title=title, preview=invite, copyText=invite))
         elif r.get("copyText"):
             campaigns.append(r)
+    if not campaigns and brief:
+        campaigns.append(_sample(f"visit-{key}", "playbook", f"邀新客来店里挑{subject}",
+                                 f"想了解{subject}的朋友，{brief.choice}来店里聊聊，咱们一起挑。",
+                                 f"{subject}新客到店，围绕“{brief.choice}”怎么设计体验？", risk))
     campaigns.extend([
         _sample(f"invite-{key}", "playbook", f"给第一次了解{subject}的客人做个小问答",
                 f"第一次了解{subject}，最怕选错哪一步？把你想问的发给我，咱们挑几个大家关心的问题，到店一起聊聊。",
@@ -103,6 +124,9 @@ def select(profile, pool, subject, risk, offset):
         ("问问第一次来的客人，体验怎么样", "上次来过之后，感觉怎么样？有没有哪里没讲明白，或者还想多了解一点的？"),
         ("请熟客说说下次想要什么", "想听听您的意见，下次再来，您最希望我们多做点什么？说句实在话就好。"),
     ], offset)[0]
+    if brief and offset % 2 == 0:
+        repeat = (f"回访第一次选{subject}的客人",
+                  f"上次选的{subject}还合适吗？有没有哪一点跟您原来想的不太一样？")
     recommendations = [
         dict(_choices(campaigns, offset)[0], tab="新客到店", tag="邀约文案", copyLabel="复制邀约", detail="活动方案"),
         dict(_sample(f"return-{offset % 2}-{key}", "sales_coach", *repeat,

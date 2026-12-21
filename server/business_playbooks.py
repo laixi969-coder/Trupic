@@ -370,6 +370,16 @@ def _finance(key, q, subject, solo):
                 )
             ],
         )
+    if key == "stock" and not re.search("尾码|尺码|服装|试穿|衣服|鞋子", q + subject):
+        return (
+            "先核实还能按原价卖出多少，只处理超出这部分的可售库存。",
+            [
+                "按批次分开可售、已预订和不可售的数量。确认下一批货能否调整。",
+                "先试小范围组合或分批自提。算上包装与配送，保留单卖原价。",
+                "对照净售出、损耗与同期正价销售，达到目标或触及底价就停。",
+            ],
+            [("确认可售后", "这批还有部分余量，我先核对规格和可以取货的时间，您再决定。")],
+        )
     if key == "stock":
         return (
             "先分货，再决定联系谁。正价新品保留原来的陈列。",
@@ -430,6 +440,9 @@ def card_for(key, query, subject, role):
         calculate()
     lead, steps, scripts = HANDLERS[item["group"]](key, text, subject, role == "solo_advisor")
     title = item["label"]
+    if key == "quote_scope" and not text:
+        lead = "先看客户有没有明确说过预算、范围或时间不合适。对方没表态时，别先降价。"
+        scripts = []
     if key == "activation":
         title = "已购未用 · " + title
     if key == "collection" and report.stop:
@@ -474,7 +487,7 @@ def card_for(key, query, subject, role):
         "scripts": [{"label": label, "text": script} for label, script in scripts],
         "drafts": [] if closed else business_todos.drafts(text, item["stage"], item["todo"]),
     }
-    action["internal"] = key == "segments" or bool(closed)
+    action["internal"] = key == "segments" or (key == "quote_scope" and not text) or bool(closed)
     if key in PHOTOS:
         action["photo"] = "门头实拍" if key == "storefront" else "团购页截图"
     card = {"title": title, "businessAction": action}

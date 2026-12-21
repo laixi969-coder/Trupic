@@ -211,7 +211,7 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
             <textarea className="role-copy-edit" aria-label="编辑文案" maxLength={1200}
               rows={3} value={text} onChange={e => updateText(e.target.value)}/>
             <div className="role-copy-controls">
-              <span>{changed ? "已编辑 · 咨询仍按原题" : "文字可改，免费复制"}</span>
+              <span>{changed ? "已编辑 · 制作使用当前文字" : "文字可改，免费复制"}</span>
               {changed && <button type="button" onClick={() => updateText(lead.copyText)}>恢复原文</button>}
               <button type="button" className="open-customer" aria-expanded={preview} onClick={() => setPreview(!preview)}>
                 <Eye size={15}/>{preview ? "收起预览" : creator ? "预览作品" : "顾客视角"}
@@ -222,13 +222,22 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
                 {copiedId === lead.id ? <Check size={16} /> : <Copy size={16} />}
                 {copiedId === lead.id ? "已复制" : copyLabel}
               </button>
-              <button type="button" className="da-rec-open" disabled={busy} onClick={() => onOpen(lead)}>
+              {!changed && <button type="button" className="da-rec-open" disabled={busy} onClick={() => onOpen(lead)}>
                 {review ? "回看建议 · 免费" : <>{lead.detail}{cost && <small>{cost}</small>}</>}
-              </button>
+              </button>}
             </div>
-            {creator && <div className="role-formats">
-              <button type="button" disabled={busy || !text.trim()} onClick={() => onDraft(lead.posterBrief.replace(lead.copyText, () => text.trim()).slice(0, 1200), "poster")}><ImageIcon size={17}/>起草配图需求</button>
-              <button type="button" disabled={busy || !text.trim()} onClick={() => onDraft(lead.videoBrief.replace(lead.copyText, () => text.trim()).slice(0, 1200), "video")}><Video size={18}/>起草视频需求</button>
+            {(creator || changed) && <div className="role-formats">
+              {["poster", "video"].map(kind => {
+                const poster = kind === "poster";
+                const original = poster ? lead.posterBrief : lead.videoBrief;
+                const brief = original ? original.replace(lead.copyText, () => text.trim())
+                  : (poster ? "做一张海报，使用这段文案：" : "做一条短视频，使用这段文案：") + text.trim();
+                return <button key={kind} type="button" disabled={busy || !text.trim()}
+                  onClick={()=>brief.length > 1200 ? tip?.("文字太长，请精简后再制作") : onDraft(brief,kind)}>
+                  {poster ? <ImageIcon size={17}/> : <Video size={18}/>}
+                  {poster ? "起草配图需求" : "起草视频需求"}
+                </button>;
+              })}
             </div>}
           </article>
           {creator && <div className="role-topics">
@@ -559,7 +568,7 @@ export function ConsultCard({
   const badgeText =
     card.businessAction?.internal || (card.businessAction && mode === "playbook") ? "经营建议" :
     mode === "screenshot_reply"
-      ? "看截图回复"
+      ? "聊天分析"
       : mode === "sales_coach"
         ? "对客话术"
         : mode === "playbook"
@@ -651,7 +660,7 @@ export function ConsultCard({
         <div className="da-sales-body">
           {card.customerConcern && (
             <div className="da-detail-block">
-              <b>顾客在顾虑什么</b>
+              {!card.clarification && <b>从对话看到什么</b>}
               <p>{card.customerConcern}</p>
             </div>
           )}
@@ -1736,10 +1745,16 @@ export function MaterialQuoteCard({ quoteData, busy, onProduce, onRestyle, onEdi
       )}
       <div className="da-inline-tools">
         {onEdit && <button type="button" className="da-ghost-btn" disabled={busy} onClick={() => onEdit(quoteData)}>修改文案</button>}
+        {pf.imageResolutionOk === false && onRestyle && (
+          <button type="button" className="da-ghost-btn" disabled={busy}
+            onClick={() => onRestyle({...quoteData, params:{...(quoteData.params || pf), asset:""}}, pf.style)}>
+            移除原图重新预览
+          </button>
+        )}
         <button
           type="button"
           className="da-primary-btn"
-          disabled={busy}
+          disabled={busy || pf.imageResolutionOk === false}
           onClick={() => onProduce(quoteData)}
         >
           <FileText size={14} /> 导出印刷 PDF · {quoteData.cost} 积分

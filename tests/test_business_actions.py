@@ -56,7 +56,8 @@ class DailyBusinessTests(TestCase):
             self.assertEqual(result.json["messages"][-1]["card"]["businessSkill"]["id"], sid)
             self.assertFalse(result.json["tasks"])
         self.assertEqual(self.client.get("/api/state").json["credits"], self.credits)
-        self.assertEqual(self.client.get("/api/agent").json["consultQuota"]["used"], 12)
+        # Both the shortcut and the free-text read of today's board are free.
+        self.assertEqual(self.client.get("/api/agent").json["consultQuota"]["used"], 10)
         self.assertEqual(intent_router.classify_fast("帮我做一张空档补位海报")["intent"], "production")
         self.assertNotEqual(
             intent_router.classify_fast("空档补位", has_active_task=True)["intent"], "fast_consult"

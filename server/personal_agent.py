@@ -24,6 +24,7 @@ from . import (
     content_use,
     copy_choices,
     daily_assistant,
+    operating_choices,
     design_methods,
     design_review,
     intent_router,
@@ -32,6 +33,7 @@ from . import (
     material_formats,
     pricing,
     print_material,
+    promotion_history,
     role_home,
     sales_dialogue,
     skill_library,
@@ -441,6 +443,11 @@ def register(app, services):
         if row and row["kind"] == "consult":
             return json.loads(row["content"]).get("card")
 
+    def consultation_units(c, t, query, decision):
+        if (decision and decision["clarification"]) or operating_choices.VIEW_TODOS.fullmatch(query.strip()):
+            return 0
+        return 0 if daily_assistant.consume_consult(c, t)["unlimited"] else 1
+
     def queue_consult(c, t, cid, user_seq, values):
         message(c, cid, "assistant", "text", {"text": "正在准备回复，请稍候。"})
         assistant_seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
@@ -496,7 +503,14 @@ def register(app, services):
                         c, t, conv_row, question=values.get("query", ""), up_to_seq=user_seq, write_summary=False
                     )
                     history = pkt["layers"]["ephemeral"]
-                if mode == "design":
+                if values.get("decision"):
+                    industry = values["profile"].get("industry", "")
+                    card = daily_assistant.apply_compliance(
+                        values["decision"], daily_assistant.detect_risk_level(industry, values["query"]),
+                        industry=industry, query=values["query"], mode="sales_coach",
+                    )
+                    card["businessRole"] = daily_assistant.infer_role(values["profile"])
+                elif mode == "design":
                     image = None
                     if values.get("assetId"):
                         asset = owner(c, "asset", values["assetId"], t)
@@ -512,7 +526,7 @@ def register(app, services):
                     else:
                         card = daily_assistant.reply_to_screenshot(
                             c, t, values["profile"], image_path,
-                            note=values.get("note", ""), recalled=recalled,
+                            note=values.get("note", ""), recalled=recalled, analysis_only=values.get("analysisOnly", False),
                         )
                 else:
                     card = daily_assistant.run_consult(
@@ -538,6 +552,11 @@ def register(app, services):
                 payload["routedBy"] = values["routedBy"]
             pending_visual = None
             with db(True) as c:
+                if card.get("clarification") and values.get("analysisOnly") and values.get("consultUnits"):
+                    # The result and release share a transaction. Replays read the stored result.
+                    c.execute("""UPDATE consult_usage SET used_count=max(used_count-1,0),updated=?
+                                 WHERE tenant=? AND period_key=?""", (now(), t, values["period"]))
+                    card["consultUnits"] = 0
                 if fmt := values.get("visualFormat"):
                     if fmt == knowledge_visuals.ANIMATION:
                         card["visualTaskId"] = start_knowledge_film(c, t, cid, card)
@@ -554,7 +573,7 @@ def register(app, services):
                     "UPDATE agent_consult_request SET result=?,input='{}' WHERE user_seq=? AND tenant=?",
                     (dump(card), user_seq, t),
                 )
-                title = "看截图回复顾客" if mode == "screenshot_reply" and not values.get("photoKind") else card.get("title") or values["query"]
+                title = "分析聊天截图" if mode == "screenshot_reply" and not values.get("photoKind") else card.get("title") or values["query"]
                 c.execute(
                     "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
                     (title[:28], cid),
@@ -593,6 +612,18 @@ def register(app, services):
             return jsonify(business_practice.update(
                 c, t, body(), skill_library.effective_versions(c, t), daily_assistant.consume_consult
             ))
+
+    @app.route("/api/agent/promotions", methods=["GET", "POST"])
+    def promotion_archive():
+        t = tenant()
+        write = request.method == "POST"
+        with db(write) as c:
+            active = skill_library.effective_versions(c, t).get(business_todos.SKILL, {}).get("enabled") is not False
+            index = promotion_history.library(c, t, active)
+            if write:
+                promotion_history.save_review(c, t, body(), index)
+                index = promotion_history.library(c, t, active)
+            return jsonify(index)
 
     @app.route("/api/agent/business-todos", methods=["GET", "POST"])
     def merchant_todos():
@@ -751,7 +782,7 @@ def register(app, services):
                 businessRoles=daily_assistant.BUSINESS_ROLES,
                 industryPresets=[{**p, "riskLevel": daily_assistant.detect_risk_level(p["label"])}
                                  for p in daily_assistant.INDUSTRY_PRESETS],
-                scenarios=daily_assistant.build_scenarios(
+                creationDock=daily_assistant.CREATION_DOCK, scenarios=daily_assistant.build_scenarios(
                     profile, print_material.list_specs(c),
                     daily_assistant.query_assets(c, t, industry, role=profile.get("businessRole"), kinds={"science"}),
                     overrides=overrides,
@@ -820,7 +851,7 @@ def register(app, services):
                     industry=profile["industry"],
                     product=profile.get("product", ""),
                     needsOnboarding=False,
-                    scenarios=daily_assistant.build_scenarios(
+                    creationDock=daily_assistant.CREATION_DOCK, scenarios=daily_assistant.build_scenarios(
                         profile, print_material.list_specs(c),
                         [asset for asset in assets if asset["kind"] == "science"],
                         overrides=skill_library.effective_versions(c, t),
@@ -936,8 +967,9 @@ def register(app, services):
             elif not asset_id and not previous_text and (design := design_methods.review_request(query)):
                 user_seq = record_design(c, t, cid, query, key, design)
             else:
-                quota = daily_assistant.consume_consult(c, t)
                 profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
+                decision = None if lead or asset_id or previous_text or tweak_kind else operating_choices.decide(query, profile, prior)
+                units = consultation_units(c, t, query, decision)
                 _, recalled = context_memory.select_memories(c, t, conv["project"], query, limit=5)
                 context_memory.touch_memories(c, [r["id"] for r in recalled])
                 inferred_tk = daily_assistant._infer_tweak_kind(tweak_kind, query)
@@ -948,7 +980,7 @@ def register(app, services):
                 user_seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
                 queue_consult(c, t, cid, user_seq, {
                     "mode": mode, "query": query, "profile": profile, "recalled": recalled,
-                    "consultUnits": 0 if quota["unlimited"] else 1, "recommendation": lead,
+                    "consultUnits": units, "decision": decision, "recommendation": lead,
                     "assetId": asset_id, "previousText": previous_text, "tweakKind": inferred_tk,
                     "visualFormat": knowledge_visuals.requested_format(query) if mode == "knowledge" and not previous_text else None,
                 })
@@ -963,6 +995,7 @@ def register(app, services):
         if not asset_id:
             raise ValueError("请先上传一张顾客微信聊天或比价截图。")
         photo = v.get("photoKind") or ""
+        analysis_only = not photo and v.get("analysisOnly") is True
         if photo and (not isinstance(photo, str) or photo not in business_playbooks.PHOTOS):
             raise ValueError("不支持此类图片检查。")
         note = (v.get("note") or "").strip()[:1100 if photo else 300]
@@ -998,14 +1031,15 @@ def register(app, services):
                     recalled = []
                     user_text = (case["label"] + " " + note).strip()
                 else:
-                    _, recalled = context_memory.select_memories(c, t, conv["project"], note or "顾客聊天截图回复", limit=5)
+                    _, recalled = context_memory.select_memories(c, t, conv["project"], note or "分析顾客聊天截图", limit=5)
                     daily_assistant.record_signal(c, t, "screenshot_reply", kind="sales_coach")
-                    user_text = note or "发来一张顾客聊天/比价截图，帮我看看怎么回"
+                    user_text = note or ("分析这段聊天，下一步怎么做？" if analysis_only else "看截图，帮我拟回复")
                 message(c, cid, "user", "text", {"text": user_text, "asset": asset_id}, key=key)
                 user_seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
                 queue_consult(c, t, cid, user_seq, {
                     "consultUnits": 0 if quota["unlimited"] else 1,
                     "mode": "screenshot_reply", "query": user_text, "profile": profile,
+                    "analysisOnly": analysis_only, "period": quota["period"],
                     "recalled": recalled, "assetId": asset_id, "note": note, "photoKind": photo,
                 })
         card = finish_consult(t, cid, user_seq)
@@ -1413,15 +1447,9 @@ def register(app, services):
             "preflight": preflight,
         }
         token = services["quotes"].dumps(quote_payload)
-        preview_data_url = ""
-        try:
-            preview_data_url = print_material.render_quote_preview_data_url(
-                spec, quote_params, asset_path=asset_path, qr_asset_path=qr_asset_path
-            )
-        except Exception:
-            if spec["kind"] in print_material.PAPER_FORMATS:
-                raise
-            preview_data_url = ""
+        preview_data_url = print_material.render_quote_preview_data_url(
+            spec, quote_params, asset_path=asset_path, qr_asset_path=qr_asset_path
+        )
         return {
             "quote": token,
             "quoteId": ident(),
@@ -1670,6 +1698,8 @@ def register(app, services):
         if type(confirmed_cost) is not int or confirmed_cost != cost:
             raise ValueError("确认积分与当前报价不一致，请重新核对。")
 
+        if payload["preflight"].get("imageResolutionOk") is False:
+            raise ValueError("原图清晰度不足，请换高清图或移除原图后重新预览。")
         with merchant_lock(t, ".material.lock"):
             return produce_material(t, v.get("conversation"), req_key, payload, cost)
 
@@ -2228,7 +2258,11 @@ def register(app, services):
                     record()
                     message(c, cid, "assistant", "consult", dict(mode="sales_coach", card=branch, recalled=[]))
                     return cid, None
-            routed = intent_router.route_message(text, has_active_task=has_open_task, industry=industry, previous_sales=previous)
+            decision = None
+            if not has_open_task and not intent_router.is_explicit_production(text):
+                decision = operating_choices.decide(text, profile, previous)
+            routed = (dict(intent="fast_consult", mode="sales_coach") if decision else
+                      intent_router.route_message(text, has_active_task=has_open_task, industry=industry, previous_sales=previous))
             if routed["intent"] == "memory_remember" and routed.get("payload"):
                 user_seq = record()
                 reply_text = context_memory.handle_memory_command(
@@ -2327,7 +2361,7 @@ def register(app, services):
                         theme = knowledge_visuals.default_theme(fmt, text)
                         oid, cost = knowledge_orders.prepare(c, t, cid, source, fmt, profile, theme, f"message:{seq}")
                         return cid, None if cost else {"knowledgeImage": oid}
-                quota = daily_assistant.consume_consult(c, t)
+                units = consultation_units(c, t, text, decision)
                 _, recalled = context_memory.select_memories(
                     c, t, conv["project"], text, limit=5
                 )
@@ -2343,7 +2377,7 @@ def register(app, services):
                 queue_consult(c, t, cid, user_seq, {
                     "mode": consult_mode, "query": text, "profile": profile,
                     "recalled": recalled, "routedBy": routed.get("source", "fast"),
-                    "consultUnits": 0 if quota["unlimited"] else 1,
+                    "consultUnits": units, "decision": decision,
                     "visualFormat": routed.get("visualFormat"),
                 })
                 return cid, {"consult": user_seq}

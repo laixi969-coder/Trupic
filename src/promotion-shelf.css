@@ -1,0 +1,15 @@
+.promotion-shelf { margin:16px 0; padding:14px 16px; border:1px solid #e4ded5; border-radius:16px; color:var(--ink); background:#fffefa; overflow-wrap:anywhere; text-align:left; }
+.promotion-shelf summary {cursor:pointer; font-size:15px; font-weight:650; padding:5px 0;}
+.promotion-shelf small {font-weight:400; display:block; margin-left:17px; color:#746456;}
+.promotion-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr)); gap:14px; margin-top:14px; }
+.promotion-list section { padding:14px; border:1px solid #e4ded5; border-radius:12px; background:white; min-width:0; }
+.promotion-list h3 {margin:0 0 6px; font-size:17px}
+.promotion-pages {display:flex; gap:8px; margin:10px 0;}
+.promotion-pages a {min-width:0}
+.promotion-pages img {display:block; max-width:100%; width:110px; height:133px; object-fit:contain; background:#f7f5ed;}
+.promotion-file { padding:12px 0 6px; border-top:1px solid #f2ede5; font-size:14px; line-height:1.5; }
+.promotion-file a, .promotion-file button.textbtn {color:#a33a15; text-align:left; white-space:normal; overflow-wrap:anywhere;}
+.promotion-shelf :is(input,textarea) { width:100%; min-width:0; margin:10px 0; background:white; padding:10px; border:1px solid #ddd5cb; border-radius:9px; font:inherit; }
+.promotion-review summary { font-size:14px; font-weight:500; color:#635548; }
+.promotion-review label { display:block; padding-top:12px; }
+.promotion-shelf .offer-check { display:block; color:#913719; background:#fff2e5; padding:6px 10px; border-radius:6px; overflow-wrap:anywhere; }

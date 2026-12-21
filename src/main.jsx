@@ -64,6 +64,7 @@ import IndustryPicker from "./IndustryPicker.jsx";
 import { Promotion } from "./Growth.jsx";
 import { MerchantShop } from "./Commerce.jsx";
 import WorkHistory from "./WorkHistory.jsx";
+import PromotionShelf from "./PromotionShelf.jsx";
 import PersonalAgent from "./PersonalAgent.jsx";
 import BlindWorkspace from "./BlindReview.jsx";
 import MiniProgramPreview from "./MiniProgramPreview.jsx";
@@ -800,6 +801,11 @@ function App() {
                   新建创作
                 </button>
               </PageHead>
+              <PromotionShelf key={data.workspace} workspace={data.workspace} works={data.works}
+                onOpen={id=>go("work/"+id)} onChat={id=>{
+                  sessionStorage.setItem("trupic.agent." + data.workspace, id);
+                  go("home");
+                }}/>
               <Toolbar
                 filters={["全部", "poster", "copy", "video"]}
                 {...{ filter, setFilter, search, setSearch }}

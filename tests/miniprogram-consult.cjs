@@ -705,6 +705,17 @@ app.start()
   const produce = home.data.homeLeadRec;
   assert.equal(produce.tab, "讲产品");
   assert.ok(!home.data.homeScenarios.some(item => item.id === "sales"));
+  const dock = home.data.homeDock;
+  assert.deepEqual(Array.from(dock, x => x.id), ["poster", "knowledge", "video", "material", "playbook"]);
+  home.setData({homeText:"本周主推"});
+  home.homeTapScenario(click({item:dock[0]}));
+  assert.equal(home.data.homeText, "做一张海报，本周主推");
+  home.homeTapScenario(click({item:dock[2]}));
+  assert.equal(home.data.homeText, "做一条短视频，本周主推");
+  home.homeTapScenario(click({item:dock[1]}));
+  home.homeTapPick(click({item:home.data.homeActivePicks[0]}));
+  assert.equal(home.data.homeText, "图解科普，本周主推");
+  home.setData({homeText:"",homeHasText:false,homeDraftFocus:false});
   await home.homeCopyRec(click({ text: home.data.homeRecText }));
   assert.equal(clipboard, produce.copyText);
   home.homeTapRec(click({ item: produce }));

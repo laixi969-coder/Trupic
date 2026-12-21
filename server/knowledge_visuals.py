@@ -271,7 +271,7 @@ def _short_caption(text, limit=18):
 
 
 def _footer(page, content, shop, y, w, h, color=INK, rule_color=INK):
-    notice = content["notice"] or shop
+    notice = "　·　".join(dict.fromkeys(filter(None, (shop, content["notice"]))))
     if content["fictional"] and "虚构情景示例" not in notice:
         notice = "虚构情景示例　" + notice
     if notice:
@@ -283,9 +283,8 @@ def _footer(page, content, shop, y, w, h, color=INK, rule_color=INK):
 def _comic(page, content, colors, top, bottom):
     paper, _accent, sage, clay = colors
     items = [content["question"], *content["points"]]
-    while len(items) < 4:
-        items.append(content["title"])
-    items = items[:4]
+    if len(items) < 4:
+        return _story_single(page, content, colors, top, bottom)
     rows = 2
     gap, left, width = 14, 50, 800
     cell_w = (width - gap) / 2
@@ -318,30 +317,39 @@ def _comic(page, content, colors, top, bottom):
             page.art("reader", (x + cell_w * 0.16, ay, cell_w * 0.72, ah))
         elif i == 2:
             page.art(
-                _subject(words, content["title"], "cup"),
+                _subject(words, content["title"], "notes"),
                 (x + cell_w * 0.14, ay, cell_w * 0.72, ah),
             )
         else:
             page.art("guide", (x + cell_w * 0.02, ay, cell_w * 0.57, ah))
             page.art(
-                _subject(words, content["title"], "leaf"),
+                _subject(words, content["title"], "notes"),
                 (x + cell_w * 0.54, ay + ah * 0.14, cell_w * 0.44, ah * 0.78),
             )
 
 
 def _story_single(page, content, colors, top, bottom):
     paper, accent, sage, clay = colors
-    frame_h = bottom - top
+    points = content["points"]
+    hero = (bottom - top) * (.48 if len(points) == 3 else .59)
     page.layer("story-scene")
-    page.rect(50, top, 800, frame_h - 160, sage, INK, 3)
-    page.art("reader", (92, top + 46, 320, frame_h - 240))
-    page.art("guide", (446, top + 46, 320, frame_h - 240))
-    page.art(_subject(" ".join(content["points"]), content["title"], "cup"), (320, top + 200, 260, 260))
-    # Minimal story subtitle bar at the bottom of the frame
-    bar_y = bottom - 146
-    page.rect(50, bar_y, 800, 140, paper, accent, 2)
-    caption = _short_caption(content["points"][0] if content["points"] else content["question"], 26)
-    page.text(caption, (74, bar_y + 18, 826, bar_y + 124), 34, accent, role="serif")
+    page.rect(50, top, 800, hero, sage)
+    subject = _subject(" ".join(points), content["title"], "notes")
+    question = content["question"]
+    if question != content["title"] and question not in points:
+        page.art(subject, (438, top + 16, 380, hero - 32))
+        page.text(question, (90, top + 36, 426, top + hero - 36), 39, INK, role="serif")
+    else:
+        page.art(subject, (158, top + 14, 584, hero - 28))
+    y = top + hero + 20
+    step = (bottom - y) / len(points)
+    for i, line in enumerate(points):
+        page.layer(f"step-{i + 1}")
+        start = y + i * step
+        if i:
+            page.rect(50, start, 800, 2, sage)
+        page.text(f"{i + 1:02}", (50, start, 142, start + step), 43, accent, role="serif")
+        page.text(line, (157, start + 6, 842, start + step - 6), 35, INK)
 
 
 def _story_contrast(page, content, colors, top, bottom):
@@ -349,61 +357,56 @@ def _story_contrast(page, content, colors, top, bottom):
     gap = 20
     half_h = (bottom - top - gap) / 2
     wrong_line = content["question"]
-    right_line = content["points"][0] if content["points"] else content["title"]
+    right_line = "\n".join(content["points"])
 
     page.layer("contrast-before")
     page.rect(50, top, 800, half_h, clay, INK, 3)
     page.rect(70, top + 18, 176, 46, INK)
-    page.text("踩坑现场", (76, top + 23, 240, top + 59), 24, paper, align="center")
-    page.art("reader", (76, top + 76, 320, half_h - 92))
-    page.text(wrong_line, (414, top + 84, 826, top + half_h - 22), 30, INK)
+    page.text("常见疑问", (76, top + 23, 240, top + 59), 24, paper, align="center")
+    page.art("reader", (68, top + 76, 255, half_h - 92))
+    page.text(wrong_line, (332, top + 84, 826, top + half_h - 22), 30, INK)
 
     y2 = top + half_h + gap
     page.layer("contrast-after")
     page.rect(50, y2, 800, half_h, sage, INK, 3)
     page.rect(70, y2 + 18, 176, 46, accent)
-    page.text("懂行做法", (76, y2 + 23, 240, y2 + 59), 24, paper, align="center")
-    page.art("guide", (76, y2 + 76, 320, half_h - 92))
-    page.text(right_line, (414, y2 + 84, 826, y2 + half_h - 22), 30, INK)
+    page.text("这样看", (76, y2 + 23, 240, y2 + 59), 24, paper, align="center")
+    page.art("guide", (68, y2 + 76, 255, half_h - 92))
+    page.text(right_line, (332, y2 + 84, 826, y2 + half_h - 22), 30, INK)
 
 
 def _story_dialogue(page, content, colors, top, bottom):
     paper, accent, sage, clay = colors
-    frame_h = bottom - top
-    page.layer("dialogue-scene")
-    page.rect(50, top, 800, frame_h, sage, INK, 3)
-    # Customer speech bubble (top-left)
-    page.rect(76, top + 28, 520, 144, paper, INK, 2)
-    page.text(f"顾客：{_short_caption(content['question'], 26)}", (96, top + 44, 578, top + 158), 28, INK)
-    # Merchant reply bubble (mid-right)
-    reply = content.get("sayDirectly") or (content["points"][0] if content["points"] else content["title"])
-    page.rect(256, top + 206, 568, 168, clay, accent, 2)
-    page.text(f"老板：{_short_caption(reply, 34)}", (276, top + 222, 806, top + 360), 28, INK)
-    # Two characters with tangible prop
-    art_y = top + 402
-    art_h = bottom - art_y - 22
-    page.art("reader", (76, art_y, 310, art_h))
-    page.art(_subject(reply, content["title"], "cup"), (340, art_y + 40, 210, art_h - 60))
+    page.layer("question")
+    page.rect(50, top, 690, 160, sage)
+    page.text(content["question"], (80, top + 15, 710, top + 145), 35, INK)
+    reply = "\n".join(dict.fromkeys(filter(None, [content.get("sayDirectly"), *content["points"]])))
+    height = min(425, max(228, 126 + len(reply) * 1.8))
+    page.layer("answer")
+    page.rect(136, top + 190, 714, height, clay)
+    page.text(reply, (164, top + 207, 822, top + 170 + height), 32, INK)
+    art_y = top + 204 + height
+    art_h = bottom - art_y
+    page.art("reader", (76, art_y, 300, art_h))
+    page.art(_subject(reply, content["title"], "notes"), (340, art_y, 210, art_h))
     page.art("guide", (516, art_y, 310, art_h))
 
 
 def _story_series_plan(content):
     pts = content["points"]
-    act1 = content["question"] or (pts[0] if pts else content["title"])
-    act2 = pts[0] if pts else content["title"]
-    act3 = pts[-1] if len(pts) > 1 else (content.get("sayDirectly") or content["title"])
-    return [
-        {"index": 1, "label": "第1幕 · 起因", "actor": "reader", "line": act1, "cue": "右滑看转折 →"},
-        {"index": 2, "label": "第2幕 · 转折", "actor": "compare", "line": act2, "cue": "右滑看结局 →"},
-        {"index": 3, "label": "第3幕 · 结局", "actor": "guide", "line": act3, "cue": "故事讲完 ✓"},
-    ]
+    lines = pts if len(pts) == 3 else [content["question"], *pts]
+    if len(lines) < 3:
+        lines.append(content.get("sayDirectly") or content["title"])
+    return [dict(index=i + 1, label=label, actor=actor, line=line)
+            for i, (label, actor, line) in enumerate(zip(("先看", "再比较", "最后确认"),
+                                                         ("reader", "compare", "guide"), lines))]
 
 
 def _render_series_slide(page, content, colors, shop, slot, total):
     paper, accent, sage, clay = colors
     idx = slot["index"]
     page.layer("header")
-    page.text(f"{LABELS[STORY_SERIES]} · {slot['label']}", (50, 26, 660, 74), 26, accent)
+    page.text(slot["label"], (50, 26, 660, 74), 26, accent)
     page.text(f"0{idx} / 0{total}", (680, 26, 850, 74), 26, accent, align="right")
     page.text(content["title"], (50, 80, 850, 194), 50, role="serif")
 
@@ -413,10 +416,10 @@ def _render_series_slide(page, content, colors, shop, slot, total):
     if slot["actor"] == "compare":
         page.art("reader", (84, 246, 290, 540))
         page.art("guide", (520, 246, 290, 540))
-        page.art(_subject(slot["line"], content["title"], "cup"), (342, 340, 216, 260))
+        page.art(_subject(slot["line"], content["title"], "notes"), (342, 340, 216, 260))
     else:
         page.art(slot["actor"], (110, 242, 410, 550))
-        page.art(_subject(slot["line"], content["title"], "leaf"), (520, 340, 270, 340))
+        page.art(_subject(slot["line"], content["title"], "notes"), (520, 340, 270, 340))
 
     page.layer("subtitle")
     page.rect(50, 854, 800, 188, paper, accent, 2)
@@ -424,7 +427,6 @@ def _render_series_slide(page, content, colors, shop, slot, total):
 
     page.layer("footer")
     _footer(page, content, shop, 1074, 900, 1200)
-    page.text(slot["cue"], (620, 1084, 850, 1140), 22, accent, align="right")
 
 
 def _save_sketch(folder, page):
@@ -479,7 +481,8 @@ def render_card(tenant, card, kind, profile=None, theme=None):
 
     page = Sketch((900, 1200), colors[0])
     page.layer("heading")
-    page.text(f"{LABELS[norm_kind]} · {STYLE_LABELS[resolved_theme]}", (50, 25, 840, 80), 26, colors[1])
+    page.rect(50, 52, 92, 8, colors[1])
+    page.rect(157, 52, 693, 2, colors[2])
     page.text(content["title"], (48, 79, 850, 211), 54, role="serif")
     bottom = 1072 if shop or content["notice"] or content["fictional"] else 1146
     if norm_kind == STORY_COMIC:
@@ -512,10 +515,16 @@ def storyboard(content, copy, duration):
     words = [title, *points]
     if copy.get("cta"):
         words[-1] += "　" + copy["cta"]
+    if len(words) > duration:
+        raise ValueError("分镜太多，请合并要点或延长视频。")
+    hold = min(2, duration // len(words))
+    spare = duration - hold * len(words)
+    weights = [max(6, len(w.strip())) for w in words]
+    cuts = [i * hold + round(spare * sum(weights[:i]) / sum(weights)) for i in range(len(words)+1)]
     return [
         {
-            "start": round(i * duration / len(words)),
-            "end": round((i + 1) * duration / len(words)),
+            "start": cuts[i],
+            "end": cuts[i+1],
             "camera": "故事分镜逐幕展开",
             "line": line,
             "caption": "",

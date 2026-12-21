@@ -1,6 +1,7 @@
 {
   "pages": [
     "pages/home/home",
+    "pages/works/works",
     "pages/inspiration/inspiration",
     "pages/activity/activity",
     "pages/mine/mine",
@@ -33,8 +34,8 @@
         "selectedIconPath": "images/home-active.png"
       },
       {
-        "pagePath": "pages/inspiration/inspiration",
-        "text": "灵感库",
+        "pagePath": "pages/works/works",
+        "text": "作品",
         "iconPath": "images/gallery.png",
         "selectedIconPath": "images/gallery-active.png"
       },

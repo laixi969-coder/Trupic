@@ -2,6 +2,8 @@
 
 import re
 
+from .industry_notes import brief_for
+
 # The dimensions are finished single-sided sizes in millimetres.
 PAPER_FORMATS = {
     "flyer": (
@@ -195,17 +197,30 @@ def draft_specs(specs, profile):
         welcome, guide = "爱车哪里不对劲？", "说说什么时候发现的，听到了什么声音\n先了解检查项目和费用，再决定怎么修"
     else:
         welcome, guide = "进来看看，慢慢选", "说说你想找什么、预算是多少\n我们帮你比较一下，再决定也不迟"
+    brief = brief_for(profile.get("industry"))
+    if brief:
+        welcome = brief.invitation
+        guide = brief.choice
     focus = f"聊聊{subject}" if subject else "聊聊你的需要"
     intro = " · ".join(filter(None, [name, subject])) or "欢迎进店"
     confirm = "先了解有哪些选择，再确认价格和细节"
     about = name or "欢迎到店咨询"
+    table_note = confirm
+    if shelf_price:
+        table_note = f"{subject}  {shelf_price}"
+    elif brief and len(products) > 1:
+        table_note = " · ".join(products[:3])
+    elif brief and "茶叶" in industry:
+        table_note = "点一壶之前，问问今天能尝哪款茶"
+    elif brief:
+        table_note = welcome
     # Title, subtitle and body are real input values, never printed placeholders.
     pairs = {
         "x_stand": [(welcome, intro, guide), (focus, about, confirm)],
         "rollup": [(focus, about, guide), ("第一次来，怎么选？", intro, confirm)],
-        "board": [("路过，进来看看", intro, guide), (welcome, intro, confirm)],
+        "board": [(welcome, intro, guide), (intro or welcome, guide.splitlines()[0], confirm)],
         "wall_sticker": [(welcome, intro, "推门进来，和我们聊聊"), ("欢迎光临", intro, guide)],
-        "table_card": [("不知道怎么选？", intro, guide), ("有问题，随时问", intro, confirm)],
+        "table_card": [(guide.splitlines()[0], intro, guide if not brief else table_note), (welcome, intro, guide)],
         "menu": [(menu_title, about, menu_lines),
                  ("店内可选项目", intro, menu_lines)],
         "flyer": [(welcome, intro, guide), (focus, about, "带着你的问题来，面对面聊一聊\n" + confirm)],

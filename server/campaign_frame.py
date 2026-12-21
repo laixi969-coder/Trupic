@@ -534,7 +534,10 @@ def campaign_frame(
 
         def ink(bounds):
             narrated = shot and plan.get("productNarration") is True and plan.get("output", {}).get("duration") == 15
-            if not narrated and (shot or plan.get("kind") == "video") and not plan.get("videoBackground"):
+            # A poster plate cannot predict contrast over the merchant's moving footage.
+            # Keep a backing on those captions for both playback and the editable project.
+            moving_source = bool(shot and (shot.get("footage") or plan.get("shotClips")))
+            if not narrated and not moving_source and (shot or plan.get("kind") == "video") and not plan.get("videoBackground"):
                 # An average can hide a light-to-dark transition across one headline.
                 patch = scene.crop(bounds).convert("RGB").resize((20, 12), Image.Resampling.BOX)
                 levels = [luminance(pixel) for pixel in np.asarray(patch).reshape(-1, 3)]
@@ -543,7 +546,7 @@ def campaign_frame(
                 light = (luminance((255, 248, 238)) + 0.05) / (high + 0.05)
                 if max(dark, light) >= 4.5:
                     return "#191519" if dark >= light else "#fff8ee"
-            elif not narrated:
+            elif not narrated and not moving_source:
                 if plan.get("videoBackground"):
                     return "#fff8ee"
                 if palette := art.get("print"):

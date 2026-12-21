@@ -296,7 +296,7 @@ Page({
     this.setData({ format, [key + "Index"]: Number(e.detail.value) });
   },
   gallery() {
-    wx.switchTab({ url: "/pages/inspiration/inspiration" });
+    wx.navigateTo({ url: "/pages/inspiration/inspiration" });
   },
   sample(e) {
     getApp().globalData.showSample = e.currentTarget.dataset.id;

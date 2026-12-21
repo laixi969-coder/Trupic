@@ -144,6 +144,15 @@ def backdrop(
         pw, ph = max(1, round(photo.width * scale)), max(1, round(photo.height * scale))
         x = w - pw if wide else (w - pw) // 2
         y = (h - ph) // 2 if wide else round(h * 0.31 + (h * 0.51 - ph) / 2)
+    if not directed and not cutout and not photo_box:
+        # A clean mount preserves the full product and avoids stretched edge pixels and labels.
+        paper = Image.new("RGB", size, art["paper"])
+        if not wide:
+            factor = min(w * .90 / photo.width, h * .505 / photo.height)
+            pw, ph = max(1, round(photo.width * factor)), max(1, round(photo.height * factor))
+            x, y = (w - pw) // 2, round(.565 * h - ph / 2)
+        paper.paste(photo.resize((pw, ph), Image.Resampling.LANCZOS), (x, y))
+        return paper
     return extend_edges(photo, size, (x, y, x + pw, y + ph))
 
 
@@ -199,7 +208,9 @@ def poster(
         art = {**art, "ink": "#202a30", "accent": "#e98a57", "paper": "#ffedc0"}
     ts = typesetter or Typesetter()
     img = backdrop(plan, asset_path, size, style, variant, scene, background, art, ts, photo_box)
-    if asset_path or background or plan.get("scenePhoto") not in CAMPAIGN | {"matcha"}:
+    if (asset_path or background or plan.get("scenePhoto") not in CAMPAIGN | {"matcha"}) and (
+        plan.get("lettering", "auto") != "auto" or not (asset_path or plan.get("scenePhoto"))
+    ):
         img = apply_lettering(
             img,
             plan,
@@ -212,7 +223,7 @@ def poster(
         img = screen_ink(img, art)
     paint = ImageDraw.Draw(img)
     recipe = plan.get("posterRecipe") or {}
-    brand = plan["profile"].get("name") or ("" if recipe else "搭两把手")
+    brand = plan["profile"].get("name") or ""
     subject = (
         plan.get("promptBrief", {}).get("reading", {}).get("product")
         or plan["profile"].get("product")
@@ -284,7 +295,7 @@ def poster(
         )
 
     text(brand, (0.05, 0.033, 0.64, 0.078), 35, "display")
-    if subject != brand and not recipe:
+    if subject and subject != brand and subject not in title and not recipe:
         text(subject, (0.68, 0.035, 0.95, 0.076), 22, align="right")
     if dense and not asset_path:
         # The merchant requested a text-led first version. Keep every transaction condition.
