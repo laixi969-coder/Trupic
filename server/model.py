@@ -271,6 +271,8 @@ def chat_request(cfg, name, messages, max_tokens, kind):
             data["enable_thinking"] = False
         elif name == "qwen3.8-omni-flash":
             data["reasoning_effort"] = "none"
+    if host == "api.atlascloud.ai" and kind == "text" and name == "qwen/qwen3.5-flash":
+        data.update(enable_thinking=False, response_format={"type": "json_object"})
     if schema := cfg.get("responseSchema"):
         data["response_format"] = {"type": "json_schema", "json_schema": {"name": "visual_audit", "schema": schema}}
     headers = {"Content-Type": "application/json", "User-Agent": "Trupic/1.0"}

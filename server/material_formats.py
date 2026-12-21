@@ -177,7 +177,7 @@ def suggest_headline(kind, current):
         "保留正文和副标题，仅建议新标题和印刷风格。禁止新增承诺、数字、优惠和联系方式。"
         "style 从 editorial 深底撞色、clean_paper 温暖留白、promo_bright 醒目促销中选一个。"
         "只返回 JSON，字段 title、style、shareTo、reply。title 不超过 24 字。"
-        + wenan.HEADLINE_BRIEF + wenan.EXCHANGE_BRIEF
+        + wenan.LINE_EDIT + wenan.EXCHANGE_BRIEF
     )
     try:
         draft, _ = model.ask(prompt, {"摆放形式": SHORT_NAMES[kind], "当前稿": facts}, 450)

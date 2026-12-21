@@ -11,7 +11,7 @@ from flask import abort
 from itsdangerous import BadSignature
 
 from . import humanizer, model, wenan
-from .campaign import LOCKED, evidence_clauses, separate_offer
+from .campaign import LOCKED, evidence_clauses, public_facts, separate_offer
 from .creative import copy_inputs, unsupported_copy
 from .store import DATA
 from .visual_review import compact_local_vision, preflight, source_images
@@ -59,6 +59,38 @@ def option_schema(*fields):
     )
 
 
+def edit_photo_lines(rows, inputs, ask):
+    """Edit the conversation, never the merchant facts. A separate reader judges the result."""
+    lines = {str(i): {k: row[k][:160] for k in ("shareTo", "title", "reply") if isinstance(row.get(k), str)}
+             for i, row in enumerate(rows[:3]) if isinstance(row, dict) and isinstance(row.get("title"), str)}
+    if not lines:
+        return []
+    brief = {k: inputs[k] for k in ("需求", "副标题品名", "已知事实", "上图行动原句", "改写要求", "已写过的标题",
+                                    "上一组已展示标题，请换切口") if k in inputs}
+    schema = object_schema(lines=object_schema(**{k: string_fields("title", "shareTo", "reply") for k in lines}))
+    result, _ = ask(
+        "你是最后改稿的中文广告主笔。初稿只是素材，里面的主张不能当依据。保留好的，平庸的从头想。\n"
+        + wenan.LINE_EDIT + "\n"
+        "先让每条改稿说不同的事。优先一个人记得另一个人的小习惯、一次约定有了新意思、两个人分享一个动作。"
+        "不要写‘别…了’、‘试试看’、‘原来’、‘真的’、‘刚好’等填充语。不要把产品参数、活动规则、到店指令抄到标题里。"
+        "标题宜在6到16个汉字，句子读完就停。不要另造故事、口味、功效、客人评价或人身标签。"
+        "最有意思的半句话必须出现在 title。shareTo 是具体接收人，reply 是一句能接住标题的日常回应。"
+        '只交 JSON，按初稿编号逐条返回，如 {"lines":{"0":{"title":"…","shareTo":"…","reply":"…"}}}。不要写理由。',
+        {**brief, "初稿": lines}, 850, schema, edit=True,
+    )
+    edits = result.get("lines") if isinstance(result, dict) else None
+    if not isinstance(edits, dict):
+        raise model.InvalidModelOutput("改稿缺少按编号返回的标题。")
+    edited = []
+    for key in lines:
+        row = edits.get(key)
+        if not isinstance(row, dict) or not all(isinstance(row.get(k), str) and row[k].strip()
+                                                 for k in ("title", "shareTo", "reply")):
+            continue
+        edited.append({**rows[int(key)], **{k: row[k].strip() for k in ("title", "shareTo", "reply")}})
+    return edited
+
+
 def write_options(spec, tenant, previous=()):
     plan = spec["plan"]
     cfg = model.route("text")
@@ -91,7 +123,7 @@ def write_options(spec, tenant, previous=()):
     inputs = {
         "需求": plan["original"],
         "商家资料": plan["profile"],
-        "已知事实": plan["facts"],
+        "已知事实": public_facts(plan["facts"]),
         "原图观察": wenan.photo_observation(plan),
     }
     if recipe := plan.get("posterRecipe"):
@@ -176,20 +208,15 @@ def write_options(spec, tenant, previous=()):
             named_subject = subject
         inputs["原图观察"] = "。".join(filter(None, (inputs["原图观察"], str(observation.get("observation", ""))[:240])))
 
-    def ask(task, payload, tokens, schema, *, review=False):
-        instructions = task if review and (not creative_title or factual_deck) else skill + "\n" + task
+    def ask(task, payload, tokens, schema, *, review=False, edit=False):
+        instructions = task if edit or (review and (not creative_title or factual_deck)) else skill + "\n" + task
         if review:
             payload = {**payload, "审稿返回格式": response_format}
-        elif creative_title:
+        elif creative_title and not edit:
             payload = {**payload, "写作顺序": (
-                "交三条 options。先想一个具体的人，和他有过什么约定、习惯或争论？借商家给的一个真实细节，"
-                "让对方一眼明白你为什么想到他。让分享的人显得记得对方、懂门道或有默契。"
-                "双人伞能说‘明天有雨，你别带伞。’拼盘能说‘你不吃的，正好都是我爱吃的。’"
-                "标题里藏着一句没说出来的心意。禁止沿用例子，给本商品想新点子。"
-                "三组各有不同的分享理由。试试替人记住偏好、分享可以马上照做的窍门、兑现一个约定。"
-                "专业品类给同行可验证的判断。不要凑段子、形容外观、教训人或只说想试试。"
-                "shareTo 写接收人的习惯，title 写能直接借用的原话，reply 接住言外之意。"
-                "body 是品名和一句依据，cta 取自已确认的动作，简短不复读。禁止新增服务或把品牌当地点。"
+                "交三条不同的 options。每条先写 shareTo 所指的人和习惯，再写 title 与 reply 两句对话。"
+                "从商品的具体动作出发。尝试熟人间的默契、一个可以兑现的约定、能帮人判断的窍门。"
+                "把卖点藏进动作。不要编邀约、活动、口感或功效，不把品牌当地点。"
             )}
         if not local_photo:
             return model.ask(instructions, payload, tokens)
@@ -250,11 +277,12 @@ def write_options(spec, tenant, previous=()):
     # A single verified product photo already tells us what the item is. Let the
     # writer concentrate on the line people will want to share. Keep the deck factual.
     product = (plan["profile"].get("product") or "").strip()
+    edit_photo = (creative_title and spec.get("asset") and not base["offer"] and not base["terms"]
+                  and not any(plan.get(k) for k in ("posterRecipe", "moment", "bundleRole")))
     factual_deck = (
-        creative_title and spec.get("asset") and 1 < len(product) <= 30 and product in plan["original"]
-        and not (base["offer"] or base["terms"] or plan.get("posterRecipe") or plan.get("moment")
-                 or plan.get("bundleRole") or wenan.wants_additions(plan["original"])
-                 or re.search("副标|正文|卖点|介绍|对比|说明|讲解|文案用", plan["original"]))
+        edit_photo and 1 < len(product) <= 30 and product in plan["original"]
+        and not wenan.wants_additions(plan["original"])
+        and not re.search("副标|正文|卖点|介绍|对比|说明|讲解|文案用", plan["original"])
     )
     visit = ""
     if factual_deck:
@@ -268,7 +296,7 @@ def write_options(spec, tenant, previous=()):
                           and not wenan.generic_closing(line, plan)), "")
         if visit:
             inputs["上图行动原句"] = visit
-        skill = wenan.FORMATS[wenan.SHARING].split("## 分领域")[0] + "\n" + wenan.HEADLINE_BRIEF
+        skill = wenan.FORMATS[wenan.SHARING].split("## 分领域")[0]
         inputs["副标题品名"] = product
         task = ("根据实拍商品写三句不同的海报标题，替顾客向一个具体的人表达心意。"
                 "试着让一件日常商品成为两个熟人之间的暗号。想一句让人读完会心一笑或恍然大悟的短句。"
@@ -311,7 +339,9 @@ def write_options(spec, tenant, previous=()):
             task += " 每组 cta 必填。仅从已知事实中选择一个已确认的动作，不得加预约、福利或扫码等未确认的条件。"
         else:
             task += " 如无明确促销或转化入口，cta 可直接留空，保持高审美商业海报的克制感。"
-        audit_hooks = hook_required and not wenan.literal_closing(plan)
+        # An exact public visit clause is its own source. Ask for an evidence
+        # span only when the model actually writes the closing.
+        audit_hooks = hook_required and not visit and not wenan.literal_closing(plan)
         response_format = {"approved": [0, 1], "feedback": "未通过的理由，全部通过留空"}
         if audit_hooks:
             response_format["hooks"] = [{"index": 0, "hookFact": "原资料连续原文", "hookLine": "cta 中连续原文"}]
@@ -325,7 +355,9 @@ def write_options(spec, tenant, previous=()):
                 "遮住配文和构思，独立判断会把标题发给谁、能引出什么回应。只有外观评价、想试试、命令说教、"
                 "换个商品也成立，退稿。优先能表达一句没说出口的心意、共同经历或能复述的实用发现。"
                 "核对商品功能和交易入口。图片不能证明口感、手感或功效，品牌不能当成门店名。"
-                "不能将某一步的时间说成全部用时。通过的序号按最值得顾客借用的排在前面。"
+                "不能将某一步的时间说成全部用时。能读出偏好、交情、默契或实用判断的优先，"
+                "逐字复述到店动作、带贬义的调侃和无依据的故事退稿。不要依赖画面构思解释标题。"
+                "approved 必须按最值得顾客原样发出去的顺序排列，最好的放在第一位。"
             )
         approved = []
         feedback = ""
@@ -339,6 +371,8 @@ def write_options(spec, tenant, previous=()):
             rows = result.get("options")
             if not isinstance(rows, list):
                 raise model.InvalidModelOutput("文案模型未返回候选稿，请重试。")
+            if edit_photo:
+                rows = edit_photo_lines(rows, inputs, ask)
             for row in rows[:3]:
                 if not isinstance(row, dict) or not all(
                     isinstance(row.get(k), str) for k in ("title", "body", "cta")
@@ -373,7 +407,7 @@ def write_options(spec, tenant, previous=()):
                 elif literal := wenan.literal_closing(plan):
                     cta = literal
                 elif (
-                    not re.search("不(?:能|要|限|在)?周末|周末不|除周末", plan["original"])
+                    not visit and not re.search("不(?:能|要|限|在)?周末|周末不|除周末", plan["original"])
                     and cta
                     and "周末" not in title + body + cta
                     and re.search(
@@ -484,7 +518,8 @@ def write_options(spec, tenant, previous=()):
             if not drafts:
                 inputs["改写要求"] = (draft_error or "缺少不同角度的合规候选") + "。请生成三组新的候选。"
                 continue
-            reviewed = {i: {k: v for k, v in d.items() if k not in ("shareTo", "reply", "angle", "archetype", "archetypeLabel", "emphasis", "englishAccent")} for i, d in enumerate(drafts)}
+            reviewed = {i: {k: v for k, v in d.items() if k in ("title", "body", "cta", "socialPost", "visualIdea")}
+                        for i, d in enumerate(drafts)}
             review_schema = object_schema(
                 feedback={"type": "string", "maxLength": 80},
                 approved={"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 2}},
@@ -516,6 +551,8 @@ def write_options(spec, tenant, previous=()):
                     "review": "商家候选文案已独立复核。",
                     "writingSkill": wenan.record(plan, "模型创作与复核"),
                     **({"closingReview": hooks[i]} if audit_hooks else {}),
+                    **({"closingReview": {"hookFact": visit, "hookLine": visit}}
+                       if visit and drafts[i]["cta"] == visit else {}),
                 }
                 for i in dict.fromkeys(n for n in passed if type(n) is int and 0 <= n < len(drafts))
                 if not audit_hooks or wenan.hook_evidence(hooks.get(i), known, drafts[i]["cta"])

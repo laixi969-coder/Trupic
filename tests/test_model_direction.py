@@ -49,7 +49,9 @@ class CreativeDelivery(TestCase):
                 dict(row, title="说好请我喝咖啡，得是你冲的。", body="聚拢香气，导流稳定")]
         with patch.object(copy_choices, "preflight"), patch.object(
                 model, "route", return_value=dict(provider="test", model="writer", url="")), patch.object(
-                model, "ask", side_effect=[({"options": rows}, "writer"), ({"approved": [0, 1, 2]}, "review")]):
+                model, "ask", side_effect=[({"options": rows}, "writer"),
+                    ({"lines": {str(i): r for i, r in enumerate(rows)}}, "editor"),
+                    ({"approved": [0, 1, 2]}, "review")]):
             result = copy_choices.write_options(dict(plan=p, kind="poster", asset="sku"), "local")
         self.assertEqual([r["body"] for r in result], ["陶瓷滤杯 · 先润纸", "陶瓷滤杯", "陶瓷滤杯"])
 
@@ -60,12 +62,22 @@ class CreativeDelivery(TestCase):
         row = dict(title="你折滤纸，我来倒水。", body="陶瓷滤杯", cta="进店预约",
                    shareTo="一起学手冲的同学", reply="那你也要负责洗滤杯。")
         rows = [row, dict(row, title="说好请我喝咖啡，得是你冲的。")]
-        hooks = [dict(index=i, hookFact="折滤纸", hookLine="跟咖啡师学折滤纸") for i in range(2)]
+        hooks = [dict(index=i, hookFact="错摘了标题", hookLine="跟咖啡师学折滤纸") for i in range(2)]
         with patch.object(copy_choices, "preflight"), patch.object(
                 model, "route", return_value=dict(provider="test", model="writer", url="")), patch.object(
-                model, "ask", side_effect=[({"options": rows}, "writer"), ({"approved": [0, 1], "hooks": hooks}, "review")]):
+                model, "ask", side_effect=[({"options": rows}, "writer"),
+                    ({"lines": {"1": dict(row, title="你泡茶的手，借我冲一次。", body="免费试用", cta="无需预约"),
+                                "0": dict(row, title="折到第几张，你才肯教我？")}}, "editor"),
+                    ({"approved": [1, 0], "hooks": hooks}, "review")]) as asked:
             result = copy_choices.write_options(dict(plan=p, kind="poster", asset="sku"), "local")
         self.assertEqual([r["cta"] for r in result], ["可到店跟咖啡师学折滤纸"] * 2)
+        self.assertEqual([r["title"] for r in result], ["你泡茶的手，借我冲一次。", "折到第几张，你才肯教我？"])
+        self.assertEqual(result[0]["body"], "陶瓷滤杯")
+        self.assertEqual(result[0]["closingReview"]["hookFact"], result[0]["cta"])
+        reader = str(asked.call_args.args[1]["候选"])
+        self.assertIn("折到第几张", reader)
+        self.assertNotIn(row["title"], reader)
+        self.assertNotIn(row["reply"], reader)
 
     def test_photo_plan_survives_review_and_prints_only_the_real_sku(self):
         with tempfile.TemporaryDirectory() as tmp:

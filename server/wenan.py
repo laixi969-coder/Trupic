@@ -295,11 +295,8 @@ def unconfirmed_channel(text, known):
                  if ch in text and ch not in known), "")
 
 
-HEADLINE_BRIEF = (
-    "先找顾客日常的一个动作、犹豫或约定。让商品的真实细节替他开口，向一个具体的人表达心情、"
-    "发出邀请、分享一个意外发现或有用的窍门。让收件人能顺势接话。标题和图自己要能传递这个意思，"
-    "把商品换掉仍成立、催转发、泛泛制造情绪、只夸广告写得好，都重写。假设的对话不能冒充评价。"
-)
+LINE_EDIT = (ROOT / "references/line-edit.md").read_text(encoding="utf-8").strip()
+HEADLINE_BRIEF = LINE_EDIT.split("\n\n")[1]
 EXCHANGE_BRIEF = (
     "另填两个内部校验字段。shareTo 只写接收人的称呼和经历，省去发给二字，reply 写对方看完这张图"
     "自然接的一句，回应商品细节或共同动作。不要标注角色，不要把这两个字段放进广告。"
@@ -353,7 +350,7 @@ def instructions(plan):
         CORE + "\n" + "\n".join("## " + s + "\n" + FORMATS[s] for s in sections(plan))
     )
     if wants_social_currency(plan):
-        text += "\n" + HEADLINE_BRIEF
+        text += "\n" + LINE_EDIT
     if re.search("冲奖|广告大奖|获奖级", plan["original"]):
         text += "\n" + AWARDS
     text += "\n" + humanizer.COPY_PROMPT_GUIDANCE
