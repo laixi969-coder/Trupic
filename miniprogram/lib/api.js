@@ -139,12 +139,13 @@ async function download(path) {
   await ready();
   return (await network("downloadFile", { url: base() + path })).tempFilePath;
 }
-async function transcribeVoice(filePath) {
+async function transcribeVoice(filePath, purpose) {
   await ready();
   const response = await network("uploadFile", {
     url: base() + "/api/agent/voice/transcribe",
     filePath,
     name: "audio",
+    ...(purpose ? { formData: { purpose } } : {}),
   });
   const data = typeof response.data === "string" ? JSON.parse(response.data) : response.data;
   if (!data || typeof data.text !== "string" || !data.text.trim())

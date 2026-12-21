@@ -1098,6 +1098,128 @@ class WorkflowTests(unittest.TestCase):
         earlier = self.c.get("/api/admin/feedback?before=" + str(row["id"])).json
         self.assertNotIn(text, [r["message"] for r in earlier["items"]])
 
+    def test_feedback_photos_are_private_atomic_and_reply_reaches_only_owner(self):
+        import base64
+        workspace = self.state()["workspace"]
+        raw = io.BytesIO()
+        image = Image.new("RGB", (80, 60), "red")
+        exif = image.getexif()
+        exif[0x010e] = "private-photo-description"
+        image.save(raw, "JPEG", exif=exif)
+        jpg = base64.b64encode(raw.getvalue()).decode()
+        args = dict(workspace=workspace, category="功能异常", version=uuid.uuid4().hex, contact="demo@example.test")
+        for images in ([jpg] * 10, [jpg, "bad"], [base64.b64encode(b"not an image").decode()], "bad"):
+            self.assertEqual(post(self.c, "feedback", images=images, **args).status_code, 400)
+        self.assertEqual(self.c.get("/api/feedback").json["items"], [])
+        for _ in range(2):
+            self.assertEqual(post(self.c, "feedback", images=[jpg] * 9, **args).json, {"ok": True})
+        mine = self.c.get("/api/feedback").json["items"]
+        self.assertEqual(len(mine), 1)
+        self.assertEqual(mine[0]["photos"], 9)
+        self.assertNotIn("contact", mine[0])
+        path = "feedback/" + str(mine[0]["id"])
+        picture = path + "/image/8"
+        photo = self.c.get("/api/" + picture)
+        self.assertEqual(photo.mimetype, "image/jpeg")
+        self.assertNotIn(b"private-photo-description", photo.data)
+        self.assertIn("no-store", photo.headers["Cache-Control"])
+        self.assertEqual(self.c.get("/api/" + path + "/image/9").status_code, 404)
+        other = studio.app.test_client()
+        other.get("/api/state")
+        self.assertEqual(other.get("/api/" + picture).status_code, 404)
+        self.assertEqual(other.get("/api/admin/" + picture).status_code, 403)
+        self.assertEqual(post(other, "admin/" + path, reply="bad").status_code, 403)
+        admin = studio.app.test_client()
+        self.assertEqual(post(admin, "admin/login", password=studio.ADMIN).status_code, 200)
+        self.assertEqual(admin.get("/api/admin/" + picture).data, photo.data)
+        change = "admin/" + path
+        for invalid in ({"status": "bad"}, {"reply": "a" * 1001}, {"improve": "no"}):
+            self.assertEqual(post(admin, change, **invalid).status_code, 400)
+        for status in ("处理中", "暂不采纳", "已解决"):
+            self.assertEqual(post(admin, change, status=status, reply="处理说明", improve=True).status_code, 200)
+            result = self.c.get("/api/feedback").json["items"][0]
+            self.assertEqual((result["status"], result["reply"]), (status, "处理说明"))
+            self.assertEqual(other.get("/api/feedback").json["items"], [])
+        query = {"version": args["version"], "status": "已解决", "category": "功能异常", "improve": "1",
+                 "from": "2000-01-01T00:00:00Z", "until": "2099-01-01T00:00:00Z"}
+        item, = admin.get("/api/admin/feedback", query_string=query).json["items"]
+        self.assertEqual(item["contact"], args["contact"])
+        self.assertTrue(item["read_at"])
+        for key, value in (("status", "待处理"), ("industry", "不存在"), ("until", "2001-01-01T00:00:00Z")):
+            self.assertEqual(admin.get("/api/admin/feedback", query_string={**query, key: value}).json["items"], [])
+
+    def test_feedback_links_only_owned_deliveries_and_groups_similar_reports(self):
+        workspace = self.state()["workspace"]
+        run = submit_with_copy(self.c, "jobs", **self.plan())
+        self.assertEqual(self.finish(run.json["id"])["state"], "complete")
+        target = dict(work=run.json["work"], n=1)
+        other = studio.app.test_client()
+        foreign = other.get("/api/state").json["workspace"]
+        self.assertEqual(post(other, "feedback", workspace=foreign, message="x", target=target).status_code, 404)
+        self.assertEqual(post(self.c, "feedback", workspace=workspace, message="x", target={**target, "n": 3}).status_code, 404)
+        version = uuid.uuid4().hex
+        args = dict(workspace=workspace, category="出品不满意", version=version)
+        for message in ("海报保存失败", "无法保存图片"):
+            self.assertEqual(post(self.c, "feedback", message=message, target=target, **args).status_code, 200)
+        self.assertEqual(post(self.c, "feedback", reason="商品变形、失真", target=target, **args).status_code, 200)
+        self.assertEqual(post(self.c, "feedback", reason="随便", **args).status_code, 400)
+        self.assertEqual(len(self.c.get("/api/feedback").json["items"]), 3)
+        self.admin()
+        inbox = self.c.get("/api/admin/feedback", query_string={"version": version}).json
+        self.assertEqual(inbox["frequent"], [{"topic": "保存或下载失败", "total": 2}])
+        item = inbox["items"][0]
+        self.assertEqual(item["result"]["work"], target["work"])
+        self.assertIn("fixture-writer", item["result"]["models"])
+        self.assertTrue(item["result"]["skills"])
+        self.assertNotIn("brief", item["result"])
+        path = f"/api/admin/feedback/{item['id']}/result"
+        self.assertEqual(other.get(path).status_code, 403)
+        with self.c.get(path) as response:
+            self.assertEqual(response.mimetype, "image/png")
+
+    def test_feedback_only_links_selected_assistant_output_and_page(self):
+        workspace = self.state()["workspace"]
+        post(self.c, "profile", industry="茶叶 / 普洱", product="普洱茶")
+        private = "不要发送这句顾客资料" + uuid.uuid4().hex
+        consult = post(self.c, "agent/consult", requestKey=uuid.uuid4().hex, mode="knowledge",
+                       query="茶叶如何储存？" + private).json["conversation"]
+        user_turn = next(m for m in consult["messages"] if m["role"] == "user")
+        response = consult["messages"][-1]
+        args = dict(workspace=workspace, category="出品不满意", reason="答非所问", version=uuid.uuid4().hex)
+        self.assertEqual(post(self.c, "feedback", target={"seq": user_turn["seq"]}, **args).status_code, 404)
+        self.assertEqual(post(self.c, "feedback", target={"seq": response["seq"]}, **args).status_code, 200)
+        visual = post(self.c, "agent/consult/convert", conversation=consult["id"],
+                      card={"title": "茶怎么存", "keyPoints": ["避光"]}, targetKind="story_series",
+                      theme="film", requestKey=uuid.uuid4().hex).json
+        seq = visual["conversation"]["messages"][-1]["seq"]
+        page2 = visual["knowledgeCard"]["pages"][1]
+        post(self.c, "profile", industry="其他")
+        self.assertEqual(post(self.c, "feedback", target={"seq": seq, "page": 99}, **args).status_code, 400)
+        for page in (1, 2):
+            self.assertEqual(post(self.c, "feedback", target={"seq": seq, "page": page}, **args).status_code, 200)
+        with self.c.get(page2["imageUrl"]) as img:
+            expected = img.data
+        quote = post(self.c, "agent/materials/quote", specKind="x_stand", title="茶叶品鉴会", openChat=True).json
+        material = post(self.c, "agent/materials/produce", conversation=quote["conversation"]["id"], quote=quote["quote"],
+                        confirmedCost=quote["cost"], requestKey=uuid.uuid4().hex).json
+        target = {"seq": material["conversation"]["messages"][-1]["seq"]}
+        self.assertEqual(post(self.c, "feedback", target=target, **args).status_code, 200)
+        other = studio.app.test_client()
+        other_id = other.get("/api/state").json["workspace"]
+        self.assertEqual(post(other, "feedback", target=target, workspace=other_id, message="a").status_code, 404)
+        self.admin()
+        items = self.c.get("/api/admin/feedback", query_string={"version": args["version"]}).json["items"]
+        self.assertEqual([r["result"]["kind"] for r in items], ["material_result", "knowledge_card", "knowledge_card", "consult"])
+        self.assertNotIn(private, json.dumps(items, ensure_ascii=False))
+        self.assertEqual(items[1]["result"]["page"], 2)
+        self.assertEqual(items[1]["industry"], "茶叶 / 普洱")
+        self.assertIn("本地绘制", items[1]["result"]["models"][0])
+        self.assertTrue(items[0]["result"]["models"])
+        with self.c.get(f"/api/admin/feedback/{items[1]['id']}/result") as img:
+            self.assertEqual(img.data, expected)
+        with self.c.get(f"/api/admin/feedback/{items[0]['id']}/result") as img:
+            self.assertEqual(img.mimetype, "image/png")
+
     def test_v3_private_work_feedback_and_support_reply(self):
         run = submit_with_copy(self.c, "jobs", **self.plan())
         self.assertEqual(self.finish(run.json["id"])["state"], "complete")

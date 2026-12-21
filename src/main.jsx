@@ -70,7 +70,7 @@ import BlindWorkspace from "./BlindReview.jsx";
 import MiniProgramPreview from "./MiniProgramPreview.jsx";
 import AutoCreate from "./AutoCreate.jsx";
 import {Support} from "./Support.jsx";
-import { DeveloperFeedback } from "./DeveloperFeedback.jsx";
+import { DeveloperFeedback, Dislike, FeedbackContext } from "./DeveloperFeedback.jsx";
 import ProductRegion from "./ProductRegion.jsx";
 import {
   FontPicker,
@@ -226,7 +226,9 @@ function App() {
     setModal(null);
     if (route() !== p) location.hash = p;
   };
-  function open(m) {
+  const [feedbackTarget, setFeedbackTarget] = useState(null);
+  function open(m, target = null) {
+    if (m === "feedback") setFeedbackTarget(target);
     setError("");
     setModal(m);
     setMobile(false);
@@ -542,6 +544,7 @@ function App() {
   const mpMode = page === "mp";
   const fullBleed = agentMode || mpMode;
   return (
+    <FeedbackContext.Provider value={target => open("feedback", target)}>
     <div className={fullBleed ? "shell shell-agent" : "shell"}>
       {!fullBleed && mobile && (
         <button
@@ -1215,6 +1218,7 @@ function App() {
                         </div>
                       )}
                     </div>
+                    <Dislike work={work.id} n={versionData.n} title={versionData.title || work.title} />
                     <Support key={work.id} work={work.id}/>
                     <section className="formpanel"><h3>修改作品</h3>
                       {!!versionData.editRegions?.length && <button className="secondary" onClick={()=>{setPickRegion(!pickRegion);document.querySelector(".interactive-poster")?.scrollIntoView({block:"center"});}}>{pickRegion?"退出选区":"点选海报文字修改"}</button>}
@@ -1689,7 +1693,7 @@ function App() {
         </Modal>
       )}
       {modal === "feedback" && (
-        <DeveloperFeedback key={data.workspace} workspace={data.workspace} onClose={close} />
+        <DeveloperFeedback initial={feedbackTarget} works={data.works} key={"feedback:" + data.workspace} workspace={data.workspace} onClose={close} />
       )}
       {modal === "account" && (
         <Modal title="商家账号" onClose={close}>
@@ -1939,6 +1943,7 @@ function App() {
         </ViewportLayer>
       )}
     </div>
+    </FeedbackContext.Provider>
   );
 }
 function Toolbar({ filters, filter, setFilter, search, setSearch }) {

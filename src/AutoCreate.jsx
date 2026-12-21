@@ -1,3 +1,4 @@
+import { Dislike } from "./DeveloperFeedback.jsx";
 import { copyContent, saveContent, workTarget } from "./contentUse.js";
 import CreationSpecs from "./CreationSpecs.jsx";
 import ShotClips, { clipInputs } from "./ShotClips.jsx";
@@ -320,7 +321,9 @@ export default function AutoCreate({ assets, draft, patch, refresh, textRef, che
           {Object.entries(item.directions).map(([channel, value]) => <p key={channel}><b>{{copy:"文案",image:"画面",video:"视频"}[channel]}指令</b> {value}</p>)}
         </details>}
         {item.error && <p role="alert" className="error">此项生成失败，预占积分已退回。{item.error}</p>}
-        <div className="auto-item-actions">{item.text && <button className="textbtn" type="button" onClick={() => perform("copy", async () => { if (!(await copyContent(item.text, workTarget(item, "creation")))) throw new Error("复制未成功，请长按文案手动复制。"); setCopied(item.job); })}>{copied === item.job ? "已复制" : "复制文案"}</button>}{item.titleLayer && <a href={item.titleLayer} download onClick={e => saveContent(e, workTarget(item, "creation"))}>下载透明标题 PNG</a>}{item.modelPoster && <a href={item.modelPoster} download onClick={e => saveContent(e, workTarget(item, "creation"))}>下载模型创意稿</a>}{item.download && <><a href={item.download} download onClick={e => saveContent(e, workTarget(item, "creation"))}>{item.modelPoster ? "下载分层交付稿" : "下载此项"}</a><a href={"#work/" + item.work}>查看建议与版本</a></>}{item.state === "failed" && <button className="secondary" disabled={!!busy} onClick={() => retry(item.job)}><RefreshCw size={14} />重试此项</button>}</div>
+        <div className="auto-item-actions">
+          {item.download && <Dislike work={item.work} n={item.version} title={item.label} />}
+          {item.text && <button className="textbtn" type="button" onClick={() => perform("copy", async () => { if (!(await copyContent(item.text, workTarget(item, "creation")))) throw new Error("复制未成功，请长按文案手动复制。"); setCopied(item.job); })}>{copied === item.job ? "已复制" : "复制文案"}</button>}{item.titleLayer && <a href={item.titleLayer} download onClick={e => saveContent(e, workTarget(item, "creation"))}>下载透明标题 PNG</a>}{item.modelPoster && <a href={item.modelPoster} download onClick={e => saveContent(e, workTarget(item, "creation"))}>下载模型创意稿</a>}{item.download && <><a href={item.download} download onClick={e => saveContent(e, workTarget(item, "creation"))}>{item.modelPoster ? "下载分层交付稿" : "下载此项"}</a><a href={"#work/" + item.work}>查看建议与版本</a></>}{item.state === "failed" && <button className="secondary" disabled={!!busy} onClick={() => retry(item.job)}><RefreshCw size={14} />重试此项</button>}</div>
       </section>)}</div>
       <details className="auto-facts"><summary>核对本次商品资料</summary><p>{run.summary.facts.join("；") || "未补充商品参数，成品未新增规格与价格。"}</p>{run.summary.notes.map((note) => <p key={note}>{note}</p>)}</details>
     </article>)}</section>}

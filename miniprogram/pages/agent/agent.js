@@ -141,6 +141,7 @@ function groupHistory(list = [], query = "", onlyWork = false) {
 }
 
 Page({
+  dislike: require("../../lib/feedback"),
   ...require("./practice"),
   ...audio.methods,
   ...style.methods,

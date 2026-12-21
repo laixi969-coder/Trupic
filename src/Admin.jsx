@@ -17,7 +17,7 @@ import { api, Blank, Busy, Field, Modal, PageHead, dateText } from "./ui.jsx";
 import ModelPlatforms from "./ModelPlatforms.jsx";
 import SkillLibrary from "./SkillLibrary.jsx";
 import Merchants from "./Merchants.jsx";
-import { FeedbackInbox } from "./DeveloperFeedback.jsx";
+import { FeedbackInbox } from "./FeedbackInbox.jsx";
 import { GrowthAdmin } from "./Growth.jsx";
 import { FinanceAdmin } from "./Commerce.jsx";
 import { Analytics } from "./Analytics.jsx";

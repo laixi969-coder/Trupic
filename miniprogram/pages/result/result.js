@@ -1,6 +1,7 @@
 const uptake = require("../../lib/content-use");
 const api = require("../../lib/api");
 Page({
+  dislike: require("../../lib/feedback"),
   data: {
     state: "loading",
     error: "",

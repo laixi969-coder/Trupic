@@ -1,3 +1,4 @@
+import { Dislike } from "./DeveloperFeedback.jsx";
 import { PhotoSource } from "./PhotoSource.jsx";
 import { useDailyReminder } from "./DailyReminder.jsx";
 import { reviewScreenshot } from "./ScreenshotReview.jsx";
@@ -1948,6 +1949,7 @@ export default function MiniProgramPreview({
                             {({ poster: "海报", copy: "文案", video: "短片" })[selectedWork.kind] || "作品"} · V{selectedWork.current || 1}{ver.sourceLabel && " · " + ver.sourceLabel}
                           </small>
                         </div>
+                        <Dislike work={selectedWork.id} n={ver.n} title={selectedWork.title} />
                         {copyContent && (
                           <div className="mp-work-detail-copy">
                             <p>{copyContent}</p>

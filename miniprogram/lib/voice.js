@@ -93,7 +93,7 @@ async function transcribe(turn, rawPath) {
       await fileOperation("writeFile", { filePath: wavPath, data: wavFromPcm(raw.data) });
     }
     if (latest !== turn) return;
-    const text = await voiceService(() => latest === turn, () => api.transcribeVoice(wavPath || rawPath));
+    const text = await voiceService(() => latest === turn, () => api.transcribeVoice(wavPath || rawPath, turn.owner.purpose));
     finish(turn, text);
   } catch (e) {
     finish(turn, "", e.message || "语音转写失败，请重试");
@@ -190,8 +190,8 @@ function beginIfReady() {
     finish(turn, "", "当前微信无法开始录音，请使用文字或稍后重试");
   }
 }
-function createVoice({ onState = () => {}, onText = () => {}, onError = () => {} } = {}) {
-  const owner = { onState, onText, onError, disposed: false };
+function createVoice({ purpose, onState = () => {}, onText = () => {}, onError = () => {} } = {}) {
+  const owner = { purpose, onState, onText, onError, disposed: false };
   return {
     start({ autoStop = false } = {}) {
       if (owner.disposed) return;
@@ -211,6 +211,9 @@ function createVoice({ onState = () => {}, onText = () => {}, onError = () => {}
           fail() { finish(turn, "", permissionHelp); },
         });
       } catch (_) { finish(turn, "", "当前微信无法访问麦克风，可以输入文字。"); }
+    },
+    cancel() {
+      if (latest && latest.owner === owner) discard(latest);
     },
     stop() {
       if (!latest || latest.owner !== owner) return;

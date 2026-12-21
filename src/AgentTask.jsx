@@ -1,3 +1,4 @@
+import { Dislike } from "./DeveloperFeedback.jsx";
 import { copyContent, saveContent, workTarget } from "./contentUse.js";
 import React, { useState } from "react";
 import {
@@ -467,6 +468,7 @@ export default function AgentTask({
                 )}
               </div>
               <div className="agent-quick-edits">
+                <Dislike work={i.work} n={i.version || 1} title={i.title || i.text || "本次作品"} />
                 <a href={"#blind-setup/" + i.work + "/" + (i.version || 1)}>{i.version > 1 ? "盲评这两版" : "评价首稿"}</a>
                 {i.subtitles && (
                   <button type="button" disabled={busy} onClick={() => quickRevise(i, "只换片尾口吻")}>

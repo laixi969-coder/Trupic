@@ -195,7 +195,7 @@ def decode(audio, folder):
     return wav
 
 
-def transcribe(audio, folder):
+def transcribe(audio, folder, *, feedback=False):
     wav = decode(audio, folder)
     local_cli = LOCAL / "bin" / "whisper-cli"
     configured_cli = os.getenv("TRUPIC_WHISPER_CLI") or (local_cli if local_cli.is_file() else None)
@@ -204,9 +204,12 @@ def transcribe(audio, folder):
     if not model.is_file():
         abort(503, description="服务器尚未配置中文语音识别模型，请先使用文字输入。")
     output = folder / "result"
+    prompt = "以下是简体中文普通话的语音转写。"
+    if feedback:
+        prompt += "用户反馈涉及海报、文案、科普图、视频和小程序。"
     run([
         cli, "-m", model, "-f", wav, "-l", "zh", "-nt", "-np", "-sns", "-nf",
-        "--prompt", "以下是简体中文普通话的语音转写。", "-otxt", "-of", output,
+        "--prompt", prompt, "-otxt", "-of", output,
     ], "本地语音识别暂时不可用，请先使用文字输入。", timeout=90)
     result = output.with_suffix(".txt")
     if not result.is_file():
@@ -664,6 +667,8 @@ def register(app, reqtenant):
             if len(audio) > MAX_AUDIO_BYTES:
                 abort(413)
             with tempfile.TemporaryDirectory(prefix="trupic-listen-") as tmp:
+                if request.form.get("purpose") == "feedback":
+                    return jsonify(text=transcribe(audio, Path(tmp), feedback=True))
                 return jsonify(text=transcribe(audio, Path(tmp)))
 
     @routes.post("/prepare")

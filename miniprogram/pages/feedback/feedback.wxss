@@ -1,0 +1,20 @@
+.panel { margin-top: 16rpx; overflow-wrap: anywhere; }
+.heading { font-size: 30rpx; font-weight: 600; }
+.between, .row { display: flex; align-items: center; gap: 14rpx; }
+.between { justify-content: space-between; }
+.row { flex-wrap: wrap; margin: 20rpx 0; }
+.choice, .writing { border-radius: 18rpx; border: 1px solid #e7dfd7; padding: 18rpx; font-size: 27rpx; }
+.writing, .field, .sub, .content, .reply, .primary { margin-top: 20rpx; }
+.writing textarea { width: 100%; height: 190rpx; font-size: 30rpx; line-height: 1.6; }
+.writing .sub { margin: 0; }
+.chip { margin: 0; padding: 12rpx 18rpx; line-height: 1.5; border-radius: 40rpx; font-size: 26rpx; color: #52463b; background: #f6f4f2; }
+.active, .reply { background: #fcf0e6; }
+.accent, .active { color: #ac3b12; }
+.reply { padding: 20rpx; border-radius: 16rpx; }
+.reply .heading { margin-bottom: 10rpx; }
+.target { flex: 1; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.photos { gap: 22rpx; margin: 28rpx 0; }
+.photo, .photo image { width: 144rpx; height: 144rpx; border-radius: 16rpx; position: relative; }
+.photo.add { display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 21rpx; color: #675a50; padding: 0; margin: 0; line-height: 1.6; background: #faf9f7; border: 1px dashed #cfc3b9; }
+.add text { font-size: 36rpx; }
+.remove { position: absolute; top: -14rpx; right: -14rpx; width: 46rpx; height: 46rpx; padding: 0; line-height: 42rpx; border-radius: 50%; color: white; background: #433c35; }

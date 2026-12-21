@@ -1,0 +1,56 @@
+<view class="page">
+  <view wx:if="{{history}}" class="history">
+    <view class="between"><text class="heading">我的反馈</text><button class="link" bindtap="back" disabled="{{busy}}">返回吐槽</button></view>
+    <view wx:for="{{items}}" wx:key="id" class="panel">
+      <view class="between"><text class="heading">{{item.reason || item.category}}</text><text class="accent">{{item.status}}</text></view>
+      <view class="sub">{{item.date}}</view>
+      <view wx:if="{{item.message}}" class="content" selectable>{{item.message}}</view>
+      <view class="sub" wx:if="{{item.result}}">已关联「{{item.result.title}}」<text wx:if="{{item.result.n}}"> · 第 {{item.result.n}} 版</text></view>
+      <view class="row">
+        <button wx:for="{{item.positions}}" wx:for-item="pos" wx:key="*this" class="link" data-id="{{item.id}}" data-position="{{pos}}" bindtap="attachment">查看图片 {{pos+1}}</button>
+      </view>
+      <view wx:if="{{item.reply}}" class="reply"><view class="heading">开发者回复</view><text selectable>{{item.reply}}</text></view>
+    </view>
+    <view wx:if="{{!items.length && !busy && !error}}" class="sub">还没有反馈，提交后可在这里查看进度和回复。</view>
+    <view wx:if="{{busy}}" class="sub">正在读取…</view>
+    <button wx:if="{{more || error}}" class="secondary" disabled="{{busy}}" data-more="{{more}}" bindtap="history">{{error ? '重新加载' : '加载更多'}}</button>
+  </view>
+  <view wx:elif="{{sent}}" class="panel">
+    <view class="heading">开发者已收到你的意见，谢谢！</view>
+    <view class="between"><button class="link" bindtap="history">我的反馈</button><button class="primary" bindtap="done">完成</button></view>
+  </view>
+  <view wx:else class="panel">
+    <view class="between">
+      <picker range="{{categories}}" disabled="{{busy}}" bindchange="category"><view class="choice">{{category}} ﹀</view></picker>
+      <button class="link" disabled="{{busy || voice!=='idle'}}" bindtap="history">我的反馈 ›</button>
+    </view>
+    <view wx:if="{{category==='出品不满意'}}" class="row">
+      <button wx:for="{{reasons}}" wx:key="*this" class="chip {{reason===item?'active':''}}" data-reason="{{item}}" disabled="{{busy}}" bindtap="chooseReason">{{item}}</button>
+    </view>
+    <view class="writing">
+      <textarea value="{{message}}" maxlength="500" disabled="{{busy}}" bindinput="write" placeholder="哪里不好用？你希望怎么改？" />
+      <view class="between">
+        <button class="chip {{voice==='listening'?'active':''}}" disabled="{{busy || voice==='transcribing'}}"
+          bindtouchstart="startVoice" bindtouchend="stopVoice" bindtouchcancel="cancelVoice">{{voiceLabels[voice]}}</button>
+        <text class="sub">{{message.length}} / 500</text>
+      </view>
+    </view>
+    <view class="row photos">
+      <view class="photo" wx:for="{{images}}" wx:key="*this">
+        <image mode="aspectFill" src="{{item}}" data-path="{{item}}" bindtap="preview"/>
+        <button class="remove" aria-label="删除图片" data-index="{{index}}" disabled="{{busy}}" bindtap="removeImage">×</button>
+      </view>
+      <button class="photo add" wx:if="{{images.length < 9}}" disabled="{{busy || voice!=='idle'}}" bindtap="addImages">
+        <text>＋</text>添加图片 {{images.length}}/9
+      </button>
+    </view>
+    <picker range="{{options}}" value="{{selected}}" bindchange="chooseWork" disabled="{{busy}}">
+      <view class="between choice"><text>关联作品</text><text class="target">{{options[selected]}}</text><text>›</text></view>
+    </picker>
+    <input class="field" value="{{contact}}" maxlength="80" disabled="{{busy}}" bindinput="contact" placeholder="联系方式（选填，微信、手机或邮箱）"/>
+    <view class="sub">请遮挡顾客信息，勿填写密码。会记录行业和版本。{{selected ? '提交即同意分享所选结果。' : '不附带聊天和作品。'}}附件仅本工作空间和开发者可见。</view>
+    <button wx:if="{{!workspace && !busy}}" class="secondary" bindtap="loadWorks">重新加载</button>
+    <button wx:else class="primary" bindtap="submit" loading="{{busy}}" disabled="{{busy || voice!=='idle' || (!message && !reason && !images.length)}}">提交吐槽</button>
+  </view>
+  <view class="error" wx:if="{{error}}">{{error}}</view>
+</view>

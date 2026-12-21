@@ -45,23 +45,9 @@
     </view>
 
     <view class="panel mine-feedback">
-      <button class="link between feedback-toggle" disabled="{{feedbackBusy}}" bindtap="toggleFeedback">
-        <text>向开发者吐槽</text><text>{{feedbackOpen ? '收起' : '›'}}</text>
+      <button class="link between feedback-toggle" bindtap="openFeedback">
+        <text>向开发者吐槽</text><text>›</text>
       </button>
-      <block wx:if="{{feedbackOpen}}">
-        <view wx:if="{{feedbackSent}}" class="sub">开发者已收到你的意见，谢谢！</view>
-        <block wx:else>
-          <view class="label">哪里不好用？你希望怎么改？</view>
-          <textarea class="field" value="{{feedbackText}}" bindinput="writeFeedback" maxlength="500"
-            placeholder="比如在哪一步遇到了麻烦，或者还缺什么功能…" disabled="{{feedbackBusy}}" />
-          <view class="sub">不会附带聊天和作品。请勿填写密码或顾客隐私。</view>
-          <view wx:if="{{feedbackError}}" class="error">{{feedbackError}}</view>
-          <view class="between">
-            <text class="sub">{{feedbackText.length}} / 500</text>
-            <button class="primary" loading="{{feedbackBusy}}" disabled="{{feedbackBusy || !feedbackText}}" bindtap="submitFeedback">提交吐槽</button>
-          </view>
-        </block>
-      </block>
     </view>
 
     <view class="panel">

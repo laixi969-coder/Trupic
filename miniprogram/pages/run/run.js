@@ -5,6 +5,7 @@ const api = require("../../lib/api");
 const status = { queued: "排队中", running: "制作中", complete: "已完成", failed: "生成失败" };
 
 Page({
+  dislike: require("../../lib/feedback"),
   data: { run: null, items: [], error: "", busy: "", again: false },
   onLoad(options) {
     this.id = options.run;

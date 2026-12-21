@@ -161,3 +161,15 @@ class VoiceTests(TestCase):
         response = upload(self.client, source.data)
         self.assertEqual(response.status_code, 200, response.json)
         self.assertIn("第二组", response.json["text"])
+
+    @skipUnless(os.getenv("TRUPIC_TEST_VOICE_LIVE") == "1", "requires the local voice and Whisper model")
+    def test_feedback_dictation_understands_poster_and_does_not_file_a_report(self):
+        with patch.dict(os.environ, {"TRUPIC_TTS_PROVIDER": "local"}):
+            source = self.client.post(API + "/speak", json={"text": "生成的海报，文字太小了。"})
+        response = self.client.post(API + "/transcribe", data={
+            "audio": (io.BytesIO(source.data), "feedback.mp3"), "purpose": "feedback",
+        })
+        response.request.input_stream.close()
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertIn("海报", response.json["text"])
+        self.assertEqual(self.client.get("/api/feedback").json["items"], [])

@@ -1,3 +1,4 @@
+import { Dislike } from "./DeveloperFeedback.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import DesignReview from "./DesignReview.jsx";
 import { BusinessPractice } from "./BusinessPractice.jsx";
@@ -1367,6 +1368,7 @@ export function ConsultCard({
           </div>
         </div>
       )}
+      {!card.practice && <Dislike seq={seq} title={card.title || card.headline || "助理回复"} />}
     </article>
   );
 }
@@ -1585,6 +1587,7 @@ export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, 
             )}
         </div>
       </div>
+      <Dislike seq={seq} page={pages ? pageIdx + 1 : undefined} title={current.headline || knowledgeCard.headline || "科普图"} />
     </article>
   );
 }
@@ -1833,6 +1836,7 @@ export function MaterialResultCard({ material, seq }) {
           </div>
         </div>
       </div>
+      <Dislike seq={seq} title={material.title || "线下物料"} />
     </article>
   );
 }

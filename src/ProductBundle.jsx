@@ -1,3 +1,4 @@
+import { Dislike } from "./DeveloperFeedback.jsx";
 import { saveContent, workTarget } from "./contentUse.js";
 import CopyChoices from "./CopyChoices.jsx";
 import React, { useEffect, useRef, useState } from "react";
@@ -430,6 +431,7 @@ export default function ProductBundle({
                 <h3>{item.label}</h3>
                 <p>{states[item.state]}</p>
                 {item.error && <p role="alert">{item.error}</p>}
+                {item.download && <Dislike work={item.work} n={item.version} title={item.label} />}
                 {item.download && (
                   <a href={item.download} download onClick={e => saveContent(e, workTarget(item, "creation"))}>
                     下载此项
