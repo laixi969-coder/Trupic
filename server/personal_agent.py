@@ -1680,7 +1680,19 @@ def register(app, services):
             ]
             profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
             specs = material_formats.draft_specs(print_material.list_specs(c), profile)
-            return jsonify(specs=specs, recent=recent, workspace=t)
+        if model.engine_name():
+            for spec in specs:
+                spec["canSuggest"] = spec["kind"] in material_formats.PROMOTIONAL
+        return jsonify(specs=specs, recent=recent, workspace=t)
+
+    @app.post("/api/agent/materials/suggest")
+    def agent_material_suggest():
+        tenant()
+        v = body()
+        kind = checked_text(v.get("specKind"), 40, "物料类型")
+        draft = {k: checked_text(v[k], limit, "物料内容") if v.get(k) else ""
+                 for k, limit in (("title", 40), ("subtitle", 80), ("details", 240))}
+        return jsonify(material_formats.suggest_headline(kind, draft))
 
     @app.post("/api/agent/materials/quote")
     def agent_material_quote():

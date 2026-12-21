@@ -1914,6 +1914,24 @@ export function MaterialBuilderForm({
   const form = forms[specKind];
   const { widthMm, heightMm, style, qrUrl, qrAsset, qrHint, asset, index, versions } = form;
   const copy = versions[index];
+  const [suggesting, setSuggesting] = useState(false);
+  const suggestHeadline = async () => {
+    setSuggesting(true);
+    try {
+      const next = await api("/agent/materials/suggest", "POST", {
+        specKind, title: copy.title, subtitle: copy.subtitle, details: copy.details,
+      });
+      setForms(current => {
+        const saved = current[specKind];
+        if (saved !== form) return current;
+        const drafts = versions.map((v, i) => i === index ? {...v, style} : v);
+        drafts.push({...copy, title: next.title, style: next.style});
+        return {...current, [specKind]: {...saved, index: drafts.length - 1, versions: drafts, style: next.style, draftError: ""}};
+      });
+    } catch (err) {
+      update({draftError: err.message || "拟稿未完成，已保留原稿。"});
+    } finally { setSuggesting(false); }
+  };
   const update = patch => setForms(current => ({
     ...current, [specKind]: { ...current[specKind], ...patch },
   }));
@@ -2011,11 +2029,19 @@ export function MaterialBuilderForm({
         )}
         <div className="material-draft-bar">
           <span><Sparkles size={15} />{initialParams && specKind === initialKind && !index ? "原稿可直接修改" : "搭两把手拟稿，可直接修改"}</span>
-          {versions.length > 1 && <button type="button" disabled={busy}
-            onClick={() => update({index: (index + 1) % versions.length})}>
+          {activeSpec.canSuggest && <button type="button" disabled={busy || suggesting} onClick={suggestHeadline}>
+            {suggesting ? "拟稿中…" : "AI 拟标题和配色"}
+          </button>}
+          {versions.length > 1 && <button type="button" disabled={busy || suggesting}
+            onClick={() => {
+              const next = (index + 1) % versions.length;
+              update({index: next, style: versions[next].style || style, draftError: "",
+                versions: versions.map((v, i) => i === index ? {...v, style} : v)});
+            }}>
             <RefreshCw size={13}/>{index + 1 === versions.length ? "回到首稿" : "换一版"}
           </button>}
         </div>
+        {form.draftError && <span role="alert" className="material-note">{form.draftError}</span>}
         <label className="material-line">主标题
           <input maxLength={40} value={copy.title} onChange={e => changeCopy("title", e.target.value)} />
         </label>

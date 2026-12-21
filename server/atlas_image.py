@@ -38,6 +38,10 @@ def generate(cfg, folder, prompt, width, height, *, reference=None):
     payload = dict(model=cfg["model"], prompt=prompt)
     if reference:
         payload["reference_images"] = [reference]
+    if cfg["model"] == "black-forest-labs/flux-schnell":
+        sizes = [(864, 1152), (1152, 864), (1024, 1024), (720, 1280), (1280, 720)]
+        w, h = min(sizes, key=lambda size: abs(size[0] / size[1] - width / height))
+        payload.update(size=f"{w}*{h}", num_images=1)
     if cfg["model"] in ("bytedance/seedream-v5.5/text-to-image", "bytedance/seedream-v5.5/edit"):
         sizes = [(2048, 2048), (2368, 1776), (1776, 2368), (2816, 1584), (1584, 2816),
                  (2496, 1664), (1664, 2496), (3136, 1344)]

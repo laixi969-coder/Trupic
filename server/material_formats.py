@@ -156,6 +156,51 @@ SHORT_NAMES = {
 }
 
 
+PROMOTIONAL = {"x_stand", "rollup", "board", "wall_sticker", "table_card", "flyer"}
+
+
+def suggest_headline(kind, current):
+    """Replace just the invitation and art direction. Keep exact terms and photo in the form."""
+    from . import model, wenan
+    from .campaign import public_facts
+    from .creative import unconfirmed_number, unsupported_copy
+    from .print_material import VALID_STYLE_IDS
+
+    if kind not in PROMOTIONAL or not model.engine_name():
+        raise ValueError("当前物料未开启模型拟稿。")
+    facts = {k: public_facts(line) for k, line in current.items()}
+    known = "。".join(facts.values())
+    if not known.strip("。 "):
+        raise ValueError("请先写下商品名或一个真实卖点。")
+    prompt = (
+        "为线下推广物料设计一句让人愿意拍给同伴的标题。顾客已经在现场，给他一句能借去开口的话。"
+        "保留正文和副标题，仅建议新标题和印刷风格。禁止新增承诺、数字、优惠和联系方式。"
+        "style 从 editorial 深底撞色、clean_paper 温暖留白、promo_bright 醒目促销中选一个。"
+        "只返回 JSON，字段 title、style、shareTo、reply。title 不超过 24 字。"
+        + wenan.HEADLINE_BRIEF + wenan.EXCHANGE_BRIEF
+    )
+    try:
+        draft, _ = model.ask(prompt, {"摆放形式": SHORT_NAMES[kind], "当前稿": facts}, 450)
+        title = draft.get("title") if isinstance(draft, dict) else None
+        if (not isinstance(title, str) or not 1 <= len(title.strip()) <= 24
+                or title.strip() == current["title"] or not isinstance(draft.get("style"), str)
+                or draft["style"] not in VALID_STYLE_IDS or not wenan.concrete_exchange(draft, title)
+                or wenan.broadcast_error(title) or wenan.cliche_error(title)
+                or unsupported_copy(title, known) or wenan.unconfirmed_channel(title, known)
+                or unconfirmed_number(facts["title"], "。".join((title, facts["subtitle"], facts["details"])))
+                or public_facts(title) != title):
+            raise ValueError("没有合适的新标题，已保留原稿。可以补一句商品细节再试。")
+        review, _ = model.ask(
+            "只看印刷定稿，判断新标题是否与这件商品有具体联系、值得顾客向同伴说出口。"
+            "只靠自夸、催转发、与正文重复、增删交易条件或虚构事实均不通过。只输出 JSON，ok 为布尔值。",
+            {"依据": facts, "新标题": title, "物料": SHORT_NAMES[kind]}, 160)
+        if not isinstance(review, dict) or review.get("ok") is not True:
+            raise ValueError("新标题未通过复核，已保留原稿。")
+        return dict(title=title.strip(), style=draft["style"])
+    except (OSError, model.InvalidModelOutput) as exc:
+        raise ValueError("这次拟稿没有完成，已保留原稿。") from exc
+
+
 def draft_specs(specs, profile):
     """Two editable drafts per format, using only this merchant's public-facing details."""
     def short(value, limit=18):

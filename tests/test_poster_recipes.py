@@ -371,6 +371,7 @@ class GalleryTests(TestCase):
         quote = post(self.client, "preview", kind="poster", brief=row["brief"] + "邀请顾客到店体验。",
                      recipeId=row["id"], fontId="face:oblique", **self.upload()).json["quote"]
         replies = [dict(title=title, body="杯壁的两种颜色还没混开。", cta="转一下杯子，看看奶纹绕到哪儿。",
+                        shareTo="每次喝抹茶都先拍照的同事", reply="先别动，我拍下那圈绿。",
                         visualIdea="把杯壁分界线放到标题下方。", emphasis=title[:3], englishAccent="MATCHA LATTE")
                    for title in ("慢点搅，还有一层绿", "牛奶绕了个弯", "先看看杯壁，再喝一口")]
         hooks = [{"index": i, "hookFact": "杯壁" if i != 1 else "没有依据的赠品", "hookLine": "转一下杯子"} for i in range(3)]
@@ -393,7 +394,7 @@ class GalleryTests(TestCase):
             self.assertEqual(record["closingReview"]["hookFact"], "杯壁")
             self.assertEqual(record["writingSkill"]["projectRevision"], wenan.PROJECT_REVISION)
 
-    def test_brand_kv_unblocks_model_poster_and_passes_copy_design_handoff(self):
+    def test_brand_kv_keeps_real_product_and_passes_copy_design_handoff(self):
         row = next(r for r in self.state["posterRecipes"] if r["id"] == "industry-tea")
         with Path("server/scenes/matcha.webp").open("rb") as photo:
             asset = self.client.post("/api/assets", data={"image": (photo, "抹茶实拍.webp")}).json
@@ -406,15 +407,16 @@ class GalleryTests(TestCase):
             self.assertEqual(res.status_code, 200, res.json)
             preview = res.json
         spec = studio.quotes.loads(preview["quote"])["spec"]
-        self.assertEqual(spec["plan"]["posterOutput"], "model")
+        self.assertEqual(spec["plan"]["posterOutput"], "layered")
+        self.assertNotIn("modelPoster", spec["plan"])
         self.assertIn("按所选版式", preview["fullPosterPrompt"])
         self.assertNotIn("所附样张底图", preview["fullPosterPrompt"])
         self.assertNotIn("满版出血商业摄影", preview["fullPosterPrompt"])
         replies = [
             dict(title="先别搅", body="宇治初摘抹茶", cta="", visualIdea="满版微距侧逆光，呈现深绿抹茶坠入厚乳的云雾感。",
-                 emphasis="别搅", englishAccent="FIRST POUR"),
+                 emphasis="别搅", englishAccent="FIRST POUR", shareTo="喝前先拍照的闺蜜", reply="知道了，等你拍完。"),
             dict(title="一口入夏", body="", cta="", visualIdea="高对比冷暖光影，杯身凝结水珠，上方留白排大字。",
-                 emphasis="入夏", englishAccent="MATCHA"),
+                 emphasis="入夏", englishAccent="MATCHA", shareTo="怕热的室友", reply="一人一杯去树下坐坐？"),
         ]
         with patch.object(model, "route", side_effect=lambda kind: {"provider": "fixture", "model": "writer"} if kind == "text" else empty), \
              patch.object(model, "ask", side_effect=[({"options": replies}, "writer"), ({"approved": [0, 1]}, "reviewer")]):
@@ -423,8 +425,8 @@ class GalleryTests(TestCase):
         self.assertEqual(choices[0]["archetype"], "brand_kv")
         self.assertEqual(choices[0]["cta"], "")
         self.assertEqual(choices[0]["emphasis"], "别搅")
-        self.assertEqual(choices[0]["englishAccent"], "FIRST POUR")
-        self.assertIn("FIRST POUR", choices[0]["fullPosterPrompt"])
+        self.assertNotIn("englishAccent", choices[0])
+        self.assertNotIn("FIRST POUR", choices[0]["fullPosterPrompt"])
         self.assertIn("别搅", choices[0]["fullPosterPrompt"])
         self.assertIn("克制留白", choices[0]["fullPosterPrompt"])
 

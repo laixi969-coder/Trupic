@@ -6,7 +6,7 @@ from .visual_review import LayoutOverflow
 from .campaign import poster_footer
 
 
-def grid_layout(size, ts, brand, copy, detail, mode, first, *, body="", logo=False, has_picture=True, group_offer=False, style=None):
+def grid_layout(size, ts, brand, copy, detail, mode, first, *, body="", logo=False, has_picture=True, group_offer=False, style=None, direction=None):
     w, h = size
     unit = min(size)
     margin = round(unit * (0.035 + 0.045 * style["calmArea"] if style else 0.05))
@@ -99,12 +99,18 @@ def grid_layout(size, ts, brand, copy, detail, mode, first, *, body="", logo=Fal
     else:
         top = h - margin - height
         photo = (0, 0, w, top - margin)
-    if style and has_picture:
+    if (direction or style) and has_picture:
         l, t, r, b = photo
-        if wide and style["quietX"] == ("right" if framed else "left"):
+        edge = direction["textEdge"] if direction else style["quietX" if wide else "quietY"]
+        if wide and edge == ("right" if framed else "left"):
             x, photo = w - x - width, (w - r, t, w - l, b)
-        if not wide and style["quietY"] == ("bottom" if framed else "top"):
+        if not wide and edge == ("bottom" if framed else "top"):
             top, photo = h - top - height, (l, h - b, r, h - t)
+        if direction:
+            l, t, r, b = photo
+            inset = (1 - direction["scale"]) / 2
+            mx, my = round((r-l)*inset), round((b-t)*inset)
+            photo = (l+mx, t+my, r-mx, b-my)
     entries = [
         (value, role, points, (x, top + y, x + width, top + y + block))
         for value, role, points, y, block in lines

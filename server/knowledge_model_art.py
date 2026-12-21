@@ -92,6 +92,7 @@ def _story_plan(content, kind, industry, shop):
         "店名": shop,
         "标题": title,
         "顾客常见痛点": question,
+        "分享价值": "挑出一个读者会提醒亲友的常见误会。用已有事实和一个可以照做的动作解答，不催转发、不编功效与顾客证言。",
         "核心事实": points,
         "对客回答": content.get("sayDirectly") or "",
     }

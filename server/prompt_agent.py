@@ -7,7 +7,7 @@ from .creative import METHODS, promotion_terms
 from .art_direction import PRODUCT_LIGHTS, direct, first_draft_treatment, poster_reading
 from .design import choose_style, requested_style
 from .skill_library import attach as attach_skills
-from .poster_faces import FACES, paired_lead, type_guidance
+from .poster_faces import FACES, paired_lead, requested_face, type_guidance
 
 PACE = {
     "steady": "自然推进",
@@ -29,7 +29,7 @@ TREATMENTS = {
 
 def apply_poster_layout(plan, copy):
     """Resolve the first draft against its actual copy before rendering or preview."""
-    if plan.get("artTitleModel") or plan.get("posterStudy") or (plan.get("posterOutput") == "model" and haibao.selected(plan)):
+    if plan.get("photoDirection") or plan.get("artTitleModel") or plan.get("posterStudy") or (plan.get("posterOutput") == "model" and haibao.selected(plan)):
         return
     decision = poster_reading(plan, copy)
     if not decision:
@@ -241,7 +241,9 @@ def full_poster_prompt(plan, copy):
     if plan.get("posterOutput") == "model" and not haibao.selected(plan):
         brief.append("请在输出图像中直接排印定稿汉字。主标题、正文、价格和条件都由你完成排版，成图即供商家发布。")
     archetype = wenan.poster_archetype(plan)
-    if plan.get("posterStudy") != "pixel-paper":
+    if plan.get("posterOutput") == "layered" and plan.get("posterRecipe"):
+        brief.append("按所选版式保留实拍主体和已确认文字，主图不得重绘。")
+    elif plan.get("posterStudy") != "pixel-paper":
         brief.append(
             f"商业海报审美标准（{archetype['label']}）：{archetype['visualGuide']}"
             "采用满版出血商业摄影或真实材质场景，让商品与环境光影、投影、色温自然融合；"
@@ -368,6 +370,33 @@ def local_reading(plan):
     )
 
 
+def direct_photo(plan):
+    """Automatic commercial artwork only. Respect explicitly chosen layouts and sources."""
+    return (plan.get("posterOutput") == "layered" and plan.get("visualSource") in ("photograph", "cutout")
+            and not any(plan.get(k) for k in ("posterRecipe", "posterStudy", "references", "layoutOverride",
+                                               "moment", "bundleRole", "keepScene"))
+            and plan.get("design", {}).get("selection") == "auto" and not requested_style(plan["original"])
+            and "满屏字" not in plan["original"])
+
+
+def photo_direction(raw, wide):
+    """Parse the art director's executable choices. No generated text or file references."""
+    if not isinstance(raw, dict):
+        return None
+    edges = ("left", "right") if wide else ("top", "bottom")
+    if (raw.get("textEdge") not in edges or raw.get("align") not in ("left", "center", "right")
+            or not all(isinstance(raw.get(k), str) and re.fullmatch(r"#[a-fA-F0-9]{6}", raw[k]) for k in ("paper", "ink"))
+            or not isinstance(raw.get("face"), str) or raw["face"] not in FACES
+            or type(raw.get("scale")) not in (float, int) or not .65 <= raw["scale"] <= 1):
+        return None
+    layout = {k: raw[k] for k in ("textEdge", "align", "paper", "ink", "face", "scale")}
+    for field, choices in (("surface", ("plaster", "oak", "walnut", "stone", "linen", "steel", "acrylic")),
+                           ("light", ("window", "softbox", "sunlight", "rim", "shadow"))):
+        if raw.get(field) in choices:
+            layout[field] = raw[field]
+    return layout
+
+
 def optimize(spec, *, infer=True, previous=None, approved_copy=None):
     plan = spec["plan"]
     kind = spec["kind"]
@@ -375,6 +404,8 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
     reading = local_reading(plan)
     poster_guide = haibao.direction(plan) if kind == "poster" else ""
     model_layout = bool(poster_guide and plan.get("posterOutput") == "model")
+    layered = kind == "poster" and direct_photo(plan) and approved_copy is not None
+    direction = None
     engine = "本地提示词规则"
     channels = {
         "copy": ["copy"],
@@ -423,11 +454,28 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
                     routing += "比较候选构思和另一种空间、字形明显不同的方案。"
                 routing += ("净空仅供试排，明确要求的原景、光向和字体必须保留。"
                             "directions.image 限 240 字，只交一种具体构图。不要添加定稿外的眉标、英文或编号。")
+            if layered:
+                out = plan["output"]
+                wide = out["width"] > out["height"]
+                layout_inputs["画幅"] = [out["width"], out["height"]]
+                layout_inputs["商品原图特征"] = plan.get("photoFeatures", {})
+                routing += (
+                    "由你决定版面。保留真实商品图层、色彩和包装，字图分区。另返顶层 photoDirection 对象，"
+                    f"textEdge 选 {'left/right' if wide else 'top/bottom'} 表示整个字组的位置，商品在对侧。"
+                    "align 选 left/center/right，scale 为商品占可用空间的比例数字 0.65 到 1。"
+                    "paper 和 ink 分别为底色、字色，均为 #RRGGBB。结合商品材质与定稿选择有反差的品牌色，避免默认白底黑字。"
+                    "surface 选 plaster/oak/walnut/stone/linen/steel/acrylic，light 选 window/softbox/sunlight/rim/shadow。face 选 book-song/fine-song/grotesk/oblique/rounded/hunter-narrow-cn。"
+                    "directions.image 只描述无字空景的光向、材质、支撑面与色彩，指定字区低纹理。"
+                    "禁止画出商品、替代品、包装、人物、文字。原图使用原景，只做画外设计。"
+                )
             result, name = model.ask(
                 "你是搭两把手的创作提示词策划。理解商家口语，区分真实卖点、目标受众和表现手法。根据素材和媒介选择执行方向。"
                 "只输出 JSON。product、audience、focus、visual 分别逐字摘取原文中的商品、受众、想突出的事实或动作、视觉约束，保留否定和限定词；不确定留空。"
                 + routing + "返回 directions 对象，只填写媒介需要的 copy/image/video 键。用商家可以直接执行的指令表达取舍，省去内部方法名称、来源和版本。构思 image 时先比较从实物动作和从材质入手的两种画面，只交与商品及标题关系更紧的一种。点名观众第一眼看见的事件、机位与光向、标题借哪条轮廓或留白落位、主标题体量及色彩明暗分工。原图观察是视觉依据，不可用来添加经营声明。video 交代在哪个动作或形状上切镜、下一镜多看见什么。遵守指定版式和禁区，不写示例广告语。只在商家明确指定标题时要求逐字照抄标题，给出的品名或片名可在正文呈现。"
-                + (visual_vocabulary.PLANNER_VISUAL_CRAFT if kind == "poster" and not adaptive else ""),
+                + (visual_vocabulary.PLANNER_VISUAL_CRAFT if kind == "poster" and not adaptive else "")
+                + (' 交付格式严格为 {"photoDirection":{"textEdge":"...","align":"...","scale":0.9,'
+                   '"paper":"#...","ink":"#...","face":"...","surface":"...","light":"..."},"directions":{"image":"一句无字空景摄影指令"}}。'
+                   '文案已锁定，严禁输出文案或对象数组，image 必须是字符串。' if layered else ""),
                 {
                     "需求": plan["original"],
                     "档案": {
@@ -462,6 +510,8 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
                     },
                     **({"上图定稿": poster_words(plan, approved_copy), "选稿画面构思": approved_copy.get("visualIdea", "")}
                        if approved_copy is not None else {}),
+                    **({"最后确认": "用 photoDirection 对象决定光线、材质、底色、字体和位置，directions.image 是空景指令字符串。商品原图与定稿将由系统最后叠上。"
+                                   "发挥创意设计一个单独的空场景，不能出现实物、店名、品牌或任何文字。"} if layered else {}),
                 },
                 1200,
             )
@@ -483,6 +533,14 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
                     valid[k] = result[k]
             proposed = result.get("directions")
             if isinstance(proposed, dict):
+                if layered:
+                    # Some providers wrap the lighting description in one scene object.
+                    image = proposed.get("image")
+                    if isinstance(image, list) and len(image) == 1:
+                        image = image[0]
+                    if isinstance(image, dict):
+                        image = image.get("lighting")
+                    proposed = {"image": image}
                 candidates = {
                     k: proposed[k].strip()
                     for k in channels
@@ -490,21 +548,38 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
                     and 4 <= len(proposed[k].strip()) <= 680
                 }
                 if candidates:
+                    proposed_layout = photo_direction(result.get("photoDirection"), wide) if layered and "image" in candidates else None
+                    if proposed_layout:
+                        if face := plan.get("titleTypeface") or requested_face(plan["original"]):
+                            proposed_layout["face"] = face
+                        audit = (
+                            "仅复核美术指导是否违反商家明确要求。上图定稿已经确认，会逐字排印，不能自行增删。"
+                            "原资料只作参考，无需把所有事实排上去。版面参数决定实际构图，"
+                            "textEdge 与 align 共同决定位置，例如 top 加 left 就是左上。"
+                            "商品原图在空景完成后独立叠加，光影和环境是允许创作的内容。"
+                        )
+                    else:
+                        audit = "复核策划指令是否忠实于原需求和已确认资料，是否擅加事实、改变优惠条件、违反否定要求或指定版式。"
                     review, _ = model.ask(
-                        '复核策划指令是否忠实于原需求和已确认资料，是否擅加事实、改变优惠条件、违反否定要求或指定版式。全部忠实且可执行才返回 JSON {"ok":true}。',
+                        audit + '只返回一个 JSON 对象。忠实且可执行时返回 {"ok":true}，有问题返回 {"ok":false}。不要输出分析。',
                         {
                             "source": sources,
                             "kind": kind,
-                            "design": plan.get("design"),
+                            "design": None if proposed_layout else plan.get("design"),
                             "directions": candidates,
+                            **({"版面": proposed_layout, "上图定稿": poster_words(plan, approved_copy)} if proposed_layout else {}),
                             "原图观察": plan.get("sourceReview", {}).get("reason", ""),
                         },
                         360,
                     )
                     if review.get("ok") is True:
                         refinements = candidates
+                        direction = proposed_layout
                     else:
                         valid.clear()
+            if layered and not direction:
+                valid.clear()
+                refinements.clear()
             if valid or refinements:
                 reading.update(valid)
                 engine = name
@@ -530,6 +605,12 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
                 "selection": "auto",
             }
         reading["style"] = plan["design"]["id"]
+    if direction:
+        plan["photoDirection"] = direction
+        reading["style"] = "photo-grid"
+        plan["design"] = {**choose_style(plan, "photo-grid"), "selection": "auto", "photoLayout": "bleed"}
+        if not (plan.get("titleTypeface") or plan.get("brandType") or requested_face(plan["original"])):
+            plan["design"]["titleFace"] = direction["face"]
     product = reading["product"]
     offer, terms = offer_and_terms(plan, promotion_terms)
     locked = LOCKED.search(plan["original"])
@@ -570,8 +651,8 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
         copy += "指定标题逐字保留：「" + locked.group(1) + "」。"
     copy += "仅以原需求和商家资料作为经营事实依据。"
     prompts = {"copy": copy}
-    if direction := plan.get("posterRecipe", {}).get("copyDirection"):
-        prompts["copy"] += "同款文案切口：" + direction + "。按本店商品重写，保留商家指定的定稿。"
+    if copy_direction := plan.get("posterRecipe", {}).get("copyDirection"):
+        prompts["copy"] += "同款文案切口：" + copy_direction + "。按本店商品重写，保留商家指定的定稿。"
     elif bp_dir := (plan.get("autoBlueprint") or {}).get("copyDirection"):
         prompts["copy"] += "匹配版式文案切口：" + bp_dir + "保留商家指定的定稿。"
     if kind != "copy":
@@ -579,6 +660,8 @@ def optimize(spec, *, infer=True, previous=None, approved_copy=None):
         art_direction = direct(plan, reading["style"], product, reading["focus"])
         if refinements.get("image"):
             art_direction["modelConcept"] = refinements["image"]
+            if direction:
+                art_direction["concept"] = refinements["image"]
         surface = (plan.get("sourceReview") or {}).get("surface")
         if surface and plan.get("posterRecipe") and not plan["posterRecipe"].get("typePosition"):
             relation = "按本次实拍排字：" + surface["relation"].rstrip("。") + "。靠近细节的背景承接定稿，不遮住主体与标识。"
@@ -699,7 +782,8 @@ def elevate_for_production(spec, locked_copy):
         return False
     pb = plan.get("promptBrief") or {}
     model_layout = spec["kind"] == "poster" and plan.get("posterOutput") == "model" and haibao.selected(plan)
-    if pb.get("elevated") or (not model_layout and pb.get("engine") and pb.get("engine") != "本地提示词规则"):
+    locked_layout = model_layout or (spec["kind"] == "poster" and direct_photo(plan))
+    if pb.get("elevated") or (not locked_layout and pb.get("engine") and pb.get("engine") != "本地提示词规则"):
         return False
     snapshot_facts = plan.get("facts", "")
     title = (locked_copy or {}).get("title", "").strip()
@@ -715,10 +799,10 @@ def elevate_for_production(spec, locked_copy):
     )
     from copy import deepcopy
     candidate = deepcopy(spec)
-    if extra_cue and not model_layout:
+    if extra_cue and not locked_layout:
         candidate["plan"]["facts"] = "；".join(filter(None, [snapshot_facts, extra_cue]))
     try:
-        optimize(candidate, infer=True, approved_copy=locked_copy if model_layout else None)
+        optimize(candidate, infer=True, approved_copy=locked_copy if locked_layout else None)
         refined = candidate["plan"]
         if refined["promptBrief"].get("engine") == "本地提示词规则":
             return False

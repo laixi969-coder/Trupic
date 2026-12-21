@@ -193,6 +193,11 @@ def unconfirmed_number(content, known):
 def unsupported_copy(content, known):
     guarded = (
         "免费",
+        "导流顺畅",
+        "零失败",
+        "保温性",
+        "全程带教",
+        "体验课",
         "不限量",
         "无添加",
         "有机",
@@ -435,7 +440,7 @@ def generate_copy(plan, variant=0, *, revision_note=""):
         headline_review = (
             " 单独遮住正文和行动号召审主标题：第一眼读懂了吗，商品和这句话有什么关系？"
             "请在心里指出哪条已知卖点或产品用途让哪种顾客情绪成立；移除卖点后若同一句还成立，退稿。资料不足时只允许有根据的用途。核对目标受众与情绪是否相符。"
-            "按本次分享目标判断是否有可带走的表达、谈资或实用价值，通过返回 headlineOk 为 true。"
+            "独立判断顾客愿意借用哪句话、收件人会如何接话。通过返回 headlineOk 为 true。" + wenan.EXCHANGE_BRIEF +
             "靠正文解释、换个商品照样成立、只催转发的标题都应退稿。"
             if not narrated and wenan.social_headline(plan)
             else ""
@@ -480,6 +485,7 @@ def generate_copy(plan, variant=0, *, revision_note=""):
         if (
             review.get("ok") is not True
             or (headline_review and review.get("headlineOk") is not True)
+            or (creative_title and not wenan.concrete_exchange(review, val["title"]))
         ):
             return {
                 **base,
@@ -504,6 +510,7 @@ def generate_copy(plan, variant=0, *, revision_note=""):
         return {
             **base,
             "title": val["title"].strip(),
+            **({"sharingReview": {k: review[k].strip() for k in ("shareTo", "reply")}} if creative_title else {}),
             **({"closingReview": {k: review[k] for k in ("hookFact", "hookLine")}} if audit_hook else {}),
             "body": body,
             "cta": val["cta"].strip(),

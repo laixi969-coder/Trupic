@@ -559,7 +559,7 @@
       </block>
       <button wx:if="{{item.card.status==='waiting_script'}}" class="secondary" data-action="options" data-card="{{item.card}}" bindtap="stage" disabled="{{busy}}">生成并复核脚本</button>
       <block wx:if="{{item.card.status==='waiting_copy'}}"><button wx:if="{{!item.card.options.length || (item.card.options.length === 1 && item.card.options[0].recipeCopy)}}" class="secondary" data-action="options" data-card="{{item.card}}" bindtap="stage" disabled="{{busy}}">获取候选文案</button>
-        <button wx:for="{{item.card.options}}" wx:for-item="opt" wx:key="title" class="line" data-index="{{index}}" data-card="{{item.card}}" bindtap="choose" disabled="{{busy}}"><view><view wx:if="{{opt.archetypeLabel}}" class="sub">{{opt.archetypeLabel}}</view><view>{{opt.title}}</view><view wx:if="{{opt.englishAccent}}" class="sub">{{opt.englishAccent}}</view><view wx:if="{{opt.body}}" class="sub">{{opt.body}}</view><view wx:if="{{opt.dealLine}}" class="sub">{{opt.dealLine}}</view><view wx:if="{{opt.cta}}">{{opt.cta}}</view></view></button></block>
+        <button wx:for="{{item.card.options}}" wx:for-item="opt" wx:key="title" class="line" data-index="{{index}}" data-card="{{item.card}}" bindtap="choose" disabled="{{busy}}"><view><view wx:if="{{opt.archetypeLabel}}" class="sub">{{opt.archetypeLabel}}</view><view>{{opt.title}}</view><view wx:if="{{opt.englishAccent}}" class="sub">{{opt.englishAccent}}</view><view wx:if="{{opt.body}}" class="sub">{{opt.body}}</view><view wx:if="{{opt.dealLine}}" class="sub">{{opt.dealLine}}</view><view wx:if="{{opt.cta}}">{{opt.cta}}</view><view wx:if="{{opt.shareTo && opt.reply}}" class="sub">适合发给「{{opt.shareTo}}」 · 对方可能会回「{{opt.reply}}」</view></view></button></block>
       <block wx:if="{{item.card.status==='quoted'}}">
         <view wx:if="{{item.card.videoMotion}}" class="sub">{{item.card.videoMotion==='economy' ? '动态氛围背景 · 商品与字幕合成（省积分）' : item.card.videoMotion==='cinematic' ? ('广告大片运镜' + (item.card.cinematicPreset ? ' · ' + item.card.cinematicPreset : '') + ' · 末镜原图定版') : '商品实拍轻动效 · 画面清晰稳定'}}</view>
         <view wx:if="{{item.card.merchantOffer}}" class="locked-copy">{{item.card.merchantOffer.product}} · {{item.card.merchantOffer.weekday}}{{item.card.merchantOffer.channel}}价　<text wx:if="{{item.card.previousOffer.amount && item.card.previousOffer.amount !== item.card.merchantOffer.amount}}">¥{{item.card.previousOffer.amount}} → </text>¥{{item.card.merchantOffer.amount}}</view>
@@ -617,6 +617,7 @@
           </view>
           <view class="material-bar draft-bar">
             <text>{{materialEditing && !materialVersion?'原稿可直接修改':'搭两把手拟稿，可直接修改'}}</text>
+            <button wx:if="{{canSuggestHeadline}}" class="link" bindtap="suggestMaterialHeadline" disabled="{{busy}}">AI 拟标题和配色</button>
             <button wx:if="{{materialCount>1}}" class="link" bindtap="nextMaterialDraft" disabled="{{busy}}">{{materialVersion+1===materialCount?'回到首稿':'换一版'}}</button>
           </view>
           <label class="material-line"><text>主标题</text><input class="mp-field" maxlength="40" value="{{materialForm.title}}" data-key="title" bindinput="materialInput"/></label>

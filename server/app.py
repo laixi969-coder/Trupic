@@ -65,7 +65,7 @@ from .poster_faces import FACES
 from .lettering import OPTIONS as LETTERING_OPTIONS
 from .campaign import long_form, storyboard
 from .shot_detail import merchant_detail
-from .prompt_agent import apply_poster_layout, elevate_for_production, full_poster_prompt, optimize
+from .prompt_agent import apply_poster_layout, direct_photo, elevate_for_production, full_poster_prompt, optimize
 from .product_bundle import qualified_cutout, register as register_bundles
 from .poster_recipes import RECIPES, apply_recipe, matches_subject, selected_recipe
 from .auto_creation import register as register_creations
@@ -1305,7 +1305,7 @@ def preview():
     if needs_original(s):
         raise ValueError(UPLOAD_MESSAGE)
     preflight(s, DATA / t / "assets")
-    optimize(s)
+    optimize(s, infer=not direct_photo(s["plan"]))
     poster_prompt = None
     if s["kind"] == "poster":
         draft = draft_copy(s["plan"])
@@ -1717,7 +1717,7 @@ def produce_job(id):
         if (cached_copy and p.get("autoCreation") and not s.get("copySelected")
                 and json.loads(cached_copy).get("engine") == "本地创意规则"):
             cached_copy = None
-        model_layout = s["kind"] == "poster" and p.get("posterOutput") == "model"
+        model_layout = s["kind"] == "poster" and (p.get("posterOutput") == "model" or direct_photo(p))
         refine_preview = (p.get("autoCreation") and not model_layout and n == 1 and not cached_copy
                           and not p.get("promptOptimizationAttempted") and model.route("text")["model"])
         if not p.get("promptBrief") or refine_preview:
@@ -1855,6 +1855,9 @@ def produce_job(id):
             cfg = economy_config()
             p["videoBackground"] = str(prepare_background(dest, p, cp, cfg=cfg))
             background, visual_engine = None, cfg["model"]
+        elif s["kind"] == "poster" and ap and (p.get("keepScene") or (
+                p.get("posterOutput") == "layered" and ap.name != "subject.png")):
+            background, visual_engine = None, "商品原图排版"
         elif s["kind"] == "poster" and p.get("posterRecipe") and p.get("posterOutput") in ("layered", "art-title"):
             background, visual_engine = None, "商品原图排版" if ap else "本地排版"
         elif (n == 1 or s.get("regenerateModelPoster")) and p.get("modelPoster"):

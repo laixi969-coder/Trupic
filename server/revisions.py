@@ -196,6 +196,8 @@ def prepare(spec, cp, action, ratio=None, option=0, instruction=None, field=None
     if action in ("layout","image","ratio","redesign"):
         plan.pop("backgroundPatches", None)
         plan.pop("videoHeroFrames", None)
+    if action in ("layout", "image", "redesign"):
+        plan.pop("photoDirection", None)
     if action == "region":
         from .region_edit import validate
         if spec["kind"] != "poster":
@@ -212,6 +214,10 @@ def prepare(spec, cp, action, ratio=None, option=0, instruction=None, field=None
             **previous,
             **output_spec(spec["kind"], ratio, previous["resolution"], previous["dpi"]),
         }
+        if direction := plan.get("photoDirection"):
+            out = plan["output"]
+            if (previous["width"] > previous["height"]) != (out["width"] > out["height"]):
+                direction["textEdge"] = {"top": "left", "bottom": "right", "left": "top", "right": "bottom"}[direction["textEdge"]]
         if plan.get("bundleRole") == "longpage":
             plan["output"]["height"] *= 3
     elif action == "edit":

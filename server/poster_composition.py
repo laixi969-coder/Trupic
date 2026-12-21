@@ -147,7 +147,7 @@ def edge_light(photo, size, bounds, flat):
     return plate
 
 
-def picture_layout(treatment, size, photo, lighting, layers, photo_area=None, repair=False, *, framed=None, background=None, reference_color=None, plate=None, frame_color=None):
+def picture_layout(treatment, size, photo, lighting, layers, photo_area=None, repair=False, *, framed=None, background=None, reference_color=None, plate=None, frame_color=None, contact_shadow=False):
     """Fit source pixels within a reserved picture zone and keep text areas clear."""
     pigment = mean_color(photo)
     custom_plate = plate is not None
@@ -208,11 +208,16 @@ def picture_layout(treatment, size, photo, lighting, layers, photo_area=None, re
         footer = (edge[0], edge[3], min(c + gap, edge[2] + unit * 0.06), edge[3])
         draw.line(footer, fill=ink, width=max(2, round(unit * 0.004)))
         add_layer("picture-frame", rules)
-    elif bounds and not photo_area:
+    elif bounds and (not photo_area or (contact_shadow and alpha.getextrema()[0] < 240)):
         shadow = Image.new("L", size)
-        ImageDraw.Draw(shadow).ellipse(
-            (left, ground - unit * 0.014, right, ground + unit * 0.032), fill=122
-        )
+        if contact_shadow:
+            foot = (right - left) * .12
+            ImageDraw.Draw(shadow).ellipse((left + foot, ground - unit * .028,
+                                            right - foot, ground + unit * .009), fill=162)
+        else:
+            ImageDraw.Draw(shadow).ellipse(
+                (left, ground - unit * 0.014, right, ground + unit * 0.032), fill=122
+            )
         shade = Image.new("RGBA", size, (10, 9, 7))
         shade.putalpha(shadow.filter(ImageFilter.GaussianBlur(unit * 0.015)))
         add_layer("contact-shadow", shade)

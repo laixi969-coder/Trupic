@@ -20,12 +20,12 @@ FORMATS = dict(
 AWARDS = (ROOT / "references/creative-review.md").read_text(encoding="utf-8")
 
 
-PRODUCT_NARRATION = """把资料变成店员对一个顾客说的话，读起来像有个人正在指给你看。第一句短短地请他看、找，或问他看见了吗；第二句只把资料里有的一项视觉事实，用日常完整句说出来；第三句照商家希望自然邀请。另写一句发布配文，也只能复用同一事实。三句分别不超过9、20、12个汉字，带句末标点。只输出四个键的 JSON。
+PRODUCT_NARRATION = """把资料变成店员对一个顾客说的话，读起来像有个人正在指给你看。第一句说出他和朋友都碰过的小犹豫或愿意分享的发现；第二句用能看到的商品细节回应；第三句顺势邀请做一个具体动作。发布配文给出一句能直接发给同伴的邀请或实用提醒。只使用原图和已确认事实，三句不重复。三句分别不超过9、20、12个汉字，带句末标点。只输出四个键的 JSON。
 下面是其他商品的示范。
 商品有米色提手，邀顾客到店看看：
-{"开场台词":"瞧瞧这个提手。","细节台词":"你看，提手是米色的。","收尾台词":"到店握握，手指落在哪？","发布配文":"到店握握这个米色提手，看看合不合手。"}
+{"开场台词":"拎着顺手吗？","细节台词":"看看这只米色提手，手指能放几根？","收尾台词":"到店换只手也试试。","发布配文":"咱俩手差那么大，去试试这只米色提手，看谁拎着顺手。"}
 窗帘有两种颜色，没有地点或购买信息：
-{"开场台词":"发现两种颜色了吗？","细节台词":"看这里，两种颜色挨在一起。","收尾台词":"站远点，哪种颜色先入眼？","发布配文":"这两种颜色挨在一起，退后几步，你先看见哪一种？"}
+{"开场台词":"咱俩会选一样吗？","细节台词":"窗帘这两种颜色，放在一起看。","收尾台词":"各指一个，别偷看。","发布配文":"窗帘有两种颜色。数到三，一起发各自选的那个。"}
 现在写真实商品。称呼、部位、颜色从输入中选。未说明朝向或部位时，说“这里”就好。不要添加上下位置、口味、功效、价格等新信息，不照搬示范商品。"""
 
 
@@ -75,7 +75,7 @@ def poster_archetype(plan, action=None):
     )
     if action or has_offer or re.search(r"转化海报|促销海报|活动海报|闭环", brief):
         return POSTER_ARCHETYPES["promotion"]
-    if wants_social_currency(plan):
+    if wants_social_currency(plan, explicit_only=True):
         return POSTER_ARCHETYPES["social_currency"]
     if wants_additions(brief) or re.search(r"卖点|种草|成分|原料|功效|参数|规格|功能|对比", brief):
         return POSTER_ARCHETYPES["product_feature"]
@@ -105,6 +105,8 @@ ARCHAIC_COUPLET = re.compile(
 )
 
 BROADCAST_CLICHE = re.compile(
+    r"^(?:第一次|亲手|自己)(?:来)?(?:体验|试试|动手|做|冲|压|手冲)(?:一[杯次份])?[！。]?$|"
+    r"^.{1,16}(?:看着|看起来|摸起来)(?:就|真|很|很是|好)?(?:温润|润|漂亮|高级|好看|精致|小巧|好用)[！。]?$|"
     r"下班路过(?:带|买)|等你来(?:挑|选|抢|尝)|欢迎进店|欢迎选购|品质有底气|好物推荐|超值特惠|限时特惠|别错过|错过再等"
 )
 
@@ -248,8 +250,8 @@ def social_headline(plan):
     )
 
 
-def wants_social_currency(plan):
-    """Load the upstream sharing chapter for a sharing objective or medium."""
+def wants_social_currency(plan, *, explicit_only=False):
+    """A creative ad needs a reason to share even without social media keywords."""
     brief = plan["original"]
     if not wants_creative_headline(brief) or plan.get("productNarration") or plan.get("goal") == "分享实用知识" or plan.get("bundleRole") in ("listing_main", "listing_info", "longpage", "guideline", "white", "price"):
         return False
@@ -257,7 +259,13 @@ def wants_social_currency(plan):
     clauses = re.split(r"[，,。；;！？\n]", brief)
     if any(re.search(r"(?:不要|不用|无需|不做|不必|不要求|禁止).{0,8}(?:" + terms + ")", c) for c in clauses):
         return False
-    return bool(plan.get("moment") or re.search(terms, brief))
+    if plan.get("moment") or re.search(terms, brief):
+        return True
+    if explicit_only or plan.get("knowledgeVisual") or re.search(
+        r"通知|公告|价目表|营业时间|招聘|知识卡|科普|步骤图|说明书|参数表|白底图|商品主图|详情页|只排字|仅排版", brief
+    ):
+        return False
+    return plan.get("kind") == "poster" or bool(re.search(r"宣传|推广|种草|广告|引流|新品预热|门店活动", brief))
 
 
 def concrete_exchange(review, title=""):
@@ -265,7 +273,8 @@ def concrete_exchange(review, title=""):
     if not isinstance(review, dict) or not all(isinstance(review.get(k), str) for k in ("shareTo", "reply")):
         return False
     recipient, reply = (re.sub(r"[\s，。！？、,.!?「」“”]+", "", review[k]) for k in ("shareTo", "reply"))
-    return bool(recipient and reply
+    return bool(2 <= len(recipient) <= 40 and 2 <= len(reply) <= 60
+                and not re.search(r"转发给|快来购买|欢迎光临|点击下单|值得分享|好有创意|文案真好", reply)
                 and not re.fullmatch(r"(?:会?发给|转给|分享给)?(?:我?的)?(?:朋友|顾客|同事|大家|家人|对方|用户|消费者)", recipient)
                 and not re.search("发给谁|怎么接|怎么回|对方会|接这句话", reply)
                 and not re.fullmatch(r"(?:(?:看着|看起来|感觉|真的?|挺|很|真)?(?:不错|好看|好吃|可以)|好[呀啊的]?|赞|哈+|在哪[儿里]?买|怎么买|广告(?:写得)?(?:真好|不错|好))[啊呀呢嘛哦吧]?", reply)
@@ -280,11 +289,21 @@ def photo_observation(plan):
 
 
 def unconfirmed_channel(text, known):
-    return next((ch for ch in ("二维码", "扫码", "小程序", "私信", "购物车", "链接", "加微信", "电话")
+    if re.search(r"领取|(?:进店|到店|吧台|前台|扫码|免费)领(?!域|先)", text) and not re.search(r"领(?!域|先)|赠送|免费送", known):
+        return "领取"
+    return next((ch for ch in ("预约", "名额", "空位", "余位", "有位", "现货", "二维码", "扫码", "小程序", "私信", "购物车", "链接", "加微信", "电话")
                  if ch in text and ch not in known), "")
 
 
-HEADLINE_BRIEF = "按受众和媒介选择分享理由，口碑、谈资、审美或具体行动均可，由商家目标决定。"
+HEADLINE_BRIEF = (
+    "先找顾客日常的一个动作、犹豫或约定。让商品的真实细节替他开口，向一个具体的人表达心情、"
+    "发出邀请、分享一个意外发现或有用的窍门。让收件人能顺势接话。标题和图自己要能传递这个意思，"
+    "把商品换掉仍成立、催转发、泛泛制造情绪、只夸广告写得好，都重写。假设的对话不能冒充评价。"
+)
+EXCHANGE_BRIEF = (
+    "另填两个内部校验字段。shareTo 只写接收人的称呼和经历，省去发给二字，reply 写对方看完这张图"
+    "自然接的一句，回应商品细节或共同动作。不要标注角色，不要把这两个字段放进广告。"
+)
 
 
 def spec_line(plan):

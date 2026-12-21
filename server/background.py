@@ -122,6 +122,21 @@ def generate_scene(selected, folder, plan, asset, kind, fresh, strict, name="con
                   "画面仅有连续的背景纸，没有主体、插图、标牌、边框、文字、字符或数字。")
         if style:
             prompt += reference_style.direction(style)
+    if (kind == "poster" and asset and asset.name == "subject.png" and not moment
+            and (plan.get("photoDirection") or plan.get("posterOutput") == "layered")):
+        direction = plan.get("photoDirection") or {"textEdge": "right" if width > height else "bottom", "paper": art["paper"]}
+        # Even a reviewed composition may describe the product. Send only the
+        # validated set, palette and lighting, never a free-form description of the SKU.
+        edge = direction["textEdge"]
+        light = {"window": "raking side light through an unseen window", "sunlight": "warm diagonal late sun",
+                 "rim": "dramatic back lighting along the far edge", "shadow": "architectural bands of light and shade",
+                 "softbox": "soft studio side lighting"}.get(direction.get("light"), "directional natural light")
+        prompt = (
+            f"Empty editorial photography set. Seamless wall in {direction['paper']}, bare matte "
+            f"{direction.get('surface', 'plaster')} tabletop, {light}. Soft contact plane below eye level. "
+            f"Quiet uninterrupted low contrast {edge} third. Continuous tactile surfaces, edge to edge. "
+            "Completely empty studio. No objects, products, props, people, typography, logos or watermark."
+        )
     payload = {
         "model": cfg["imageModel"],
         "prompt": prompt,

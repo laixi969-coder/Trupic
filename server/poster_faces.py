@@ -53,6 +53,7 @@ def requested_face(brief):
                 return key
         for alias, key in (
             ("细宋|秀丽宋", "fine-song"),
+            ("窄黑体", "hunter-narrow-cn"),
             ("窄斜黑|前倾黑体", "oblique"),
             ("圆体|圆角黑体", "rounded"),
             ("手绘字|手写体", "hand"),

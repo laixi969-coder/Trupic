@@ -845,7 +845,7 @@ Page({
     this.materialEdits[spec.kind] = entry;
     const { form } = entry;
     this.setData({
-      materialIndex: index,
+      materialIndex: index, canSuggestHeadline: !!spec.canSuggest,
       materialChoices: (place ? place.kinds.map(k => materialSpecs.find(s => s.kind === k)).filter(Boolean) : materialSpecs)
         .map(s => ({ kind: s.kind, label: shortName(s) })),
       materialCost: spec.creditCost,
@@ -859,10 +859,24 @@ Page({
   saveMaterialDraft() {
     const form = this.data.materialForm;
     const entry = this.materialEdits[form.specKind];
-    entry.versions[entry.current] = { title: form.title, subtitle: form.subtitle, details: form.details };
+    entry.versions[entry.current] = { title: form.title, subtitle: form.subtitle, details: form.details, style: form.style };
     entry.form = { ...form };
     entry.qrHint = this.data.materialQrHint;
     return entry;
+  },
+  suggestMaterialHeadline() {
+    return this.act(async valid => {
+      const entry = this.saveMaterialDraft();
+      const {specKind, title, subtitle, details, style} = entry.form;
+      const next = await api.request("agent/materials/suggest", "POST", {specKind, title, subtitle, details});
+      const form = this.data.materialForm;
+      if (!valid() || !this.data.showMaterialBuilder || form.specKind !== specKind ||
+          form.title !== title || form.subtitle !== subtitle || form.details !== details || form.style !== style) return;
+      entry.current = entry.versions.length;
+      entry.versions.push({title: next.title, subtitle, details, style: next.style});
+      this.setData({materialForm: {...form, title: next.title, style: next.style},
+        materialVersion: entry.current, materialCount: entry.versions.length, error: ""});
+    });
   },
   nextMaterialDraft() {
     const entry = this.saveMaterialDraft();

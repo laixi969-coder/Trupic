@@ -78,9 +78,13 @@ def plan_draft(spec):
         plan["posterOutput"] = "art-title"
         plan.pop("modelPoster", None)
         return
-    if plan.get("posterStudy") and spec.get("asset") and not explicit:
+    if spec.get("asset"):
+        # Reference-based whole-poster generation can repaint the SKU. Even a
+        # requested model layout must use source pixels for the product layer.
         plan["posterOutput"] = "layered"
         plan.pop("modelPoster", None)
+        if NO_MODEL.search(brief) or re.search("仅用原图|只用原图|仅用原片|不换背景|保留原背景", brief):
+            plan["keepScene"] = True
         return
     if (plan.get("brandType") or plan.get("titleTypeface")) and not explicit:
         # Only the typesetter loads the merchant's actual font file.
@@ -90,7 +94,7 @@ def plan_draft(spec):
     if plan.get("posterRecipe"):
         if not (NO_MODEL.search(brief) or LAYERED.search(affirmative) or (spec.get("identityRegion") and not explicit)):
             try:
-                channel, cfg = connection(bool(spec.get("asset")))
+                channel, cfg = connection(False)
             except ValueError:
                 if explicit:
                     raise
@@ -113,7 +117,7 @@ def plan_draft(spec):
     ):
         return
     try:
-        channel, cfg = connection(bool(spec.get("asset")))
+        channel, cfg = connection(False)
     except ValueError:
         if explicit or plan.get("posterOutput") == "model":
             raise

@@ -22,7 +22,7 @@ from . import montage
 from .design import choose_style, layout_alternative
 from .formats import output_spec, RATIOS
 from .product_bundle import qualified_cutout
-from .prompt_agent import apply_poster_layout, optimize
+from .prompt_agent import direct_photo, apply_poster_layout, optimize
 from .skill_library import attach, effective_versions
 from .store import DATA, db, dump, ident, now
 
@@ -370,7 +370,11 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     elif any(row["spec"]["plan"].get("posterOutput") == "art-title" for row in specs):
         notes.append("单独生成艺术标题，合成后校字。交付海报及透明标题 PNG。")
     elif any(row["spec"]["plan"].get("posterOutput") == "layered" for row in specs):
-        notes.append("本次按分层海报制作，保留商家上传的素材和可编辑文字。")
+        if any(direct_photo(row["spec"]["plan"]) for row in specs) and model.route("text")["model"]:
+            notes.append("模型根据选定的文案设计构图。商品用已确认的抠图，背景单独制作。" if cutout
+                         else "模型根据选定的文案设计构图，保留商品原图和原景。")
+        else:
+            notes.append("本次按分层海报制作，保留商家上传的素材和可编辑文字。")
     elif any(row["spec"]["plan"].get("modelPoster") for row in specs):
         notes.append("同一份确认文案交付模型整张创意稿与精确分层稿，可在结果页对照。")
     if route["workflow"] in SHOP_PAGES:

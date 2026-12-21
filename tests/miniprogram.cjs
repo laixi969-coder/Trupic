@@ -993,6 +993,7 @@ test(
     knowledgeChat.materialInput({...click({key:"title"}), ...input("轮胎服务价目表")});
     knowledgeChat.nextMaterialDraft();
     assert.notEqual(knowledgeChat.data.materialForm.title, "轮胎服务价目表");
+    assert.equal(knowledgeChat.data.canSuggestHeadline, false);
     knowledgeChat.nextMaterialDraft();
     assert.equal(knowledgeChat.data.materialForm.title, "轮胎服务价目表");
     assert.equal(knowledgeChat.data.materialExtras, false);
@@ -1006,6 +1007,23 @@ test(
     assert.equal(knowledgeChat.data.materialForm.widthMm, "220");
     knowledgeChat.pickMaterialSpec(click({kind:"table_card"}));
     assert.notEqual(knowledgeChat.data.materialForm.title, "轮胎服务价目表");
+    assert.equal(knowledgeChat.data.canSuggestHeadline, true);
+    const originalTable = {...knowledgeChat.data.materialForm};
+    const savedRequest = api.request;
+    try {
+      api.request = async (path, method, data) => {
+        if (path !== "agent/materials/suggest") return savedRequest(path, method, data);
+        assert.equal(method, "POST");
+        assert.equal(data.specKind, "table_card");
+        return {title: "谁坐副驾，谁来读胎压", style: "clean_paper"};
+      };
+      await knowledgeChat.suggestMaterialHeadline();
+      assert.deepEqual({...knowledgeChat.data.materialForm}, {...originalTable, title: "谁坐副驾，谁来读胎压", style: "clean_paper"});
+      knowledgeChat.nextMaterialDraft();
+      assert.deepEqual({...knowledgeChat.data.materialForm}, originalTable);
+    } finally {
+      api.request = savedRequest;
+    }
     assert.equal(knowledgeChat.data.materialSizeOpen, false);
     knowledgeChat.pickMaterialPlace({detail:{value:knowledgeChat.data.materialPlaces.findIndex(p => p.id==="table")}});
     assert.equal(knowledgeChat.data.materialForm.specKind, "menu");

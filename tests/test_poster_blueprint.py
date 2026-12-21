@@ -227,7 +227,7 @@ class PosterBlueprintTests(unittest.TestCase):
 
         replies = [
             dict(
-                title="先别急，让茶香慢慢落",
+                title="先别急，让茶香慢慢落", shareTo="午休一起喝茶的同事", reply="那我也把电脑合上。",
                 body="",
                 cta="",
                 visualIdea="暖午后窗光侧打透明杯壁，冰块与奶纹清晰分层。",
@@ -235,7 +235,7 @@ class PosterBlueprintTests(unittest.TestCase):
                 englishAccent="OOLONG TEA",
             ),
             dict(
-                title="一口清爽，把午后拉长",
+                title="一口清爽，把午后拉长", shareTo="总说午休太短的室友", reply="慢慢喝，咱俩走回去。",
                 body="",
                 cta="",
                 visualIdea="浅燕麦台面配柔光折射，留出顶部暖白大字区。",

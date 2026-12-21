@@ -102,6 +102,29 @@ def photograph(plan, asset, background, size, index, image_layers, repair, ts, d
             # A separate studio plate would leave a visible rectangle around the original.
             light = ""
         style = reference_style.from_plan(plan)
+        if direction := plan.get("photoDirection"):
+            # Use the generated plate at full strength. The SKU is added only afterwards.
+            plate = Image.new("RGB", size, direction["paper"])
+            if background:
+                with Image.open(background) as source:
+                    plate = ImageOps.fit(source.convert("RGB"), size, method=Image.Resampling.LANCZOS)
+                # Protect type against a busy or bright patch. Feather the backing
+                # into the set before placing the original, never over the product.
+                edge = direction["textEdge"]
+                horizontal = edge in ("left", "right")
+                extent = w if horizontal else h
+                boundary = dict(left=photo_area[0], right=w-photo_area[2],
+                                top=photo_area[1], bottom=h-photo_area[3])[edge]
+                mask = Image.new("L", (1, extent))
+                mask.putdata([round(224 * max(0, min(1, (boundary - y) / (extent * .12))))
+                              for y in range(extent)])
+                if horizontal:
+                    mask = mask.transpose(Image.Transpose.ROTATE_90)
+                if edge in ("right", "bottom"):
+                    mask = mask.transpose(Image.Transpose.ROTATE_180)
+                plate.paste(direction["paper"], (0, 0, w, h), mask.resize(size))
+            return picture_layout(treatment, size, photo, "", image_layers, photo_area,
+                                  framed=False, plate=plate, contact_shadow=True)
         return picture_layout(
             treatment, size, photo, light, image_layers, photo_area, repair,
             reference_color=next((r["color"] for r in plan.get("references",[]) if r["role"]=="color"),None),
@@ -319,7 +342,8 @@ def campaign_frame(
     style = reference_style.from_plan(plan)
     from .skill_render import brand_logo
     logo_path = brand_logo(asset, kit) if not shot and plan.get("kind") == "poster" else None
-    if not shot and treatment in ("studio", "photo-grid", "quiet-light", "photograph", "material"):
+    direction = plan.get("photoDirection") if not shot else None
+    if not shot and not direction and treatment in ("studio", "photo-grid", "quiet-light", "photograph", "material"):
         from .product_feature import feature_poster, poster_feature
         if feature := poster_feature(plan, asset, copy):
             return feature_poster(plan, copy, asset, size, ts, feature, image_layers, logo_path)
@@ -344,7 +368,7 @@ def campaign_frame(
         # (eliminates muddy blurred edge-stretching while preserving protected product fidelity).
         hero_path = asset or background
         use_editorial = (
-            not shot
+            not shot and not direction
             and not plan.get("layoutOverride")
             and "取景框" not in plan.get("original", "")
             and not plan.get("bundleRole")
@@ -377,11 +401,14 @@ def campaign_frame(
             return scene, layer, box
         # The note belongs in the caption. Leave the merchant's photograph room on the card.
         grid_copy = {**copy, "body": copy.get("posterDeck", "")} if "moment" in plan else copy
+        # Keep the signed deck intact. Avoid repeating its brand as a second masthead.
+        if direction and brand and grid_copy.get("body", "").startswith(brand + " "):
+            brand = ""
         photo_area, entries = grid_layout(
             size, ts, brand, grid_copy, "" if "moment" in plan else art.get("detail"), mode, first,
             body=copy.get("body") if plan.get("bundleRole") else "",
             logo=bool(logo_path), has_picture=bool(asset or background),
-            group_offer=group_offer, style=style,
+            group_offer=group_offer, style=style, direction=direction,
         )
         if group_offer:
             ts.offer_group = (copy["offer"], copy["terms"])
@@ -464,7 +491,9 @@ def campaign_frame(
                 place_logo(area)
                 continue
             patch = scene.crop(area)
-            if style:
+            if direction:
+                ink = best_p10_ink(patch, [kit.get("color"), direction["ink"], "#181417", "#fffaf1"])
+            elif style:
                 accents = [kit.get("color"), style["accent"]] if role == "numeric" or value == copy.get("cta") else []
                 if role == "display":
                     accents.insert(0, kit.get("color"))
@@ -473,7 +502,7 @@ def campaign_frame(
                 ink = best_p10_ink(patch, [kit["color"], "#181417", "#fffaf1"])
             else:
                 ink = best_p10_ink(patch, ["#181417", "#fffaf1"])
-            ts.draw(draw, value, area, points, role, ink)
+            ts.draw(draw, value, area, points, role, ink, align=direction["align"] if direction else "left")
         return scene, layer, box
     if wide:
         brand = (0.05, 0.085, 0.43, 0.15)

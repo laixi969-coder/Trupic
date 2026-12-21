@@ -89,6 +89,8 @@ def visual_label(spec, copy, background):
     parts = []
     if spec.get("asset"):
         parts.append("原图抠图" if plan.get("visualSource") == "cutout" else "商家原图")
+    if plan.get("photoDirection"):
+        parts.append("模型构图")
     if plan.get("shotClips"):
         parts.append("实拍视频")
     if plan.get("videoBackground") or plan.get("videoHeroFrames"):
