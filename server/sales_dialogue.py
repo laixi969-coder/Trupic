@@ -202,6 +202,8 @@ def evidence_answer(text, industry, profile, recalled):
             or business_actions.intent(text) or re.search("投诉|退款|拒绝|不需要|别再|不用了", text)):
         return
     facts = tuple(sales_evidence.merchant_facts(text, profile, recalled))
+    if line := sales_evidence.tiered_quote(text):
+        return _dialogue("分段计价", line, "区分起步范围和超出部分。", "仅核算该项目，另收费项目需单独确认。")
     if rate := sales_evidence.quoted_rate(text):
         step = "方便说下大概面积吗？" if re.search("平米|平方米", rate) else "您想先核对数量，还是另收费的项目？"
         return _dialogue("先报单价和范围", f"{rate}。{step}", "给出计价依据，数量未知时不报总价。", "加项单独核实。")

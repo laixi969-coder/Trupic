@@ -9,8 +9,10 @@ handling, and retention/referral workflows. They honor Admin toggles/versions fr
 import copy
 import math
 import re
+from decimal import Decimal
 
 from . import business_actions, business_audit, business_playbooks, business_practice, business_todos
+from .business_metrics import fmt
 from .business_playbooks import RAW_SKILLS
 from .industry_notes import brief_for
 from .campaign import public_evidence
@@ -292,9 +294,84 @@ _STAGES = (
 )
 
 
+_GROUP = re.compile(r"(?<![A-Za-z])([AB])组\s*[：:]?", re.I)
+_GROUP_COUNTS = ("有效咨询", "到店", "成交", "全额退款", "复购")
+
+
+def _group_review(text):
+    """Compare two explicitly reported cohorts, never infer buyers or full refunds from orders."""
+    groups = list(_GROUP.finditer(text))
+    metrics, missing, issues = [], [], []
+    summary = "按同一观察期的去重人数计算，净成交为成交人数减去其中全额退款人数。"
+    if len(groups) != 2 or {g[1].upper() for g in groups} != {"A", "B"} or re.search(r"[C-Z]组", text, re.I):
+        issues.append("请分别标注一次A组和B组")
+    rates = {}
+    for i, group in enumerate(groups if not issues else []):
+        name = group[1].upper() + "组"
+        row = text[group.end():groups[i + 1].start() if i + 1 < len(groups) else None]
+        counts = {}
+        for field in _GROUP_COUNTS:
+            keys = re.findall(rf"(?:^|[，,。；;、\s]){field}(?:人数)?", row)
+            if not keys and field in ("到店", "复购"):
+                continue
+            if not keys:
+                missing.append(name + field + "人数")
+                continue
+            match = re.search(
+                rf"(?:^|[，,。；;、\s]){field}(?:人数)?[：:\s]*(\d{{1,8}})\s*(?:人|位)(?=[，,。；;、\s]|$)", row
+            )
+            if len(keys) != 1 or not match:
+                issues.append(f"{name}{field}请只报一个确定人数")
+                continue
+            counts[field] = int(match[1])
+        if not {"有效咨询", "成交", "全额退款"} <= counts.keys():
+            continue
+        leads, paid, refunds = (counts[k] for k in ("有效咨询", "成交", "全额退款"))
+        net = paid - refunds
+        if not (0 <= net <= paid <= counts.get("到店", leads) <= leads and counts.get("复购", 0) <= net):
+            issues.append(f"{name}人数前后矛盾，请核实成交、全额退款和复购是否同一批人")
+            continue
+        if not leads:
+            issues.append(f"{name}有效咨询为零，不能计算比例")
+            continue
+        rate = Decimal(net) * 100 / leads
+        rates[name] = rate
+        metrics.extend([
+            {"label": name + "成交减全退", "value": f"{paid} − {refunds} = {net} 人"},
+            {"label": name + "有效咨询→净成交", "value": f"{net}/{leads} · {fmt(rate)}%"},
+        ])
+        if "到店" in counts:
+            metrics.append({"label": name + "有效咨询→到店", "value": f"{counts['到店']}/{leads} 人"})
+        if "复购" in counts:
+            metrics.append({"label": name + "净成交→复购", "value": f"{counts['复购']}/{net} 人" if net else "暂无数据"})
+    if missing or issues:
+        label = "先核实两组口径"
+        summary = "。".join([*issues, "缺数不能按零算，不比较两组高低。"]) + summary
+        action = "每组分别补有效咨询、成交和全额退款的去重人数。没有全额退款请明确填0人，部分退款单独核算。"
+    else:
+        gap = rates["B组"] - rates["A组"]
+        label = "比较净成交比例"
+        delta = fmt(abs(gap))
+        if not gap:
+            result = "两组比例相同。"
+        elif abs(gap) < Decimal("0.01"):
+            result = "两组相差不足0.01个百分点。"
+        else:
+            direction = "高" if gap > 0 else "低"
+            result = f"B组比A组{direction}{delta}个百分点。"
+        summary = result + summary + "这是本轮观察，不能单独归因给文案。"
+        action = "核对客群、价格、渠道和观察期是否一致。下轮只改一项，另看退款金额、履约成本与投诉。"
+    return dict(verdict="warning" if issues else "need_inputs" if missing else "caution",
+                verdictLabel=label, summary=summary, metrics=metrics, adjustActions=[action],
+                keepActions=["保留两组实际人数与原始条件，勿把点击、复制或预约当成付款。"],
+                missingInputs=missing, missingInputsText="、".join(missing), memorySuggestion=None)
+
+
 def compute_postmortem(query, profile=None, role="store_owner"):
     """Keep denominators separate. A missing step, a zero and a conflicting number differ."""
     text = query or ""
+    if _GROUP.search(text):
+        return _group_review(text)
     metrics, missing, issues, stages, losses = [], [], [], {}, []
     for label, pattern in _STAGES:
         matches = re.findall(
@@ -909,7 +986,8 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
         pm = compute_postmortem(query, profile, role)
         card = {
             "title": f"{subj} · 分段复盘",
-            "highlight": "同一批客户从咨询到二购，按实际发生的环节比较。暂缺的数字留空。",
+            "highlight": ("两组分开看，先核对全额退款，再比较有效咨询到净成交的比例。"
+                          if _GROUP.search(query) else "同一批客户从咨询到二购，按实际发生的环节比较。暂缺的数字留空。"),
             "businessAction": {"kind": "review", "scripts": [], "drafts": [],
                                "watch": "下轮只改一项，记录到店、实际付款和退款。"},
             "postmortem": pm,

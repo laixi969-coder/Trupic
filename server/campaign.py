@@ -137,9 +137,11 @@ def complete_body(plan, body, offer, terms):
     # Append confirmed facts and conditions after any stylistic shortening.
     lines = [body.strip()]
     for item in (*details, *quoted_specs(plan), offer, terms):
-        value = public_evidence(item).strip(" ，。；")
-        if value and value not in "。".join(lines):
-            lines.append(value)
+        # Only deduplicate complete statements. A price alone never replaces its conditions.
+        for value in re.split(r"[。\n]", public_evidence(item)):
+            value = value.strip(" ，。；")
+            if value and value not in "。".join(lines):
+                lines.append(value)
     return "".join(
         line if line.endswith(("。", "？", "！", "?", "!")) else line + "。"
         for line in lines

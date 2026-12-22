@@ -376,7 +376,7 @@ def generate_copy(plan, variant=0, *, revision_note=""):
     elif action and not action["channel"] and not narrated:
         prompt += " 未提供渠道，不得写点击、私信、扫码或拨打电话。"
     if not narrated and plan.get("kind") == "copy":
-        prompt += " 别添加工艺、关系或亲历。用动作和物件替代抒情套话，正文不重复附加事实。"
+        prompt += " 别添加工艺、关系或亲历。已确认的价格、条件与规格会另行补齐，正文用短句写一个具体选择或动作，不复述清单。"
     if revision_note:
         prompt += " 上一稿需要重写：" + revision_note
         prompt += ("。围绕原图重写三句台词，保留商家指定字句、价格和适用条件。"
@@ -391,6 +391,9 @@ def generate_copy(plan, variant=0, *, revision_note=""):
             "filmBrief": directions.get("video", ""),
             "variation": variant,
         }
+        if plan.get("kind") == "copy" and not narrated and not spec:
+            if direction := wenan.scene_direction(plan):
+                inputs["本次正文写法"] = direction
         if narrated:
             source = plan.get("sourceReview", {})
             inputs = {
@@ -410,6 +413,10 @@ def generate_copy(plan, variant=0, *, revision_note=""):
         humanizer.humanize_copy_draft(val, locked_title=bool(locked or spec or poster))
         if poster and wenan.only_headline(plan):
             val["body"] = ""
+        if plan.get("kind") == "copy" and not (narrated or spec or action or locked):
+            # Preserve a complete confirmed schedule verbatim, including exceptions.
+            if hours := wenan.hours_notice(plan):
+                val.update(title="营业时间通知", body=hours, cta="", detailLine="")
         if locked:
             val["title"] = locked.group(1)
         limits = (("title", wenan.POSTER_FIELD_LIMIT), ("body", wenan.POSTER_FIELD_LIMIT), ("cta", wenan.POSTER_FIELD_LIMIT)) if poster else (

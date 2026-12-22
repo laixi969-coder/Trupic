@@ -34,11 +34,19 @@ def merchant_facts(query, profile, recalled):
         if not isinstance(source, str):
             continue
         for sentence in re.split(r"[。；;！？!?\n]", source):
+            if re.search("转述|听说|据说|别家说|对方说|问过|顾客说|客户说", sentence) and not _SHOP.match(
+                sentence.strip()
+            ):
+                continue
             if (
                 _PRIVATE.search(sentence)
                 or public_facts(sentence) != sentence
                 or _LIMIT.search(sentence)
-                or re.search(r"暂不|仅限|如果|会员|限时|满\d|没确认|未确认|没核实|未核实|待核实|待确认|不确定|仅供|假设", sentence)
+                or re.search(r"首\d|超出|超过|达到|起订|阶梯|满\d|不足\d|限购|折后|\d+件起", sentence)
+                or re.search(
+                    r"暂不|仅限|如果|会员|限时|满\d|没确认|未确认|没核实|未核实|待核实|待确认|不确定|仅供|假设",
+                    sentence,
+                )
             ):
                 continue
             for part in re.split(r"[，,]", sentence):
@@ -136,6 +144,51 @@ def ground(text, query, profile, recalled):
         ):
             kept.append(sentence)
     return "".join(kept).strip()
+
+
+# Prices here describe an inclusive base allowance and a marginal rate, never a
+# volume discount. Only a complete merchant statement can establish the formula.
+_TIER = re.compile(
+    r"(?P<item>[\u4e00-\u9fffA-Za-z]{1,18}?)首(?P<base>[1-9]\d{0,5})(?P<unit>小时|公里|平方米|车|件|箱|人|次)"
+    r"(?:共|合计)(?P<fee>\d{1,7}(?:\.\d{1,2})?)元[，,](?:超出|超过)(?:部分)?每(?P=unit)"
+    r"(?P<extra>\d{1,7}(?:\.\d{1,2})?)元"
+)
+
+
+def tiered_quote(query):
+    """Return a calculation or an explicit clarification, never apply one tier to all units."""
+    if not re.search(r"首\d+.{1,10}元", query) or not re.search("超出|超过", query):
+        return
+    if not re.search("多少钱|怎么算|怎么收费|怎么计价|报价跟进", query):
+        return
+    unclear = "先核对本店的起步费用、包含数量、超出部分的单价和另收费项目，再按实际用量算。"
+    lines = [s.strip() for s in re.split(r"[。；;！？!?\n]", query) if s.strip()]
+    lines = [re.sub(r"^报价跟进[，,：:]\s*", "", line) for line in lines]
+    offers = [_SHOP.sub("", line) for line in lines if _SHOP.match(line)]
+    if len(offers) != 1 or len(lines) != 2 or not publishable(offers[0]):
+        return unclear
+    tier = _TIER.fullmatch(offers[0])
+    if not tier:
+        return unclear
+    item, unit = tier["item"], tier["unit"]
+    question = re.compile(
+        r"(?:顾客|客户|客人)问[：:\s]*"
+        + re.escape(item)
+        + rf"(?:(\d{{1,6}}){unit})?(?:多少钱|怎么算|怎么收费|怎么计价)"
+    )
+    ask = next((m for line in lines if (m := question.fullmatch(line))), None)
+    if not ask:
+        return unclear
+    rate = offers[0]
+    if not ask[1] or not int(ask[1]):
+        return f"{rate}。您这次预计需要多少{unit}？"
+    quantity, base = int(ask[1]), int(tier["base"])
+    if quantity < base:
+        return f"{rate}。不足{base}{unit}怎么计费还需确认，先不估总价。"
+    extra = quantity - base
+    amount = Decimal(tier["fee"]) + extra * Decimal(tier["extra"])
+    total = format(amount, ".2f").rstrip("0").rstrip(".")
+    return f"{rate}。按{quantity}{unit}算，超出{extra}{unit}，这项合计{total}元。"
 
 
 def quoted_rate(query):

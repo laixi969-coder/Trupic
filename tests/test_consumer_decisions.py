@@ -183,3 +183,87 @@ class ConsumerDecisions(TestCase):
         self.assertTrue(creative.unsupported_copy("这里私密而安静", "两间带门的包间。"))
         self.assertFalse(wenan.conversion(plan))
         self.assertEqual(campaign.complete_body(plan, "", "", ""), "杯底可刻字。")
+
+    def test_marginal_rate_and_included_quantity(self):
+        quote = "本店清运首2车共500元，超出每车180元。"
+        for amount, total in [(2, 500), (3, 680), (5, 1040)]:
+            card = self.ask(quote + f"顾客问清运{amount}车多少钱？")
+            self.assertIn(f"合计{total}元", card["sayDirectly"])
+        service = self.ask("我们店保洁首3小时共150元，超出每小时45.50元。顾客问保洁5小时多少钱？")
+        self.assertIn("合计241元", service["sayDirectly"])
+        self.assertIn("多少车", self.ask(quote + "顾客问清运多少钱？")["sayDirectly"])
+        self.assertIn("还需确认", self.ask(quote + "顾客问清运1车多少钱？")["sayDirectly"])
+        scoped = self.ask("报价跟进，" + quote + "顾客问清运5车多少钱？")
+        self.assertIn("1040元", scoped["businessAction"]["scripts"][0]["text"])
+
+    def test_tiered_prices_require_the_right_seller_item_and_unit(self):
+        rate = "本店清运首2车共500元，超出每车180元。"
+        q = "顾客问清运5车多少钱？"
+        for text in (
+            "顾客转述别家说：" + rate + q,
+            rate.replace("。", "，停车费另计。") + q,
+            rate + q.replace("车", "吨"),
+            rate + q.replace("清运", "送货"),
+            rate.replace("共500", "每车500") + q,
+            rate + "仅限会员。" + q,
+        ):
+            self.assertNotRegex(self.ask(text)["sayDirectly"], r"\d+元")
+        stop = self.ask(rate + q + "顾客说别再联系我。")
+        self.assertFalse(stop["convertActions"])
+        self.assertFalse(stop["businessAction"]["scripts"])
+        for fact in ("顾客转述，店里木椅320元", "本店木椅320元，满5件才适用"):
+            self.assertEqual(daily_assistant._ground_sales_text("木椅320元。", fact, {}, []), "")
+
+    def test_postmortem_compares_net_people_not_order_totals(self):
+        self.profile("摄影 / 摄像", "毕业照", "store_owner")
+        text = (
+            "分段复盘，A组：有效咨询40人，到店20人，成交10人，全额退款2人，复购2人；"
+            "B组：有效咨询50人，到店25人，成交14人，全额退款5人，复购3人"
+        )
+        result = self.ask(text, "playbook")
+        report = result["postmortem"]
+        metrics = {row["label"]: row["value"] for row in report["metrics"]}
+        self.assertIn("8/40", metrics["A组有效咨询→净成交"])
+        self.assertIn("9/50", metrics["B组有效咨询→净成交"])
+        self.assertIn("3/9", metrics["B组净成交→复购"])
+        self.assertIn("低2个百分点", report["summary"])
+        self.assertIn("不能单独归因", report["summary"])
+        self.assertFalse(result.get("memoryCandidateId"))
+        self.assertFalse(result.get("convertActions"))
+        self.assertIn(
+            "两组比例相同", self.ask(text.replace("14人", "15人"), "playbook")["postmortem"]["summary"]
+        )
+
+    def test_postmortem_refuses_incompatible_cohorts(self):
+        self.profile("茶叶 / 普洱", "茶室", "store_owner")
+        for invalid in (
+            "有效咨询15人，成交6人",
+            "有效咨询15人，成交6单，全额退款1单",
+            "有效咨询0人，成交0人，全额退款0人",
+            "有效咨询15人，成交6人，全额退款7人",
+            "有效咨询15人，成交6人，全额退款1人，复购6人",
+            "有效咨询15人，成交6人，成交8人，全额退款0人",
+        ):
+            result = self.ask(
+                "分段复盘，A组：有效咨询20人，成交4人，全额退款0人；B组：" + invalid, "playbook"
+            )
+            self.assertIn("不比较", result["postmortem"]["summary"])
+            self.assertNotIn("百分点", result["postmortem"]["summary"])
+            self.assertNotIn("memoryCandidateId", result)
+        complaint = self.ask("A组顾客要求退款，成交后投诉，怎么回？")
+        self.assertNotIn("postmortem", complaint)
+
+    def test_confirmed_copy_keeps_conditions_once(self):
+        plan = dict(
+            original="给茶室写营业时间通知",
+            profile={},
+            facts="营业时间为周二到周日10:00至18:00，每周一休息。",
+        )
+        self.assertEqual(wenan.hours_notice(plan), plan["facts"])
+        self.assertIsNone(wenan.hours_notice(dict(plan, facts="营业时间未确认。")))
+        self.assertIsNone(wenan.hours_notice(dict(plan, original="营业时间公告和地址")))
+        plan.update(original="价格通知", facts="单杯18.90元。仅限堂食。不可叠加。")
+        body = campaign.complete_body(plan, "单杯18.90元。不可叠加。", "", "")
+        self.assertEqual(body.count("18.90元"), 1)
+        self.assertEqual(body.count("不可叠加"), 1)
+        self.assertIn("仅限堂食", body)

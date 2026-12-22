@@ -346,6 +346,29 @@ def sections(plan):
     return list(dict.fromkeys(chosen))
 
 
+def hours_notice(plan):
+    if (not re.search(r"营业时间(?:的)?(?:通知|公告)", plan["original"])
+            or re.search(r"英文|双语|标题|加上|附上|地址|电话|促销|活动|优惠|\d", plan["original"])):
+        return
+    facts = plan.get("facts", "").strip()
+    # Do not convert mixed promotions, multiple locations or unconfirmed times.
+    if (not plan["profile"].get("facts") and len(facts) <= 160
+            and re.fullmatch(r"营业时间[为是：:\s]*[\d周一二三四五六七八九十日天每到至上午下午晚上中凌晨点分半营业休息闭店不开放节假除外：:，。；、,\s~—-]+", facts)
+            and re.search(r"\d{1,2}[:：点]", facts)):
+        return facts
+
+
+def scene_direction(plan):
+    brief = plan["original"]
+    if factual_only(brief) or re.search("营业时间|通知|公告", brief):
+        return ""
+    if re.search("合影|合照|毕业照|纪念照", brief):
+        return "只写一条拍摄建议。先说集合时跟哪位熟人站在一起，再说一个能在照片里认出来的小动作。不要指挥老师或评价人，拒绝抽象口号。"
+    if re.search("送礼|送给|礼物|纪念|生日|乔迁", brief):
+        return "按买礼物的人可以直接照做的方式写。给两种具体选法，分别说适合什么喜好。不要比喻、感叹或抽象的祝福。"
+    return ""
+
+
 def instructions(plan):
     selected = sections(plan)
     text = CORE + "\n" + "\n".join("## " + s + "\n" + FORMATS[s] for s in selected)

@@ -60,6 +60,11 @@ def intent(query):
         return business_playbooks.match(text)
     if STOP.search(text) and (selected or re.search(r"顾客|客户|对方|客人|回访|营销|跟进|老客|别再联系|拒绝再?联系|退订|勿扰|给我发|给我打|联系我|打扰我|找我|(?:不用|别再|不要再)联系", text)):
         return "stop", DECIDE, "sales_coach"
+    # A reported refund count is a cohort outcome, not a request to handle a complaint.
+    if (not selected and re.match(r"^(?:分段|活动|对比)?复盘", text)
+            and re.search(r"[AB]组", text, re.I) and re.search(r"有效咨询|成交", text)
+            and not re.search("投诉|差评|客诉|要求退款|申请退款|不满意", text)):
+        return "review", REVIEW, "playbook"
     if not selected and TODO.search(text) and not re.search("不用提醒我|不要提醒我|投诉|差评|客诉|退卡|不满意", text):
         return "todo", business_todos.SKILL, "playbook"
     eligible = re.sub(r"(?:不要|避免|别用|不想|不用|不需要|不谈)[^，,。；;！？\n]*", "", text)

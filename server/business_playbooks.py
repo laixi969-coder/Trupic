@@ -227,6 +227,8 @@ def _close(key, q, subject, solo):
         answer = "先把必须保留的项目、另收费的部分和交付条件放在一起对照，再看哪些能调整。"
         if gap := sales_evidence.missing_charge(q):
             answer = gap
+        elif tiered := sales_evidence.tiered_quote(q):
+            answer = tiered
         elif "交付" in fields and re.search("几点|哪个时间|什么时段", q):
             answer = f"交付写的是{fields['交付']}，具体时段还要核对排期。您哪段时间方便？"
         elif "本店总价" in q and "对方总价" in q and (diff := sales_evidence.difference(q)):

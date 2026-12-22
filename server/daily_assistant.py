@@ -2590,7 +2590,7 @@ def run_consult(
         card["businessAction"]["canSave"] = overrides.get("business_daily_todos", {}).get("enabled") is not False
         if action in ("review", "slots", "decision", "leads", "second"):
             prefix, hint = {
-                "review": ("分段复盘", "咨询几人、预约几人、到店几人、成交几单、花了多少钱？"),
+                "review": ("分段复盘", "填咨询、预约、到店和成交，或分 A组、B组填有效咨询、成交、全额退款人数"),
                 "slots": ("空档补位", "可用多少分钟，每单多少分钟，整理多少分钟？"),
                 "decision": ("帮顾客选", "写下顾虑，或按 A款…，B款… 补充两款已核实的信息"),
                 "leads": ("内容获客", "补充渠道和顾客最常问的具体问题"),
