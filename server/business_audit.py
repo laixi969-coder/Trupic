@@ -6,6 +6,8 @@ from decimal import Decimal
 from itertools import groupby
 from typing import NamedTuple
 
+from .sales_evidence import REMOVAL, SOUND
+
 SKILL = "business_compliance_audit"
 LABEL = "发布前检查"
 CHANNELS = ("通用", "朋友圈", "小红书", "抖音", "视频号", "线下海报")
@@ -111,6 +113,18 @@ class Rule(NamedTuple):
 
 
 RULES = (
+    Rule(
+        SOUND,
+        "隔音效果",
+        "带门只能说明空间条件。核对对应房间的测试条件和记录，不能保证门外听不到。",
+        kind="verify",
+    ),
+    Rule(
+        REMOVAL,
+        "下架时限",
+        "出炉标签只能证明标注时间。核对同一批次的上架、下架记录和实际执行范围。",
+        kind="verify",
+    ),
     Rule(
         r"(?:全网|全城|全国|全市|全球|全平台|史上|年度|行业|市场|本地)(?:最便宜|最低价(?:格)?|最低折扣|最低|最优惠|底价)(?:的)?",
         "价格比较",

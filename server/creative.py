@@ -8,11 +8,12 @@ import re
 from . import humanizer, model, wenan
 from .campaign import (
     LOCKED, OFFER,
-    complete_body, public_facts,
+    complete_body, public_evidence, public_facts,
     offer_and_terms,
 )
 from .design import GALLERY, direction
 from .industry_notes import brief_for
+from .sales_evidence import EXPERIENCE
 
 CASES = [
     dict(id=key, title=GALLERY["photos"]["case-" + key]["title"], industry=industry, kind="营销海报",
@@ -69,9 +70,9 @@ def uidnum(value):
 
 
 def prepare(brief, profile, history, rule, reference="", facts=""):
-    facts = public_facts(facts)
+    facts = public_evidence(facts)
     if profile.get("facts"):
-        profile = {**profile, "facts": public_facts(profile["facts"])}
+        profile = {**profile, "facts": public_evidence(profile["facts"])}
     sector, art = direction(brief, profile)
     saved_sector = direction("", profile)[0]
     if sector != saved_sector and saved_sector != "general":
@@ -202,6 +203,10 @@ def unconfirmed_number(content, known):
 
 
 def unsupported_copy(content, known):
+    # A private cost or a hypothetical price inside the brief is not a public claim.
+    if public_facts(content) != content:
+        return True
+    known = public_evidence(known)
     guarded = (
         "免费",
         "导流顺畅",
@@ -215,6 +220,7 @@ def unsupported_copy(content, known):
         "纯天然",
         "现做",
         "手工",
+        "手作",
         "进口",
         "包邮",
         "限量",
@@ -223,6 +229,12 @@ def unsupported_copy(content, known):
         "零糖",
         "正品保证",
         "隔音",
+        "通过实测",
+        "私密性良好",
+        "彼此不打扰",
+        "互不打扰",
+        "不掉渣",
+        "不粘手",
         "降噪",
         "隔绝",
         "蓝牙",
@@ -230,6 +242,9 @@ def unsupported_copy(content, known):
         "无线充电",
         "抗菌",
     )
+    if re.search("包间|会议室|包厢", known):
+        if any(m[0] not in known for m in re.finditer("私密|安静|静谧|隔音|保密|外面听不见", content)):
+            return True
     if re.search(r"耳机|耳罩|耳塞", known):
         implied_effect = re.search(
             r"(?:世界|外界|周围|办公室|工位|人声|杂音|噪[声音])[^，。！？；\n]{0,8}(?:静音|消失|听不见)|"
@@ -239,6 +254,7 @@ def unsupported_copy(content, known):
             return True
     return (
         RISK.search(content)
+        or any(m[0] not in known for m in re.finditer(EXPERIENCE, content))
         or unconfirmed_number(content, known)
         or any(m.group() not in known for m in TESTIMONIAL.finditer(content))
         or any(x in content and x not in known for x in guarded)
@@ -345,18 +361,22 @@ def generate_copy(plan, variant=0, *, revision_note=""):
     if poster:
         prompt += wenan.POSTER_HEADINGS
     if not narrated and (focus := brief_for(plan["profile"].get("industry"))):
-        prompt += (f" 从顾客选择时的实际顾虑出发。可参考这个问题，不可照抄或据此承诺。“{focus.choice}”"
+        prompt += (f" 从顾客想要的感受或担心的代价中选一个。仅作选题参考，不能当顾客原话。“{focus.choice}”"
                    " 只选原始资料支持的细节。缺少条件不编优惠，不输出内部经营判断。")
         if plan.get("kind") == "video":
             prompt += " 开头让人认出商品，中段字幕说出一个镜头能验证的差别，片尾留给已确认的条件，三镜不重复。"
         if poster:
             prompt += " 标题和主图合起来只讲一个吸引点，保留完整的交易门槛、时段和例外条件。"
+    if re.search("包间|包厢|会议室", plan["original"] + plan["facts"]):
+        prompt += " 写谁和谁一起做什么，只描述已知布局。不要形容房间氛围，不推断环境效果。"
     if hook_required:
         prompt += " 本次需要闭环。末句写顾客能借商品细节验证、比较或回应的一步。"
     if not action and not poster and not narrated and not hook_required:
         prompt += " 本次没有指定交易动作，cta 留空。片名和商品名是资料，除非用户明确指定标题，否则可以另写创意标题。"
     elif action and not action["channel"] and not narrated:
         prompt += " 未提供渠道，不得写点击、私信、扫码或拨打电话。"
+    if not narrated and plan.get("kind") == "copy":
+        prompt += " 别添加工艺、关系或亲历。用动作和物件替代抒情套话，正文不重复附加事实。"
     if revision_note:
         prompt += " 上一稿需要重写：" + revision_note
         prompt += ("。围绕原图重写三句台词，保留商家指定字句、价格和适用条件。"
@@ -427,13 +447,7 @@ def generate_copy(plan, variant=0, *, revision_note=""):
                 return {**base, "reviewFlag": "三镜口播稿不合时长",
                         "revisionNote": "请写三句简短口语，开场、中段、收尾均需有可朗读的定稿。"}
         content = " ".join((val["title"], val["body"], val["cta"], detail))
-        known = (
-            plan["original"]
-            + " "
-            + plan["facts"]
-            + " "
-            + json.dumps(plan["profile"], ensure_ascii=False)
-        )
+        known = "。".join((plan["original"], plan["facts"], json.dumps(plan["profile"], ensure_ascii=False)))
         if unsupported_copy(content, known):
             return {**base, "reviewFlag": "模型草稿含未经确认的声明"}
         if narrated:
@@ -469,7 +483,7 @@ def generate_copy(plan, variant=0, *, revision_note=""):
             action_review += " 按字符串返回 hookFact 和 hookLine。分别从商品资料或原图观察、定稿末句连续摘录支撑行动的细节和顾客行动的理由。"
         review_prompt = (
             "核对草稿与商家明确要求、原始资料和原图观察。价格、片名、商品名和限制条件必须准确。"
-            "图片中可见的细节和邀请式创意表达可以使用。只有出现具体事实错误、杜撰承诺或违反明确要求才退稿。"
+            "逐句反查卖点。区分可见细节与效果，证据要对应同一对象和条件。邀请或表达心意可以，杜撰实测、体验或承诺须退稿。"
             "行动引导可提出询问，不得编造预约或购买渠道。返回 JSON，ok 为布尔值，reason 简短写出依据。"
             + (" 主标题仅重排品名和价格或加泛用赞词也应退稿。" if creative_title else "")
             + headline_review + action_review
@@ -491,6 +505,8 @@ def generate_copy(plan, variant=0, *, revision_note=""):
                 "返回 JSON：ok 为事实准确与否，closingOk 为收尾符合需求与已有渠道与否，reason 写简短依据。"
             )
             evidence = {**inputs, "待核对定稿": {label: val[key] for key, label in spoken_fields.items()}}
+        if headline_review:
+            review_prompt += " JSON 须分别给出 ok、headlineOk 两个布尔值，另填 shareTo、reply、reason。"
         review, _ = model.ask(review_prompt, evidence, 450)
         if audit_hook and not wenan.hook_evidence(review, known + "。" + wenan.photo_observation(plan), val["cta"]):
             return {**base, "reviewFlag": "行动钩子缺少依据", "revisionNote": "重写商品细节与顾客动作，在复核时分别摘出原句。"}

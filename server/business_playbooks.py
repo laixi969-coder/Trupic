@@ -4,8 +4,8 @@ import json
 import re
 from pathlib import Path
 
-from . import business_todos
-from .business_metrics import Report
+from . import business_todos, sales_evidence
+from .business_metrics import Report, fmt
 
 CATALOG = (
     Path(__file__).resolve().parents[1]
@@ -216,15 +216,29 @@ def _close(key, q, subject, solo):
             [("双方确认后填好再发", f"{meeting}项目____　时间____　地点____　费用____　改期方式____")],
         )
     if key == "quote_scope":
-        items = "\n".join(k + " · " + field(q, k) for k in ("必选", "可选", "交付", "售后"))
+        fields = {}
+        for k in ("必选", "可选", "交付", "售后"):
+            matches = re.findall(rf"(?:^|[，,、；;。\s]){k}(?:[：:\s]+)([^,，；;。\n]+)", q)
+            if len(matches) == 1 and len(matches[0]) <= 40 and sales_evidence.publishable(matches[0]):
+                fields[k] = matches[0].strip()
+        if re.search("不能对外|别告诉|仅供内部|全部待确认|都未确认", q):
+            fields.clear()
+        items = [f"{k} · {v}" for k, v in fields.items()]
+        answer = "先把必须保留的项目、另收费的部分和交付条件放在一起对照，再看哪些能调整。"
+        if gap := sales_evidence.missing_charge(q):
+            answer = gap
+        elif "交付" in fields and re.search("几点|哪个时间|什么时段", q):
+            answer = f"交付写的是{fields['交付']}，具体时段还要核对排期。您哪段时间方便？"
+        elif "本店总价" in q and "对方总价" in q and (diff := sales_evidence.difference(q)):
+            answer = f"按这两份总价，相差{fmt(diff[0])}{diff[1]}。差在哪还得看明细，先逐项对照用量、施工范围和额外费用。"
         return (
-            "您是想把总开支控制一下，还是两份报价的内容不太一样？我先把能单独拿掉的项目列清楚。",
+            answer,
             [
                 "确认用途、必须保留的结果和预算限制。",
                 "同口径核对交付、附加费用和售后，确认可选项是否可拆。",
                 "对方选好范围后由有权限的人重新核价，约一次确认时间。",
             ],
-            [("范围对照", items + "\n方案一保留原范围。方案二仅删双方同意的可选项，重新核价。")],
+            [("范围对照", "\n".join([*items, answer]))],
         )
     plan = "\n".join(
         k + " · " + field(q, k)

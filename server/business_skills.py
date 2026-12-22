@@ -12,6 +12,8 @@ import re
 
 from . import business_actions, business_audit, business_playbooks, business_practice, business_todos
 from .business_playbooks import RAW_SKILLS
+from .industry_notes import brief_for
+from .campaign import public_evidence
 
 BY_ID = {item["id"]: item for item in RAW_SKILLS}
 
@@ -394,6 +396,10 @@ def compute_postmortem(query, profile=None, role="store_owner"):
         if visitors and visitors >= 10 and orders is not None and not missing:
             suggestion = dict(name=f"活动复盘经验（{_subject(profile, role)}）", kind="preference",
                               value=f"上次活动{left}至{right}的记录可供下次同渠道复核，观察期结束再比较。" + (check if lost else ""))
+    if re.search("文案|标题|主图|话术", text) and re.search("降价|涨价|调价|换渠道|改价|换人群|打折", text):
+        summary += "同时改动了多个条件，不能单独归因给内容。"
+        action = "同渠道和时段固定价格、人群与库存，只变一处表达。比较每百次曝光的有效咨询和净成交，扣掉退款与履约成本。" + action
+        suggestion = None
     return dict(verdict=verdict, verdictLabel=label, summary=summary, metrics=metrics,
                 keepActions=["保留渠道、时段和活动条件，便于下轮同口径比较。"],
                 adjustActions=[action], missingInputs=missing, missingInputsText="、".join(missing),
@@ -520,12 +526,12 @@ def prompt_guidance(skill, mode, query="", profile=None, role="store_owner"):
             extra.append("商家尚未提供具体售价或成本，严禁编造毛利率或固定金额，直接给出通俗算账方法并提示补数。")
     elif skill["id"] == "business_sales_followup" and mode == "sales_coach":
         extra.append(
-            "可在 JSON 中额外包含可选字段：diagnosis(对象：stage阶段/bottleneck客户真卡点/nextMove下一步方向)，"
+            "可在 JSON 中额外包含可选字段：diagnosis(对象：stage阶段/bottleneck已知条件或待核实项/nextMove下一步方向)，"
             "followUpCadence(最多3条数组，每条含 timing时间点 和 text20-40字可直接发的自然短句)。"
         )
     elif skill["id"] == "business_sales_followup" and mode == "screenshot_reply":
         extra.append(
-            "在原有 JSON 字段外，额外包含 diagnosis 对象：{\"stage\":\"当前阶段\",\"bottleneck\":\"客户真实卡点(预算/信任/决策权/时机)\",\"nextMove\":\"下一轮自然引导方向(20字内)\"}。"
+            "在原有 JSON 字段外，额外包含 diagnosis 对象：{\"stage\":\"当前阶段\",\"bottleneck\":\"原话或待核实条件\",\"nextMove\":\"下一轮自然引导方向(20字内)\"}。"
         )
     elif skill["id"] == "business_reputation_rescue":
         extra.append(
@@ -533,11 +539,11 @@ def prompt_guidance(skill, mode, query="", profile=None, role="store_owner"):
         )
     elif skill["id"] == "business_retention_referral":
         extra.append(
-            "如涉及老带新或转介绍，在 JSON 中额外包含 shareTemplate(30-55字替老客写好、可直接转发给朋友的不尴尬推荐语)。"
+            "如涉及老带新或转介绍，在 JSON 中额外包含 shareTemplate(30-55字中性分享，不冒充体验或许诺好处)。"
         )
     elif skill["id"] == "business_private_group_ops":
         extra.append(
-            "在 JSON 中可额外包含 shareTemplate(可直接发进微信群的简短接龙或福利模板，未确认价格不要编造数字) "
+            "在 JSON 中可额外包含 shareTemplate(可直接发进微信群的自愿意向接龙，别虚构福利名额或期限) "
             "和 groupSchedule(最多3条数组，每条含 timing时间点 和 text20-45字群内发言)。"
         )
     elif skill["id"] == "business_campaign_postmortem":
@@ -589,7 +595,7 @@ def _is_referral_query(query):
 
 
 def _subject(profile, role):
-    product = ((profile or {}).get("product") or "").strip()
+    product = public_evidence(((profile or {}).get("product") or "").strip())
     if product:
         return product
     industry = ((profile or {}).get("industry") or "").strip()
@@ -607,6 +613,12 @@ def _subject(profile, role):
 def _cycle_hint(profile):
     industry = ((profile or {}).get("industry") or "").strip()
     return INDUSTRY_CYCLES.get(industry, ("30 天左右", "上次消费用完或换季时"))
+
+
+def _referral(subject, profile):
+    brief = brief_for((profile or {}).get("industry"))
+    question = brief.choice if brief else "你最看重哪一点？"
+    return f"如果你正好在了解{subject}，{question} 可以按自己的需要问问细节和价格，多比较再定。"
 
 
 def synthesize_card(skill, mode, query, profile, role, risk_level):
@@ -699,19 +711,19 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
             }
         return {
             "title": "顾客说再想想 · 分节奏自然跟进",
-            "sayDirectly": "好，您慢慢看完全不着急。我先把您刚才最关心的几点理成短消息发您，回头方便时随时问我。",
-            "whyExplain": "先撤掉压迫感，留一个“发参考信息”的正当理由，后面跟进才不尴尬。",
-            "followUp": "您现在最拿不准的，主要是预算、细节还是想和家里商量一下？",
+            "sayDirectly": "好，您慢慢考虑。需要我把要比较的地方列成一条短消息吗？",
+            "whyExplain": "先撤掉压迫感，等对方同意再补充资料。",
+            "followUp": "您想先核对哪一点？",
             "caution": "不要连环追问“考虑好了吗”，也不要编造“只剩最后一个名额”等虚假紧迫感。",
             "diagnosis": {
                 "stage": "犹豫观望 / 已读不回",
-                "bottleneck": "常见卡在预算比较、信任未建立或需要家人/同事决策",
-                "nextMove": "每次跟进都带一条有用信息，帮对方降低决策成本",
+                "bottleneck": "没回复无法判断原因，先看对方是否同意再联系",
+                "nextMove": "未获同意就停，按对方需要补充依据",
             },
             "followUpCadence": [
-                {"timing": "当天（发完即止）", "text": f"刚把您问的{subj}核心区别整理好了，放微信里您有空翻一下就行，不打扰您忙。"},
-                {"timing": "第 3 天（借实用提醒）", "text": f"顺手提醒一句，选{subj}最容易忽略的其实是日常使用和售后这块，您对比别家时也可以顺便问清楚。"},
-                {"timing": "第 7 天（轻松收口）", "text": f"这周刚好整理了一批新的{subj}实拍/参考，如果您还在挑我可以发您看看；要是已经定好了也祝您顺心。"},
+                {"timing": "顾客还在聊时", "text": "您慢慢考虑，要不要我把需要核对的条件列一下？"},
+                {"timing": "同意再联系时", "text": f"选{subj}时，您最想先比较哪一点？"},
+                {"timing": "对方暂缓时", "text": "好的，我先不打扰了，您有需要再找我。"},
             ],
             "evidenceNote": "基于跨行业多轮跟进节奏方法生成。",
         }
@@ -734,13 +746,13 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
                 }
             return {
                 "title": "结账/满意后自然邀好评话术",
-                "sayDirectly": "听您说满意我特别开心！要是方便的话，能不能在平台上帮咱们留一句真实体验？小店靠口碑吃饭，您的实在话特别帮得上忙。",
+                "sayDirectly": "谢谢您来体验！要是方便的话，能不能在平台上帮咱们留一句真实体验？小店靠口碑吃饭，您的实在话特别帮得上忙。",
                 "whyExplain": "抓住顾客刚夸完的瞬间，把“求好评”变成“请老客帮个顺手小忙”，自然不讨厌。",
                 "followUp": "另外今天还有哪一点您觉得咱们能做得更好，直接跟我说就行。",
                 "caution": "不要强硬要求必须给五星，不要在顾客赶时间或有不满时硬邀好评。",
                 "diagnosis": {
                     "stage": "消费满意峰值",
-                    "bottleneck": "顾客满意但懒得动手指，需要一个轻松体面的触发理由",
+                    "bottleneck": "尚不清楚对方是否愿意公开分享",
                     "nextMove": "顺手递上二维码/桌牌，同时虚心听一句改进建议",
                 },
                 "evidenceNote": "基于门店自然邀好评沟通方法生成。",
@@ -763,13 +775,13 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
 
         return {
             "title": "差评 / 客诉先稳情绪再核事实",
-            "sayDirectly": "实在抱歉让这次体验没让您满意，这事换谁心里都会不舒服。我马上帮您核对一下具体情况，您方便留个联系或私聊我吗？咱们一定认真给您处理妥当。",
+            "sayDirectly": "很抱歉这次体验让您失望了。方便私下说说具体发生在哪一步吗？我先核对记录，再说明能怎么处理。",
             "whyExplain": "先认体验不好、不争对错，把情绪冲突从公开场合转到一对一核实，最容易降温。",
             "followUp": "您方便告诉我大概是哪一单或哪一步让您不顺心吗？我立刻查清楚。",
             "caution": "未与老板核实前，不要擅自承诺免单、全额退卡或现金赔偿；公开回复切勿泄露顾客隐私。",
             "diagnosis": {
                 "stage": "客诉 / 差评灭火",
-                "bottleneck": "顾客情绪在气头上，同时潜在新客也在围观店家的处理态度",
+                "bottleneck": "事实和补救权限仍需核对，注意保护顾客隐私",
                 "nextMove": "先降温转私下核实，再按本店实际权限给替代方案",
             },
             "actionChecklist": [
@@ -781,37 +793,33 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
         }
 
     if sid == "business_retention_referral":
-        cycle_days, cycle_moment = _cycle_hint(profile)
+        cycle_days, _ = _cycle_hint(profile)
         if _is_referral_query(query):
-            share_tpl = (
-                f"我平时常找这位做{subj}的顾问/老板，讲得实在不硬推，你要是最近正好在了解，可以顺便找他先帮你把把关、避避坑。"
-                if is_solo
-                else f"这家做{subj}的店我常去，东西实在也不乱推销，你路过或正好需要可以去试试看，报我名字就行。"
-            )
+            share_tpl = _referral(subj, profile)
             if mode == "sales_coach":
                 return {
                     "title": "峰值时刻低尴尬开口邀转介绍",
-                    "sayDirectly": f"您觉得合心意我就踏实了！以后身边要是有朋友正好想挑{subj}、拿不准怕踩坑，随时让他来找我，我先免费帮他讲清楚，不买也没关系。",
+                    "sayDirectly": f"如果身边有朋友正好在了解{subj}，您愿意的话，可以转给他自己比较。不用发朋友的联系方式。",
                     "whyExplain": "把“帮我拉客”变成“帮你朋友省心避坑”，老客开口既有面子又不尴尬。",
                     "followUp": "顺手给您留了一段短推荐语，以后有朋友问起您直接转发省得自己打字。",
                     "caution": "不要在服务还没让老客满意前开口要转介绍，未确认前不擅自承诺返现或具体立减。",
                     "shareTemplate": share_tpl,
                     "diagnosis": {
                         "stage": "老客满意峰值 · 转介绍触发",
-                        "bottleneck": "老客愿意帮忙，但不知道怎么开口、怕显得像拉人头",
+                        "bottleneck": "先确认真实体验和分享意愿",
                         "nextMove": "强调“先帮朋友避坑不硬推”，并递上现成转发语",
                     },
                     "evidenceNote": "基于峰值时刻低尴尬转介绍方法生成。",
                 }
             return {
                 "title": f"峰值时刻老带新：帮朋友挑{subj}少踩坑",
-                "highlight": f"趁老客刚夸完{subj}满意，递上替他写好的推荐语，轻松带回新朋友不尴尬。",
+                "highlight": f"确认老客愿意分享后，给朋友一条能自己判断{subj}是否合适的消息。",
                 "steps": [
                     "只对已经复购或明确夸过满意的老客开口，不搞群发拉人广告。",
-                    f"跟老客说清：朋友来了解{subj}先免费帮看、不硬推，给老客留足面子。",
-                    "把下面现成推荐语发给老客方便转发，新客到店按规则兑现感谢礼。",
+                    f"给出{subj}的实际条件和适用场景，邀请对方用自己的话分享。",
+                    "让朋友自己决定是否联系。分别记录自愿咨询、到店和成交，不收集朋友名单。",
                 ],
-                "costEstimate": "主要花在老客感谢小礼或新客体验上，先定好每人上限和有效期，成本远低于盲目投广。",
+                "costEstimate": "先算接待工时，若有赠礼再按实际核销计入成本。",
                 "safetyAndCompliance": "提前写清参与时段、有效期限和老客感谢礼上限，不搞多级返佣或夸大宣传。",
                 "optionalMaterials": ["老客私发话术", "朋友圈预告配文", "活动海报", "优惠券"],
                 "shareTemplate": share_tpl,
@@ -822,11 +830,11 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
         if mode == "playbook":
             return {
                 "title": f"按{cycle_days}消费周期唤醒沉睡老客",
-                "highlight": f"别群发硬广！按{cycle_days}周期给老客发一条实用提醒，像熟人打招呼，顺手请老客回头。",
+                "highlight": f"把{cycle_days}当作复查参考，先核对实际使用和联系许可，再谈是否需要补充。",
                 "steps": [
-                    f"从微信挑 10 位超 {cycle_days} 没来的老客，回忆上次买过啥，逐个私聊不群发。",
+                    f"核对上次交付与约定提醒时间。超出 {cycle_days} 也不代表已用完。",
                     f"发一条简短实用提醒或新货实拍，像老朋友打招呼，先别急着催单。",
-                    "对方回复后再顺着聊需求，邀约来喝杯茶或领份小体验，接上复购。",
+                    "有问题先解决。对方愿意时再约下一步，未回复就停。",
                 ],
                 "costEstimate": "每天花 15 分钟一对一发 5–10 位老客，几乎零物料花费；若配老客到店小礼，设好上限即可。",
                 "safetyAndCompliance": "绝不频繁打扰或群发广告，对方回复没需求时礼貌收尾，保持长期好感。",
@@ -836,70 +844,59 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
 
         return {
             "title": f"沉睡老客自然唤醒（约 {cycle_days} 周期）",
-            "sayDirectly": f"好久没聊啦，最近刚好到{cycle_moment}，顺手发您一条关于{subj}的实用小提醒。您上次那款用着还顺手吗？有空随时聊聊。",
+            "sayDirectly": f"上次的{subj}还合心意吗？如果有哪里不合适，您愿意的话可以跟我说说。",
             "whyExplain": "用符合行业周期的实用提醒当开场白，不带硬广味，老客更愿意回消息。",
             "followUp": "要是最近正好快用完了或想换换口味，随时跟我说一声我提前给您留意。",
             "caution": "一对一按老客实际情况发，别用群发助手带称呼错误；未确认前不擅自承诺老客折扣。",
             "diagnosis": {
                 "stage": f"老客复购唤醒（建议节奏：{cycle_days}）",
-                "bottleneck": "老客不是不满意，只是平时忙忘了，或怕回复被推销",
+                "bottleneck": "久未购买的原因未知，先核对使用体验和回访许可",
                 "nextMove": "先送一条当下用得上的提醒，建立对话后再看需求",
             },
             "followUpCadence": [
-                {"timing": "第 1 次 · 自然问候", "text": f"好久没联系啦，趁{cycle_moment}问候一下，上次的{subj}用着还合心意吗？"},
-                {"timing": "第 5 天 · 实用小贴士", "text": f"刚整理了两条关于{subj}平时容易忽略的小细节，发您留着参考，不用回没关系。"},
-                {"timing": "第 14 天 · 轻量到店/上新邀约", "text": f"这周刚到了点新的{subj}，路过或有空欢迎来看看聊聊，不买也欢迎来坐坐。"},
+                {"timing": "约定回访时", "text": f"想问问上次的{subj}怎么样，有需要解决的地方吗？"},
+                {"timing": "反馈不合适时", "text": "方便说说在哪一步遇到问题吗？我先跟您核对一下。"},
+                {"timing": "明确有需要时", "text": "您想沿用上次的选择，还是有哪里想换一换？"},
             ],
             "evidenceNote": f"基于{subj}周期复购唤醒方法生成。",
         }
 
     if sid == "business_private_group_ops":
         group_name = "客户交流群" if is_solo else "熟客微信群"
-        solitaire = (
-            f"【群内小接龙】这周整理了一批{subj}实用体验/名额，群里老友优先留位置，需要的直接复制接龙（填昵称即可，不强推）：\n1. "
-            if is_solo
-            else f"【群内接龙】这周刚备好一批{subj}熟客小福利，每天限量、先接先留，需要的群友复制接龙（昵称+份数）：\n1. "
-        )
+        brief = brief_for((profile or {}).get("industry"))
+        choice = brief.choice if brief else "大家更想看怎么选，还是平时怎么用？"
+        solitaire = f"【{subj}话题接龙】{choice} 想聊的可以接一句，也可以只看看。只收集兴趣，不算下单。\n1. "
         schedule = [
-            {
-                "timing": "周一/周二 · 实拍破冰",
-                "text": f"刚拍了一张今天刚整理好的{subj}实拍，顺手跟群里老友打个招呼，最近有挑货疑问随时问我。",
-            },
-            {
-                "timing": "周四/周五 · 限时接龙",
-                "text": f"这周给{group_name}留了一小批{subj}优先名额，想顺手带的直接群里接龙，截止明晚。",
-            },
-            {
-                "timing": "周末 · 口碑与实用提醒",
-                "text": f"整理了一条大家常问的{subj}避坑小提醒放群里，平时用得上；有老友用过觉得顺手的也欢迎聊聊感受。",
-            },
+            {"timing": "周初 · 先问喜好", "text": f"聊聊{subj}吧。{choice}"},
+            {"timing": "有回应再接龙", "text": solitaire},
+            {"timing": "周末 · 自愿分享", "text": f"关于{subj}，有没有哪一点和你原先想的不一样？愿意的话可以聊聊。"},
         ]
         if mode == "sales_coach":
             return {
                 "title": f"{group_name}自然接龙与暖群发言",
-                "sayDirectly": f"群里老友大家好，今天刚到/整理好一批{subj}，先紧着群里熟人留一小批，有需要的直接复制下面接龙就行，不刷屏打扰大家。",
-                "whyExplain": "语气像熟人打招呼，交代「群友优先 + 限量」比群发广告更容易让人接龙。",
-                "followUp": "第一条接龙发完后，可以让熟客或店员先示范接第 1 条，破掉冷场。",
-                "caution": "不要早晚刷屏广告或鸡汤；具体价格、份数和截止时间须按本店实际写清。",
+                "sayDirectly": schedule[0]["text"],
+                "whyExplain": "先用一个具体选择了解兴趣，没回应就停。",
+                "followUp": "愿意展开聊聊的话，你一般在什么场合用？",
+                "caution": "意向不等于订单，不要公开收集联系方式。",
                 "groupSchedule": schedule,
                 "shareTemplateLabel": "可直接发进群的接龙模板",
                 "shareTemplate": solitaire,
                 "diagnosis": {
                     "stage": f"{group_name}日常活跃",
                     "bottleneck": "发硬广没人理，发得太勤又容易被退群或免打扰",
-                    "nextMove": "按一周 3 次低频节奏发实拍、接龙和实用提醒",
+                    "nextMove": "先试一次投票，有回应再继续",
                 },
                 "evidenceNote": "基于门店/顾问熟客微信群低打扰运营方法生成。",
             }
         return {
             "title": f"{group_name}一周 3 节奏：暖群加接龙",
-            "highlight": f"别早晚刷广告！一周只发实拍、限时接龙和实用提醒 3 次，把{group_name}做成回头客阵地。",
+            "highlight": f"在{group_name}先问一个好回答的问题，再按真实兴趣决定是否接龙。",
             "steps": [
                 f"周一/周二发一张{subj}真实随手拍和 1 句自然聊天，不带硬推销链接。",
-                "周四/周五发一条限量群接龙，先让熟客或店员带头接第 1 条破冷场。",
-                "周末发 1 条脱敏老客好评或避坑小提醒，顺手承接私聊咨询和复购。",
+                "有人感兴趣再发意向接龙，不安排店员冒充顾客。",
+                "周末回应实际问题。分开看参与、主动咨询和成交人数，无回应就停。",
             ],
-            "costEstimate": "日常零额外物料费；群内专属小福利按每天限量控住成本即可。",
+            "costEstimate": "记录答疑时间和实际物料支出，先试一轮再决定是否继续。",
             "safetyAndCompliance": "提前定好群规防外部广告；接龙写清限量、截止时间和自提/交付方式，避免扯皮。",
             "optionalMaterials": ["群内接龙文案", "进群扫码桌牌", "群福利海报", "朋友圈预告配文"],
             "groupSchedule": schedule,
@@ -925,17 +922,13 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
     if sid == "business_local_alliance":
         partners = _alliance_partners(profile, role)
         partner_str = "、".join(partners)
-        opener = (
-            f"老板/老师您好，我是做{subj}的，咱们平时服务的客户挺重合但完全不抢生意。我想准备几份免费的{subj}小体验/避坑权益，给您用来回馈老客户当顺手人情，不收您费用，方便的话约 5 分钟聊聊互推？"
-            if is_solo
-            else f"邻居老板您好，我是附近做{subj}的，咱两家客群挺像但完全不竞争。我准备了点自家{subj}免费小体验券，放您前台当老客福利给您做顺手人情，您要愿意也可以放您的券在我店里，有空喝杯茶聊聊？"
-        )
+        opener = f"您好，我是做{subj}的。想了解一下，您的客户有没有这方面的需要？如果合适，可以先聊聊怎么配合、各自负责什么，再决定要不要试一次。"
         opener_label = "发给渠道搭档的合作开场白" if is_solo else "发给邻居老板的谈合作开场白"
         if mode == "sales_coach":
             return {
                 "title": "找互补搭档谈异业合作开场白",
                 "sayDirectly": opener,
-                "whyExplain": "先给对方老板送顺手人情（帮他回馈老客），不抢单也不提分成，开口最容易成。",
+                "whyExplain": "先确认双方服务能否互补，再约定适用范围与费用。",
                 "followUp": "您看咱们先小批量互放 20 份试跑两周，有效果再长期合作怎么样？",
                 "caution": "提前说清各自承担的体验成本、有效期和核销方式，不画大饼也不擅自承诺分成。",
                 "alliancePartners": partners,
@@ -961,10 +954,10 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
             ),
             "steps": [
                 f"优先挑 3 类客群一致但不竞争的搭档：{partner_str}。",
-                "发下面现成开场白先让利：把自家小体验券给对方回馈老客，降低合作门槛。",
+                "先核对需求是否互补，约定双方能承担的费用和交付条件。",
                 "先印 30–50 张带有效期和店铺标记的联名券试跑两周，按到店核销数看效果。",
             ],
-            "costEstimate": "联名小券或前台桌牌几十元就能印，体验成本按核销份数实付，比发传单更准。",
+            "costEstimate": "按印制报价、核销份数和单次履约成本核算，比较新增成交能否覆盖。",
             "safetyAndCompliance": "联名券必须写清有效期、适用时段、每日限量和核销方，避免双方客人产生误会。",
             "optionalMaterials": ["谈合作开场话术", "联名优惠券", "前台合作桌牌", "朋友圈联动配文"],
             "alliancePartners": partners,
@@ -1034,12 +1027,8 @@ def enrich_card(card, skill, mode, query, profile, role, ground_fn=None):
 
     if sid == "business_retention_referral" and _is_referral_query(query) and not out.get("shareTemplate"):
         subj = _subject(profile, role)
-        out["shareTemplateLabel"] = "替老客写好的转发推荐语"
-        out["shareTemplate"] = (
-            f"我平时常找这位做{subj}的顾问，讲得实在不硬推，你要是最近在了解，可以顺便找他先帮你把把关。"
-            if role == "solo_advisor"
-            else f"这家做{subj}的店我常去，东西实在也不乱推销，你正好需要的话可以去看看，报我名字就行。"
-        )
+        out["shareTemplateLabel"] = "可自愿转给朋友的参考语"
+        out["shareTemplate"] = _referral(subj, profile)
 
     if sid == "business_campaign_postmortem" and mode == "playbook":
         if not out.get("postmortem"):
@@ -1061,7 +1050,7 @@ def enrich_card(card, skill, mode, query, profile, role, ground_fn=None):
     if sid == "business_diagnosis" and not out.get("businessDiagnosis"):
         out["businessDiagnosis"] = build_business_diagnosis(query, profile, role)
 
-    if ground_fn and mode in ("sales_coach", "screenshot_reply"):
+    if ground_fn:
         if out.get("drillPack"):
             out["sayDirectly"] = ground_fn(out["sayDirectly"])
         if isinstance(out.get("followUpCadence"), list):

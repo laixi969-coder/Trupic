@@ -2,7 +2,7 @@
 
 import re
 
-from . import business_actions, business_practice
+from . import business_actions, business_practice, sales_evidence
 from .industries import find_industry
 from .sales_topics import CLARIFICATIONS, SHOP_TOPICS, TOPICS
 from .sales_cases import CASES
@@ -194,6 +194,41 @@ def _shop_answer(line, previous, active):
     if kind:
         topic = SHOP_TOPICS[kind]
         return _specific_card(topic.name, topic.reply, topic.evidence, kind, "opening")
+
+
+def evidence_answer(text, industry, profile, recalled):
+    """Answer explicit customer questions before a generic topic (e.g. 门 → 营业时间)."""
+    if (len(text) > 180 or not re.search("顾客|客户|客人", text)
+            or business_actions.intent(text) or re.search("投诉|退款|拒绝|不需要|别再|不用了", text)):
+        return
+    facts = tuple(sales_evidence.merchant_facts(text, profile, recalled))
+    if rate := sales_evidence.quoted_rate(text):
+        step = "方便说下大概面积吗？" if re.search("平米|平方米", rate) else "您想先核对数量，还是另收费的项目？"
+        return _dialogue("先报单价和范围", f"{rate}。{step}", "给出计价依据，数量未知时不报总价。", "加项单独核实。")
+    if gap := sales_evidence.missing_charge(text):
+        return _dialogue("先核对费用边界", gap, "没写的费用不能推定已含或另收。", "核实书面范围、计价单位和承担方后再报价。")
+    if re.search("掉渣|粘手|掉得|弄脏|掉屑", text) and re.search("烘焙|面包|餐包|糕点|甜品|饼干", industry + text):
+        return _dialogue("先看带着吃是否方便", "随身带着吃，掉不掉渣确实要看实物。可以先看同一批掰开后掉多少碎屑，再看看包装能不能托住底部。",
+                         "顾客说的是使用要求，配料和品名无法证明实际表现。", "先检查实物和包装，不保证完全不掉渣。")
+    if re.search("靠背|坐深|靠枕|腰垫", text) and re.search("椅|沙发", text + industry):
+        return _dialogue("按平时坐姿判断", "可以用您平时的坐姿比较一下，放上靠垫后看看坐面还够不够深、双脚能否自然落地。跟现在的座椅比，哪里还想改善？",
+                         "有靠垫时，可用坐深会变化。", "未实测前不保证支撑或舒适度。")
+    if re.search("隔音|关门谈|私密|保密|在家|到店", text) and re.search("包间|会议室|包厢", text):
+        door = next((re.fullmatch(r"有([一二两三四五六七八九十\d]*间)?带门的(包间|包厢|会议室)", f)
+                     for f in facts if "带门" in f), None)
+        if door and "茶" in text + industry and re.search("在家|自己家", text) and re.search("到店|来店|出门", text):
+            return _dialogue("在家还是到店", f"在家方便又舒服，自己喝就不用特意跑一趟。想约朋友单独坐坐的话，我们{door[0]}。您更看重聚在一起，还是自己放松？",
+                             "到店的理由取决于这次用途。", "先核对人数、时段、费用和空房，不能承诺隔音。")
+        if door and re.search("隔音|关门谈|私密|保密", text):
+            return _dialogue("空间与私密性", f"我们{door[0]}。隔音程度还没核实，如果方便试听，可以先听听门外能听清多少再决定。",
+                             "有门只能说明空间条件。", "先确认能否看房，用普通对话试听，别承诺保密。")
+    if re.search("送礼|礼物|送朋友|送家人", text) and "支持杯底刻字" in facts:
+        return _dialogue("把心意藏在日常里", "杯底可以刻字。想给朋友留个小惊喜，可以刻一个你们才懂的称呼，或是值得记住的日期。您更喜欢哪种？",
+                         "刻的位置能让心意留在日常使用里。", "先确认字数、工期和费用，样稿经对方同意再制作。")
+    if re.search("为什么.*换|有必要换|还能用.*换", text) and re.search("维修|检修|旧件", industry + text):
+        proof = "能交还旧件，" if "能交还旧件" in facts else ""
+        return _dialogue("先看是否需要更换", f"{proof}是否要换还得看检测结果。先核对故障位置、检测读数和更换标准，再看能否维修或确需更换。",
+                         "交还旧件能核对换过什么，不能证明非换不可。", "让专业人员检查，未核实前不判断安全性。")
 
 
 def thread_answer(text, industry, previous=None, *, explicit=False):

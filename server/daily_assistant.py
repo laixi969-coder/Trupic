@@ -40,6 +40,8 @@ from . import (
     wallet,
 )
 from .industries import INDUSTRY_PRESETS, find_industry
+from .industry_notes import brief_for
+from .sales_evidence import ground as _ground_sales_text
 from .store import db, dump, ident, model_origin, model_tenant, now
 
 BUSINESS_ROLES = [
@@ -129,58 +131,13 @@ INDUSTRY_SUBJECTS = {
 # Adapted from the cross-industry sales research in docs/research. These are
 # decision aids, not claims about the merchant or a fixed conversation script.
 SALES_COACH_GUIDANCE = (
-    "紧扣客户已经说出的具体问题，先回答已知信息，再问一个会影响选择的问题。"
-    "客户比价时，已知价格就直接回答，并按实际规格、条件或服务核对差异；"
-    "客户说考虑时，确认还需了解什么；客户已有明确购买意向时，核对已知条件后可询问是否下单。"
-    "根据具体行业和交易阶段，提出合适的比较、体验、报价或确认等下一步，尊重客户拒绝或暂停的选择。"
-    "只使用商家提供或确认过的事实；缺少价格、优惠、库存、效果或售后信息时应先核实，"
-    "不得编造优惠、保障、案例、资质或承诺，也不要把客户的疑问当成已确定的购买意愿。"
+    "先答原问。分清顾客原话、行为与店员推测，没说的动机只作假设。"
+    "从具体用途、想要的感受或顾虑选一项。客户比价时先说已知价格、单位和范围，"
+    "同条件比替代品或暂不买，指出能核对的实物或记录，最多追问一个影响选择的问题。"
+    "不把对方报价、内部成本、建议当本店事实。无依据不写效果、案例、优惠、稀缺或服务承诺。想要不等于已经提供，建议用顾客自己能做的动作。"
+    "明确拒绝就结束，仅获同意后跟进。"
 )
 
-_SALES_PROMISE = re.compile(
-    r"包(?:送货|配送|安装|邮|退换|退|换|修|售后)|"
-    r"免费(?:送货|配送|安装|退换|退货|维修|保修|试用)|"
-    r"(?:终身|永久|\d+年|\d+个月)(?:保修|质保|包换)|"
-    r"(?:保证|承诺)(?:退款|退货|换货|理赔|有效|治愈)|"
-    r"(?:咱店|咱们|我们|本店|店里|我家)(?:[^。！？!?，,]{0,8})(?:提供|包含|负责|支持|赠送)(?:送货|配送|安装|退货|换货|保修|维修)|"
-    r"(?:网上|别家|同行|其他商家)(?:[^。！？!?，,]{0,8})(?:都|很多|大多|通常)(?:[^。！？!?，,]{0,8})(?:不含|不包|没有|不提供)|"
-    r"随时(?:退货|退款|换货)|(?:本店|店里|我们|咱们)(?:[^。！？!?，,]{0,8})(?:有现货|现货充足)"
-)
-_SALES_AMOUNT = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(元|块|折|%|％|天|个月|年)")
-
-
-def _ground_sales_text(text, query, profile, recalled):
-    """Remove unconfirmed concrete promises and figures from generated replies."""
-    if not isinstance(text, str):
-        return ""
-    profile_facts = json.dumps(profile or {}, ensure_ascii=False)
-    memory_facts = " ".join(str(item.get("value", "")) for item in (recalled or []))
-    facts = profile_facts + memory_facts
-    for part in re.split(r"[，,。！？!?；;]", query or ""):
-        if (re.search(r"我们|我店|本店|店里|我家|本公司|我司", part)
-                and not re.search(r"顾客说|客户说|客人说|顾客问|客户问|客人问|是否|能否|有没有|可不可以|未核实|没核实|不确定|尚未|没有|不包|不提供|吗\s*$", part)):
-            facts += " " + part
-    def amounts(value):
-        return {
-            (float(m.group(1)), "元" if m.group(2) in ("元", "块") else m.group(2))
-            for m in _SALES_AMOUNT.finditer(value)
-        }
-
-    known_numbers = amounts(profile_facts + memory_facts + (query or ""))
-    # Two explicitly stated prices also support their arithmetic difference.
-    prices = sorted(number for number, unit in known_numbers if unit == "元")
-    if len(prices) == 2:
-        known_numbers.add((prices[1] - prices[0], "元"))
-    kept = []
-    for sentence in re.split(r"(?<=[。！？!?；;])", text):
-        if not sentence.strip():
-            continue
-        promises = _SALES_PROMISE.findall(sentence)
-        numbers = amounts(sentence)
-        if any(promise not in facts for promise in promises) or numbers - known_numbers:
-            continue
-        kept.append(sentence)
-    return "".join(kept).strip()
 KNOWLEDGE_PICKS = [
     ("怎么挑不踩坑", "顾客挑{s}最容易踩的坑，写一条科普"),
     ("贵和便宜差在哪", "为什么{s}价格差这么多，写一条通俗科普"),
@@ -1700,12 +1657,11 @@ def _try_model_consult(
             + SALES_COACH_GUIDANCE
         ),
         "knowledge": (
-            "你是懂一线生意的行业科普助理。从顾客真实疑问出发，用通俗简短的大白话回答。只输出 JSON 对象，包含字段："
+            "你是懂一线生意的行业科普助理。结合使用者和场合，选一处能观察的差异说明适合谁，别把示例当事实。只输出 JSON 对象，包含字段："
             "title(16字内标题), headline(18字内主标题), painPoint(1句12-24字顾客常问的话), "
             "keyPoints(3条简短实在的要点数组，每条12-24字，一句话说清一个判断点), "
-            "socialPost(25-48字可直接发朋友圈的精炼配文，1-2句短话一眼看完，不要把上面3条要点原样复读一遍；带【虚构情景示例】放宽至65字内), "
-            "audienceAngle(1句20字内使用建议), isFictionalCase(布尔值)。"
-            "若涉及保险案例必须明确标注【虚构情景示例】，严禁编造真实客户理赔或医疗疗效。"
+            "socialPost(25-48字可直接发朋友圈的配文，给出一个当场能做的比较、相应的判断依据), "
+            "audienceAngle(1句20字内使用建议), isFictionalCase(布尔值)。不保证效果，严禁编造理赔或疗效。"
         ),
         "playbook": (
             "你是接地气的门店与获客玩法顾问，专门用大白话给老板讲清楚活动怎么玩，让人一看就懂、照着就能干。"
@@ -1714,9 +1670,9 @@ def _try_model_consult(
             "只输出 JSON 对象，包含字段："
             "title(16字内大白话玩法名), "
             "highlight(25-45字一句话大白话讲清「顾客来干嘛、能得啥好处、店里图啥」), "
-            "steps(3条具体步骤数组，每条22-42字：第1步说准备什么、第2步说顾客怎么参与拿福利、第3步说怎么顺手留人或促回头), "
+            "steps(3条具体步骤数组，每条22-42字：第1步说准备什么、第2步说顾客为何愿意参与、第3步说怎么核实实际成交和成本), "
             "costEstimate(20-40字大白话算清大概花多少钱、怎么控制不亏本), "
-            "safetyAndCompliance(20-40字大白话提醒场地安全、提前写明限量和时间，避免现场扯皮), "
+            "safetyAndCompliance(20-40字大白话核实参与条件和兑现能力，没确认的福利、名额和期限不写), "
             "optionalMaterials(3-5项可选配套物料名称数组)。不擅自替商家承诺具体折扣。"
         ),
     }[mode]
@@ -1735,6 +1691,13 @@ def _try_model_consult(
     compacted = (history or {}).get("compacted")
     if recent_turns or compacted:
         rules += "\n如商家在本轮追问上文（如「刚才那个」「再详细点」「换个说法」），请结合 recentConversation 和 conversationSummary 承接回答，不要答非所问。"
+    if mode != "sales_coach":
+        rules += "区分原话、行为和假设，不代写体验。只用可公开事实，别把建议说成已经执行。"
+    if mode == "knowledge":
+        if re.search("案例|情景|故事|举例", query) or is_insurance_context(profile.get("industry", ""), query):
+            rules += "虚构案例必须标注【虚构情景示例】，isFictionalCase=true。"
+        else:
+            rules += "方法科普，isFictionalCase=false。先说一个具体做法，写出两种可供判断的结果，删掉笼统赞美。"
     if business_skill:
         rules += business_skills.prompt_guidance(business_skill, mode, query, profile, role)
     rules = rules + "\n" + humanizer.PROMPT_GUIDANCE
@@ -2432,7 +2395,7 @@ def run_consult(
     overrides = skill_library.effective_versions(c, tenant) if c is not None else {}
     example = None
     if mode == "sales_coach" and not previous_text and not asset_id:
-        example = sales_dialogue.thread_answer(
+        example = sales_dialogue.evidence_answer(query, industry, profile, recalled) or sales_dialogue.thread_answer(
             query, industry, previous_sales, explicit=True
         )
     active_business_skill = (
@@ -2446,9 +2409,16 @@ def run_consult(
         mode = active_business_skill["preferredMode"]
         chosen_asset = None
     # Calculations, private commitments and refusal handling must not be delegated to a model.
-    local_action = action in business_playbooks.CASES or action in ("todo", "review", "stop", "slots", "calendar", "drill") or (
+    local_action = action in business_playbooks.CASES or action in ("todo", "review", "stop", "slots", "calendar", "drill", "leads") or (
+        action == "decision" and re.search("A款|方案A|甲款|礼物|送礼|送家人|送朋友", query)
+    ) or (
         action == "second" and business_actions.UNUSED.search(query)
     )
+    # Ready-to-send invitations must not invent a testimonial, coupon or seat.
+    if active_business_skill and not action and active_business_skill["id"] in (
+        "business_private_group_ops", "business_local_alliance", "business_retention_referral"
+    ) and not re.search(r"已确认|已核实|已约定|活动规则|已获授权|改写|按以下|根据以下", query):
+        local_action = True
     # Try connected text model first; fall back cleanly to local rewrite, business skill, matched seed asset, or cold-start synthesizer
     supplied = knowledge_visuals.supplied_card(query) if mode == "knowledge" and knowledge_visuals.requested_format(query) else None
     direct = mode == "knowledge" and chosen_asset and chosen_asset["kind"] == "science" and (
@@ -2475,12 +2445,29 @@ def run_consult(
         business_skill=active_business_skill,
     ))
     source = "merchant" if supplied else "cold_start" if example else "model"
-    if card and mode == "sales_coach":
-        card = dict(card)
-        for field in ("sayDirectly", "followUp", "whyExplain"):
+    if card and source == "model":
+        # Structural actions, private notes and saved decisions only come from local handlers.
+        card = {k: v for k, v in card.items() if k not in (
+            "businessAction", "memorySuggestion", "memoryCandidateId", "convertActions", "postmortem",
+            "economicsCheck", "businessDiagnosis", "drillPack", "practice", "salesContext", "salesClosed",
+        )}
+        fields = ["shareTemplate", "sayDirectly", "followUp", "whyExplain"]
+        if not (mode == "knowledge" and card.get("isFictionalCase") is True and "虚构情景" in str(card.get("socialPost"))):
+            fields.append("socialPost")
+        for field in fields:
             if field in card:
                 card[field] = _ground_sales_text(card[field], query, profile, recalled)
-        if not card.get("sayDirectly"):
+        # If an invented capability invalidates an aesthetic recommendation, ask about
+        # the visible preference instead of repeating it or making a new promise.
+        if (mode == "sales_coach" and not card.get("sayDirectly") and not action
+                and not active_business_skill and re.search("风格|色调|造型|好看|喜欢", query)):
+            brief = brief_for(industry)
+            choice = brief.choice if brief else "您喜欢的样子，主要是配色、形状还是整体感觉？可以拿一张参考图对照看看。"
+            card = dict(title="先确认偏好", sayDirectly=choice,
+                        whyExplain="先把偏好说具体，再对照可提供的实物或授权样例。", caution="确认能做到再承诺。")
+            source = "cold_start"
+        if ((mode == "sales_coach" and not card.get("sayDirectly"))
+                or (mode == "knowledge" and not card.get("socialPost"))):
             card = None
     if (not card and mode == "sales_coach" and not previous_text and not action and not asset_id
             and not (chosen_asset and not chosen_asset["sourceUrl"].startswith(("seed://", "auto://")))
@@ -2546,13 +2533,19 @@ def run_consult(
     if active_business_skill:
         ground_fn = (
             (lambda text: _ground_sales_text(text, query, profile, recalled))
-            if mode == "sales_coach"
+            if mode == "sales_coach" or source == "model"
             else None
         )
         card = business_skills.enrich_card(
             card, active_business_skill, mode, query, profile, role, ground_fn=ground_fn
         )
 
+    if mode == "knowledge" and source == "knowledge_asset" and not asset_id and card.get("kind") == "science" and risk == "L1":
+        # Reuse the reviewed explanation, while preserving who the gift is for.
+        occasion = re.search("乔迁|毕业|生日|新婚|探望", query)
+        if occasion and re.search("送|礼物|礼品|伴手礼", query) and card.get("socialPost"):
+            detail = card["socialPost"].removeprefix(card.get("headline", "") + "\n")
+            card["socialPost"] = f"{occasion[0]}送礼，先想想对方拿回家怎么用。{detail}"
     if card.get("sourceCaption") and str(card.get("sourceUrl") or "").startswith("https://"):
         card["sourceLink"] = card["sourceUrl"]
     if source == "model" and not previous_text:
@@ -2692,6 +2685,15 @@ def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None, 
     active_business_skill = business_skills.select_skill(
         "screenshot_reply", note, role=role, overrides=overrides
     )
+    def stopped(origin):
+        return dict(mode="screenshot_reply", source=origin, businessRole=role, salesClosed=True,
+                    title="对方已拒绝联系", customerConcern="对方表示不希望再被联系。",
+                    diagnosis=dict(stage="停止联系", bottleneck="对方拒绝后续联系",
+                                   nextMove="结束营销跟进，将相关待办标为拒绝联系。"),
+                    convertActions=[], replies=[], sayDirectly="", followUp="")
+
+    if business_actions.STOP.search(note):
+        return stopped("business_skill")
     parsed = None
     source = "fallback"
 
@@ -2732,6 +2734,7 @@ def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None, 
                     '只输出 JSON {"customerConcern":"看见的事实","diagnosis":{"stage":"阶段",'
                     '"bottleneck":"关键障碍或待核对的条件","nextMove":"建议先做的一件事"}}。'
                 )
+            sys_prompt += "区分顾客想要的体验、实际行为与疑问。明确拒绝再联系时只返回 {\"salesClosed\":true}。"
             user_text = f"商家行业：{industry or '普通零售'}；主打：{subject}；角色：{role}。"
             if note:
                 user_text += f" 商家补充说明：{private_note(note)}"
@@ -2748,6 +2751,9 @@ def reply_to_screenshot(c, tenant, profile, image_path, note="", recalled=None, 
                 },
             ]
             obj, _engine = model.routed_chat(cfg, messages, 650, "vision")
+            if isinstance(obj, dict) and (obj.get("salesClosed") is True or business_actions.STOP.search(
+                    str(obj.get("customerConcern", "")) + str(obj.get("diagnosis", "")))):
+                return stopped("vision")
             if analysis_only and isinstance(obj, dict):
                 diagnosis = obj.get("diagnosis")
                 if isinstance(diagnosis, dict) and all(isinstance(x, str) and x.strip() for x in (

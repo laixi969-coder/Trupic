@@ -289,17 +289,17 @@ class Report:
 
     def lost_orders(self):
         groups = {}
-        wins = 0
+        wins = explicit = 0
+        won_topics = set()
         for row in records(self.text):
-            if re.match(r"(?:成交|已成交)(?=[：:\s，,、]|原话|顾客说|客户说)", row):
-                wins += 1
-                continue
-            if not re.match(r"(?:丢单|流失|未成交)(?=[：:\s，,、]|原话|顾客说|客户说|未回复|已读不回)", row):
+            won = re.match(r"(?:成交|已成交)(?=[：:\s，,、]|原话|顾客说|客户说)", row)
+            if not won and not re.match(r"(?:丢单|流失|未成交)(?=[：:\s，,、]|原话|顾客说|客户说|未回复|已读不回)", row):
                 continue
             reason = "未知"
             quote = re.search(r"(?:顾客说|客户说|原话)[：:\s]*(.+)", row)
             if quote:
                 for label, pattern in (
+                    ("费用范围", "另算|另收|加钱|加价|加项|额外费用|包不包"),
                     ("交期", "安装|能装|交期|太晚|来不及|到货|赶不上"),
                     ("规格", "规格|尺寸|颜色|尺码|型号"),
                     ("价格", "太贵|价格高|超预算|预算不够|贵了"),
@@ -307,15 +307,25 @@ class Report:
                     if re.search(pattern, quote[1]):
                         reason = label
                         break
+                if not won and re.search("不签|不买|不订|不考虑|放弃|就算了", quote[1]):
+                    explicit += 1
             elif re.search(r"未回复|没回复|没再回|已读不回|没下文", row):
                 reason = "未回复（原因未知）"
-            groups[reason] = groups.get(reason, 0) + 1
+            if won:
+                wins += 1
+                won_topics.add(reason)
+            else:
+                groups[reason] = groups.get(reason, 0) + 1
         if wins or groups:
             self.add("成交对照", wins, "笔")
             self.add("丢单记录", sum(groups.values()), "笔")
             for key, count in groups.items():
                 self.add(key, count, "笔")
+            self.ask(f"丢单原话中有 {explicit} 笔提到拒绝或暂缓。问过某一项不代表因此放弃，店员判断另行核实。")
             actionable = [k for k in groups if "未知" not in k]
+            for topic in actionable:
+                if topic in won_topics:
+                    self.ask(f"成交顾客也提过{topic}。对照双方当时收到的答复和实际条件，再判断差别。")
             if actionable:
                 primary = max(actionable, key=groups.get)
                 self.ask(
@@ -323,6 +333,7 @@ class Report:
                     + primary
                     + "相关原话。"
                     + {
+                        "费用范围": "报价前标明包含项、另计方式和承担方。",
                         "价格": "试一次先列必选和可选项。",
                         "交期": "试一次先核实能交付的日期。",
                         "规格": "先提供已核实的规格对照。",

@@ -349,6 +349,13 @@ def sections(plan):
 def instructions(plan):
     selected = sections(plan)
     text = CORE + "\n" + "\n".join("## " + s + "\n" + FORMATS[s] for s in selected)
+    if not factual_only(plan["original"]):
+        if re.search("送礼|送给|礼物|纪念|生日|乔迁", plan["original"]):
+            text += "\n分清送的人和用的人。用一处实物细节表现心意，留给收礼人选择，不代写对方反应。"
+        elif re.search("相比|对比|比价|替代|贵|升级|怎么选", plan["original"]):
+            text += "\n对比同一用途和条件，也考虑沿用原方案。讲清谁值得换、谁可以省，差异要有对应依据。"
+        else:
+            text += "\n选一个使用瞬间，把实物细节译成顾客能感受到的好处。换个品牌仍然成立的自夸删掉。"
     if ACTION_CLOSING in selected:
         text += "\n" + STORE_CLOSING
     if SHARING in selected:
@@ -372,7 +379,7 @@ def allows_english_accent(plan):
 def no_cta(plan):
     return bool(
         only_headline(plan) or re.search(
-            r"(?:不要|无需|不用|不加|不写|别加)(?:再)?(?:加|写)?(?:CTA|行动号召|行动引导|行动句|收尾|闭环|结尾)",
+            r"(?:不要|无需|不用|不加|不写|别加|不带)(?:再)?(?:加|写)?(?:CTA|行动号召|行动引导|购买引导|下单引导|行动句|收尾|闭环|结尾)",
             plan["original"],
             re.I,
         )

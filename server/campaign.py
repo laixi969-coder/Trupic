@@ -14,7 +14,7 @@ UNSUPPORTED = re.compile(
 
 _PRIVATE = re.compile(
     r"进货价|采购价|拿货价|成本价?|内部(?:价|资料|备注|使用|底价)|底价|毛利|净利|利润率?|员工提成|"
-    r"不要外传|不对外|不公开|勿公开|仅供店内|不要告诉顾客|待确认价格"
+    r"不要外传|不对外|不公开|勿公开|仅供店内|不要告诉顾客|待确认价格|仅供内部|内部成本|禁止外传|不能对外"
 )
 
 
@@ -24,6 +24,19 @@ def public_facts(text):
         return text or ""
     parts = re.split(r"(?<=[，。；;！？\n])|(?<=,)(?!\d)", text)
     return "".join(p for p in parts if not _PRIVATE.search(p)).strip(" ，,。；;\n")
+
+
+_UNVERIFIED = re.compile(
+    r"待确认|未确认|没确认|未核实|待核实|没核实|未经核实|待定|不确定|暂不清楚|尚未验证|未授权|假设|参考价|例如|举例|竞品|别家|顾客问|客户问"
+)
+
+
+def public_evidence(text):
+    """Do not append draft notes or strip the caveat off a proposed offer."""
+    return "".join(
+        sentence for sentence in re.split(r"(?<=[。；;！？?\n])", public_facts(text))
+        if not _UNVERIFIED.search(sentence) and not sentence.endswith(("?", "？"))
+    ).strip()
 
 
 def evidence_clauses(plan):
@@ -124,7 +137,7 @@ def complete_body(plan, body, offer, terms):
     # Append confirmed facts and conditions after any stylistic shortening.
     lines = [body.strip()]
     for item in (*details, *quoted_specs(plan), offer, terms):
-        value = public_facts(item).strip(" ，。；")
+        value = public_evidence(item).strip(" ，。；")
         if value and value not in "。".join(lines):
             lines.append(value)
     return "".join(

@@ -1,8 +1,12 @@
 """Recognize the merchant's next action before broad campaign/upsell keywords."""
 
 import re
+from decimal import Decimal
 
 from . import business_audit, business_playbooks, business_practice, business_todos
+from .business_metrics import fmt
+from .industry_notes import brief_for
+from .sales_evidence import publishable
 
 LEADS = "business_content_leads"
 FILL = "business_slot_fill"
@@ -86,7 +90,22 @@ def intent(query):
 
 def lead_plan(query, industry, subject, solo):
     channel = next((v for v in ("小红书", "抖音", "短视频", "朋友圈", "视频号") if v in query), "朋友圈")
-    if solo:
+    if re.search("毕业|纪念|合影", query) and re.search("摄影|拍照|写真|照", industry + subject):
+        topic, visual, question, next_step = (
+            "毕业合影，留下一段校园日常", "选一处一起待过的地方，拍一张合照和一个共同的小动作，公开前征得每个人同意",
+            "想重拍刚认识时的站位，还是留住平时打闹的样子？", "先核对人数、地点和成片用途",
+        )
+    elif re.search("花束|花店|鲜花", industry + subject) and re.search("送|礼物|生日|乔迁", query):
+        topic, visual, question, next_step = (
+            "选一束像朋友的花", "同一预算实拍两种配色，把花束拿在手里，让人看清大小，标明当天实际花材",
+            "朋友更喜欢明亮热闹的颜色，还是素净一点的？", "核对送达日期和可用花材",
+        )
+    elif re.search("烘焙|面包|蛋糕|可颂", industry + subject) and re.search("切开|切面|里面|内馅|掰开", query):
+        topic, visual, question, next_step = (
+            f"切开{subject}看里面", "同一只从完整外观拍到切开，停在切面，让人看清层次和大小，别用别批的图代替",
+            "你挑的时候，想看中间的层次，还是边缘的厚薄？", "确认偏好的口感与当批实物",
+        )
+    elif solo:
         topic, visual, question, next_step = (
             "第一次咨询该准备什么",
             "只展示去掉身份信息的空白清单",
@@ -114,6 +133,11 @@ def lead_plan(query, industry, subject, solo):
             "您平时用杯子还是盖碗？",
             "约一次对比试喝",
         )
+    elif brief := brief_for(industry):
+        topic, visual, question, next_step = (
+            brief.invitation.rstrip("？"), "用同一场景实拍两种选法，只标出能核对的差别",
+            brief.choice, "核实用途和适用条件",
+        )
     else:
         topic, visual, question, next_step = (
             "第一次选要问清什么",
@@ -123,14 +147,14 @@ def lead_plan(query, industry, subject, solo):
         )
     return {
         "title": f"{channel} · 从一条内容接到咨询",
-        "lead": f"围绕{subject}只讲一个问题，留一句容易回答的话。",
+        "lead": f"{topic}。{visual}。",
         "steps": [
-            f"选题「{topic}」。{visual}。",
+            "只改开头或画面中的一处，保持渠道、时段和报价相近，方便比较。",
             f"评论只回答公开问题。对方愿意继续聊，再私下{next_step}。",
             "按来源给愿意继续了解且需求匹配的人记代号。同一人只算一次，来源不明另记。",
         ],
         "scripts": [
-            (f"{channel}配文", f"今天聊聊{subject}。{topic}？{question}"),
+            (f"{channel}配文", f"{topic}。{question}"),
             ("评论转私信", "我可以把相关细节整理给您。要不要私信发您？"),
             ("私信接待", f"{question}我先按您的情况核对，合适再约时间。"),
         ],
@@ -202,11 +226,38 @@ def slot_plan(query, solo):
     }
 
 
+def space_comparison(pair, query):
+    measure = r"(\d{1,5}(?:\.\d{1,2})?)(厘米|毫米|米|cm)"
+    spaces = re.findall(r"预留(?:位置|空间|宽度)?(?:只有|是|为)?" + measure + r"(?=[，。；,;\s]|$)", query)
+    if len(spaces) != 1 or re.search("约|估计|没量|可能|如果|还没|不确定", query):
+        return
+    room, unit = Decimal(spaces[0][0]), spaces[0][1]
+    sizes = [re.fullmatch(r"(?:宽|长)?" + measure, x.strip()) for x in pair]
+    if (room <= 0 or ("长" in query and "宽" in query)
+            or not all(x and x[2] == unit and Decimal(x[1]) > 0 for x in sizes)):
+        return
+    margins = [room - Decimal(x[1]) for x in sizes]
+    comparison = "，".join(
+        k + ("超出" if d < 0 else "余") + fmt(abs(d)) + unit for k, d in zip(("A款", "B款"), margins)
+    )
+    return f"如果量的是同一方向，按预留的{fmt(room)}{unit}算，{comparison}。还得核对安装留缝和入户通道。"
+
+
 def decision_plan(query, subject, solo):
-    joint = re.search("家人|夫妻|老婆|老公|商量|拍板|领导|采购|讨论", query)
+    joint = re.search("商量|拍板|共同决定|讨论|一起决定", query)
+    gift = re.search("送礼|礼物|送家人|送朋友|送长辈|送给", query)
     dimensions = re.search("尺寸|沙发|家具|家居|安装|门宽", query + subject)
     price = re.search("价格|费用|预算|比价|贵|便宜|差价|降价|报价", query)
-    if dimensions:
+    if gift:
+        focus, check = "收礼人的喜好", "平时喜欢的风格、实际用途和预算"
+        opening = "挑礼物可以从对方平时最常用的东西看起。您想送一件天天能用的，还是留作纪念的？"
+        if "茶" in query + subject:
+            check = "平时喝的茶、偏好的香气和浓淡"
+            opening = "送茶先看家人平时爱喝什么。"
+            opening += ("喜欢清淡的话，更偏清香，还是入口柔和？" if re.search("清淡|淡一点", query)
+                        else "平时喜欢清爽的，还是滋味浓一些的？")
+        step = "按对方平时的喜好对照实物"
+    elif dimensions:
         focus, check = "空间与交付", "实测尺寸、入户通道和送装总价"
         opening = "您更担心放不下，还是搬不进去？我把尺寸和送装条件核对清楚，方便您一起比较。"
         step = "量好预留位置和门宽，再对照实测尺寸"
@@ -220,15 +271,20 @@ def decision_plan(query, subject, solo):
             f"选{subject}，您最不想将就的是哪一点？我把两种选择的差别列清楚，也说说什么情况下可以省下差价。"
         )
         step = "约一次核对资料的时间" if solo else "确认要不要看样或约体验"
-    if joint:
+    if joint and not gift:
         opening = f"您回去商量时，大家最想先确认什么？我可以把{check}整理到一起，方便你们一起看。"
     # Only echo the two options when explicitly named, never invent product facts.
     supplied = re.search(
-        r"(?:^|[，,；;。\s])(?:A款|方案A|甲款)[：: ]*([^，,；;。\n]{1,50})[，,；;。\s]+(?:B款|方案B|乙款)[：: ]*([^，,；;。\n]{1,50})",
+        r"(?:^|[，,；;。\s])(?:A款|方案A|甲款)[：: ]*([^，,；;。\n]{1,50})[，,；;。\s]+(?:B款|方案B|乙款)[：: ]*([^，,；;。\n]{1,50})(?=[，,；;。\n]|$)",
         query,
     )
     scripts = []
-    if supplied:
+    if supplied and all(publishable(x) for x in supplied.groups()) and not re.search(
+        r"内部|保密|不能对外|不公开|未确认|没核实|不要透露|别告诉|不外传|待核实|底价|进价|成本|未授权|1[3-9]\d{9}", query
+    ):
+        if comparison := space_comparison(supplied.groups(), query):
+            opening = comparison
+            step = "核对尺寸方向、留缝和最窄门宽"
         scripts.append(
             (
                 "按原话整理，核实后转发",
@@ -238,6 +294,7 @@ def decision_plan(query, subject, solo):
     scripts.append(
         (
             "共同决策清单" if joint else "给顾客的比较清单",
+            f"挑礼物先看{check}，再选符合心意的那一款。" if gift else
             f"两款都按这几项看就好：{check}。把必需的放前面，用不上的附加项可以先放一放。",
         )
     )
