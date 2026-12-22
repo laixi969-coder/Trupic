@@ -1235,7 +1235,7 @@ def register(app, services):
                 c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
             )
             plan = daily_assistant.create_content_plan(c, t, profile, days=days, focus=focus)
-            conv_detail = None
+            cid = None
             if v.get("openChat") or v.get("conversation"):
                 cid = v.get("conversation") or new_conversation(c, t, project_for(c, t, v.get("project")))
                 conversation(c, cid, t)
@@ -1245,8 +1245,9 @@ def register(app, services):
                     "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
                     (plan["title"][:28], cid),
                 )
-                conv_detail = detail(c, cid, t)
-            return jsonify(plan=plan, consultQuota=quota, conversation=conv_detail)
+        plan = daily_assistant.finish_content_plan(t, plan, profile, focus)
+        with db() as c:
+            return jsonify(plan=plan, consultQuota=quota, conversation=detail(c, cid, t) if cid else None)
 
     @app.post("/api/agent/content-plans/<pid>/items/<int:idx>/action")
     def agent_content_plan_action(pid, idx):
@@ -1286,7 +1287,7 @@ def register(app, services):
             )
             synthetic_card = {
                 "title": item["title"],
-                "painPoint": item["brief"],
+                "keyPoints": [item["brief"]],
                 "isFictionalCase": item.get("isFictionalCase", False),
                 "riskLevel": item.get("riskLevel", "L1"),
             }
@@ -2357,14 +2358,14 @@ def register(app, services):
                 days = int(routed.get("days") or 7)
                 if days not in (3, 7, 30):
                     days = 7
-                plan = daily_assistant.create_content_plan(c, t, profile, days=days)
+                plan = daily_assistant.create_content_plan(c, t, profile, days=days, focus=text[:80])
                 record()
                 message(c, cid, "assistant", "content_plan", {"planId": plan["id"], "plan": plan})
                 c.execute(
                     "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
                     (plan["title"][:28], cid),
                 )
-                return cid, None
+                return cid, {"contentPlan": plan, "profile": profile, "focus": text[:80]}
             elif (
                 routed["intent"] == "fast_consult"
                 and routed.get("mode")
@@ -2776,7 +2777,9 @@ def register(app, services):
         t, v = tenant(), body()
         with db(True) as c:
             target, tid = answer(c, t, cid, v)
-        if isinstance(tid, dict) and "consult" in tid:
+        if isinstance(tid, dict) and "contentPlan" in tid:
+            daily_assistant.finish_content_plan(t, tid["contentPlan"], tid["profile"], tid["focus"])
+        elif isinstance(tid, dict) and "consult" in tid:
             finish_consult(t, target, tid["consult"])
         elif isinstance(tid, dict) and "knowledgeImage" in tid:
             knowledge_orders.decide(t, tid["knowledgeImage"], "free", {})

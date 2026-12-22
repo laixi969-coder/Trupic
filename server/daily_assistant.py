@@ -40,7 +40,8 @@ from . import (
     wallet,
 )
 from .industries import INDUSTRY_PRESETS, find_industry
-from .industry_notes import brief_for
+from .industry_notes import brief_for, promotion_for
+from .campaign import public_evidence, public_facts
 from .sales_evidence import ground as _ground_sales_text
 from .store import db, dump, ident, model_origin, model_tenant, now
 
@@ -2409,10 +2410,8 @@ def run_consult(
         mode = active_business_skill["preferredMode"]
         chosen_asset = None
     # Calculations, private commitments and refusal handling must not be delegated to a model.
-    local_action = action in business_playbooks.CASES or action in ("todo", "review", "stop", "slots", "calendar", "drill", "leads") or (
+    local_action = action in business_playbooks.CASES or action in ("todo", "review", "stop", "slots", "calendar", "drill", "leads", "second") or (
         action == "decision" and re.search("A款|方案A|甲款|礼物|送礼|送家人|送朋友", query)
-    ) or (
-        action == "second" and business_actions.UNUSED.search(query)
     )
     # Ready-to-send invitations must not invent a testimonial, coupon or seat.
     if active_business_skill and not action and active_business_skill["id"] in (
@@ -2861,12 +2860,18 @@ def build_convert_brief(card, target_kind, profile):
     if card.get("sayDirectly"):
         parts.append(f"对客核心观点：{card['sayDirectly']}")
     if card.get("businessAction", {}).get("kind") == "leads" and card.get("socialPost"):
-        parts.append("对外配文：" + card["socialPost"])
+        parts = ["对外配文：" + card["socialPost"]]
+        if target_kind != "copy":
+            parts.append("围绕配文中的选择展示实物，不能把拍摄方案当已验证效果。")
     elif card.get("steps"):
         parts.append("活动步骤：" + "；".join(card["steps"][:3]))
     if card.get("complianceNotice") and card.get("riskLevel") in ("L2", "L3"):
         parts.append(f"合规底线：{card['complianceNotice']}")
     kind_label = {"copy": "朋友圈配文", "poster": "剧情故事科普图", "video": "15秒口播短视频"}[target_kind]
+    if card.get("businessAction", {}).get("kind") == "leads" and target_kind == "copy":
+        channel = (card.get("title") or "").split(" · ")[0]
+        if channel in ("小红书", "抖音", "短视频", "视频号"):
+            kind_label = channel + "配文"
     extra = (
         " 画面要求：用有生活故事情节的人物互动或反差场景把道理演出来，文字极简点缀，严禁做成生硬的信息文字图、要点列表卡或数据图表。"
         if target_kind == "poster" and card.get("mode") in ("knowledge", "sales_coach")
@@ -2876,7 +2881,7 @@ def build_convert_brief(card, target_kind, profile):
 
 
 PLAN_ANGLES = [
-    ("痛点科普", "knowledge", "poster"),
+    ("选购场景", "knowledge", "poster"),
     ("情景案例", "knowledge", "copy"),
     ("客户高频疑问", "sales_coach", "copy"),
     ("产品/服务细节", "knowledge", "poster"),
@@ -2886,74 +2891,91 @@ PLAN_ANGLES = [
 
 
 PHOTO_TIPS_BY_ANGLE = {
-    "痛点科普": "图 1 放生成的剧情科普图或四格小故事，图 2 拍一张{s}细节近照",
+    "选购场景": "拍一张{s}在真实使用环境里的照片，让人看清大小和位置",
     "情景案例": "配一张平时真实工作/接待一角照片，或一张门店对话小剧场图",
     "客户高频疑问": "手机近拍实物对比细节，直接对着光线拍清楚最有说服力",
     "产品/服务细节": "拍一张刚准备好的{s}特写，光线亮一点，别加厚滤镜",
     "专业观点": "自己手拿{s}拍 15 秒自然口播，或配一张手写要点便签照",
-    "日常工作花絮": "随手拍一张今天店里/桌上真实干活的瞬间，越自然点赞越高",
+    "日常工作花絮": "拍下准备或核对的动作，避开顾客面孔和订单信息",
 }
 
 
 def _try_model_content_plan(industry, product, role, risk, days, start_date, focus=""):
     """Use connected text model to generate concrete, non-template daily topics with photo tips."""
+    from .creative import unsupported_copy
+
     cfg = model.route("text")
     if not (cfg.get("url") and cfg.get("model")):
         return None
     role_desc = next((r["label"] for r in BUSINESS_ROLES if r["id"] == role), "门店老板")
-    gen_count = min(days, 14)
+    # The rest of the calendar is already available. Ask for distinct decisions, not 30 variants.
+    gen_count = min(3, days)
+    scene = promotion_for(focus, industry, product, solo=role == "solo_advisor") if risk == "L1" else None
     prompt = (
-        "你是懂一线生意的日常发圈策划助理。为这个行业生成具体、接地气、绝不套话的每日发圈选题。\n"
-        f"请输出 JSON 对象：{{\"items\":[...]}}，共 {gen_count} 条，每条包含：\n"
-        "angle(从 痛点科普/情景案例/客户高频疑问/产品细节/专业观点/日常花絮 中轮换), "
-        "title(18字内吸引点开的标题，带真实行业细节，绝不写'挑XX最容易踩的3个坑'这种空泛套话), "
-        "brief(35字内一句话核心观点), photoTip(28字内教商家手机随手拍什么配图), "
-        "suggestedKind(copy/poster/video)。\n"
-        "若是保险/医疗行业的情景案例，title 必须带【虚构情景示例】，严禁医疗疗效或理赔承诺。\n"
-        + humanizer.PROMPT_GUIDANCE
+        "给小店写三条不同的每日发圈选题。输出JSON对象，items为数组。每条使用title、brief、photoTip三个字符串。"
+        "title写顾客看到具体物件时会问的一句话，brief直接回答该问题，写出操作和选择依据。photoTip写镜头里拍哪两个细节。每项24字内。"
+        '示例：{"title":"玄关放了鞋柜，还推得开门吗？","brief":"用胶带贴出柜深，拎着包走一次再推门。","photoTip":"俯拍柜边和门打开的位置"}。'
+        "换成本次商品。只提建议，不编案例、优惠、效果、承诺。"
     )
+    if risk in ("L2", "L3"):
+        prompt += "只讲一般选择方法，不能作健康、理赔或收益承诺。不引用个人记录。"
     try:
         result, _ = model.ask(
             prompt,
             {
-                "industry": industry,
-                "product": product,
-                "focus": focus,
-                "role": role_desc,
-                "riskLevel": risk,
-                "startDate": start_date.isoformat(),
+                "商品": product or industry,
+                "主题": focus,
+                "顾客可能想知道": scene.question if scene else (brief_for(industry).choice if brief_for(industry) else ""),
+                "选题方向": scene.check if scene else role_desc,
             },
-            max_tokens=1500,
+            max_tokens=480,
         )
     except Exception:
         return None
     raw_items = result.get("items") if isinstance(result, dict) else None
-    if not isinstance(raw_items, list) or len(raw_items) < min(3, gen_count):
+    if not isinstance(raw_items, list):
         return None
     ins = is_insurance_context(industry, f"{product} {focus}")
     out = []
-    for idx in range(days):
-        src = raw_items[idx % len(raw_items)]
-        if not isinstance(src, dict) or not src.get("title"):
-            return None
-        angle = (src.get("angle") or PLAN_ANGLES[idx % len(PLAN_ANGLES)][0]).strip()
-        is_fictional = ("案例" in angle or "情景" in src["title"]) and (ins or risk == "L3")
-        title = humanizer.humanize_text(str(src["title"]).strip()[:48])
+    titles, briefs = set(), set()
+    angles = ("选购疑问", "实物对照", "使用场景")
+    for position, src in enumerate(raw_items[:gen_count]):
+        if not isinstance(src, dict) or not src.get("title") or not all(
+            isinstance(src.get(k, ""), str) for k in ("angle", "title", "brief", "photoTip")
+        ):
+            continue
+        raw = "。".join(src.get(k, "") for k in ("title", "brief", "photoTip", "angle"))
+        if ("鞋柜" in raw and "鞋柜" not in product + focus) or unsupported_copy(raw, product) or re.search(
+            r"顾客都说|销量第一|亲测|回购率|最后[一二三四五六七八九十\d]+份|免费赠送|真实反馈|好评截图|"
+            r"(?:顾客|客户|老客|买家)(?:反馈|好评|口碑|见证|评价)|准没错|不踩[坑雷]|老板分享|老板揭秘|才是王道|"
+            r"我选|真实小技巧|保证|绝对|立刻见效|回头客都|同款热卖|独家|销量|名额|限时|限量|"
+            r"自己能验证的|试试这几种|替代选择|什么时候不用买|亲身经历", raw
+        ):
+            continue
+        idx = len(out)
+        angle = angles[position]
+        is_fictional = bool(re.search("案例|情景", raw)) and (ins or risk == "L3")
+        title = humanizer.humanize_text(src.get("title", "").strip()[:48])
         if risk in ("L2", "L3"):
             title = sanitize_efficacy(title)
         if is_fictional and "虚构情景" not in title:
             title = "【虚构情景示例】" + title
-        sk = src.get("suggestedKind") if src.get("suggestedKind") in ("copy", "poster", "video") else "poster"
+        brief = humanizer.humanize_text((src.get("brief") or title).strip()[:120])
+        if not title or not brief or title in titles or brief in briefs:
+            continue
+        titles.add(title)
+        briefs.add(brief)
+        sk = ("copy", "poster", "video")[position]
         out.append(
             {
                 "day": idx + 1,
                 "date": (start_date + dt.timedelta(days=idx)).isoformat(),
                 "angle": angle,
                 "title": title,
-                "brief": humanizer.humanize_text(str(src.get("brief") or title).strip()[:120]),
+                "brief": brief,
                 "photoTip": str(src.get("photoTip") or "配一张自然实拍近照或剧情科普图").strip()[:80],
                 "suggestedKind": sk,
-                "consultMode": "sales_coach" if "疑问" in angle else "knowledge",
+                "consultMode": "knowledge",
                 "assetId": None,
                 "isFictionalCase": is_fictional,
                 "riskLevel": risk,
@@ -2965,60 +2987,65 @@ def _try_model_content_plan(industry, product, role, risk, days, start_date, foc
     return out
 
 
-def _make_plan_item(day_index, start_date, angle_tuple, industry, product, role, risk, seed_pool, variant=0):
+# One pass through six angles per week of material. Each new pass changes the question.
+_PLAN_QUESTIONS = (
+    ("用在什么场合", "给谁选", "先问清哪一点", "哪处细节看得见", "什么情况可以先不买", "交付前核对什么"),
+    ("第一次接触", "不同需求怎么选", "需要准备什么", "整体和局部", "已有的还够用吗", "从准备到交付"),
+    ("换个使用地点", "同样预算怎么取舍", "时间怎么安排", "实物和照片怎么对照", "哪些不在服务内", "发现不合适怎么办"),
+    ("一起选的人在意什么", "保留旧选择还是换", "费用怎么算", "看懂标注", "何时值得升级", "怎么确认收到的对不对"),
+    ("用过之后再看", "下一次会怎么选", "怎么买得刚好", "对照使用前后", "什么情况先暂停", "回访时问什么"),
+)
+
+
+def _make_plan_item(day_index, start_date, angle_tuple, industry, product, role, risk, seed_pool, variant=0, scene=None):
     angle_label, consult_mode, suggest_kind = angle_tuple
     target_date = (start_date + dt.timedelta(days=day_index)).isoformat()
     subject = subject_phrase(industry, product, role) or ("专业服务" if role == "solo_advisor" else "我们的招牌")
     ins = is_insurance_context(industry, subject)
     is_fictional = angle_label == "情景案例" and (ins or risk == "L3")
 
-    if seed_pool and variant == 0:
+    photo_tip = PHOTO_TIPS_BY_ANGLE.get(angle_label, "配一张自然实拍照片").format(s=subject)
+    asset_id = None
+    if seed_pool and variant == 0 and not scene:
         pick = seed_pool[day_index % len(seed_pool)]
         title = pick["title"]
         brief = pick["payload"].get("painPoint") or pick["payload"].get("scenario") or pick["payload"].get("highlight") or title
         asset_id = pick["id"]
     else:
-        asset_id = None
-        templates = {
-            "痛点科普": [
-                f"挑「{subject}」最容易花冤枉钱的 3 个误区",
-                f"内行看「{subject}」：普通人 1 分钟学会看门道",
-                f"关于「{subject}」，老客最常问的一个真问题",
-            ],
-            "情景案例": [
-                f"{'【虚构情景示例】' if is_fictional else ''}不同需求的人，怎么选适合自己的「{subject}」",
-                f"{'【虚构情景示例】' if is_fictional else ''}同样预算，为什么选对「{subject}」体验差这么多",
-                f"{'【虚构情景示例】' if is_fictional else ''}帮朋友避坑「{subject}」的一次常见情景拆解",
-            ],
-            "客户高频疑问": [
-                f"顾客总问「{subject}值不值这个价」？把实在话说透",
-                f"第一次接触「{subject}」怕踩雷？先看这 2 条建议",
-                f"为什么同样叫「{subject}」，差别能这么大？",
-            ],
-            "产品/服务细节": [
-                f"晒一晒「{subject}」平时看不见的用心细节",
-                f"「{subject}」怎么用/怎么选更省心？附实用小贴士",
-                f"为什么回头客都爱选这款「{subject}」",
-            ],
-            "专业观点": [
-                f"说句大实话：什么情况下其实不建议急着买「{subject}」",
-                f"做「{subject}」这么久，最想提醒新手的一件事",
-                f"别被花哨宣传绕晕，选「{subject}」抓住这 1 个核心就够了",
-            ],
-            "日常工作花絮": [
-                f"今天帮客户解决「{subject}」问题的一点小记录" if role == "solo_advisor" else f"门店日常：今天准备「{subject}」的真实一幕",
-                f"整理了一份「{subject}」自查小清单，需要的朋友可自取",
-                f"用心做好每一次「{subject}」服务，分享今天的真实状态",
-            ],
-        }
-        options = templates.get(angle_label, [f"围绕「{subject}」的日常分享"])
-        title = options[(day_index + variant) % len(options)]
-        brief = f"围绕「{subject}」从「{angle_label}」角度切入，自然分享真实价值，不做硬广告。"
+        slot = PLAN_ANGLES.index(angle_tuple)
+        question = _PLAN_QUESTIONS[variant % len(_PLAN_QUESTIONS)][slot]
+        title = f"{subject} · {question}"
+        note = brief_for(industry)
+        choice = scene.question if scene else note.choice if note else "最想保留什么，哪一点想换掉？"
+        tip = scene.tip if scene else f"先想想自己平时怎样用。{choice}"
+        brief = (
+            tip,
+            f"把两种选法放进同一个场合，分别说清适合谁。{choice}",
+            f"从一个具体疑问开始。{choice} 先讲能核实的条件。",
+            "让人自己对照差别。" + (scene.visual if scene else "只讲能从实物或公开清单核实的细节。"),
+            "和沿用原来的做法相比，哪些需求才值得多花钱？把不适用的情况也说清。",
+            "展示交付时顾客能自己核对的一步。" + (scene.check if scene else "只用脱敏示例，不代写顾客评价。"),
+        )[slot]
+        if scene and slot in (0, 3):
+            photo_tip = scene.visual
+        if scene and not variant and slot == 0:
+            title = scene.topic
+        if variant:
+            # Follow-up rounds have their own tasks, not a repeat of the launch post.
+            brief = (
+                f"围绕「{question}」，选一个具体时刻。先交代当时想做什么，再展示一步做法。",
+                f"用「{question}」做对照，同一预算下分别说清两种选法各自放弃了什么。",
+                f"回答「{question}」，把确定条件和需要单独询问的部分分开列。",
+                f"围绕「{question}」，用同一个对象对照远景和细节。只说画面里能看见的部分。",
+                f"谈「{question}」，给一个继续沿用原方案的理由，再说什么变化才值得换。",
+                f"从「{question}」选一步演示。用空白清单还原过程，不把设想写成顾客经历。",
+            )[slot]
+            if scene and slot in (0, 1, 2):
+                brief += scene.question
 
     if is_fictional and "虚构情景" not in title:
         title = "【虚构情景示例】" + title
 
-    photo_tip = PHOTO_TIPS_BY_ANGLE.get(angle_label, "配一张自然实拍照片或剧情科普图").format(s=subject)
     return {
         "day": day_index + 1,
         "date": target_date,
@@ -3041,32 +3068,27 @@ def create_content_plan(c, tenant, profile, days=7, focus=""):
     if days not in (3, 7, 30):
         raise ValueError("内容计划周期仅支持 3 天、7 天或 30 天。")
     industry = (profile or {}).get("industry") or ""
-    product = (profile or {}).get("product") or focus or ""
+    focus = public_facts(focus)
+    product = public_evidence((profile or {}).get("product") or "")
     role = infer_role(profile)
     risk = detect_risk_level(industry, f"{product} {focus}")
     seeds = query_assets(c, tenant, industry=industry, role=role)
     start = dt.date.today()
 
-    items = _try_model_content_plan(industry, product, role, risk, days, start, focus=focus)
-    if not items:
-        items = []
-        for i in range(days):
-            angle = PLAN_ANGLES[i % len(PLAN_ANGLES)]
-            # Match seed pool only for first few days when available and role-safe
-            seed_subset = [s for s in seeds if (s["kind"] == "fictional_case") == (angle[0] == "情景案例")] if i < len(seeds) else []
-            items.append(
-                _make_plan_item(
-                    i,
-                    start,
-                    angle,
-                    industry,
-                    product,
-                    role,
-                    risk,
-                    seed_subset if i < len(seeds) else [],
-                    variant=i // len(PLAN_ANGLES),
-                )
-            )
+    scene = promotion_for(focus, industry, product, solo=role == "solo_advisor") if risk == "L1" else None
+    # Reserve the quota and a usable plan in the same transaction, even if the provider fails.
+    items = []
+    used = set()
+    for i in range(days):
+        angle = PLAN_ANGLES[i % len(PLAN_ANGLES)]
+        candidates = [s for s in seeds if s["title"] not in used and
+                      (s["kind"] == "fictional_case") == (angle[0] == "情景案例")]
+        item = _make_plan_item(i, start, angle, industry, product, role, risk, candidates,
+                               variant=i // len(PLAN_ANGLES), scene=scene)
+        if item["title"] in used:
+            item["title"] = f"第{i + 1}天 · {item['title']}"
+        items.append(item)
+        used.add(item["title"])
 
     pid = ident()
     ts = now()
@@ -3085,6 +3107,47 @@ def create_content_plan(c, tenant, profile, days=7, focus=""):
         "updated": ts,
         "note": "仅生成选题计划，不扣积分；选定具体条目并确认后才开始制作。",
     }
+
+
+def finish_content_plan(tenant, plan, profile, focus):
+    """Provider reservation and accounting need their own write transactions."""
+    industry = profile.get("industry") or ""
+    product = public_evidence(profile.get("product") or "")
+    original = plan["items"]
+    suggestions = _try_model_content_plan(
+        industry, product, infer_role(profile), original[0]["riskLevel"], plan["days"],
+        dt.date.fromisoformat(original[0]["date"]), focus=public_facts(focus),
+    )
+    if not suggestions:
+        return plan
+
+    with db(True) as c:
+        current = c.execute(
+            "SELECT items,updated FROM content_plan WHERE id=? AND tenant=?", (plan["id"], tenant)
+        ).fetchone()
+        if not current:
+            abort(404, description="找不到这份内容计划。")
+        # A concurrent replace, skip or conversion takes priority over the model.
+        saved = json.loads(current["items"])
+        if saved != original:
+            return dict(plan, items=saved, updated=current["updated"])
+        # A known customer choice is a stronger opener than a generated generality.
+        scene = promotion_for(focus, industry, product, solo=infer_role(profile) == "solo_advisor")
+        keep_first = scene and original[0]["title"] == scene.topic
+        items = list(original)
+        used = {original[0]["title"]} if keep_first else set()
+        candidates = iter(suggestions)
+        for i in range(1 if keep_first else 0, len(items)):
+            idea = next((v for v in candidates if v["title"] not in used), None)
+            if idea:
+                items[i] = dict(idea, day=i + 1, date=original[i]["date"])
+            elif items[i]["title"] in used:
+                items[i] = dict(items[i], title=f"第{i + 1}天 · {items[i]['title']}")
+            used.add(items[i]["title"])
+        ts = now()
+        c.execute("UPDATE content_plan SET items=?,updated=? WHERE id=? AND tenant=?",
+                  (dump(items), ts, plan["id"], tenant))
+        return dict(plan, items=items, updated=ts)
 
 
 def list_content_plans(c, tenant, limit=10):
@@ -3116,7 +3179,7 @@ def replace_plan_item(c, tenant, pid, index, profile):
         raise ValueError("选题序号无效。")
     old = items[index]
     industry = (profile or {}).get("industry") or ""
-    product = (profile or {}).get("product") or ""
+    product = public_evidence((profile or {}).get("product") or "")
     role = infer_role(profile)
     risk = detect_risk_level(industry, product)
     angle_idx = (index + old.get("variant", 0) + 1) % len(PLAN_ANGLES)
@@ -3131,7 +3194,10 @@ def replace_plan_item(c, tenant, pid, index, profile):
         risk,
         [],
         variant=old.get("variant", 0) + 1,
+        scene=promotion_for(items[0]["title"], industry, product, solo=role == "solo_advisor") if risk == "L1" else None,
     )
+    if updated_item["title"] in {i["title"] for i in items}:
+        updated_item["title"] = f"第{index + 1}天 · {updated_item['title']}"
     items[index] = updated_item
     ts = now()
     c.execute(

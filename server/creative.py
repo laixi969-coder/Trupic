@@ -191,6 +191,7 @@ COMPARISON = re.compile(
 TESTIMONIAL = re.compile(
     r"(?:我(?:们)?|刚刚?|昨天|上次|这周末|今天)(?:刚|已经|亲自|特意|又)?"
     r"(?:去(?:了)?(?:这家店|店里|门店)|到店|进店|来店里)?(?:试|买|吃|喝|体验|用|去)(?:过|了)"
+    r"|我(?:刚|又|已经)?(?:选了|入手了|下单了)|(?:顾客|客户|老客|大家)(?:一致|都说|都觉得|都夸|纷纷表示)"
     r"|(?:亲测|实测)(?:有效|好用|好喝|好吃|好评)|保证不翻车"
 )
 
@@ -235,6 +236,12 @@ def unsupported_copy(content, known):
         "互不打扰",
         "不掉渣",
         "不粘手",
+        "不烫手",
+        "手绘",
+        "刻字",
+        "显腿长",
+        "不勒腰",
+        "外皮酥脆",
         "降噪",
         "隔绝",
         "蓝牙",
@@ -360,7 +367,10 @@ def generate_copy(plan, variant=0, *, revision_note=""):
     creative_title = poster and wenan.social_headline(plan)
     if poster:
         prompt += wenan.POSTER_HEADINGS
-    if not narrated and (focus := brief_for(plan["profile"].get("industry"))):
+    scene = wenan.scene_direction(plan) if not (narrated or spec or locked) else ""
+    if scene:
+        prompt += " 以本次写法为参考，服从用户要求，不能把选题或示例当作已发生的事实。"
+    elif not narrated and (focus := brief_for(plan["profile"].get("industry"))):
         prompt += (f" 从顾客想要的感受或担心的代价中选一个。仅作选题参考，不能当顾客原话。“{focus.choice}”"
                    " 只选原始资料支持的细节。缺少条件不编优惠，不输出内部经营判断。")
         if plan.get("kind") == "video":
@@ -391,9 +401,12 @@ def generate_copy(plan, variant=0, *, revision_note=""):
             "filmBrief": directions.get("video", ""),
             "variation": variant,
         }
-        if plan.get("kind") == "copy" and not narrated and not spec:
-            if direction := wenan.scene_direction(plan):
-                inputs["本次正文写法"] = direction
+        if scene:
+            inputs["本次写法"] = scene
+            if plan.get("kind") == "copy" and not (action or hook_required or revision_note) and not re.search(
+                r"\d|[一二三四五六七八九十两][句段行]|字数|字以内|长文|详细|改写|只要|只写|系列", plan["original"]
+            ):
+                prompt += " 只写标题和两句短正文，紧扣本次写法里的动作与选法，用建议语气。不要添加其他内容，cta 和 detailLine 留空。"
         if narrated:
             source = plan.get("sourceReview", {})
             inputs = {
@@ -478,6 +491,12 @@ def generate_copy(plan, variant=0, *, revision_note=""):
             if not narrated and wenan.social_headline(plan)
             else ""
         )
+        if headline_review and plan.get("kind") == "copy" and scene:
+            headline_review = (
+                " 审核这条短文案的标题与正文。标题要有具体选择或让人记住的细节，正文要兑现标题，"
+                "给出能照做的办法或有依据的场景。只有空话或冒充顾客体验则退稿。"
+                "指出读者可能分享给谁、对方可能怎样回应，通过时 headlineOk 为 true。每项只写一句，理由不超过40字。"
+            )
         action_review = (
             " 独立审末句，核对目标、与商品的关系、入口依据及动作是否唯一。通过时另返 closingOk 为 true。"
             if action

@@ -1,4 +1,5 @@
 """Public invitations and private experiments. Never publish the third field."""
+import re
 from typing import NamedTuple
 
 from .industries import find_industry
@@ -121,3 +122,112 @@ BRIEFS = {
 
 def brief_for(industry):
     return BRIEFS.get((find_industry(industry) or {}).get("id"))
+
+
+class Promotion(NamedTuple):
+    """Visual and check are instructions for staff. Keep any offer terms with the public tip."""
+    topic: str
+    tip: str
+    question: str
+    visual: str
+    check: str
+    terms: str = ""
+
+
+def promotion_for(text, industry, product, *, solo=False, facts=""):
+    """Choose one decision in context. A customer's request cannot establish a shop feature."""
+    industry, product = industry or "", product or ""
+    item = industry + product
+    gift = re.search("送礼|礼物|送给|送朋友|送父母|送长辈|送爸|送妈|生日|乔迁|伴手礼", text)
+    if re.search("摄影|拍照|写真|合影|毕业照", item) and re.search("毕业|合影|合照|全家福", text + product):
+        if "毕业" not in text + product or re.search("家庭|全家|亲子", text):
+            return Promotion(
+                "下次合影，还按老照片的站位吗？", "找一张大家都喜欢的老照片。站回原来的位置，看看谁已经比谁高了。",
+                "想重拍原来的动作，还是一起做件平时常做的事？",
+                "对照老照片和这次的站位，公开前征得每个人同意", "核对人数、地点和成片用途",
+            )
+        return Promotion(
+            "毕业照里，谁还站在你旁边？", "找张入学时的合照，在同一个地方按当年的站位再拍一张。",
+            "想重拍刚认识的那天，还是留住课间常做的小动作？",
+            "先比对旧照的站位，再拍今天的合影，公开前征得每个人同意", "核对到场人数、地点和成片用途",
+        )
+    if solo:
+        return
+    if re.search("花束|花店|鲜花|花艺", item) and (gift or "送" in text + product or "生日" in product):
+        if re.fullmatch(r"(?:本店)?花束可附手写(?:卡片|贺卡)[，,]卡片最多\d+字。?", facts.strip()):
+            return Promotion(
+                "花送到了，卡片上写哪句？", "把平时打电话挂断前，最想多说的那句话写在卡片上。",
+                "想留一句家里的口头禅，还是约好下次见面的日子？",
+                "拍花束和空白卡片，用自拟的短句演示，遮住收件人信息", "核对卡片字数和送达日期",
+                facts.strip().removeprefix("本店").rstrip("。") + "。",
+            )
+        return Promotion(
+            "挑生日花束，先想想对方最常穿的颜色" if "生日" in text + product else "送花，先想想对方最常穿的颜色", "翻翻合照，找出对方反复穿的那种颜色，再挑一束能和它搭在一起的花。",
+            "更喜欢明亮热闹的颜色，还是素净一点的？",
+            "同一预算实拍两种配色，把花束拿在手里，让人看清大小，标明当天实际花材", "核对预算、送达日期和当日可选花材",
+        )
+    if re.search("烘焙|面包|蛋糕|可颂", item) and re.search("切开|切面|里面|内馅|掰开|可颂", text + product):
+        return Promotion(
+            f"切开{product or '面包'}，从边缘看层次", "一眼看外皮，再看切面。沿着边缘往中间看，层次和厚薄都能自己比。",
+            "你挑的时候，想看中间的层次，还是边缘的厚薄？",
+            "同一只从完整外观拍到切开，停在切面，别用别批的图代替", "核对偏好的口感和当批实物",
+        )
+    if re.search("陶杯|瓷杯|水杯|马克杯|茶杯|杯子", product + text) and gift:
+        new_home = bool(re.search("乔迁|搬家|新家|新居", text))
+        if re.fullmatch(r"(?:本店)?杯底(?:可以|可|支持)刻字[，,]最多[一二三四五六七八九十\d]+个汉字[。]?", facts.strip()):
+            return Promotion(
+                "把新家的名字藏在杯底" if new_home else "把熟悉的称呼藏在杯底",
+                ("乔迁" if new_home else "") + "送杯子，可以刻个只有你们懂的小名。洗完杯子倒扣，才看见那几个字。",
+                "你会选新家的小名，还是你们之间的称呼？" if new_home else "你们平时怎么称呼对方？",
+                "拍杯子倒扣前后，只用已确认的刻字样品，拍清字数限制", "核对字数、费用和交付时间",
+                facts.strip().removeprefix("本店").rstrip("。") + "。",
+            )
+        return Promotion(
+            "送去新家的第一只杯子" if new_home else "挑杯子，想想对方早上怎么喝水",
+            "想想对方早上拿杯子的样子。习惯一手端着走，先看好不好握。放在桌边慢慢喝，再看容量。",
+            "对方习惯一口喝完，还是一杯喝一上午？",
+            "拍手握杯子的样子，把杯口和普通水杯放在一起对照", "核对杯口大小和容量",
+        )
+    if re.search("茶叶|普洱|熟普|茶饼|茶礼", item) and not re.search("茶室|包间|茶具|包厢", product + text):
+        if gift:
+            return Promotion(
+                "送茶，先看收礼人常用的杯子", "平日端着大杯续水，和坐下来用盖碗慢慢泡，挑茶时在意的就不一样。先从对方常喝的口味挑起。",
+                "平时爱喝清淡的茶，还是滋味厚一点的？",
+                "把日常杯和盖碗摆在一起，拿实际包装演示怎么取茶", "核对收礼人的口味、茶具和预算",
+            )
+        return Promotion(
+            "同一款茶，想喝淡一点怎么泡？", "先用同一个杯子、一样多的水，少放一点茶。留一口原来的，尝尝哪个浓度更合口。",
+            "您平时用杯子直接泡，还是用盖碗出汤？",
+            "同一款茶拍两杯，标出实际投茶量和出汤时间", "核对杯子大小和实际投茶量",
+        )
+    if re.search("茶室|包间|包厢", product + text) and re.search("茶室|茶叶|茶馆|餐饮", item):
+        return Promotion(
+            "约朋友喝茶，你想坐在哪儿？", "想聊久一点，先看看座位怎么排。想少些打扰，坐进去听听门外的声音。",
+            "更在意围坐聊天，还是门外的动静？",
+            "实拍桌椅间距和门的位置，不用画面证明隔音", "核对人数和可用房间",
+        )
+    if re.search("裤|裤长", product + text) and re.search("服装|服饰|穿搭|裤", item):
+        return Promotion(
+            "通勤裤，坐下再看一眼裤脚" if re.search("通勤|办公室|上班", product + text) else "试裤子，坐下再看一眼裤脚",
+            "穿上平时搭配的鞋，站着看裤脚落在哪，坐下再看露出多少袜口。",
+            "坐下时更在意裤脚往上跑，还是腰头勒？",
+            "同一双鞋实拍站立、坐下和起身，标已量过的裤长", "核对常穿裤子的裤长和腰围",
+        )
+    if re.search("收纳柜|衣柜|鞋柜|柜子", product + text) and re.search("家居|家具|柜", item):
+        return Promotion(
+            "柜子放下了，人还过得去吗？", "用纸胶带在地上贴出柜子的宽和深，再拎着常用的包走一遍，试试门还能不能开。",
+            "担心墙面不够宽，还是过道太窄？",
+            "俯拍胶带标出的占地范围，带上开门和走过的动作", "核对墙面净宽、柜深和开门余量",
+        )
+    if re.search("装修|家装|翻新", item) and re.search("清运|拆旧|拆除", text):
+        return Promotion(
+            "旧厨房拆完，谁把东西运走？" if "厨房" in text + product else "拆完了，谁把东西运走？", "把拆除、搬下楼、运走分开看。只写了拆除，先问清另外两项谁做、按什么算。",
+            "报价里写了清运范围，还是只写了拆除？",
+            "用空白报价单标出三项，不拍客户地址和底价", "核对清运范围、计费单位和另收费项目",
+        )
+    if re.search("餐饮|火锅|餐厅|双人套餐", item):
+        return Promotion(
+            "几个人点多少刚刚好？", "先挑一道都想吃的菜，再看份量。把主食和另收费的项目一起算进去，再决定加不加菜。",
+            "这次几位，有没有不吃的菜？",
+            "同一桌实拍实际份量和菜单，注明单点另收费的项目", "核实用餐时间、人数及桌位",
+        )

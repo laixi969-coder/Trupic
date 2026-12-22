@@ -14,7 +14,7 @@ from decimal import Decimal
 from . import business_actions, business_audit, business_playbooks, business_practice, business_todos
 from .business_metrics import fmt
 from .business_playbooks import RAW_SKILLS
-from .industry_notes import brief_for
+from .industry_notes import brief_for, promotion_for
 from .campaign import public_evidence
 
 BY_ID = {item["id"]: item for item in RAW_SKILLS}
@@ -707,7 +707,7 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
     sid = skill["id"]
 
     if skill.get("action") in business_playbooks.CASES:
-        return business_playbooks.card_for(skill["action"], query, subj, role)
+        return business_playbooks.card_for(skill["action"], query, subj, role, (profile or {}).get("industry", ""))
     if sid == business_audit.SKILL:
         return {"title": business_audit.LABEL, "practice": business_audit.state(*business_audit.parse(query))}
     if sid == business_practice.CALENDAR:
@@ -941,12 +941,17 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
     if sid == "business_private_group_ops":
         group_name = "客户交流群" if is_solo else "熟客微信群"
         brief = brief_for((profile or {}).get("industry"))
-        choice = brief.choice if brief else "大家更想看怎么选，还是平时怎么用？"
-        solitaire = f"【{subj}话题接龙】{choice} 想聊的可以接一句，也可以只看看。只收集兴趣，不算下单。\n1. "
+        scene = promotion_for(query, (profile or {}).get("industry", ""), subj, solo=is_solo)
+        if "茶叶" in (profile or {}).get("industry", "") and not re.search("浓|淡|冲泡|茶具|送|礼物", query):
+            scene = None
+        choice = scene.question if scene else brief.choice if brief else "大家更想看怎么选，还是平时怎么用？"
+        prompt = scene.topic if scene and not scene.topic.endswith("？") else f"聊聊{subj}吧"
+        useful = scene.tip if scene else choice
+        solitaire = f"【{subj}话题接龙】{useful}\n想具体聊哪一步？自愿接一句，只收集兴趣，不算下单。\n1. "
         schedule = [
-            {"timing": "周初 · 先问喜好", "text": f"聊聊{subj}吧。{choice}"},
+            {"timing": "周初 · 先问喜好", "text": prompt + "。" + choice},
             {"timing": "有回应再接龙", "text": solitaire},
-            {"timing": "周末 · 自愿分享", "text": f"关于{subj}，有没有哪一点和你原先想的不一样？愿意的话可以聊聊。"},
+            {"timing": "试过再问", "text": "试完以后，哪一点跟原先想的不一样？愿意的话可以聊聊。"},
         ]
         if mode == "sales_coach":
             return {
@@ -969,12 +974,12 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
             "title": f"{group_name}一周 3 节奏：暖群加接龙",
             "highlight": f"在{group_name}先问一个好回答的问题，再按真实兴趣决定是否接龙。",
             "steps": [
-                f"周一/周二发一张{subj}真实随手拍和 1 句自然聊天，不带硬推销链接。",
+                scene.visual + "。" if scene else f"发一张{subj}实拍，先问一个选择题。",
                 "有人感兴趣再发意向接龙，不安排店员冒充顾客。",
                 "周末回应实际问题。分开看参与、主动咨询和成交人数，无回应就停。",
             ],
             "costEstimate": "记录答疑时间和实际物料支出，先试一轮再决定是否继续。",
-            "safetyAndCompliance": "提前定好群规防外部广告；接龙写清限量、截止时间和自提/交付方式，避免扯皮。",
+            "safetyAndCompliance": "不在群里收电话和地址。真要开团，先核实价格、限量、截止时间和交付方式，再单独请顾客确认。",
             "optionalMaterials": ["群内接龙文案", "进群扫码桌牌", "群福利海报", "朋友圈预告配文"],
             "groupSchedule": schedule,
             "shareTemplateLabel": "可直接发进群的接龙模板",

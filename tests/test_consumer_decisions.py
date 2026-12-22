@@ -267,3 +267,143 @@ class ConsumerDecisions(TestCase):
         self.assertEqual(body.count("18.90元"), 1)
         self.assertEqual(body.count("不可叠加"), 1)
         self.assertIn("仅限堂食", body)
+
+    def test_channel_copy_and_handoff_preserve_one_customer_decision(self):
+        self.profile("花店 / 园艺", "生日花束", "store_owner")
+        texts = set()
+        with patch("server.model.ask", side_effect=AssertionError):
+            for channel in ("朋友圈", "小红书", "抖音"):
+                card = self.ask(f"{channel}内容获客，给朋友挑生日花束，收藏多但没人咨询", "playbook")
+                first = card["businessAction"]["scripts"][0]
+                self.assertEqual(first["text"], card["socialPost"])
+                self.assertIn("合照", first["text"])
+                self.assertIn("去重有效咨询", card["businessAction"]["watch"])
+                brief = daily_assistant.build_convert_brief(card, "copy", {})
+                self.assertIn(channel + "配文", brief)
+                self.assertNotRegex(brief, "转私信|当日可选花材|去重|来源|核对预算")
+                texts.add(first["text"])
+        self.assertEqual(len(texts), 3)
+        compare = self.ask("朋友圈内容获客，问了很多，没人下单", "playbook")
+        self.assertIn("实际付款", compare["businessAction"]["watch"])
+
+    def test_gift_intent_and_signed_off_feature(self):
+        self.profile("茶叶 / 普洱", "熟普", "store_owner")
+        gift = self.ask("朋友圈内容获客，给爸爸送生日礼物，怎么挑茶", "playbook")
+        self.assertIn("对方", gift["socialPost"])
+        self.assertNotIn("少放", gift["socialPost"])
+        self.profile("陶艺", "陶杯", "store_owner")
+        base = "小红书内容获客，送朋友乔迁礼物。"
+        actual = self.ask(base + "本店杯底可以刻字，最多四个汉字。内部成本15元。", "playbook")
+        copy = actual["socialPost"]
+        self.assertIn("倒扣", copy)
+        self.assertIn("最多四个汉字", copy)
+        self.assertNotRegex(copy, "成本|15元")
+        for unknown in ("顾客问能不能刻字？", "别家杯底可以刻字，最多四个汉字。", "本店杯底可以刻字，最多四个汉字。服务未确认。"):
+            self.assertNotIn("刻", self.ask(base + unknown, "playbook")["socialPost"])
+
+    def test_repeat_purchase_does_not_override_after_sales(self):
+        self.profile("茶叶 / 普洱", "熟普")
+        with patch("server.model.ask", side_effect=AssertionError):
+            issue = self.ask("新客第一次买完，顾客说泡得太浓，怎么让她来第二次？")
+            self.assertIn("少放", issue["sayDirectly"])
+            self.assertNotRegex(issue["followUp"], "补货|下单")
+            wait = self.ask("新客第一次买完，还剩半袋，怎么跟进？")
+            self.assertFalse(wait["followUp"] or wait["businessAction"]["drafts"])
+            request = self.ask("新客第一次买完，顾客说想补货，怎么回？")
+            self.assertIn("现价", request["sayDirectly"])
+            self.assertNotIn("有现货", request["sayDirectly"])
+
+    def test_campaign_planning_respects_budget_and_group_consent(self):
+        self.profile("花店 / 园艺", "生日花束", "store_owner")
+        text = "选活动，拉新，给朋友挑生日花束，预算300元，每份成本10元，限量40份，可接"
+        ready = self.ask(text + "25人", "playbook")
+        action = ready["businessAction"]
+        self.assertIn("25份", [m["value"].replace(" ", "") for m in action["metrics"]])
+        self.assertIn("合照", action["scripts"][0]["text"])
+        self.assertNotRegex(action["scripts"][0]["text"], "名额|预算|成本|限量")
+        stopped = self.ask(text + "0人", "playbook")
+        self.assertFalse(stopped["businessAction"]["scripts"])
+        self.assertNotIn("邀请", str(stopped["steps"]))
+        group = self.ask("老客微信群发完没人说话，想聊送朋友生日花束，推荐一周活动", "playbook")
+        self.assertIn("合照", group["shareTemplate"])
+        self.assertIn("不算下单", group["shareTemplate"])
+
+    def test_month_plan_keeps_topic_and_rejects_duplicate_or_private_model_rows(self):
+        self.profile("茶叶 / 普洱", "熟普", "store_owner")
+        row = dict(title="一杯茶能泡多淡", brief="少放一点茶", photoTip="相同的水量")
+        with (
+            patch("server.model.route", return_value=dict(url="local", model="fixture")),
+            patch("server.model.ask", return_value=({"items": [
+                row, row, {"title": "内部成本40元"}, {"angle": 5}, {"title": "顾客都说好"}
+            ]}, "fixture")) as ask,
+        ):
+            result = post(self.client, "agent/content-plans", days=30, focus="想喝淡一点", openChat=True)
+        self.assertEqual(ask.call_count, 1)
+        items = result.json["plan"]["items"]
+        self.assertEqual(len({i["title"] for i in items}), 30)
+        self.assertIn(row["title"], [item["title"] for item in items])
+        self.assertEqual([item["day"] for item in items], list(range(1, 31)))
+        self.assertNotRegex(str(items), "成本40元|顾客都说好|猜对送")
+        self.assertFalse(result.json["conversation"]["tasks"])
+        self.assertEqual(self.client.get("/api/state").json["credits"], self.credits)
+
+    def test_promotional_chat_reaches_advice_without_overriding_production(self):
+        from server import intent_router
+        for query in ("老客微信群发完没人说话，推荐一周活动", "毕业季想做推广，发小红书该拍什么？"):
+            route = intent_router.classify_fast(query)
+            self.assertEqual((route["intent"], route["mode"]), ("fast_consult", "playbook"))
+        self.assertEqual(intent_router.classify_fast("帮我写一条小红书文案")["intent"], "production")
+        self.assertTrue(creative.unsupported_copy("我选了这款茶", "熟普"))
+        self.assertTrue(creative.unsupported_copy("陶杯不烫手", "陶杯容量300毫升"))
+
+    def test_brand_and_occasion_do_not_imply_a_different_use(self):
+        for industry, product, question, forbidden in (
+            ("摄影 / 摄像", "全家福", "家庭合影怎么拍", "毕业|入学|课间"),
+            ("陶艺", "陶杯", "送妈妈生日礼物", "新家|乔迁|刻字"),
+            ("花店 / 园艺", "鲜花", "送朋友乔迁礼物", "生日"),
+            ("家装", "卫生间翻新", "清运怎么算", "厨房"),
+            ("茶叶 / 普洱", "茶室", "让朋友知道包间怎么选", "投茶量|泡茶|隔音很好"),
+        ):
+            with self.subTest(product=product):
+                self.profile(industry, product, "store_owner")
+                card = self.ask("小红书内容获客，" + question, "playbook")
+                self.assertNotRegex(card["socialPost"], forbidden)
+                self.assertNotRegex(str(card["businessAction"]["scripts"]), forbidden)
+
+    def test_plan_does_not_hold_a_write_lock_or_overwrite_a_concurrent_skip(self):
+        self.profile("摄影 / 摄像", "毕业照", "store_owner")
+        tenant = self.client.get("/api/state").json["workspace"]
+        seen = []
+
+        def edit_during_generation(*args, **kwargs):
+            with daily_assistant.db(True) as c:
+                plan = daily_assistant.list_content_plans(c, tenant)[0]
+                seen.append(daily_assistant.skip_plan_item(c, tenant, plan["id"], 0))
+            return {"items": [{"title": "不该覆盖顾客修改的选题"}]}, "fixture"
+
+        with (
+            patch("server.model.route", return_value=dict(url="local", model="fixture")),
+            patch("server.model.ask", side_effect=edit_during_generation),
+        ):
+            result = post(self.client, "agent/content-plans", days=3, focus="毕业纪念", openChat=True)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(result.json["plan"]["items"], seen[0]["items"])
+        self.assertEqual(result.json["conversation"]["messages"][-1]["plan"]["items"][0]["status"], "skipped")
+
+    def test_chat_plan_retry_keeps_quota_and_suggestions(self):
+        self.profile("花店 / 园艺", "生日花束", "store_owner")
+        cid = post(self.client, "agent/conversations", project=None).json["id"]
+        request = dict(requestKey=uuid.uuid4().hex, text="帮我排个7天朋友圈内容计划，给朋友送生日花束")
+        url = f"agent/conversations/{cid}/messages"
+        with (
+            patch("server.model.route", return_value=dict(url="local", model="fixture")),
+            patch("server.model.ask", return_value=({"items": [{"title": "花束和朋友的穿搭"}]}, "fixture")) as ask,
+        ):
+            first = post(self.client, url, **request).json
+            again = post(self.client, url, **request).json
+        self.assertEqual(ask.call_count, 1)
+        self.assertEqual(first["messages"][-1]["plan"], again["messages"][-1]["plan"])
+        items = first["messages"][-1]["plan"]["items"]
+        self.assertIn("合照", items[0]["brief"])
+        self.assertIn("花束和朋友的穿搭", [item["title"] for item in items])
+        self.assertEqual(self.client.get("/api/agent").json["consultQuota"]["used"], 1)

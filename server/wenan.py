@@ -4,7 +4,8 @@ import re
 from pathlib import Path
 
 from . import humanizer
-from .campaign import LOCKED
+from .campaign import LOCKED, UNSUPPORTED
+from .industry_notes import promotion_for
 
 ROOT = Path(__file__).resolve().parents[1] / ".agents/skills/hiccai-wenan"
 DOCUMENT = (ROOT / "SKILL.md").read_text(encoding="utf-8")
@@ -360,13 +361,28 @@ def hours_notice(plan):
 
 def scene_direction(plan):
     brief = plan["original"]
-    if factual_only(brief) or re.search("营业时间|通知|公告", brief):
+    if factual_only(brief) or re.search("营业时间|通知|公告|逐字|原文|改错|翻译|只改|不要改", brief):
         return ""
-    if re.search("合影|合照|毕业照|纪念照", brief):
-        return "只写一条拍摄建议。先说集合时跟哪位熟人站在一起，再说一个能在照片里认出来的小动作。不要指挥老师或评价人，拒绝抽象口号。"
-    if re.search("送礼|送给|礼物|纪念|生日|乔迁", brief):
-        return "按买礼物的人可以直接照做的方式写。给两种具体选法，分别说适合什么喜好。不要比喻、感叹或抽象的祝福。"
-    return ""
+    profile = plan["profile"]
+    facts = "。".join(x for x in (plan.get("facts"), profile.get("facts")) if x)
+    scene = promotion_for(brief, profile.get("industry", ""), profile.get("product", ""),
+                          facts="" if UNSUPPORTED.search(facts) else facts)
+    if not scene:
+        if plan.get("kind") == "copy" and re.search("送礼|礼物|生日|伴手礼", brief):
+            return "从收礼人会在哪一刻用到它切入。用一个可核对的细节给出选法，不代写收礼人的反应。"
+        return ""
+    if plan.get("kind") == "poster":
+        return f"主图只需让人认出这个选择：{scene.topic}。不把待拍画面当现有证据。"
+    if plan.get("kind") == "video":
+        return f"镜头要回答「{scene.topic}」。拍摄建议：{scene.visual}。只写现有素材能证明的细节。"
+    if "小红书" in brief:
+        form = "用能搜到的具体问题做标题，正文给读者一个照做就能比较的办法。"
+    elif re.search("抖音|视频号|短视频", brief):
+        form = "从一个能拍出来的动作开口，第二句告诉观众看哪里。"
+    else:
+        form = "像跟熟人说话，用两句写清这个日常瞬间。"
+    return (f"{form}标题灵感：{scene.topic} 正文素材：{scene.tip}"
+            " 正文只改写这个做法，保留具体动作。不要叙述已经发生的事，不描述商品效果，不重复标题或附带规格。")
 
 
 def instructions(plan):

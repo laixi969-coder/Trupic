@@ -6,6 +6,7 @@ from pathlib import Path
 
 from . import business_todos, sales_evidence
 from .business_metrics import Report, fmt
+from .industry_notes import promotion_for
 
 CATALOG = (
     Path(__file__).resolve().parents[1]
@@ -303,47 +304,65 @@ def _retain(key, q, subject, solo):
     )
 
 
-def _operate(key, q, subject, solo):
-    if key == "campaign_choice":
-        if re.search("满桌|满档|饱和|二访|复购|再来", q):
-            primary, alt, prep = (
-                "结账时邀请下次平日体验",
-                "自愿参加新品投票",
-                "先核实下次的空闲时间，当前满档就不再加客",
-            )
-        elif re.search("加购|连带|客单", q):
-            primary, alt, prep = (
-                "结账前示范一组互补搭配",
-                "提供可选配件清单",
-                "先核对单买与组合总价，够用就不加购",
-            )
-        elif re.search("补位|闲时|空档", q):
-            primary, alt, prep = (
-                "按序询问同意候补的人",
-                "公开闲时预约说明",
-                "逐段核对人员和可用时间，满档立即停止",
-            )
-        elif re.search("拉新|新客|获客", q):
-            primary, alt, prep = (
-                "小范围预约体验",
-                "互补伙伴联合答疑",
-                "记录顾客自愿提供的来源，确认体验接待能力",
-            )
-        else:
-            primary, alt, prep = (
-                "先试一次需求投票",
-                "确认场次后小范围体验",
-                "目标还未确定，先问想拉新、补闲时、加购还是促二访",
-            )
+def _campaign(q, subject, solo, industry, report):
+    if report.stop:
         return (
-            f"首选 · {primary}。备选 · {alt}。",
-            [
-                prep + "。",
-                "接待同事用一张项目说明卡讲清范围。履约同事逐份登记，核对时段和预算。",
-                "活动后只看目标对应的实际结果，再决定是否继续。",
-            ],
-            [("现场分工", "接待____　履约____　确认范围____　费用____　时段____　停止条件____")],
+            "接待或成本额度不足，先暂停活动。",
+            ["先停止招募，不再收报名。", "核对可接人数、每份成本与总预算。", "先兑现已有预约，确认有余量再安排下一轮。"],
+            [],
         )
+    scripts = [("现场分工", "接待____　履约____　确认范围____　费用____　时段____　停止条件____")]
+    measure = "活动后只看目标对应的实际结果，再决定是否继续。"
+    if re.search("满桌|满档|饱和|二访|复购|再来", q):
+        measure = "同一批首购顾客，约定相同观察期。分开记再次到场和再次付款人数，领券不算二访。"
+        primary, alt, prep = (
+            "结账时邀请下次平日体验",
+            "自愿参加新品投票",
+            "先核实下次的空闲时间，当前满档就不再加客",
+        )
+    elif re.search("加购|连带|客单", q):
+        primary, alt, prep = (
+            "结账前示范一组互补搭配",
+            "提供可选配件清单",
+            "先核对单买与组合总价，够用就不加购",
+        )
+    elif re.search("补位|闲时|空档", q):
+        primary, alt, prep = (
+            "按序询问同意候补的人",
+            "公开闲时预约说明",
+            "逐段核对人员和可用时间，满档立即停止",
+        )
+    elif re.search("拉新|新客|获客", q):
+        primary, alt, prep = (
+            "小范围预约体验",
+            "互补伙伴联合答疑",
+            "记录顾客自愿提供的来源，确认体验接待能力",
+        )
+        measure = "按来源记录首次有效咨询、首次付款和全额退款人数，按实际支出核算每位新客成本。"
+        if report.metrics and (scene := promotion_for(q, industry, subject, solo=solo)):
+            primary, alt = scene.topic.rstrip("？"), "先做一次偏好投票"
+            prep = scene.visual + "。有人主动咨询，再" + scene.check
+            scripts.insert(0, ("活动预热", scene.tip + scene.question))
+    else:
+        primary, alt, prep = (
+            "先试一次需求投票",
+            "确认场次后小范围体验",
+            "目标还未确定，先问想拉新、补闲时、加购还是促二访",
+        )
+    if not report.metrics:
+        return (
+            "先核对活动能接多少人。预算和容量未齐，只征求意向。",
+            [prep + "。", "按实际意向估算成本，不公布名额，不收报名。", "补齐可接人数、预算、限量和单份成本，再定执行上限。"],
+            scripts,
+        )
+    return (
+        f"首选 · {primary}。备选 · {alt}。",
+        [prep + "。", "按执行上限安排人员和物料。核实库存、费用、日期和参与条件再公开，达到上限就停。", measure],
+        scripts,
+    )
+
+
+def _operate(key, q, subject, solo):
     if key == "pilot":
         return (
             "先核实愿意按实际价格购买的数量，再决定做几件。",
@@ -445,7 +464,7 @@ HANDLERS = {
 }
 
 
-def card_for(key, query, subject, role):
+def card_for(key, query, subject, role, industry=""):
     item = CASES[key]
     text = re.sub(r"^" + re.escape(item["label"]) + r"[，,：:\s]*", "", query.strip())
     if text == item["question"]:
@@ -454,7 +473,10 @@ def card_for(key, query, subject, role):
     calculate = getattr(report, key, None)
     if calculate:
         calculate()
-    lead, steps, scripts = HANDLERS[item["group"]](key, text, subject, role == "solo_advisor")
+    if key == "campaign_choice":
+        lead, steps, scripts = _campaign(text, subject, role == "solo_advisor", industry, report)
+    else:
+        lead, steps, scripts = HANDLERS[item["group"]](key, text, subject, role == "solo_advisor")
     title = item["label"]
     if key == "quote_scope" and not text:
         lead = "先看客户有没有明确说过预算、范围或时间不合适。对方没表态时，别先降价。"
@@ -463,8 +485,6 @@ def card_for(key, query, subject, role):
         title = "已购未用 · " + title
     if key == "collection" and report.stop:
         lead = "请先核对到账情况，停止催款。"
-    if key == "campaign_choice" and report.stop:
-        lead = "接待或成本额度不足，先暂停活动。"
     if report.stop:
         scripts = []
     if key == "segments":
