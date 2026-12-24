@@ -43,10 +43,10 @@ export function ShopStory({ home, busy, consult, refresh }) {
         {event.trim() ? "写成一条" : "今天发啥"}
       </button>
     </div>}
-    {!editing && !habit && <small>说说你做的一件小事，别填人名和私聊。也可留空。</small>}
-    {habit && home.businessRole === "store_owner" && <div className="story-row">
+    {!editing && !habit && <small>{home.shopQuestion || "说说你做的一件小事。"} 别填人名和私聊。可留空。</small>}
+    {habit && <div className="story-row">
       {editing ? <>
-        <input aria-label="平时的做法" maxLength={48} value={value} onChange={e => setValue(e.target.value)} />
+        <input aria-label="平时的做法" maxLength={120} value={value} onChange={e => setValue(e.target.value)} />
         <button type="button" disabled={saving || !value.trim()} onClick={() => save(true)}>确认常做</button>
         <button type="button" disabled={saving} onClick={() => setEditing(false)}>取消</button>
       </> : <>

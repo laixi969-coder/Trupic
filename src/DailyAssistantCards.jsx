@@ -963,6 +963,13 @@ export function ConsultCard({
       {mode === "knowledge" && (
         <div className="da-knowledge-body">
           {!showGuide && postCopy}
+          {card.storyKind && card.shopInsight && <div className="da-detail-block">
+            <b>{card.derivedFrom ? "从你确认过的做法里发现" : "顾客可能记住"}</b>
+            <p>{card.shopInsight.focus}</p>
+            {card.shopInsight.reason && <small>你的考虑 · {card.shopInsight.reason}</small>}
+            {card.storyKind === "event" && <p>{card.shopInsight.question}</p>}
+            {card.receptionOnly && <small>只谈接待过程，不提供专业建议或效果承诺。</small>}
+          </div>}
           {card.storyKind && card.shot && <div className="da-detail-block">
             <b>{card.storyKind === "event" ? "只讲这一次" : card.feedbackUsed ? "参考了已确认的匿名反馈" : "拍摄建议"}</b>
             <p>{card.shot}</p>

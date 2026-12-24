@@ -244,7 +244,9 @@ def picture(plan, asset_path, area, variant, scene, background, dark, accent):
     # Abstract imagery makes no claim about a merchant's products.
     out = Image.new("RGB", area, dark)
     draw = ImageDraw.Draw(out)
-    radius = int(min(w, h) * (0.28 if w > h else 0.32))
+    # Portrait and square templates reserve the bottom band for the merchant's copy.
+    # At y=.61h the motif must end before the caption starts at .829h.
+    radius = int(.28 * h if w > h else min(.32 * w, .19 * h))
     for i in range(8):
         x = int(w * ((0.77 + 0.055 * i) if w > h else (0.14 + 0.13 * i)))
         y = int(h * 0.61)

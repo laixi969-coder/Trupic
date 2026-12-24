@@ -276,10 +276,10 @@
           <input aria-label="今天店里发生了什么" maxlength="160" placeholder="今天店里发生了什么？" value="{{storyText}}" bindinput="storyInput"/>
           <button class="pick-chip" bindtap="writeStory" disabled="{{busy || habitSaving}}">{{storyText?'写成一条':'今天发啥'}}</button>
         </view>
-        <view class="sub" wx:if="{{!shopHabit}}">说说你做的一件小事，别填人名和私聊。也可留空。</view>
-        <view class="story-row" wx:elif="{{homeRole==='store_owner'}}">
+        <view class="sub" wx:if="{{!shopHabit}}">{{shopQuestion || '说说你做的一件小事。'}} 别填人名和私聊。可留空。</view>
+        <view class="story-row" wx:else>
           <block wx:if="{{habitEdit}}">
-            <input aria-label="平时的做法" maxlength="48" value="{{habitEdit.value}}" bindinput="habitInput"/>
+            <input aria-label="平时的做法" maxlength="120" value="{{habitEdit.value}}" bindinput="habitInput"/>
             <button class="pick-chip" data-active="1" bindtap="saveHabit" disabled="{{habitSaving || !habitEdit.value}}">确认常做</button>
             <button class="pick-chip" bindtap="cancelHabit" disabled="{{habitSaving}}">取消</button>
           </block>

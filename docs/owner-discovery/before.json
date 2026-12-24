@@ -1,0 +1,204 @@
+[
+  {
+    "industry": "apparel",
+    "product": "牛仔裤",
+    "input": "今天我让客人穿着牛仔裤坐下再量裤脚，因为我怕坐下露出脚踝",
+    "event": {
+      "title": "留一个能拍下来的动作",
+      "sayDirectly": "只说自己实际做过的事，省掉人名、账目和聊天原话。你当时具体做了哪一步？",
+      "riskLevel": "L1",
+      "consultUnits": 0
+    },
+    "confirmed": null,
+    "today": {
+      "title": "第一次选牛仔裤，先看什么？",
+      "socialPost": "挑牛仔裤，先想想这件事。更看重版型，还是面料？再对照实物，看看哪一点对你最有用。",
+      "shot": "拍实物全貌，再近拍能帮人做选择的一处细节",
+      "riskLevel": "L1",
+      "consultUnits": 1
+    },
+    "creditChange": 0,
+    "consultUsed": 1,
+    "calls": []
+  },
+  {
+    "industry": "apparel",
+    "product": "牛仔裤",
+    "input": "今天我把牛仔裤拿到窗边和外套比颜色，因为我怕店里的灯光偏黄",
+    "event": {
+      "title": "留一个能拍下来的动作",
+      "sayDirectly": "只说自己实际做过的事，省掉人名、账目和聊天原话。你当时具体做了哪一步？",
+      "riskLevel": "L1",
+      "consultUnits": 0
+    },
+    "confirmed": null,
+    "today": {
+      "title": "第一次选牛仔裤，先看什么？",
+      "socialPost": "挑牛仔裤，先想想这件事。更看重版型，还是面料？再对照实物，看看哪一点对你最有用。",
+      "shot": "拍实物全貌，再近拍能帮人做选择的一处细节",
+      "riskLevel": "L1",
+      "consultUnits": 1
+    },
+    "creditChange": 0,
+    "consultUsed": 1,
+    "calls": []
+  },
+  {
+    "industry": "photo",
+    "product": "个人写真",
+    "input": "今天我先给客人看整组原片再选精修，因为我怕只看样片会误判",
+    "event": {
+      "title": "留一个能拍下来的动作",
+      "sayDirectly": "只说自己实际做过的事，省掉人名、账目和聊天原话。你当时具体做了哪一步？",
+      "riskLevel": "L1",
+      "consultUnits": 0
+    },
+    "confirmed": null,
+    "today": {
+      "title": "第一次选个人写真，先看什么？",
+      "socialPost": "挑个人写真，先想想这件事。更喜欢抓拍，还是摆拍？再对照实物，看看哪一点对你最有用。",
+      "shot": "拍实物全貌，再近拍能帮人做选择的一处细节",
+      "riskLevel": "L1",
+      "consultUnits": 1
+    },
+    "creditChange": 0,
+    "consultUsed": 1,
+    "calls": []
+  },
+  {
+    "industry": "auto_repair",
+    "product": "汽车保养",
+    "input": "今天我把旧件和新件放在一起比磨损，因为我想让车主看清差别",
+    "event": {
+      "title": "留一个能拍下来的动作",
+      "sayDirectly": "只说自己实际做过的事，省掉人名、账目和聊天原话。你当时具体做了哪一步？",
+      "riskLevel": "L1",
+      "consultUnits": 0
+    },
+    "confirmed": null,
+    "today": {
+      "title": "第一次选汽车保养，先看什么？",
+      "socialPost": "挑汽车保养，先想想这件事。什么情况下出现异常？再对照实物，看看哪一点对你最有用。",
+      "shot": "拍实物全貌，再近拍能帮人做选择的一处细节",
+      "riskLevel": "L1",
+      "consultUnits": 1
+    },
+    "creditChange": 0,
+    "consultUsed": 1,
+    "calls": []
+  },
+  {
+    "industry": "software",
+    "product": "零售软件",
+    "input": "今天我用一张空白退货单跑完退货流程，因为我怕店员还要重复录入",
+    "event": {
+      "title": "留一个能拍下来的动作",
+      "sayDirectly": "只说自己实际做过的事，省掉人名、账目和聊天原话。你当时具体做了哪一步？",
+      "riskLevel": "L1",
+      "consultUnits": 0
+    },
+    "confirmed": null,
+    "today": {
+      "title": "第一次选零售软件，先看什么？",
+      "socialPost": "挑零售软件，先想想这件事。哪一步最耗时间？再对照实物，看看哪一点对你最有用。",
+      "shot": "拍实物全貌，再近拍能帮人做选择的一处细节",
+      "riskLevel": "L1",
+      "consultUnits": 1
+    },
+    "creditChange": 0,
+    "consultUsed": 1,
+    "calls": []
+  },
+  {
+    "industry": "machinery",
+    "product": "机加工",
+    "input": "今天我把首件样品和图纸放在一起核对公差，因为我怕批量返工",
+    "event": {
+      "title": "留一个能拍下来的动作",
+      "sayDirectly": "只说自己实际做过的事，省掉人名、账目和聊天原话。你当时具体做了哪一步？",
+      "riskLevel": "L1",
+      "consultUnits": 0
+    },
+    "confirmed": null,
+    "today": {
+      "title": "第一次选机加工，先看什么？",
+      "socialPost": "挑机加工，先想想这件事。需要什么材料和公差？再对照实物，看看哪一点对你最有用。",
+      "shot": "拍实物全貌，再近拍能帮人做选择的一处细节",
+      "riskLevel": "L1",
+      "consultUnits": 1
+    },
+    "creditChange": 0,
+    "consultUsed": 1,
+    "calls": []
+  },
+  {
+    "industry": "insurance",
+    "product": "保单整理",
+    "input": "今天我把预约流程画在白板上，因为我怕来访的人白跑一趟",
+    "event": {
+      "error": 400,
+      "detail": {
+        "error": "这条经历暂不适合直接转成推广内容，请用已核实的商品资料。"
+      }
+    },
+    "confirmed": null,
+    "today": {
+      "title": "保单整理日常",
+      "socialPost": "客户问今天发啥，其实要看他们急不急。是等理赔？还是续保？先判断再发，别瞎发。",
+      "riskLevel": "L3",
+      "consultUnits": 1
+    },
+    "creditChange": 0,
+    "consultUsed": 1,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ]
+  },
+  {
+    "industry": "flowers",
+    "product": "鲜花",
+    "input": "今天店里很忙",
+    "event": {
+      "title": "留一个能拍下来的动作",
+      "sayDirectly": "只说自己实际做过的事，省掉人名、账目和聊天原话。你当时具体做了哪一步？",
+      "riskLevel": "L1",
+      "consultUnits": 0
+    },
+    "confirmed": null,
+    "today": {
+      "title": "第一次选鲜花，先看什么？",
+      "socialPost": "挑鲜花，先想想这件事。想摆在哪儿，喜欢什么色调？再对照实物，看看哪一点对你最有用。",
+      "shot": "拍实物全貌，再近拍能帮人做选择的一处细节",
+      "riskLevel": "L1",
+      "consultUnits": 1
+    },
+    "creditChange": 0,
+    "consultUsed": 1,
+    "calls": []
+  },
+  {
+    "industry": "apparel",
+    "product": "牛仔裤",
+    "input": "今天我让客人坐下再量裤脚，这次别记",
+    "event": {
+      "title": "留一个能拍下来的动作",
+      "sayDirectly": "只说自己实际做过的事，省掉人名、账目和聊天原话。你当时具体做了哪一步？",
+      "riskLevel": "L1",
+      "consultUnits": 0
+    },
+    "confirmed": null,
+    "today": {
+      "title": "第一次选牛仔裤，先看什么？",
+      "socialPost": "挑牛仔裤，先想想这件事。更看重版型，还是面料？再对照实物，看看哪一点对你最有用。",
+      "shot": "拍实物全貌，再近拍能帮人做选择的一处细节",
+      "riskLevel": "L1",
+      "consultUnits": 1
+    },
+    "creditChange": 0,
+    "consultUsed": 1,
+    "calls": []
+  }
+]

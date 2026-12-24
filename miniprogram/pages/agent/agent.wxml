@@ -185,6 +185,13 @@
           <button wx:if="{{!item.card.fromRecommendation && item.card.mode==='knowledge' && item.card.socialPost && item.card.keyPoints.length}}" class="small-action" data-seq="{{item.seq}}" bindtap="togglePost" aria-expanded="{{!!openPosts[item.seq]}}">{{openPosts[item.seq]?'收起要点':'查看要点'}}</button>
           <button wx:if="{{copyAuditEnabled && item.card.mode==='knowledge' && item.card.socialPost}}" class="link" data-text="{{item.card.socialPost}}" bindtap="checkCopy" disabled="{{busy}}">检查配文{{consultQuota.unlimited?'':' · 1 次咨询'}}</button>
         </view>
+        <view wx:if="{{item.card.storyKind && item.card.shopInsight}}" class="biz-box">
+          <view class="playbook-label">{{item.card.derivedFrom?'从你确认过的做法里发现':'顾客可能记住'}}</view>
+          <view>{{item.card.shopInsight.focus}}</view>
+          <view class="sub" wx:if="{{item.card.shopInsight.reason}}">你的考虑 · {{item.card.shopInsight.reason}}</view>
+          <view wx:if="{{item.card.storyKind==='event'}}">{{item.card.shopInsight.question}}</view>
+          <view class="sub" wx:if="{{item.card.receptionOnly}}">只谈接待过程，不提供专业建议或效果承诺。</view>
+        </view>
         <view wx:if="{{item.card.storyKind && item.card.shot}}" class="biz-box">
           <view class="playbook-label">{{item.card.storyKind==='event'?'只讲这一次':item.card.feedbackUsed?'参考了已确认的匿名反馈':'拍摄建议'}}</view>
           <view>{{item.card.shot}}</view>

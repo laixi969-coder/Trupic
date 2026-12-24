@@ -1,0 +1,1787 @@
+[
+  {
+    "industry": "tea",
+    "confirmed": "把同一泡茶分到深浅两只杯里比汤色，因为我怕杯色影响判断",
+    "risk": "L1",
+    "title": "同一泡茶分到深浅两只杯里比汤色",
+    "copy": "怕杯色影响判断？我会把同一泡茶分到深浅两只杯里比汤色。",
+    "cue": "同一泡茶",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "hotpot",
+    "confirmed": "把切好的牛肉放在空盘旁比厚薄，因为我怕只看盘子猜错分量",
+    "risk": "L1",
+    "title": "切好的牛肉放在空盘旁比厚薄",
+    "copy": "怕只看盘子猜错分量？我会把切好的牛肉放在空盘旁比厚薄。",
+    "cue": "空盘旁",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "chinese_food",
+    "confirmed": "先把菜单里的辣菜圈出来，因为我怕一桌人里有人吃不了辣",
+    "risk": "L1",
+    "title": "先把菜单里的辣菜圈出来",
+    "copy": "怕一桌人里有人吃不了辣？我会先把菜单里的辣菜圈出来。",
+    "cue": "辣菜",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "snacks",
+    "confirmed": "把面汤和面条分开装，因为我怕带到单位面条泡软",
+    "risk": "L1",
+    "title": "面汤和面条分开装",
+    "copy": "怕带到单位面条泡软？我会把面汤和面条分开装。",
+    "cue": "面汤",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "barbecue",
+    "confirmed": "把串签按食材颜色分开放，因为我怕取餐时拿混",
+    "risk": "L1",
+    "title": "串签按食材颜色分开放",
+    "copy": "怕取餐时拿混？我会把串签按食材颜色分开放。",
+    "cue": "串签",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "coffee",
+    "confirmed": "把同一杯咖啡放凉再请客人闻香，因为我想让客人比较冷热的香气",
+    "risk": "L1",
+    "title": "同一杯咖啡放凉再请客人闻香",
+    "copy": "我想让客人比较冷热的香气。我会把同一杯咖啡放凉再请客人闻香。",
+    "cue": "同一杯咖啡",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "milk_tea",
+    "confirmed": "把加冰前后的杯子摆在一起，因为我怕客人拿不准杯量",
+    "risk": "L1",
+    "title": "加冰前后的杯子摆在一起",
+    "copy": "怕客人拿不准杯量？我会把加冰前后的杯子摆在一起。",
+    "cue": "加冰前后",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "bakery",
+    "confirmed": "把吐司掰开给客人看气孔，因为我想让客人看清松软程度",
+    "risk": "L1",
+    "title": "吐司掰开给客人看气孔",
+    "copy": "我想让客人看清松软程度。我会把吐司掰开给客人看气孔。",
+    "cue": "气孔",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "world_food",
+    "confirmed": "用纸盘比给客人看饼底大小，因为我怕光看尺寸想象不出大小",
+    "risk": "L1",
+    "title": "用纸盘比给客人看饼底大小",
+    "copy": "怕光看尺寸想象不出大小？我会用纸盘比给客人看饼底大小。",
+    "cue": "纸盘",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "bar",
+    "confirmed": "先把两种杯型并排摆好，因为我怕客人看错容量",
+    "risk": "L1",
+    "title": "先把两种杯型并排摆好",
+    "copy": "怕客人看错容量？我会先把两种杯型并排摆好。",
+    "cue": "杯型",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "fruit",
+    "confirmed": "把桃子按适合吃的先后分袋，因为我怕最后一袋放过头",
+    "risk": "L1",
+    "title": "桃子按适合吃的先后分袋",
+    "copy": "怕最后一袋放过头？我会把桃子按适合吃的先后分袋。",
+    "cue": "桃子",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "fresh_food",
+    "confirmed": "把一顿用的配菜摊开称重，因为我怕小家庭一次买多了",
+    "risk": "L1",
+    "title": "一顿用的配菜摊开称重",
+    "copy": "怕小家庭一次买多了？我会把一顿用的配菜摊开称重。",
+    "cue": "配菜",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "meat",
+    "confirmed": "把切面和整块肉放在一起比纹路，因为我怕客人挑错部位",
+    "risk": "L1",
+    "title": "切面和整块肉放在一起比纹路",
+    "copy": "怕客人挑错部位？我会把切面和整块肉放在一起比纹路。",
+    "cue": "切面",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "seafood",
+    "confirmed": "先把托盘单独称重，因为我想让人看清净重",
+    "risk": "L1",
+    "title": "先把托盘单独称重",
+    "copy": "我想让人看清净重。我会先把托盘单独称重。",
+    "cue": "托盘",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "deli",
+    "confirmed": "把蘸料单独装进小盒，因为我怕路上洒出来",
+    "risk": "L1",
+    "title": "蘸料单独装进小盒",
+    "copy": "怕路上洒出来？我会把蘸料单独装进小盒。",
+    "cue": "小盒",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "grocery",
+    "confirmed": "把不同粗细的米装进透明杯，因为我想让客人看清颗粒",
+    "risk": "L1",
+    "title": "不同粗细的米装进透明杯",
+    "copy": "我想让客人看清颗粒。我会把不同粗细的米装进透明杯。",
+    "cue": "透明杯",
+    "assisted": false,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "snack_retail",
+    "confirmed": "把整箱拆开排出小包装，因为我怕客人算错能分几份",
+    "risk": "L1",
+    "title": "整箱拆开排出小包装",
+    "copy": "怕客人算错能分几份？我会把整箱拆开排出小包装。",
+    "cue": "整箱",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "apparel",
+    "confirmed": "让客人穿着牛仔裤坐下再量裤脚，因为我怕坐下露出脚踝",
+    "risk": "L1",
+    "title": "坐下再量裤脚",
+    "copy": "怕坐下露出脚踝？我会让客人穿着牛仔裤坐下再量裤脚。",
+    "cue": "裤脚",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "convenience",
+    "confirmed": "把补充装和原瓶摆在一起比瓶口，因为我怕买回去装不上",
+    "risk": "L1",
+    "title": "补充装和原瓶摆在一起比瓶口",
+    "copy": "怕买回去装不上？我会把补充装和原瓶摆在一起比瓶口。",
+    "cue": "补充装",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "jewelry",
+    "confirmed": "让客人握拳再看戒圈松紧，因为我怕弯手指时勒手",
+    "risk": "L1",
+    "title": "握拳再看戒圈松紧",
+    "copy": "怕弯手指时勒手？我会让客人握拳再看戒圈松紧。",
+    "cue": "握拳",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "cosmetics",
+    "confirmed": "把预约试色的时段写在门口，因为我怕大家白等",
+    "risk": "L2",
+    "title": "预约试色的时段写在门口",
+    "copy": "怕大家白等？我会把预约试色的时段写在门口。",
+    "cue": "门口",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "mother_baby",
+    "confirmed": "把拼好的积木摆到收纳盒旁，因为我怕家里放不下",
+    "risk": "L1",
+    "title": "拼好的积木摆到收纳盒旁",
+    "copy": "怕家里放不下？我会把拼好的积木摆到收纳盒旁。",
+    "cue": "收纳盒旁",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "flowers",
+    "confirmed": "把花束放进高矮不同的花瓶比比例，因为我怕回家插起来挡视线",
+    "risk": "L1",
+    "title": "花束放进高矮不同的花瓶比比例",
+    "copy": "怕回家插起来挡视线？我会把花束放进高矮不同的花瓶比比例。",
+    "cue": "花束",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "electronics",
+    "confirmed": "把插头和接口放在一起比形状，因为我怕买回去接不上",
+    "risk": "L1",
+    "title": "插头和接口放在一起比形状",
+    "copy": "怕买回去接不上？我会把插头和接口放在一起比形状。",
+    "cue": "插头",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "books",
+    "confirmed": "把同一章节的不同译本摊开对读，因为我想让读者选读得顺的那本",
+    "risk": "L1",
+    "title": "同一章节的不同译本摊开对读",
+    "copy": "我想让读者选读得顺的那本。我会把同一章节的不同译本摊开对读。",
+    "cue": "同一章节",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "online_store",
+    "confirmed": "用卷尺量出箱子里面的宽度，因为我怕外尺寸看着够用",
+    "risk": "L1",
+    "title": "用卷尺量出箱子里面的宽度",
+    "copy": "怕外尺寸看着够用？我会用卷尺量出箱子里面的宽度。",
+    "cue": "卷尺",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "resale",
+    "confirmed": "把边角磨痕转到侧光下拍，因为我怕正面看不清使用痕迹",
+    "risk": "L1",
+    "title": "边角磨痕转到侧光下拍",
+    "copy": "怕正面看不清使用痕迹？我会把边角磨痕转到侧光下拍。",
+    "cue": "边角",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "beauty",
+    "confirmed": "把排队和预约的入口分开标出来，因为我怕客人排错队",
+    "risk": "L2",
+    "title": "排队和预约的入口分开标出来",
+    "copy": "怕客人排错队？我会把排队和预约的入口分开标出来。",
+    "cue": "入口",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "nails",
+    "confirmed": "把色板拿到窗边比颜色，因为我怕店里灯光偏暖",
+    "risk": "L1",
+    "title": "色板拿到窗边比颜色",
+    "copy": "怕店里灯光偏暖？我会把色板拿到窗边比颜色。",
+    "cue": "色板",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "wellness",
+    "confirmed": "把前台等候区画进路线图，因为我怕来访的人绕路",
+    "risk": "L2",
+    "title": "前台等候区画进路线图",
+    "copy": "怕来访的人绕路？我会把前台等候区画进路线图。",
+    "cue": "路线图",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "spa",
+    "confirmed": "把预约变更的步骤写在小卡上，因为我怕有事找不到入口",
+    "risk": "L1",
+    "title": "预约变更的步骤写在小卡上",
+    "copy": "怕有事找不到入口？我会把预约变更的步骤写在小卡上。",
+    "cue": "步骤",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "clinic",
+    "confirmed": "把取号和等候的位置画在入口图上，因为我怕来访的人走错楼层",
+    "risk": "L3",
+    "title": "取号和等候的位置画在入口图上",
+    "copy": "怕来访的人走错楼层？我会把取号和等候的位置画在入口图上。",
+    "cue": "位置",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "dental",
+    "confirmed": "把前台签到的位置标在电梯旁，因为我怕来访的人走过头",
+    "risk": "L3",
+    "title": "前台签到的位置标在电梯旁",
+    "copy": "怕来访的人走过头？我会把前台签到的位置标在电梯旁。",
+    "cue": "位置",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "optics",
+    "confirmed": "让客人低头再比镜架松紧，因为我怕低头时镜架往下滑",
+    "risk": "L1",
+    "title": "低头再比镜架松紧",
+    "copy": "怕低头时镜架往下滑？我会让客人低头再比镜架松紧。",
+    "cue": "镜架松紧",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "pharmacy",
+    "confirmed": "把排队取号的步骤贴在入口，因为我怕来访的人站错队",
+    "risk": "L3",
+    "title": "排队取号的步骤贴在入口",
+    "copy": "怕来访的人站错队？我会把排队取号的步骤贴在入口。",
+    "cue": "步骤",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "fitness",
+    "confirmed": "把预约场次写在签到板上，因为我怕学员记错时间",
+    "risk": "L2",
+    "title": "预约场次写在签到板上",
+    "copy": "怕学员记错时间？我会把预约场次写在签到板上。",
+    "cue": "签到板上",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "yoga",
+    "confirmed": "把垫子铺开给学员看间距，因为我怕伸手碰到旁边的人",
+    "risk": "L1",
+    "title": "垫子铺开给学员看间距",
+    "copy": "怕伸手碰到旁边的人？我会把垫子铺开给学员看间距。",
+    "cue": "垫子",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "sports",
+    "confirmed": "在场地示意图上圈出空场，因为我想让大家看清能选哪片",
+    "risk": "L1",
+    "title": "在场地示意图上圈出空场",
+    "copy": "我想让大家看清能选哪片。我会在场地示意图上圈出空场。",
+    "cue": "场地示意图上",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "outdoors",
+    "confirmed": "把收起的帐篷放进后备箱比大小，因为我怕带出门装不下",
+    "risk": "L1",
+    "title": "收起的帐篷放进后备箱比大小",
+    "copy": "怕带出门装不下？我会把收起的帐篷放进后备箱比大小。",
+    "cue": "大小",
+    "assisted": false,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "dance",
+    "confirmed": "把一段动作拆开慢拍演示，因为我怕新手跟不上节奏",
+    "risk": "L1",
+    "title": "一段动作拆开慢拍演示",
+    "copy": "怕新手跟不上节奏？我会把一段动作拆开慢拍演示。",
+    "cue": "动作",
+    "assisted": false,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "early_ed",
+    "confirmed": "把每天的活动画成图卡，因为我想让家长看清日常安排",
+    "risk": "L1",
+    "title": "每天的活动画成图卡",
+    "copy": "我想让家长看清日常安排。我会把每天的活动画成图卡。",
+    "cue": "活动",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "academic",
+    "confirmed": "先让学员圈出看不懂的题干，因为我怕一开口就讲偏了",
+    "risk": "L1",
+    "title": "圈出看不懂的题干",
+    "copy": "怕一开口就讲偏了？我会先让学员圈出看不懂的题干。",
+    "cue": "题干",
+    "assisted": false,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "languages",
+    "confirmed": "先用点餐场景演示两种问法，因为我想让人听出语气差别",
+    "risk": "L1",
+    "title": "先用点餐场景演示两种问法",
+    "copy": "我想让人听出语气差别。我会先用点餐场景演示两种问法。",
+    "cue": "点餐场景",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "art_lessons",
+    "confirmed": "把起稿和完成的画并排贴好，因为我怕初学者只看结果",
+    "risk": "L1",
+    "title": "起稿和完成的画并排贴好",
+    "copy": "怕初学者只看结果？我会把起稿和完成的画并排贴好。",
+    "cue": "起稿",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "vocational",
+    "confirmed": "把实操用的工具按顺序摆好，因为我怕新手漏拿工具",
+    "risk": "L1",
+    "title": "实操用的工具按顺序摆好",
+    "copy": "怕新手漏拿工具？我会把实操用的工具按顺序摆好。",
+    "cue": "工具",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "science_ed",
+    "confirmed": "把运行前后的画面并排展示，因为我想让学员看清哪一步变了",
+    "risk": "L1",
+    "title": "运行前后的画面并排展示",
+    "copy": "我想让学员看清哪一步变了。我会把运行前后的画面并排展示。",
+    "cue": "运行前后",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "interior",
+    "confirmed": "用胶带在地上贴出柜门打开的范围，因为我怕柜门挡住过道",
+    "risk": "L1",
+    "title": "用胶带在地上贴出柜门打开的范围",
+    "copy": "怕柜门挡住过道？我会用胶带在地上贴出柜门打开的范围。",
+    "cue": "胶带",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "homeware",
+    "confirmed": "用纸板摆出沙发占地，因为我怕留给过道的地方太窄",
+    "risk": "L1",
+    "title": "用纸板摆出沙发占地",
+    "copy": "怕留给过道的地方太窄？我会用纸板摆出沙发占地。",
+    "cue": "纸板",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "building",
+    "confirmed": "把整块砖和小样放在同一束光下比较，因为我怕铺开后颜色差太远",
+    "risk": "L1",
+    "title": "整块砖和小样放在同一束光下比较",
+    "copy": "怕铺开后颜色差太远？我会把整块砖和小样放在同一束光下比较。",
+    "cue": "整块砖",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "property",
+    "confirmed": "带看时先打开窗听街上的声音，因为我怕只看照片忽略噪声",
+    "risk": "L1",
+    "title": "听街上的声音",
+    "copy": "怕只看照片忽略噪声？我会带看时先打开窗听街上的声音。",
+    "cue": "声音",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "estate",
+    "confirmed": "把报修和报备的入口分别标色，因为我怕住户点错入口",
+    "risk": "L1",
+    "title": "报修和报备的入口分别标色",
+    "copy": "怕住户点错入口？我会把报修和报备的入口分别标色。",
+    "cue": "报备",
+    "assisted": false,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "gardening",
+    "confirmed": "把一天里的树影画在平面图上，因为我怕花坛一直背光",
+    "risk": "L1",
+    "title": "一天里的树影画在平面图上",
+    "copy": "怕花坛一直背光？我会把一天里的树影画在平面图上。",
+    "cue": "树影",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "cars",
+    "confirmed": "把后排座椅放倒再量进深，因为我怕装行李时空间不够",
+    "risk": "L1",
+    "title": "后排座椅放倒再量进深",
+    "copy": "怕装行李时空间不够？我会把后排座椅放倒再量进深。",
+    "cue": "进深",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "auto_repair",
+    "confirmed": "把旧件和新件放在一起比磨损，因为我想让车主看清差别",
+    "risk": "L1",
+    "title": "旧件和新件放在一起比磨损",
+    "copy": "我想让车主看清差别。我会把旧件和新件放在一起比磨损。",
+    "cue": "旧件",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "car_care",
+    "confirmed": "按顺序标出排队入口和等候区，因为我怕车主排错队",
+    "risk": "L1",
+    "title": "按顺序标出排队入口",
+    "copy": "怕车主排错队？我会按顺序标出排队入口和等候区。",
+    "cue": "排队入口",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "bikes",
+    "confirmed": "让客人推车绕过门框再看车把宽度，因为我怕车把卡在门口",
+    "risk": "L1",
+    "title": "绕过门框再看车把宽度",
+    "copy": "怕车把卡在门口？我会让客人推车绕过门框再看车把宽度。",
+    "cue": "门框",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "car_rental",
+    "confirmed": "把行李箱放进后备箱再量余量，因为我怕取车时装不下",
+    "risk": "L1",
+    "title": "行李箱放进后备箱再量余量",
+    "copy": "怕取车时装不下？我会把行李箱放进后备箱再量余量。",
+    "cue": "行李箱",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "driving",
+    "confirmed": "把集合点画在入口示意图上，因为我怕学员找错地方",
+    "risk": "L1",
+    "title": "集合点画在入口示意图上",
+    "copy": "怕学员找错地方？我会把集合点画在入口示意图上。",
+    "cue": "入口示意图上",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "cleaning",
+    "confirmed": "把清洁范围画在空白房型图上，因为我怕交接时漏掉角落",
+    "risk": "L1",
+    "title": "清洁范围画在空白房型图上",
+    "copy": "怕交接时漏掉角落？我会把清洁范围画在空白房型图上。",
+    "cue": "清洁范围",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "care",
+    "confirmed": "把交接步骤排成空白清单，因为我怕换班时遗漏",
+    "risk": "L1",
+    "title": "交接步骤排成空白清单",
+    "copy": "怕换班时遗漏？我会把交接步骤排成空白清单。",
+    "cue": "空白清单",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "laundry",
+    "confirmed": "先把衣角的旧磨痕圈在空白图上，因为我怕取衣时记混",
+    "risk": "L1",
+    "title": "衣角的旧磨痕圈在空白图上",
+    "copy": "怕取衣时记混？我会先把衣角的旧磨痕圈在空白图上。",
+    "cue": "衣角",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "repairs",
+    "confirmed": "把拆下的螺丝按位置分格摆好，因为我怕回装时拿混",
+    "risk": "L1",
+    "title": "拆下的螺丝按位置分格摆好",
+    "copy": "怕回装时拿混？我会把拆下的螺丝按位置分格摆好。",
+    "cue": "螺丝",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "moving",
+    "confirmed": "把纸箱按房间贴上不同颜色，因为我怕到新家又要翻箱子",
+    "risk": "L1",
+    "title": "纸箱按房间贴上不同颜色",
+    "copy": "怕到新家又要翻箱子？我会把纸箱按房间贴上不同颜色。",
+    "cue": "纸箱",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "pet_care",
+    "confirmed": "把自带用品按笼位分格摆放，因为我怕取回时拿错",
+    "risk": "L1",
+    "title": "自带用品按笼位分格摆放",
+    "copy": "怕取回时拿错？我会把自带用品按笼位分格摆放。",
+    "cue": "自带用品",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "pet_clinic",
+    "confirmed": "把等候区和签到台画进路线图，因为我怕来访的人找错入口",
+    "risk": "L3",
+    "title": "等候区和签到台画进路线图",
+    "copy": "怕来访的人找错入口？我会把等候区和签到台画进路线图。",
+    "cue": "等候区",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "weddings",
+    "confirmed": "把雨天动线画在场地图上，因为我怕宾客临场绕路",
+    "risk": "L1",
+    "title": "雨天动线画在场地图上",
+    "copy": "怕宾客临场绕路？我会把雨天动线画在场地图上。",
+    "cue": "雨天动线",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "hotel",
+    "confirmed": "把行李箱摊开拍床边过道，因为我怕照片看着宽敞",
+    "risk": "L1",
+    "title": "行李箱摊开拍床边过道",
+    "copy": "怕照片看着宽敞？我会把行李箱摊开拍床边过道。",
+    "cue": "行李箱",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "travel",
+    "confirmed": "把步行路段用颜色标在行程表上，因为我怕大家只看景点忽略路程",
+    "risk": "L1",
+    "title": "步行路段用颜色标在行程表上",
+    "copy": "怕大家只看景点忽略路程？我会把步行路段用颜色标在行程表上。",
+    "cue": "颜色",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "attractions",
+    "confirmed": "把最远展区的步行距离标在入口图上，因为我怕闭馆前走不完",
+    "risk": "L1",
+    "title": "最远展区的步行距离标在入口图上",
+    "copy": "怕闭馆前走不完？我会把最远展区的步行距离标在入口图上。",
+    "cue": "最远展区",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "games",
+    "confirmed": "带新客先演示一轮出牌，因为我怕规则念完还是听不懂",
+    "risk": "L1",
+    "title": "先演示一轮出牌",
+    "copy": "怕规则念完还是听不懂？我会带新客先演示一轮出牌。",
+    "cue": "出牌",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "music_venue",
+    "confirmed": "从侧排座位拍舞台视角，因为我怕选座时看不清遮挡",
+    "risk": "L1",
+    "title": "从侧排座位拍舞台视角",
+    "copy": "怕选座时看不清遮挡？我会从侧排座位拍舞台视角。",
+    "cue": "从侧排座位",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "photo",
+    "confirmed": "先给客人看整组原片再选精修，因为我怕只看样片会误判",
+    "risk": "L1",
+    "title": "看整组原片再选精修",
+    "copy": "怕只看样片会误判？我会先给客人看整组原片再选精修。",
+    "cue": "整组原片",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "film",
+    "confirmed": "把剪辑前后的片段并排播放，因为我想让人看清节奏变化",
+    "risk": "L1",
+    "title": "剪辑前后的片段并排播放",
+    "copy": "我想让人看清节奏变化。我会把剪辑前后的片段并排播放。",
+    "cue": "剪辑前后",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "design",
+    "confirmed": "把标志缩到名片大小再看，因为我怕印小了认不出来",
+    "risk": "L1",
+    "title": "标志缩到名片大小再看",
+    "copy": "怕印小了认不出来？我会把标志缩到名片大小再看。",
+    "cue": "标志",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "creator",
+    "confirmed": "把开头两种剪法并排播放，因为我想让人听出停顿的区别",
+    "risk": "L1",
+    "title": "开头两种剪法并排播放",
+    "copy": "我想让人听出停顿的区别。我会把开头两种剪法并排播放。",
+    "cue": "剪法",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "craft",
+    "confirmed": "把杯子倒满水再试握，因为我怕端起来压手",
+    "risk": "L1",
+    "title": "杯子倒满水再试握",
+    "copy": "怕端起来压手？我会把杯子倒满水再试握。",
+    "cue": "杯子",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "writing",
+    "confirmed": "把译稿和原文并排读一遍，因为我怕漏掉语气变化",
+    "risk": "L1",
+    "title": "译稿和原文并排读一遍",
+    "copy": "怕漏掉语气变化？我会把译稿和原文并排读一遍。",
+    "cue": "译稿",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "insurance",
+    "confirmed": "把预约流程画在白板上，因为我怕来访的人白跑一趟",
+    "risk": "L3",
+    "title": "预约流程画在白板上",
+    "copy": "怕来访的人白跑一趟？我会把预约流程画在白板上。",
+    "cue": "白板上",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "accounting",
+    "confirmed": "把交接材料按月份分盒摆好，因为我怕交接时漏掉一叠",
+    "risk": "L1",
+    "title": "交接材料按月份分盒摆好",
+    "copy": "怕交接时漏掉一叠？我会把交接材料按月份分盒摆好。",
+    "cue": "交接材料",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "legal",
+    "confirmed": "把来访流程画在空白纸上，因为我怕来访的人走错窗口",
+    "risk": "L1",
+    "title": "来访流程画在空白纸上",
+    "copy": "怕来访的人走错窗口？我会把来访流程画在空白纸上。",
+    "cue": "空白纸上",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "consulting",
+    "confirmed": "把各部门的交接动作排成一条线，因为我怕讨论时只看各自那一段",
+    "risk": "L1",
+    "title": "各部门的交接动作排成一条线",
+    "copy": "怕讨论时只看各自那一段？我会把各部门的交接动作排成一条线。",
+    "cue": "交接动作",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "hr",
+    "confirmed": "把岗位的一天画成时间轴，因为我怕候选人只看到职位名",
+    "risk": "L1",
+    "title": "岗位的一天画成时间轴",
+    "copy": "怕候选人只看到职位名？我会把岗位的一天画成时间轴。",
+    "cue": "一天",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "marketing",
+    "confirmed": "把招牌缩小到街对面看到的大小，因为我怕路过的人读不清",
+    "risk": "L1",
+    "title": "看到的大小",
+    "copy": "怕路过的人读不清？我会把招牌缩小到街对面看到的大小。",
+    "cue": "大小",
+    "assisted": false,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "printing",
+    "confirmed": "把纸样折成成品尺寸再比边距，因为我怕装订后吃掉文字",
+    "risk": "L1",
+    "title": "纸样折成成品尺寸再比边距",
+    "copy": "怕装订后吃掉文字？我会把纸样折成成品尺寸再比边距。",
+    "cue": "边距",
+    "assisted": false,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "finance",
+    "confirmed": "把预约和签到的步骤分开写，因为我怕来访的人走错窗口",
+    "risk": "L3",
+    "title": "预约和签到的步骤分开写",
+    "copy": "怕来访的人走错窗口？我会把预约和签到的步骤分开写。",
+    "cue": "预约",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "trade",
+    "confirmed": "把整箱和拆零的包装摆在一起，因为我怕收货时数错件数",
+    "risk": "L1",
+    "title": "整箱和拆零的包装摆在一起",
+    "copy": "怕收货时数错件数？我会把整箱和拆零的包装摆在一起。",
+    "cue": "整箱",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "software",
+    "confirmed": "用一张空白退货单跑完退货流程，因为我怕店员还要重复录入",
+    "risk": "L1",
+    "title": "用一张空白退货单跑完退货流程",
+    "copy": "怕店员还要重复录入？我会用一张空白退货单跑完退货流程。",
+    "cue": "空白退货单",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "ai",
+    "confirmed": "把空白字段和有效样本分列展示，因为我怕统计时混在一起",
+    "risk": "L1",
+    "title": "空白字段和有效样本分列展示",
+    "copy": "怕统计时混在一起？我会把空白字段和有效样本分列展示。",
+    "cue": "空白字段",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "it_services",
+    "confirmed": "把设备和线缆贴上成对的标签，因为我怕换班时找错接口",
+    "risk": "L1",
+    "title": "设备和线缆贴上成对的标签",
+    "copy": "怕换班时找错接口？我会把设备和线缆贴上成对的标签。",
+    "cue": "线缆",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "hardware",
+    "confirmed": "把样机放进实际的安装位置比大小，因为我怕接口被挡住",
+    "risk": "L1",
+    "title": "样机放进实际的安装位置比大小",
+    "copy": "怕接口被挡住？我会把样机放进实际的安装位置比大小。",
+    "cue": "安装位置",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "gaming",
+    "confirmed": "把新手操作慢放逐步看，因为我怕玩家找不到下一步",
+    "risk": "L1",
+    "title": "新手操作慢放",
+    "copy": "怕玩家找不到下一步？我会把新手操作慢放逐步看。",
+    "cue": "慢放",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "farming",
+    "confirmed": "把向阳面和背阴面的果子分筐摆好，因为我想让人看清上色差别",
+    "risk": "L1",
+    "title": "向阳面和背阴面的果子分筐摆好",
+    "copy": "我想让人看清上色差别。我会把向阳面和背阴面的果子分筐摆好。",
+    "cue": "向阳面",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "livestock",
+    "confirmed": "按批次把包装颜色分开标记，因为我怕收货时弄混批次",
+    "risk": "L1",
+    "title": "按批次把包装颜色分开标记",
+    "copy": "怕收货时弄混批次？我会按批次把包装颜色分开标记。",
+    "cue": "包装颜色",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "machinery",
+    "confirmed": "把首件样品和图纸放在一起核对公差，因为我怕批量返工",
+    "risk": "L1",
+    "title": "首件样品和图纸放在一起核对公差",
+    "copy": "怕批量返工？我会把首件样品和图纸放在一起核对公差。",
+    "cue": "首件样品",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "food_making",
+    "confirmed": "把包装样袋摆到货架上比高度，因为我怕袋口挡住标签",
+    "risk": "L1",
+    "title": "包装样袋摆到货架上比高度",
+    "copy": "怕袋口挡住标签？我会把包装样袋摆到货架上比高度。",
+    "cue": "包装样袋",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "textiles",
+    "confirmed": "把水洗前后的布样叠起来量尺寸，因为我怕裁好才发现缩水",
+    "risk": "L1",
+    "title": "水洗前后的布样叠起来量尺寸",
+    "copy": "怕裁好才发现缩水？我会把水洗前后的布样叠起来量尺寸。",
+    "cue": "布样",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "construction",
+    "confirmed": "把施工边界标在空白平面图上，因为我怕交接时范围说不清",
+    "risk": "L1",
+    "title": "施工边界标在空白平面图上",
+    "copy": "怕交接时范围说不清？我会把施工边界标在空白平面图上。",
+    "cue": "施工边界",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "logistics",
+    "confirmed": "把易混的两种包装分到不同货架，因为我怕拣货时拿错",
+    "risk": "L1",
+    "title": "易混的两种包装分到不同货架",
+    "copy": "怕拣货时拿错？我会把易混的两种包装分到不同货架。",
+    "cue": "包装",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "energy",
+    "confirmed": "把场地入口和等候位置标在图上，因为我怕车主多绕一圈",
+    "risk": "L1",
+    "title": "场地入口和等候位置标在图上",
+    "copy": "怕车主多绕一圈？我会把场地入口和等候位置标在图上。",
+    "cue": "场地入口",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "automation",
+    "confirmed": "把样件按工位顺序排成一列，因为我想让人看清各步变化",
+    "risk": "L1",
+    "title": "样件按工位顺序排成一列",
+    "copy": "我想让人看清各步变化。我会把样件按工位顺序排成一列。",
+    "cue": "样件",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "research",
+    "confirmed": "把术语和实物图放在一起讲，因为我怕听众只记住名词",
+    "risk": "L1",
+    "title": "术语和实物图放在一起讲",
+    "copy": "怕听众只记住名词？我会把术语和实物图放在一起讲。",
+    "cue": "实物图",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "nonprofit",
+    "confirmed": "把志愿岗位排成一张轮班表，因为我怕新来的伙伴找错位置",
+    "risk": "L1",
+    "title": "志愿岗位排成一张轮班表",
+    "copy": "怕新来的伙伴找错位置？我会把志愿岗位排成一张轮班表。",
+    "cue": "志愿岗位",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "community",
+    "confirmed": "把活动时间贴在出入口两侧，因为我怕只走侧门的人错过",
+    "risk": "L1",
+    "title": "活动时间贴在出入口两侧",
+    "copy": "怕只走侧门的人错过？我会把活动时间贴在出入口两侧。",
+    "cue": "出入口两侧",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "environment",
+    "confirmed": "把采样位置标在空白场地图上，因为我怕交接时点位混淆",
+    "risk": "L1",
+    "title": "采样位置标在空白场地图上",
+    "copy": "怕交接时点位混淆？我会把采样位置标在空白场地图上。",
+    "cue": "采样位置",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  },
+  {
+    "industry": "association",
+    "confirmed": "把不同分组的座位图贴在签到台旁，因为我怕初次来的人找不到组",
+    "risk": "L1",
+    "title": "不同分组的座位图贴在签到台旁",
+    "copy": "怕初次来的人找不到组？我会把不同分组的座位图贴在签到台旁。",
+    "cue": "座位图",
+    "assisted": true,
+    "calls": [
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "ok": 1
+      }
+    ],
+    "creditChange": 0,
+    "consultUsed": 2
+  }
+]

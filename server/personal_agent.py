@@ -26,6 +26,7 @@ from . import (
     daily_assistant,
     operating_choices,
     shop_stories,
+    owner_voice,
     design_methods,
     design_review,
     intent_router,
@@ -464,10 +465,10 @@ def register(app, services):
         queue_consult(c, t, cid, seq, dict(mode="design", query=query, design=review, assetId=asset))
         return seq
 
-    def preceding_sales(c, cid, before):
+    def preceding_card(c, cid, before=None):
         row = c.execute(
-            "SELECT kind,content FROM agent_message WHERE conversation=? AND seq<? ORDER BY seq DESC LIMIT 1",
-            (cid, before),
+            "SELECT kind,content FROM agent_message WHERE conversation=? AND (? IS NULL OR seq<?) ORDER BY seq DESC LIMIT 1",
+            (cid, before, before),
         ).fetchone()
         if row and row["kind"] == "consult":
             return json.loads(row["content"]).get("card")
@@ -535,7 +536,8 @@ def register(app, services):
                 if values.get("decision"):
                     industry = values["profile"].get("industry", "")
                     card = daily_assistant.apply_compliance(
-                        values["decision"], daily_assistant.detect_risk_level(industry, values["query"]),
+                        shop_stories.resolve(values["decision"], values["profile"]),
+                        daily_assistant.detect_risk_level(industry, values["profile"].get("product", "") + values["query"]),
                         industry=industry, query=values["query"], mode=values["decision"]["mode"],
                     )
                     card["businessRole"] = daily_assistant.infer_role(values["profile"])
@@ -564,7 +566,7 @@ def register(app, services):
                         previous_text=values.get("previousText", ""),
                         tweak_kind=values.get("tweakKind", ""),
                         history=history, recommendation=values.get("recommendation"),
-                        previous_sales=preceding_sales(c, cid, user_seq) if mode == "sales_coach" else None,
+                        previous_sales=preceding_card(c, cid, user_seq) if mode == "sales_coach" else None,
                     )
                 if card.get("storyKind"):
                     card["storySeq"] = user_seq
@@ -619,7 +621,7 @@ def register(app, services):
                         sug["name"],
                         sug["value"],
                         kind=sug.get("kind", "preference"),
-                        source_seq=user_seq,
+                        source_seq=user_seq, refine=card.get("refineCandidate"),
                     )
                     if cand:
                         card["memoryCandidateId"] = cand["id"]
@@ -805,7 +807,8 @@ def register(app, services):
                 reminders=reminder_state(t, pref),
                 candidateCount=cand_count,
                 storyEnabled=shop_stories.enabled(c),
-                shopHabit=shop_stories.entry(c, t, profile) if role == "store_owner" else None,
+                shopHabit=shop_stories.entry(c, t, profile) if role in ("store_owner", "solo_advisor") else None,
+                shopQuestion=owner_voice.question(profile),
                 shopName=profile.get("name") or "",
                 businessRole=role,
                 homeGuide=role_home.guide(profile),
@@ -854,6 +857,11 @@ def register(app, services):
                 previous_role = profile.get("businessRole")
                 previous_industry = profile.get("industry")
                 if industry != previous_industry:
+                    if previous_industry:
+                        # Bind old global habits at the last point their industry is known.
+                        c.execute("""UPDATE agent_memory SET source_industry=?
+                                     WHERE tenant=? AND name=? AND source_industry IS NULL""",
+                                  (previous_industry, t, shop_stories.NAME))
                     profile["industryTags"] = [industry]
                     if previous_industry:
                         # Keep the active product in the profile and restore it on a return visit.
@@ -1005,7 +1013,9 @@ def register(app, services):
                 decision = None
                 if not (asset_id or previous_text or tweak_kind):
                     if not lead or "storyOffset" in lead:
-                        decision = daily_assistant.shop_decision(c, t, profile, query, lead)
+                        decision = daily_assistant.shop_decision(
+                            c, t, profile, query, lead, previous=prior or preceding_card(c, cid)
+                        )
                     if not decision and not lead:
                         decision = operating_choices.decide(query, profile, prior)
                 units = consultation_units(c, t, query, decision)
@@ -2102,6 +2112,9 @@ def register(app, services):
             if request.method == "GET":
                 return jsonify(entries=memory_rows(c, t, project))
             name = checked_text(v.get("name"), 60, "记忆名称")
+            industry = shop_stories.source_industry(c, t, name)
+            if name == shop_stories.NAME:
+                name = shop_stories.memory_name({"industry": industry})
             value = checked_text(v.get("value"), 240, "记忆内容")
             kind = v.get("kind", "fact")
             if kind not in ("fact", "preference", "asset"):
@@ -2119,9 +2132,9 @@ def register(app, services):
                 abort(409, description="已有同名记忆，请打开原条目确认修改。")
             mid = ident()
             c.execute(
-                """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status,expires_at,origin)
-                   VALUES(?,?,?,?,?,?,1,1,?,'confirmed',?,'manual')""",
-                (mid, t, project or "", name, value, kind, now(), expires_at),
+                """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status,expires_at,origin,source_industry)
+                   VALUES(?,?,?,?,?,?,1,1,?,'confirmed',?,'manual',?)""",
+                (mid, t, project or "", name, value, kind, now(), expires_at, industry),
             )
             context_memory.record_journal(
                 c,
@@ -2139,7 +2152,7 @@ def register(app, services):
                     version=1,
                     status="confirmed",
                     expires_at=expires_at,
-                    origin="manual",
+                    origin="manual", source_industry=industry,
                 ),
                 reason="手动添加记忆",
             )
@@ -2211,6 +2224,9 @@ def register(app, services):
             if shop_stories.is_habit(row["name"]):
                 if row["status"] != "candidate" or v.get("version") != row["version"]:
                     abort(409, description="本店特色已变化，请重新核对。")
+                source = shop_stories.source_card(c, t, row)
+                if not shop_stories.live_source(c, t, source.get("derivedFrom")):
+                    abort(409, description="原做法已变更，请重新核对。")
                 if not shop_stories.extract(row["value"]):
                     raise ValueError("请核对平时能做到的具体动作。")
             before = context_memory._snapshot(row)
@@ -2387,7 +2403,7 @@ def register(app, services):
                     return cid, None
             decision = None
             if not has_open_task and not intent_router.is_explicit_production(text):
-                decision = daily_assistant.shop_decision(c, t, profile, text) or operating_choices.decide(text, profile, previous)
+                decision = daily_assistant.shop_decision(c, t, profile, text, previous=previous) or operating_choices.decide(text, profile, previous)
             routed = (dict(intent="fast_consult", mode=decision["mode"]) if decision else
                       intent_router.route_message(text, has_active_task=has_open_task, industry=industry, previous_sales=previous))
             if routed["intent"] == "memory_remember" and routed.get("payload"):

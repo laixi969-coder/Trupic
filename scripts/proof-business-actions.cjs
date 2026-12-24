@@ -787,11 +787,14 @@ test("店里一件事在网页和小程序预览都能成稿、确认、纠正�
       await click("记住",bar + " button");
       await page.waitForSelector(bar, {hidden:true});
       assert.match((await home()).shopHabit.value,/划掉/);
-      if (mp) {
-        await page.click('[aria-label="打开侧边抽屉"]');
-        await page.locator(".mp-return-pill").click();
-      } else await click("回到今日推荐");
-      await page.waitForSelector(".biz-add");
+      const backToHome = async () => {
+        if (mp) {
+          await page.click('[aria-label="打开侧边抽屉"]');
+          await page.locator(".mp-return-pill").click();
+        } else await click("回到今日推荐");
+        await page.waitForSelector(".biz-add");
+      };
+      await backToHome();
       await click("记一件事",".biz-add");
       await page.waitForSelector(".biz-editor input");
       await page.type(".biz-editor input","核对来店转述");
@@ -816,6 +819,26 @@ test("店里一件事在网页和小程序预览都能成稿、确认、纠正�
       await click("撤回",".shop-story button");
       await page.waitForFunction(() => document.querySelector(".shop-story small")?.textContent.includes("已停用"));
       assert.equal((await home()).shopHabit.active,0);
+      await page.evaluate(async () => {
+        const res = await fetch("/api/agent/profile/quick", {method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({industry:"服装 / 鞋包",product:"牛仔裤",businessRole:"store_owner"})});
+        if (!res.ok) throw Error(res.statusText);
+      });
+      await page.reload();
+      await page.waitForSelector(".da-plan-toggle,.role-store_owner");
+      if (!await page.$(".role-store_owner")) await backToHome();
+      await panel();
+      assert.match(await page.$eval(".shop-story", e => e.textContent), /版型/);
+      await page.type(".shop-story input","我让客人穿着牛仔裤坐下再量裤脚，因为我怕坐下露出脚踝");
+      await click("写成一条",".shop-story button");
+      await page.waitForSelector(bar);
+      assert.match(await page.$eval(".post-copy",e => e.textContent),/坐下再量裤脚/);
+      assert.match(await page.$eval("body",e => e.innerText),/顾客可能记住/);
+      await click("记住",bar + " button");
+      await page.waitForSelector(bar, {hidden:true});
+      const clothing = await home();
+      assert.match(clothing.shopHabit.value,/裤脚/);
+      assert.doesNotMatch(clothing.recommendations.at(-1).copyText,/划掉/);
       assert.deepEqual(errors,[]);
     } catch (e) {
       console.error({mp,errors,screen:await page.evaluate(() => document.body.innerText.slice(-650))});

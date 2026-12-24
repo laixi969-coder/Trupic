@@ -28,6 +28,7 @@ from . import (
     commerce,
     design_methods,
     humanizer,
+    intent_router,
     knowledge_visuals,
     material_formats,
     model,
@@ -35,6 +36,7 @@ from . import (
     print_material,
     role_home,
     shop_stories,
+    owner_voice,
     order_advice,
     sales_dialogue,
     skill_library,
@@ -1472,16 +1474,16 @@ def build_recommendations(c, services, tenant, profile, offset=0, limit=3, *, fo
         pool.sort(key=lambda item: (-weights.get(item["kind"], 0), item["id"]))
         risk = detect_risk_level(industry, subject)
         items = role_home.select(profile, pool, subject, risk, offset)
-        if role == "store_owner" and risk == "L1" and shop_stories.enabled(c):
+        if role in ("store_owner", "solo_advisor") and risk == "L1" and shop_stories.enabled(c):
             habit = shop_stories.current(c, tenant, profile)
-            if not habit and not (items[2]["id"].startswith("explain-") and "火锅" in industry + product):
+            if not habit:
                 return items[:limit]
-            post = shop_stories.daily_card(habit, offset) if habit else shop_stories.product_card(profile)
-            key = habit.ref if habit else "menu"
+            post = shop_stories.daily_card(habit, offset)
+            key = habit.ref
             items[2] = dict(id=f"habit-{key}-{offset}", mode="knowledge", kind="science", riskLevel=risk,
                             title=post["title"], copyText=post["socialPost"], preview=post["socialPost"],
                             summary=post["socialPost"][:64], query="今天发啥", storyOffset=offset,
-                            tab="发圈获客", tag="本店特色" if habit else "朋友圈配文", copyLabel="复制配文", detail="看怎么拍")
+                            tab="发圈获客", tag="本店特色", copyLabel="复制配文", detail="看怎么拍")
         return items[:limit]
     if len(pool) < limit:
         present_modes = {item["mode"] for item in pool}
@@ -2344,33 +2346,49 @@ def recognize_photo(image_path, filename=""):
     }
 
 
-def shop_decision(c, tenant, profile, query, lead=None):
+def shop_decision(c, tenant, profile, query, lead=None, previous=None):
     """Resolve first-party notes before any model, durable extraction or billing."""
+    owner = infer_role(profile) in ("store_owner", "solo_advisor")
+    industry = profile.get("industry", "")
+    restricted = detect_risk_level(industry, profile.get("product", "") + query) != "L1"
+    follow = shop_stories.add_reason(c, tenant, profile, previous, query, restricted) if owner else None
     event = shop_stories.event_text(query)
-    if event is None:
+    if event and not shop_stories.EVENT.match(query):
+        # An incidental first-person verb cannot override an existing user intent.
+        if intent_router.classify_fast(query, industry=industry)["intent"] != "unknown":
+            return None
+    if event is None and not follow:
         question = shop_stories.MENU_ONLY.sub("", query).strip("，,。？！ ")
         if not shop_stories.TODAY.fullmatch(question):
             return None
-    industry = profile.get("industry", "")
-    if detect_risk_level(industry, profile.get("product", "") + query) != "L1" or not shop_stories.enabled(c):
+    if not shop_stories.enabled(c):
         if event is None:
             return None
-        raise ValueError("这条经历暂不适合直接转成推广内容，请用已核实的商品资料。")
-    if event is not None:
-        owner = infer_role(profile) == "store_owner"
-        card = shop_stories.story_card(profile, event, owner and not shop_stories.entry(c, tenant, profile))
+        raise ValueError("内容获客已暂停。")
+    if follow:
+        card = follow
+    elif event is not None:
+        card = shop_stories.story_card(profile, event, owner and not shop_stories.entry(c, tenant, profile), restricted)
         card["privateStory"] = True
-    elif habit := shop_stories.current(c, tenant, profile, query):
+    elif habit := shop_stories.current(c, tenant, profile, query, reception=restricted):
+        if restricted and (not owner_voice.RECEPTION.search(habit.choice.action) or not habit.choice.evidence):
+            return None
         card = shop_stories.daily_card(habit, (lead or {}).get("storyOffset", 0))
+    elif restricted:
+        return None
     else:
         card = shop_stories.product_card(profile)
+        if owner and shop_stories.TODAY.fullmatch(query):
+            card.update(shop_stories.seed(c, tenant, profile) or {})
+    if restricted and card.get("storyKind"):
+        card["receptionOnly"] = True
     card.setdefault("clarification", False)
     card.update(source="business_skill", convertActions=[], query="今天发啥")
     return card
 
 
 def story_actions(card, rates):
-    if card["storyKind"] == "staff":
+    if card["storyKind"] == "staff" or card.get("receptionOnly"):
         return []
     actions = [a for a in convert_actions_for("playbook", card.get("businessRole"), rates)
                if a["kind"] in ("poster", "video")]
@@ -2505,6 +2523,7 @@ def run_consult(
             "businessAction", "memorySuggestion", "memoryCandidateId", "convertActions", "postmortem",
             "economicsCheck", "businessDiagnosis", "drillPack", "practice", "salesContext", "salesClosed",
             "shopRef", "shopVisual", "storyKind", "storySeq", "shot", "privateStory", "feedbackUsed",
+            "shopInsight", "derivedFrom", "receptionOnly", "refineCandidate",
         )}
         fields = ["shareTemplate", "sayDirectly", "followUp", "whyExplain"]
         if not (mode == "knowledge" and card.get("isFictionalCase") is True and "虚构情景" in str(card.get("socialPost"))):

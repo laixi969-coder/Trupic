@@ -196,6 +196,7 @@ def initialize():
         _ensure_column(c, "agent_memory", "hit_count", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(c, "agent_memory", "last_used", "TEXT")
         _ensure_column(c, "agent_memory", "origin", "TEXT NOT NULL DEFAULT 'manual'")
+        _ensure_column(c, "agent_memory", "source_industry", "TEXT")
         _ensure_column(c, "agent_preferences", "daily_seen", "TEXT")
         _ensure_column(c, "agent_preferences", "daily_reminder", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(c, "agent_preferences", "reminder_time", "TEXT NOT NULL DEFAULT '08:30'")
@@ -240,7 +241,7 @@ def memory_rows(c, tenant, project, include_candidates=True):
         """SELECT id,project,name,value,kind,active,version,updated,
                   COALESCE(status,'confirmed') AS status,source_message_id,expires_at,
                   COALESCE(hit_count,0) AS hit_count,last_used,
-                  COALESCE(origin,'manual') AS origin
+                  COALESCE(origin,'manual') AS origin,source_industry
            FROM agent_memory WHERE tenant=? AND project IN ('',?) ORDER BY rowid""",
         (tenant, project or ""),
     ):

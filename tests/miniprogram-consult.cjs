@@ -819,6 +819,23 @@ app.start()
   await home.saveHabit(click({active:"0"}));
   assert.equal((await api.request("agent")).shopHabit.active,0);
 
+  await api.request("agent/profile/quick", "POST", {industry:"服装 / 鞋包", product:"牛仔裤", businessRole:"store_owner"});
+  await home.loadHomePending();
+  assert.match(home.data.shopQuestion, /版型/);
+  assert.equal(home.data.shopHabit, null);
+  home.storyInput({detail:{value:"我让客人坐下再量裤脚，因为我怕露出脚踝"}});
+  home.writeStory();
+  app.globalData.agentEntry = home.entry;
+  const garment = page("agent");
+  t.after(() => garment.onHide());
+  garment.onLoad({mode:"new"});
+  await garment.onShow();
+  assert.match(garment.data.turns.at(-1).card.shopInsight.focus, /裤脚/);
+  await garment.decideMemory(click({accept:"1"}));
+  garment.onHide();
+  await home.loadHomePending();
+  assert.match(home.data.shopHabit.value,/露出脚踝/);
+
   // Exercise the native ballot controls separately from the server-side eligibility tests.
   const ballot = page("blind");
   ballot.setData({ review:{id:"fixture"}, samples:["A","B"].map(slot=>({slot,reason:""})) });

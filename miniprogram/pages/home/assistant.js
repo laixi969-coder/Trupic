@@ -144,7 +144,7 @@ module.exports = {
     ...industryList([]),
     homeBusinessRoles: [],
     homeGuide: null,
-    storyText: "", storyEnabled: false, shopHabit: null, habitEdit: null, habitSaving:false,
+    storyText: "", storyEnabled: false, shopQuestion:"", shopHabit: null, habitEdit: null, habitSaving:false,
     ...homeCards([]),
     homeWeekStrip: [],
     homeUpcomingNode: null,
@@ -223,7 +223,7 @@ module.exports = {
       this.homePhotoVersion = (this.homePhotoVersion || 0) + 1;
       this.homeSummaryVersion = (this.homeSummaryVersion || 0) + 1;
       this.setData({ ...emptyDraft, ...industryList([]), homeShowProfile: false, homeNeedsOnboarding: false,
-        homeGreeting: greetingText(), storyText:"", shopHabit:null, habitEdit:null, habitSaving:false, storyEnabled:false, homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
+        homeGreeting: greetingText(), storyText:"", shopHabit:null, habitEdit:null, habitSaving:false, storyEnabled:false, shopQuestion:"", homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
         homeSavingProfile: false, homeRecognizingPhoto: false, homeDraftRole: "", homeDraftRoleLabel: "",
         homeIndustry: "", homeDraftIndustry: "", homeGuide: null, ...homeCards([]), homeScenarios: [], homeDock: [],
         homeRefreshOffset: 0, homeDeskEditing: false, homeReminder:null, reminderSaving:false, reminderDesk:false, homeShopName: "", businessTodos:null, homePending: null, homePendingState: "loading", legacyMoment: false });
@@ -330,7 +330,7 @@ module.exports = {
           homeLargeText: !!wx.getStorageSync("trupic.largeText"),
           homeGreeting: greetingText(result.shopName, role, industry),
           homeIndustry: industry,
-          storyEnabled: !!result.storyEnabled, shopHabit:result.shopHabit || null,
+          storyEnabled: !!result.storyEnabled, shopQuestion:result.shopQuestion || "", shopHabit:result.shopHabit || null,
           homeRole: role,
           homeRoleLabel: roleLabels[role] || roleLabels.store_owner,
           homeNeedsOnboarding: !!result.needsOnboarding,

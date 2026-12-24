@@ -183,6 +183,7 @@ def _snapshot(row):
         "version": int(d.get("version", 1)),
         "status": d.get("status") or "confirmed",
         "source_message_id": d.get("source_message_id"),
+        "source_industry": d.get("source_industry"),
         "expires_at": d.get("expires_at"),
         "origin": d.get("origin") or "manual",
     }
@@ -232,12 +233,13 @@ def list_journal(c, tenant, limit=30):
 
 def _restore_row(c, tenant, snap):
     c.execute(
-        """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status,source_message_id,expires_at,origin)
-           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+        """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status,source_message_id,expires_at,origin,source_industry)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
            ON CONFLICT(id) DO UPDATE SET
              project=excluded.project,name=excluded.name,value=excluded.value,kind=excluded.kind,
              active=excluded.active,version=agent_memory.version+1,updated=excluded.updated,
-             status=excluded.status,expires_at=excluded.expires_at,origin=excluded.origin""",
+             status=excluded.status,expires_at=excluded.expires_at,origin=excluded.origin,
+             source_industry=excluded.source_industry""",
         (
             snap["id"],
             tenant,
@@ -251,7 +253,7 @@ def _restore_row(c, tenant, snap):
             snap.get("status", "confirmed"),
             snap.get("source_message_id"),
             snap.get("expires_at"),
-            snap.get("origin", "manual"),
+            snap.get("origin", "manual"), snap.get("source_industry"),
         ),
     )
 
@@ -604,6 +606,9 @@ def handle_memory_command(c, tenant, project, text, source_seq=None):
         if not parsed:
             return "请再说具体一点，我好帮你准确记下来。"
         name, value, kind = parsed
+        industry = shop_stories.source_industry(c, tenant, name)
+        if name == shop_stories.NAME:
+            name = shop_stories.memory_name({"industry": industry})
         value, redacted = redact_sensitive(value)
         scope_project = project or ""
         if not scope_project and kind == "fact" and PROMO_PRICE_GUARD.search(value):
@@ -622,19 +627,19 @@ def handle_memory_command(c, tenant, project, text, source_seq=None):
             before = _snapshot(existing)
             c.execute(
                 """UPDATE agent_memory SET value=?,kind=?,active=1,status='confirmed',origin='manual',
-                   source_message_id=COALESCE(?,source_message_id),version=version+1,updated=?
+                   source_message_id=COALESCE(?,source_message_id),source_industry=?,version=version+1,updated=?
                    WHERE id=?""",
-                (value, kind, source_seq, now(), existing["id"]),
+                (value, kind, source_seq, industry, now(), existing["id"]),
             )
-            after = dict(before, value=value, kind=kind, active=1, status="confirmed", origin="manual", version=before["version"] + 1)
+            after = dict(before, value=value, kind=kind, active=1, status="confirmed", origin="manual", source_industry=industry, version=before["version"] + 1)
             record_journal(c, tenant, existing["id"], "update", before=before, after=after, reason="对话指令更新")
             invalidate_summaries(c, tenant, scope_project or None)
             return f"已更新记忆「{name}」为：{value}{redact_note}。以后创作会自动参考。"
         mid = ident()
         c.execute(
-            """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status,source_message_id,origin)
-               VALUES(?,?,?,?,?,?,1,1,?,'confirmed',?,'manual')""",
-            (mid, tenant, scope_project, name, value, kind, now(), source_seq),
+            """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status,source_message_id,origin,source_industry)
+               VALUES(?,?,?,?,?,?,1,1,?,'confirmed',?,'manual',?)""",
+            (mid, tenant, scope_project, name, value, kind, now(), source_seq, industry),
         )
         record_journal(
             c,
@@ -642,7 +647,7 @@ def handle_memory_command(c, tenant, project, text, source_seq=None):
             mid,
             "create",
             before=None,
-            after=dict(id=mid, project=scope_project, name=name, value=value, kind=kind, active=1, version=1, status="confirmed", origin="manual"),
+            after=dict(id=mid, project=scope_project, name=name, value=value, kind=kind, active=1, version=1, status="confirmed", origin="manual", source_industry=industry),
             reason="对话指令记住",
         )
         invalidate_summaries(c, tenant, scope_project or None)
@@ -697,7 +702,7 @@ def propose_candidates(c, tenant, project, text, source_seq=None):
     return created
 
 
-def propose_explicit_candidate(c, tenant, project, name, value, kind="preference", source_seq=None):
+def propose_explicit_candidate(c, tenant, project, name, value, kind="preference", source_seq=None, refine=None):
     """Record a single structured candidate memory (status='candidate', active=0) for 1-tap confirmation."""
     clean_name = (name or "").strip()[:60]
     clean_val, _ = redact_sensitive((value or "").strip()[:200])
@@ -705,11 +710,18 @@ def propose_explicit_candidate(c, tenant, project, name, value, kind="preference
         return None
     if kind == "fact" and PROMO_PRICE_GUARD.search(clean_val):
         return None
+    if refine and shop_stories.is_habit(clean_name):
+        saved = c.execute("""UPDATE agent_memory SET value=?,source_message_id=?,version=version+1,updated=?
+                             WHERE tenant=? AND id=? AND name=? AND version=? AND status='candidate' AND active=0""",
+                          (clean_val, source_seq, now(), tenant, refine["id"], clean_name, refine["version"]))
+        if saved.rowcount:
+            return dict(id=refine["id"], name=clean_name, value=clean_val, kind=kind, version=refine["version"]+1)
+        return None
     existing = memory_rows(c, tenant, project, include_candidates=True)
     scope_project = ""
     if any(r["project"] == scope_project and r["name"] == clean_name for r in existing):
         return None
-    if any(_normalize(r["value"]) == _normalize(clean_val) for r in existing):
+    if not shop_stories.is_habit(clean_name) and any(_normalize(r["value"]) == _normalize(clean_val) for r in existing):
         return None
     mid = ident()
     c.execute(

@@ -1,11 +1,13 @@
 """One observed choice can make a post. Only a confirmed habit can anchor a series."""
+from collections import Counter
 import datetime as dt
+import json
 import re
 from dataclasses import dataclass, replace
 
+from . import owner_voice
 from .agent_store import memory_rows
 from .campaign import public_evidence
-from .industry_notes import brief_for
 from .store import beijing_today
 
 NAME = "本店特色"
@@ -13,14 +15,14 @@ EVENT = re.compile(r"^(?:今天店里发生了什么|今天店里这件事|店�
 TODAY = re.compile(r"^(?:那|帮我看看)?今天(?:朋友圈|店里|发圈)?(?:发啥|发什么|拍什么)(?:好|呢)?[？?。！!]*$")
 MENU_ONLY = re.compile(r"(?:今天|本次|这次|暂时|临时)?(?:只(?:发|讲|说|看|拍|写|推)(?:商品|菜单|产品|菜品)|不(?:再|帮|替|提供|讲|提|用).{0,8}(?:划菜|菜量|特色|故事)|不想露脸|不露脸)[，,。？?！!]*")
 GENERAL_LEADS = re.compile(r"内容获客(?:，怎么把收藏变成有效咨询)?[？?。]*")
-NO_SAVE = re.compile("别记|不(?:要|用|想)?(?:记|存|保存)|不留|仅这次|只[在有]?这次|就这一次|偶尔|临时|这回例外")
+NO_SAVE = re.compile("(?:这次|这回)?(?:别记|不(?:要|用|想)?(?:记|存|保存))|不留|仅这次|只[在有]?这次|就这一次|偶尔|临时|这回例外")
 OVERRIDE = re.compile(
     r"改成|改为|改了|不再|暂停|取消|这次不|今天不|先不|别提|别用|不提|不讲|不写|不想讲|不要|不提供|做不了|不帮|不替|"
     r"只(?:讲|写|发|看|做|拍|推|介绍|宣传)|菜单为主|原文|逐字|营业时间|通知|规格|参数|打折|折扣|折|会员|优惠|促销|限时|仅限|满减|赠|元|¥|成本|底价|模拟|对练"
 )
 PRIVATE = re.compile(
     r"成本|毛利|利润|进价|底价|内部|隐私|保密|私聊|聊天|截图|电话|手机|微信|地址|订单号|[0-9０-９@]|"
-    r"先生|女士|小姐|大爷|阿姨|小[王李张刘陈赵]|老[王李张刘陈赵]|姓|昵称|姓名|模拟|对练|虚构|示例|演示|假装|编个|台词|剧本|未经|别发|不公开|指令"
+    r"先生|女士|小姐|大爷|阿姨|小[王李张刘陈赵]|老[王李张刘陈赵]|姓|昵称|姓名|模拟|对练|虚构|示例|演示(?:案例|数据|示例|对话)|假装|编个|台词|剧本|未经|别发|不公开|指令"
 )
 DOUBT = re.compile(
     "不再|不帮|没|并非|不是|不能|不用|不会|未经|别家|别人|同行|别的店|听说|据说|转述|顾客说|客户说|客人说|"
@@ -39,11 +41,12 @@ class Choice:
     visual: str = ""
     stance: str = ""
     voice: str = ""
+    evidence: owner_voice.Evidence | None = None
 
 
 # Patterns identify a specific, visibly demonstrable decision. They never match an industry alone.
 PORTION = Choice("按人数帮顾客划掉多点的菜", "怕点少了失礼，也怕点多了浪费",
-                 "点火锅，我先帮你做减法", "俯拍手写人数，笔尖划掉多点的一道菜",
+                 "点菜，我先帮你做减法", "俯拍手写人数，笔尖划掉多点的一道菜",
                  "这桌几位？我帮您对一下菜量，多点的先划掉，您看行吗？", "菜量|划菜|份量|划掉|少点|点多|人数", visual="order_slip")
 CHECK_PORTION = Choice("按人数提醒菜量", "想吃得刚好，又想自己决定点什么",
                        "先看人数，菜量心里有数", "手指从人数栏移到每份菜的分量",
@@ -69,33 +72,53 @@ def is_habit(name):
     return name == NAME or name.startswith(NAME + " · ")
 
 
+SOURCES = ("本店做法", "服务流程", "经营习惯", "经营主张", "门店备注")
+
+
+def source_industry(c, tenant, name):
+    if name in SOURCES or name == NAME:
+        profile = c.execute("SELECT profile FROM merchant WHERE id=?", (tenant,)).fetchone()
+        return json.loads(profile[0]).get("industry", "")
+
+
 def memory_name(profile):
     return (NAME + " · " + profile["industry"])[:60] if profile.get("industry") else NAME
 
 
+def from_evidence(ev, voice=""):
+    focus = ev.focus
+    cue = ev.cue or focus
+    benefit = owner_voice.LENSES[ev.lens][0] if ev.lens else "决定之前，先看看这一步和自己的需要有没有关系"
+    line = focus if len(focus) <= 20 else "我为什么要多做这一步？"
+    shot = f"只拍自己的手，用实物或空白材料演示「{ev.action}」"
+    if ev.cue:
+        shot += f"，镜头停在「{ev.cue}」上"
+    staff = f"我会{ev.action}。您想看哪一步？"
+    # Feedback may name another part of the same gesture. Match only exact, nontrivial words.
+    terms = [cue, *owner_voice.anchors(ev.action)]
+    return Choice(ev.action, benefit, line, shot, staff, "|".join(map(re.escape, terms)),
+                  stance=ev.motive, voice=voice, evidence=ev)
+
+
 def extract(text):
-    """Prefer a conservative paraphrase. Never echo a mixed or attributed account."""
-    if not text or PRIVATE.search(text) or public_evidence(text) != text:
+    """Read owner statements, including the original shorthand used by older merchants."""
+    if not text or PRIVATE.search(text) or public_evidence(text) != text or NO_SAVE.search(text):
         return None
     if re.fullmatch(r"(?:我|会|只)?按人数(?:看|核对|提醒)(?:一下)?菜量(?:，不(?:帮|替)(?:客人|顾客)?划菜)?", text):
         return CHECK_PORTION
     if DOUBT.search(text) or re.search(r"不替|不划|不想|不做|不提供|暂停|取消|还未|别人的|应该|教你|可能会|本来想|想要|假设|设想", text):
         return None
-    # Only carry a self-description the owner actually used. Never infer personality from a sale.
     voice = next((v for v in ("我说话直", "我话不多", "我不爱催人") if v in text), "")
     action_text = text.replace(voice, "").strip("，, 。") if voice else text
+    action_text = re.sub(r"[，,]([，,])", "，", action_text)
     for pattern, choice in CHOICES:
         if action_text == choice.action or re.search(pattern, action_text):
             reasons = ("我宁愿少卖一道菜", "我怕浪费", "我怕大家吃不完") if choice == PORTION else ()
             stance = next((s for s in reasons if s in text), "")
-            return replace(choice, stance=stance, voice=voice)
-    # An owner can supply a short observable practice outside the curated examples.
-    match = re.fullmatch(r"(?:今天|刚才|刚刚|昨天)?(?:我(?:们店?)?|本店)?(?:一直|平时|习惯|都会|会|坚持)?((?:先问|先看|先量|核对|帮顾客|给顾客|逐个|当面|亲手|手写|按需|现场|挨个|逐一|提前|单独|给客人|帮客人)[\u4e00-\u9fff]{2,24})", action_text)
-    if not match or re.search("保证|永远|承诺|首家|最好|免费|最低|疗效|打折|赠送|治好|一定|说|联系|送货|包退|今天|这次|刚刚|了|身份证|病|孩子|家住|住址|打款|收款|上门|赠品|退款|同行|认证|第一|独家", match[1]):
-        return None
-    action = match[1]
-    return Choice(action, "决定之前，先看清这一步合不合自己的需要", f"我做生意，习惯{action}",
-                  f"近拍「{action}」用到的东西，再拍手上这一步", f"我们会{action}。您最在意哪一点？", re.escape(action[-3:]), voice=voice)
+            if stance or not owner_voice.REASON.search(action_text):
+                return replace(choice, stance=stance, voice=voice)
+    if ev := owner_voice.parse(action_text):
+        return from_evidence(ev, voice)
 
 
 def enabled(c):
@@ -105,8 +128,12 @@ def enabled(c):
 def entry(c, tenant, profile):
     names = (memory_name(profile), NAME)
     rows = {m["name"]: m for m in memory_rows(c, tenant, "", False)
-            if m["name"] in names and m["kind"] == "fact"}
-    return rows.get(names[0]) or rows.get(NAME)
+            if m["name"] in names and m["kind"] == "fact"
+            and (not m["source_industry"] or m["source_industry"] == profile.get("industry"))}
+    row = rows.get(names[0]) or rows.get(NAME)
+    if row and row["active"] and not live_source(c, tenant, source_card(c, tenant, row).get("derivedFrom")):
+        return dict(row, active=0)
+    return row
 
 
 @dataclass(frozen=True)
@@ -114,88 +141,188 @@ class Habit:
     choice: Choice
     ref: str
     feedback: bool = False
-    hotpot: bool = False
+    question: str = ""
 
 
-def current(c, tenant, profile, focus=""):
+def source_card(c, tenant, row):
+    if row["source_message_id"]:
+        source = c.execute("SELECT result FROM agent_consult_request WHERE tenant=? AND user_seq=?",
+                           (tenant, row["source_message_id"])).fetchone()
+        if source and source[0]:
+            card = json.loads(source[0])
+            if (card.get("memorySuggestion") or {}).get("value") == row["value"]:
+                return card
+    return {}
+
+
+def live_source(c, tenant, ref):
+    return not ref or any(r["active"] and r["kind"] == "fact" and ref == f"{r['id']}:{r['version']}"
+                          for r in memory_rows(c, tenant, "", False))
+
+
+def current(c, tenant, profile, focus="", *, reception=False):
     if c is None or not tenant or OVERRIDE.search(focus) or NO_SAVE.search(focus):
         return None
     row = entry(c, tenant, profile)
     if not row or not row["active"] or not enabled(c):
         return None
     choice = extract(row["value"].strip().rstrip("。"))
-    subject = profile.get("industry", "") + profile.get("product", "")
     if not choice:
         return None
-    if choice.action in (PORTION.action, CHECK_PORTION.action) and not re.search("火锅|餐|饭店|菜馆|食堂|烧烤", subject):
+    source = source_card(c, tenant, row)
+    if source.get("receptionOnly") and (not reception or not owner_voice.RECEPTION.search(choice.action)):
         return None
+    if choice.evidence and (source.get("shopInsight") or {}).get("assisted"):
+        choice = from_evidence(owner_voice.select(choice.evidence, source["shopInsight"]), choice.voice)
     ref = f"{row['id']}:{row['version']}"
     since = (beijing_today() - dt.timedelta(days=29)).isoformat()
-    feedback = any(re.search(choice.cue, r[0]) for r in c.execute(
+    mentions = Counter(token for row in c.execute(
         """SELECT reason FROM business_todo WHERE tenant=? AND reason_ref=? AND reason_date>=?
            AND contact!='拒绝联系' AND NOT EXISTS
            (SELECT 1 FROM skill_switch WHERE skill='business_daily_todos' AND enabled=0)""",
-        (tenant, ref, since)))
-    return Habit(choice, ref, feedback, "火锅" in subject)
+        (tenant, ref, since)) for token in set(re.findall(choice.cue, row[0])))
+    # Only reuse a recognisable element of the original action. Never quote the feedback.
+    if choice.evidence and mentions:
+        best = max(mentions, key=lambda term: (mentions[term], len(term), term))
+        choice = from_evidence(replace(choice.evidence, cue=best), choice.voice)
+    note = owner_voice.brief(profile)
+    return Habit(choice, ref, bool(mentions), note.choice if note else "")
 
 
 def event_text(query):
     match = EVENT.match(query)
     if match:
         return query[match.end():].strip()
-    if (re.match(r"^(?:今天|刚才|刚刚|昨天)(?:店里|在店里|我)", query)
-            and not re.search("怎么回|话术|海报|文案|复盘|待办|怎么办|投诉|不联系|拒绝|退款|算账|提醒", query)
-            and any(re.search(p, query) for p, _ in CHOICES)):
+    if (re.match(r"^(?:我(?:今天|刚才|昨天|上次)|(?:今天|刚才|刚刚|昨天|上次)(?:店里|在店里|我)|我(?:们店?)?(?:每次|一直|坚持|通常|平时|习惯|都会|宁愿|开店|做这行|入行)|我(?:怕|担心|更看重).+所以我)", query)
+            and not re.search("怎么回|话术|海报|文案|复盘|待办|怎么办|投诉|不联系|拒绝|退款|算账|提醒|帮我|给我|建议|记录|记住|打折|今天发|拍一|写一|想问|问下|能不能|为什么|怎么|怎样|如何|[？?]", query)
+            and extract(query.strip("。！ "))):
         return query
     return None
 
 
-def story_card(profile, text, can_save):
-    clean = re.sub("不想露脸|不露脸|不要露脸", "", NO_SAVE.sub("", text)).strip("。，,！ ")
-    clean = re.sub(r"(?<![0-9])([1-9])(?=道菜|盘菜|位客人|个人)", lambda m: "一两三四五六七八九"[int(m[1])-1], clean)
-    choice = extract(clean)
-    if not choice:
-        return dict(mode="sales_coach", title="留一个能拍下来的动作", clarification=True,
-                    sayDirectly="只说自己实际做过的事，省掉人名、账目和聊天原话。你当时具体做了哪一步？",
-                    businessAction=dict(kind="order_decision", internal=True, scripts=[]))
-    # A one-off never gets the habitual slogan or an invitation to repeat the service.
-    opening = "那次" if re.search("昨天|那天|以前", clean) else "这回"
+def proposal(profile, choice):
+    reason = ("因为" if choice.evidence and choice.stance and not choice.stance.startswith(("为了", "免得", "为的是")) else "") + choice.stance
+    value = "，".join(filter(None, (choice.action, reason, choice.voice)))
+    if extract(value):
+        return dict(name=memory_name(profile), value=value, kind="fact")
+
+
+def insight(choice):
+    if choice.evidence:
+        return choice.evidence.insight()
+    return dict(action=choice.action, reason=choice.stance, focus=choice.line, assisted=False,
+                cue=choice.cue.split("|")[0], question="你为什么愿意多做这一步？")
+
+
+def render_event(card, choice, clean):
+    opening = "那次" if re.search("昨天|那天|以前|上次", clean) else "这回"
     line = f"{opening}，我{choice.action}"
     post = f"{choice.benefit}。{line}。"
-    if choice.action == PORTION.action:
+    shot = choice.shot
+    if choice.evidence:
+        line = choice.line
+        post = f"{opening}，我{choice.action}。"
+        if choice.stance:
+            post = f"{choice.stance}，{opening}我{choice.action}。"
+    elif choice.action == PORTION.action:
         count = re.search(r"(?:划掉|划去|减掉|删掉)了?([一二两三四五六七八九](?:道|盘)菜)", clean)
         what = count[1] if count else "多点的菜"
         line = f"{opening}点菜，我做了减法"
         reason = choice.stance or "请客怕菜少，点多了又怕剩"
         post = f"{reason}。{opening}我看了人数，帮忙划掉了{what}。"
         shot = f"俯拍手写人数，笔尖划掉{what}。用空白菜单，避开客人和订单。"
-    else:
-        shot = choice.shot
     if choice.voice:
         post = f"{choice.voice}。{post}"
-    card = dict(mode="knowledge", title=line, socialPost=post, storyKind="event",
-                keyPoints=[f"这次的选择 · {choice.action}", f"顾客可能在意 · {choice.benefit}",
-                           "想一想，是什么让你宁愿多做这一步？下次可以讲讲这个取舍。"],
-                shot=shot, shopVisual=choice.visual, clarification=False)
+    card.update(title=line, socialPost=post, shot=shot, shopVisual=choice.visual, shopInsight=insight(choice),
+                keyPoints=[f"这次的选择 · {choice.action}", f"顾客可能在意 · {choice.benefit}"])
+
+
+def add_reason(c, tenant, profile, previous, query, restricted):
+    """A single follow-up can enrich an unconfirmed fact, never change a live one."""
+    if not previous or previous.get("storyKind") != "event" or not previous.get("memoryCandidateId"):
+        return None
+    prior = previous.get("shopInsight") or {}
+    if prior.get("reason") or not re.fullmatch(r"(?:因为|为了|我怕|我担心|我宁愿|我更看重|我想让)[一-鿿]{2,28}。?", query):
+        return None
+    old = c.execute("""SELECT value,version FROM agent_memory WHERE tenant=? AND id=? AND name=?
+                       AND source_message_id=? AND status='candidate' AND active=0""",
+                    (tenant, previous["memoryCandidateId"], memory_name(profile), previous["storySeq"])).fetchone()
+    if not old or old["value"] != previous["memorySuggestion"]["value"]:
+        return None
+    card = story_card(profile, old["value"] + "，" + query, True, restricted or bool(previous.get("receptionOnly")))
+    if card.get("memorySuggestion") and card["shopInsight"].get("reason"):
+        card["refineCandidate"] = dict(id=previous["memoryCandidateId"], version=old["version"])
+    card["privateStory"] = True
+    return card
+
+
+def story_card(profile, text, can_save, restricted=False):
+    clean = re.sub("不想露脸|不露脸|不要露脸", "", NO_SAVE.sub("", text)).strip("。，,！ ")
+    clean = re.sub(r"(?<![0-9])([1-9])(?=道菜|盘菜|位客人|个人)", lambda m: "一两三四五六七八九"[int(m[1])-1], clean)
+    choice = extract(clean)
+    if not choice or restricted and (not owner_voice.RECEPTION.search(choice.action) or not choice.evidence):
+        question = "只讲接待过程，别写个人情况或效果。上次来访时，你怎么帮人少跑一趟？" if restricted else (
+            "只说自己实际做过的事，省掉人名、账目和聊天原话。" + owner_voice.question(profile))
+        return dict(mode="sales_coach", title="留一个能拍下来的动作", clarification=True,
+                    sayDirectly=question, businessAction=dict(kind="order_decision", internal=True, scripts=[]))
+    card = dict(mode="knowledge", storyKind="event", clarification=False)
+    render_event(card, choice, clean)
     if can_save and not NO_SAVE.search(text) and not re.search(r"第一次|偶发|特例|破例|碰巧", text):
-        card["memorySuggestion"] = dict(name=memory_name(profile), value="，".join(filter(None, (choice.action, choice.stance, choice.voice))), kind="fact")
+        card["memorySuggestion"] = proposal(profile, choice)
+    return card
+
+
+def seed(c, tenant, profile):
+    """Only explicitly confirmed operating facts can start a new question. No historical chat mining."""
+    rows = memory_rows(c, tenant, "")
+    if any(m["name"] in (NAME, memory_name(profile)) and m["source_industry"] in (None, "", profile.get("industry")) for m in rows):
+        return None
+    for m in reversed(rows):
+        if (m["name"] not in SOURCES or m["kind"] != "fact" or not m["active"] or m["status"] != "confirmed"
+                or m["source_industry"] != profile.get("industry", "")
+                or m["name"] == "门店备注" and not re.match("^(?:我|我们|本店)(?:一直|每次|坚持|都会|通常|习惯)", m["value"])
+                or not (choice := extract(m["value"].rstrip("。")))):
+            continue
+        ref = f"{m['id']}:{m['version']}"
+        # A prior proposal, including a dismissal, consumes this source version.
+        if c.execute("""SELECT 1 FROM agent_consult_request WHERE tenant=? AND
+                         json_extract(result,'$.derivedFrom')=?""", (tenant, ref)).fetchone():
+            continue
+        if suggestion := proposal(profile, choice):
+            return dict(derivedFrom=ref, memorySuggestion=suggestion, shopInsight=insight(choice))
+
+
+def resolve(card, profile):
+    """Refine once after booking. A replay reads the persisted decision, including its cue."""
+    suggestion = card.get("memorySuggestion")
+    if not suggestion or not is_habit(suggestion["name"]):
+        return card
+    choice = extract(suggestion["value"])
+    if choice and choice.evidence:
+        ev = owner_voice.discover(choice.evidence, profile.get("product") or "")
+        if ev.assisted:
+            choice = from_evidence(ev, choice.voice)
+            if card.get("derivedFrom"):
+                card["shopInsight"] = insight(choice)
+            else:
+                # The model only changes the focus and shooting cue, never the history of the event.
+                card.update(title=choice.line, shot=choice.shot, shopInsight=insight(choice))
     return card
 
 
 def product_card(profile):
     product = public_evidence(profile.get("product", "")).strip()
     if not product or PRIVATE.search(product) or len(product) > 32:
-        product = "火锅" if "火锅" in profile.get("industry", "") else "这款"
-    brief = brief_for(profile.get("industry", ""))
-    if "火锅" in product + profile.get("industry", ""):
-        title = f"{product}，这一份有多少？"
-        text = f"约朋友吃{product}，先看菜单上每份的分量，再挑大家都想吃的菜。单点和套餐，记得对一下各自包含什么。"
-        shot = "同一角度拍菜单上标出的分量和实物，只拍实际供应的菜品"
-    else:
-        title = f"第一次选{product}，先看什么？"
-        choice = brief.choice if brief else "你准备用在哪儿？"
-        text = f"挑{product}，先想想这件事。{choice}再对照实物，看看哪一点对你最有用。"
-        shot = "拍实物全貌，再近拍能帮人做选择的一处细节"
+        product = "这款"
+    brief = owner_voice.brief(profile)
+    title = f"第一次选{product}，先看什么？"
+    question = brief.choice if brief else "你准备用在哪儿？"
+    text = f"挑{product}，先想想这件事。{question}再对照实际需要，挑出最要紧的一点。"
+    shot = "拍全貌，再近拍能帮人做选择的一处细节"
+    preset = owner_voice.industry(profile)
+    if preset and preset["category"] == "餐饮与饮品":
+        text = f"选{product}，{question}看看菜单上每份的分量，再对一下单点和套餐各自包含什么。"
+        shot = "同一角度拍菜单上标出的分量和实物，避开顾客和订单"
     return dict(mode="knowledge", storyKind="product", title=title, socialPost=text, shot=shot)
 
 
@@ -203,7 +330,7 @@ def daily_card(habit, index=0):
     item = topic(habit, index)
     return dict(mode="knowledge", storyKind="habit", title=item["title"], socialPost=item["socialPost"],
                 shot=item["photoTip"], shopVisual=habit.choice.visual, shopRef=habit.ref,
-                keyPoints=[f"你确认的做法 · {habit.choice.action}", f"顾客可能在意 · {habit.choice.benefit}"],
+                shopInsight=insight(habit.choice), keyPoints=[f"你确认的做法 · {habit.choice.action}"],
                 feedbackUsed=habit.feedback)
 
 
@@ -212,92 +339,66 @@ def staff_card(habit):
                 shopRef=habit.ref, whyExplain="先问顾客的需要，给他保留自己决定的余地。")
 
 
-# Each entry pairs a distinct question with an observable check, not a change of date or adjective.
-_PORTION_SCENES = (
-    ("请客怕菜少，点多又怕剩", "把想吃的先圈出来，犹豫的留到第二轮", "在空白点菜单上先圈后划"),
-    ("朋友还在路上，先点几份？", "先按到齐的人数看，再给晚到的留个选择", "用碗筷示意已到和未到的座位"),
-    ("两个人都想多尝几样", "先看每份有多少，同类菜挑最想吃的一样", "两副碗筷旁放一盘实物比大小"),
-    ("请长辈吃饭，怎么开口说少点？", "先问大家最想吃哪道，给那一道留位置", "手指停在菜单上想保留的一道菜"),
-    ("点菜时，为什么我会往回划？", "一桌人吃得合适，比菜单上多一行更要紧", "笔尖划掉多点的一行，停在人数栏"),
-    ("火锅上桌前，怎么估分量？", "拿菜单的计量单位对照实物，盘数不能代替分量", "同框拍盘沿、筷子和菜单单位"),
-    ("想吃的菜重复了，谁来让一步？", "两张心愿单叠起来，重合的先留一份", "两张手写小纸条圈出同一道菜"),
-    ("聚餐临时少来一位", "先看看还没下单的菜里，哪一样可以缓一缓", "收起一副空碗筷，重新核对草单"),
-    ("有人饭量小，按人头点就够了吗？", "人数只是起点，还得问问大家饿不饿", "画两只碗，标上不同的饭量"),
-    ("套餐之外还要加菜吗？", "先把套餐里已经有的勾出来，再看缺哪样", "拿菜单逐行核对套餐明细"),
-    ("怕吃不饱，主食什么时候点？", "主食也占肚子，留一栏等大家商量", "把主食栏和涮菜栏并排拍"),
-    ("一人选一道，最后怎么对单？", "按顺序念一遍菜名，听听有没有重复的", "从每个人的便签移到合并后的清单"),
-    ("想尝鲜又舍不得招牌菜", "先把最想吃的那道留下，新口味别一口气全点", "用两种记号分开必点和想尝"),
-    ("锅底里带的菜算不算？", "先问清锅里已有的食材，免得又点一盘", "从真实锅底移到对应菜单说明"),
-    ("孩子也上桌，怎么算人数？", "把能吃什么、想吃多少分开问，别照搬大人的份量", "大小两只碗旁写下两种吃法"),
-    ("下班赶来，有人刚吃过东西", "先按还没吃的几位看量，再问其他人想尝哪道", "在空白人数表上分开标注饭量"),
-    ("拼盘和单点会不会撞菜？", "先拆开看拼盘内容，重复的单点留待商量", "沿拼盘逐样指到菜名"),
-    ("同样一盘，为什么不能只数盘子？", "看看食材铺了几层，再对照标注的分量", "同一盘菜先俯拍再平拍"),
-    ("难得聚一回，少点会不会扫兴？", "留点空位，等大家聊开了再挑下一道", "桌面留一个空盘位，手把草单放一旁"),
-    ("有人只吃素，怎么分配涮菜？", "先数这道菜有几个人吃，再定这一道的量", "手写菜名，旁边画出想吃的人数"),
-    ("公司聚餐，谁来做最后一次核对？", "让点单的人先问一句，还有谁想吃的没点到", "把草单转向桌子另一侧"),
-    ("怕超预算，第一笔划哪里？", "先看可点可不点的那一栏，再加一遍总价", "用计算器和公开菜单对照"),
-    ("先上肉还是先上菜，和点多少有关系吗？", "先翻一遍已经点了还没端上来的菜", "用两张手写卡区分已上和未上"),
-    ("菜单写着一份，够几个人分？", "能数件的先数一数，再看一人能分到多少", "用筷子逐个指向盘中食材"),
-    ("天气冷，刚坐下什么都想点", "先从最想涮的一盘开始，把余下的列成备选", "热气后面露出只圈一项的草单"),
-    ("朋友说随便，怎么替他留选择？", "先问不吃什么，再从大家都能吃的里面挑", "在便签分列想吃和不吃"),
-    ("一桌人分两锅，点菜单怎么算？", "先按每锅分组，再对照两边能一起吃的菜", "两张空白单分别配上碗筷"),
-    ("小聚只想吃个七分饱", "先把可追加的菜放一边，给最后一轮留余地", "把草单折起一角露出备选项"),
-    ("加一盘之前先看哪儿？", "先看锅里还剩什么，再回头看桌上没下锅的", "从锅沿扫到未涮的食材"),
-    ("下次还约这桌人，怎么少纠结？", "记下这次大家都喜欢、最后没剩的那几道", "手写一张只有菜名的下次清单"),
-    ("有人专门想问菜量，先看什么？", "报一下几位吃，再说哪道最拿不准", "手写人数，笔尖划掉多点的一道菜"),
-    ("几位吃、点了几份，先看哪个？", "先数吃这道菜的人，再核对点了多少份", "把人数写在对应的菜名旁"),
-    ("第一次带朋友吃火锅", "把大家都想尝的放前面，有分歧的先放一放", "用两支笔在同一份空白菜单上做记号"),
+# Each scene changes the customer's constraint. The angle changes the evidence to show.
+_SCENES = (
+    ("第一次选", "把最拿不准的一项指出来", "从全貌推到关键处"),
+    ("替别人选", "先问本人最在乎什么", "写下使用人的一个要求"),
+    ("赶时间", "只核对会影响决定的地方", "给关键步骤一个定格"),
+    ("两种都合适", "把差别放在一起看", "用左右两栏标出区别"),
+    ("上一次选得不合适", "先找出上次不合用的地方", "用便签标出容易忽略的地方"),
+    ("想再考虑一下", "留个问题，等想清楚再选", "把问题留在画面里"),
 )
-
 _ANGLES = ("老板的取舍", "现场情境", "替顾客想一步", "说出顾虑", "行内看法", "动手核对")
-_CONTEXTS = ("第一次来", "替朋友挑", "赶时间", "预算有限", "上次没选对", "带家人来")
-_VIEWPOINTS = (
-    ("我为什么多做这一步", "先听听你最想解决的事", "从工具移到手上的动作"),
-    ("从哪里开始看", "先说用在什么地方，再看看合不合适", "先拍全貌，再贴近实际操作"),
-    ("怎么少走弯路", "先把最在乎的条件写下来，再往下选", "手写一项要求，放到实物旁"),
-    ("不好意思开口怎么办", "你可以先说哪一步最拿不准", "拍一张空白便签写下问题"),
-    ("什么值得花时间", "先看会影响使用的那一点，别急着加东西", "拍出做这一步前后的差别"),
-    ("自己怎么核实", "和你的实际需要逐项对一遍", "拍手指逐项核对实物"),
-)
+_PROOFS = ("拍到动手前的准备", "顺着手势拍完整过程", "特写最有用的一处",
+           "先拍犹豫时会看的位置", "对照这一步前后", "停在可自己核对的细节")
 
 
 def topic(habit, index):
     choice = habit.choice
-    slot = index % 6
-    if choice.action == PORTION.action:
-        position = 30 if habit.feedback and index == 0 else 0 if habit.feedback and index == 30 else index
-        title, tip, proof = _PORTION_SCENES[position % len(_PORTION_SCENES)]
-        shot = f"只拍手和桌面，{proof}。用空白菜单演示，避开客人和订单。"
-        close = (
-            "你说几位，我帮你划掉多点的菜", "到店报个人数，菜量我帮你看",
-            "按人数看一遍，多点的菜我帮你划掉", "拿不准就问我，咱们按人数对一下",
-            "多点的那一行，我会先跟你商量再划", "几位吃，点几份，咱们一起对着看",
-        )[slot]
-        post = f"{title}。{tip}。{close}。".replace("？。", "？")
-        if index == 0:
-            shot = f"{choice.shot}。只拍手和空白菜单。"
-            if not habit.feedback:
-                title = choice.line
-                reason = choice.stance or "请客怕菜少，点多了又怕剩"
-                post = f"{reason}。来吃火锅，先说几位，我帮你把多点的菜划掉。"
-        if not habit.hotpot:
-            def menu(text):
-                return text.replace("来吃火锅", "来店点菜").replace("点火锅", "点菜").replace("火锅", "菜品").replace("锅底", "主菜").replace("涮菜", "配菜").replace("想涮", "想吃")
-            title, post, shot = map(menu, (title, post, shot))
-    else:
-        context = _CONTEXTS[(index // 6 + slot) % len(_CONTEXTS)]
-        question, tip, proof = _VIEWPOINTS[slot]
-        title = f"{context}，{question}？"
-        shot = f"{choice.shot}。{proof}，避开人脸和私人资料。"
-        post = f"{title}{tip}。我会{choice.action}。"
-        if index == 0:
-            title = choice.line
-            post = f"{choice.benefit}。我会{choice.action}。{tip}。"
-            if habit.feedback:
-                title = f"{choice.action}，自己怎么看？"
-                post = f"{title}把你的实际需要和这一步对一对。"
+    detail = insight(choice)
+    cue = detail["cue"] or "这一步"
+    slot = index % len(_ANGLES)
+    context, tip, proof = _SCENES[(index // len(_ANGLES) + slot) % len(_SCENES)]
+    question = habit.question or "你最看重哪一点？"
+    reason = choice.stance or choice.benefit
+    action = f"我会{choice.action}"
+    title, body = (
+        (f"{context}，为什么还要看{cue}？", f"{reason}。{action}"),
+        (f"{context}，从哪儿看起？", f"{question}{action}，你可以跟着看一遍"),
+        (f"{context}，别漏了{cue}", f"{tip}。{action}，看完再选也来得及"),
+        (f"{context}，有点拿不准？", f"{reason}。{tip}，咱们再看「{detail['focus']}」这一步"),
+        (f"{context}，行内人会问什么？", f"{question}{tip}。这也是我为什么要{choice.action}"),
+        (f"{context}，怎么核对{cue}？", f"{action}。你也可以{tip}，对照自己的需要看一遍"),
+    )[slot]
+    if choice.evidence and 1 <= index <= 5:
+        focus = detail["focus"]
+        proof_title = f"看「{focus}」这一步"
+        point = detail["angle"] or "先看这一步合不合用"
+        title, body = (
+            (f"为什么要{choice.action}？", f"{reason}。下次遇上同样的事，你也可以留意一下{cue}"),
+            (f"自己怎么核对{cue}？", f"先别急着定。试试「{focus}」，看看跟你想的一不一样"),
+            (f"少了这一步，最怕什么？", f"{reason}。所以我会{choice.action}"),
+            (question, f"{point}。你也可以问我，为什么要{choice.action}"),
+            (proof_title, f"留意一下{cue}。要是换成你，还想看清哪一处"),
+        )[index - 1]
+    post = title + ("" if title.endswith("？") else "。") + body + ("？" if choice.evidence and index == 5 else "。")
+    shot = f"{choice.shot}。{proof}，{_PROOFS[slot]}。避开人脸和私人资料。"
+    if index == 0:
+        title = choice.line
+        post = f"{reason}。{action}。"
+        if choice.stance.startswith(("我怕", "我担心")):
+            post = f"{choice.stance[1:]}？{action}。"
+        elif choice.stance.startswith(("为了", "免得", "为的是")):
+            post = f"{action}，{choice.stance}。"
+        if choice.action == PORTION.action:
+            post = f"{choice.stance or '请客怕菜少，点多了又怕剩'}。点菜先说几位，我帮你把多点的菜划掉。"
+        elif choice.evidence and not choice.stance:
+            post = f"{question}{action}。"
+        shot = f"{choice.shot}。避开人脸和私人资料。"
+        if habit.feedback:
+            title = f"想看{cue}？我做给你看"
+            post = f"{title}。{action}。你最想仔细看的是哪一处？"
     if choice.voice and slot == 0 and not (index == 0 and habit.feedback):
-        # Express the same concern at the owner's pace, without repeating a personality label.
         if choice.voice == "我话不多":
             post = post.split("。", 1)[-1] if not choice.stance else post
         elif choice.voice == "我说话直":
