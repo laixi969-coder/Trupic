@@ -3,7 +3,7 @@
 <image wx:if="{{work.kind==='poster' && media}}" class="{{isMoment?'moment-image':'poster'}}" src="{{media}}" mode="{{isMoment?'aspectFit':'widthFix'}}"/>
 <view wx:if="{{version.sourceLabel}}" class="sub">{{version.sourceLabel}}</view>
 <video wx:if="{{work.kind==='video' && media}}" class="movie" src="{{media}}" controls muted="{{!version.narration}}"/>
-<view class="panel"><text selectable>{{version.body}}</text><view wx:if="{{version.cta}}" class="spaced">{{version.cta}}</view></view>
+<view class="panel"><text selectable>{{version.body}}</text><view wx:if="{{version.dealLine}}" class="spaced">活动信息 · <text selectable>{{version.dealLine}}</text></view><view wx:if="{{version.cta}}" class="spaced">{{version.cta}}</view></view>
 <button wx:if="{{work.kind!=='copy'}}" class="primary" disabled="{{busy || !media}}" loading="{{busy}}" bindtap="save">{{version.modelPoster?'保存分层交付稿到相册':'保存到相册'}}</button>
 <button wx:if="{{version.titleLayer}}" class="secondary" disabled="{{busy}}" data-title-layer="1" bindtap="save">保存透明标题 PNG</button>
 <view wx:if="{{version.titleArtReview}}" class="note">{{version.titleArtReview.reason}}</view>
@@ -50,5 +50,7 @@
   </picker>
   <button wx:if="{{version.n !== work.current}}" class="secondary spaced" disabled="{{busy}}" bindtap="restore">设为当前版本</button>
 </view>
-</block><block wx:else><view class="title">{{state==='failed'?'制作未完成':state==='error'?'暂时无法显示':'正在制作'}}</view><view wx:if="{{state==='failed'}}" class="note">生成失败，预占积分已退回。</view><view class="note">{{error || (state==='error' ? '' : '完成后可以在「我的」重新打开作品。')}}</view><view wx:if="{{stage && state!=='failed' && state!=='error'}}" class="note">{{stage}}</view><button wx:if="{{state==='failed' || state==='error'}}" class="primary" bindtap="retry" disabled="{{busy}}">重试</button></block>
+</block><block wx:else><view class="title">{{state==='failed'?'制作未完成':state==='error'?'暂时无法显示':'正在制作'}}</view><view wx:if="{{state==='failed'}}" class="note">生成失败，预占积分已退回。</view><view class="note">{{error || (state==='error' ? '' : '完成后可以在「我的」重新打开作品。')}}</view><view wx:if="{{stage && state!=='failed' && state!=='error'}}" class="note">{{stage}}</view>
+<button wx:if="{{state==='failed' && retryCost != null}}" class="primary" bindtap="retry" disabled="{{busy}}">重新制作 · {{retryCost ? '预占 ' + retryCost + ' 积分' : '不扣积分'}}</button>
+<button wx:elif="{{state==='error' || state==='failed'}}" class="primary" bindtap="refresh" disabled="{{busy}}">刷新状态 · 不扣积分</button></block>
 <button class="link spaced" bindtap="mine">我的作品</button></view>

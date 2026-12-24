@@ -1,5 +1,5 @@
 <view class="page"><view class="title">制作进度</view>
-<view wx:if="{{error}}" class="error">{{error}}<button class="link" bindtap="refresh">重新加载</button></view>
+<view wx:if="{{error}}" class="error">{{error}}<button class="link" bindtap="refresh">刷新进度 · 不扣积分</button></view>
 <block wx:if="{{run}}">
   <view class="panel">
     <view class="heading">{{run.title}}</view>
@@ -17,12 +17,12 @@
       <button wx:if="{{item.text}}" class="link" data-job="{{item.job}}" data-text="{{item.text}}" bindtap="copy">复制文案</button>
       <button wx:if="{{(item.preview || item.video) && item.media}}" class="secondary" data-job="{{item.job}}" bindtap="save" disabled="{{!!busy}}" loading="{{busy===item.job}}">保存到相册</button>
     </view>
-    <button wx:if="{{item.state==='failed'}}" class="secondary spaced" data-job="{{item.job}}" bindtap="retry" disabled="{{!!busy}}">重试此项</button>
+    <button wx:if="{{item.state==='failed'}}" class="secondary spaced" data-job="{{item.job}}" bindtap="retry" disabled="{{!!busy || item.cost == null}}">重试此项 · {{item.cost == null ? '请刷新查看积分' : item.cost ? '预占 ' + item.cost + ' 积分' : '不扣积分'}}</button>
     <button wx:if="{{item.work && item.state==='complete'}}" class="link" data-work="{{item.work}}" data-n="{{item.version}}" bindtap="dislike">不满意</button>
     <button wx:if="{{item.work && item.state==='complete'}}" class="link" data-work="{{item.work}}" bindtap="open">查看建议与版本 ›</button>
   </view>
   <view class="panel"><view class="label">本次商品资料</view><view class="note">{{run.summary.facts.join('；') || '未补充商品参数。'}}</view><view wx:for="{{run.summary.notes}}" wx:key="*this" class="note">{{item}}</view></view>
 </block>
-<button wx:if="{{!run || !run.active}}" class="link" bindtap="redo" disabled="{{again}}">用同一需求重新制作</button>
+<button wx:if="{{!run || !run.active}}" class="link" bindtap="redo" disabled="{{again}}">返回上一页 · 不扣积分</button>
 <button class="link" bindtap="mine">我的作品</button>
 </view>

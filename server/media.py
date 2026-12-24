@@ -568,13 +568,8 @@ def render(
         folder / "poster.png", compress_level=6, dpi=(output["dpi"], output["dpi"])
     )
     with (folder / "copy.txt").open("w", encoding="utf-8") as fp:
-        fields = ("body", "cta") if "moment" in plan else ("title", "body", "cta")
-        lines = [copy[x] for x in fields if copy[x]]
-        if copy.get("writingSkill", {}).get("posterHeadings") and "moment" not in plan:
-            for detail in (copy.get("offer"), copy.get("terms")):
-                if detail and not any(detail in line for line in lines):
-                    lines.append(detail)
-        fp.write("\n\n".join(lines))
+        from .campaign import published_text
+        fp.write(published_text(copy, "moment" in plan))
     if kind == "video":
         ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg:
@@ -820,8 +815,13 @@ def render(
                 )
     return dict(
         frames=frames,
-        **({"requiredPosterWords": [copy["title"], copy.get("posterDeck",copy.get("body")), copy.get("terms"), copy.get("cta")]}
-           if kind == "poster" and plan.get("posterRecipe") else {}),
+        **({"requiredDeal": plan["requiredDeal"]}
+           if kind == "poster" and plan.get("requiredDeal") and not plan.get("moment")
+           and plan.get("bundleRole") in (None, "promotion", "campaign", "price", "banner") else {}),
+        **({"requiredPosterWords": [copy["title"], copy.get("posterDeck",copy.get("body")), copy.get("offer"), copy.get("terms"), copy.get("cta")]}
+           if kind == "poster" and (plan.get("posterRecipe") or (
+               copy.get("engine") == "商家定稿" and plan.get("requiredDeal")
+               and not plan.get("bundleRole") and "moment" not in plan)) else {}),
         videoRenderer=video_renderer,
         **({"narration": {key: narration[key] for key in ("provider", "speaker", "cues", "style", "styleApplied")
                           if key in narration}} if narration else {}),

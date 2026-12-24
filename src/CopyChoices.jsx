@@ -28,7 +28,7 @@ export default function CopyChoices({ quote, recipeChoice, value, onChange, disa
     {choices.map(option => <label key={option.token}>
       <input type="radio" name="poster-copy" checked={value === option.token}
         onChange={() => onChange({ quote, ...option })} />
-      <span>{(option.archetypeLabel || option.recipeCopy) && <small>{[option.archetypeLabel, option.recipeCopy ? option.angle : ""].filter(Boolean).join(" · ")}</small>}<strong>{option.title}</strong>{option.englishAccent && <small>{option.englishAccent}</small>}{option.body && <span>{option.body}</span>}{option.dealLine && <span>{option.dealLine}</span>}{option.cta && <span>{option.cta}</span>}
+      <span>{(option.archetypeLabel || option.recipeCopy) && <small>{[option.archetypeLabel, option.recipeCopy ? option.angle : ""].filter(Boolean).join(" · ")}</small>}<strong>{option.title}</strong>{option.englishAccent && <small>{option.englishAccent}</small>}{option.body && <span>{option.body}</span>}{option.dealLine && <span><b>活动信息</b> · {option.dealLine}</span>}{option.cta && <span>{option.cta}</span>}
         {option.shareTo && option.reply && <small>适合发给「{option.shareTo}」 · 对方可能会回「{option.reply}」</small>}</span>
     </label>)}
     {error && <p role="alert" className="error">{error} {onReplan && error.includes("过期") &&

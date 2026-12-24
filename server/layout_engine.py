@@ -1712,8 +1712,9 @@ def compose_editorial_poster(
         fitted, rel = _fit_photo(photo, (w, band_y1 - band_y0), protect_full=protected_subject, backdrop_color=pal["paper"])
         scene.paste(fitted, (0, band_y0))
         box = (rel[0], band_y0 + rel[1], rel[2], band_y0 + rel[3])
-        sd.line((0, band_y0, w, band_y0), fill=pal["accent"], width=max(2, round(unit * 0.0028)))
-        sd.line((0, band_y1, w, band_y1), fill=pal["accent"], width=max(2, round(unit * 0.0028)))
+        stroke = max(2, round(unit * 0.0028))
+        sd.rectangle((0, band_y0 - stroke, w, band_y0 - 1), fill=pal["accent"])
+        sd.rectangle((0, band_y1, w, band_y1 + stroke - 1), fill=pal["accent"])
         if image_layers is not None:
             image_layers.append(("stage", scene.copy(), (0, 0)))
         top_blocks = standard_blocks(w - 2 * margin, 0.096, include_brand=True, include_sub=False, include_cta=False)
@@ -1876,18 +1877,20 @@ def compose_editorial_poster(
         fitted, rel = _fit_photo(photo, (p_rect[2] - p_rect[0], p_rect[3] - p_rect[1]), protect_full=protected_subject, backdrop_color=pal["paper"])
         scene.paste(fitted, p_rect[:2])
         box = (p_rect[0] + rel[0], p_rect[1] + rel[1], p_rect[0] + rel[2], p_rect[1] + rel[3])
+        # A centered stroke touches the RGB photo. Put every seam pixel on the paper.
+        stroke = max(2, round(unit * 0.003))
         if wide:
-            seam_x = p_rect[0] if anchor == "left" else p_rect[2]
-            sd.line((seam_x, 0, seam_x, h), fill=pal["accent"], width=max(2, round(unit * 0.003)))
+            seam = p_rect[0] - stroke if anchor == "left" else p_rect[2]
+            sd.rectangle((seam, 0, seam + stroke - 1, h), fill=pal["accent"])
         else:
-            seam_y = p_rect[1] if anchor == "top" else p_rect[3]
-            sd.line((0, seam_y, w, seam_y), fill=pal["accent"], width=max(2, round(unit * 0.003)))
+            seam = p_rect[1] - stroke if anchor == "top" else p_rect[3]
+            sd.rectangle((0, seam, w, seam + stroke - 1), fill=pal["accent"])
         if image_layers is not None:
             image_layers.append(("stage", scene.copy(), (0, 0)))
         _typeset_block(draw, ts, text_box, standard_blocks(text_box[2] - text_box[0], 0.096), pal, recipe, unit)
 
     # Subtle Artlook-style corner registration ticks (only on light/dark paper layouts where clean)
-    if recipe["ornament"] == "corner_ticks" and arch not in FULL_BLEED_ARCHITECTURES and arch not in COLOR_BLOCK_ARCHITECTURES and arch not in CURATED_CN_ARCHITECTURES and arch != "ribbon":
+    if not protected_subject and recipe["ornament"] == "corner_ticks" and arch not in FULL_BLEED_ARCHITECTURES and arch not in COLOR_BLOCK_ARCHITECTURES and arch not in CURATED_CN_ARCHITECTURES and arch != "ribbon":
         tick = round(unit * 0.020)
         tc = (*pal["accent"], 175)
         lw = max(2, round(unit * 0.0022))

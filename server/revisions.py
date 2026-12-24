@@ -86,14 +86,16 @@ def edit_request(spec, cp, instruction, field):
         )
         if price:
             old, new = price.groups()
-            pattern = re.compile(r"(?<![\d.])" + re.escape(old) + r"(?=\s*元)")
-            fields = ("title", "body", "detailLine", "cta", "terms", "offer")
-            if not any(pattern.search(cp.get(k) or "") for k in fields):
+            from .price_edit import check_price_scope, replace_price
+            check_price_scope(plan.get("original"), old)
+            check_price_scope(cp.get("body"), old)
+            fields = ("title", "body", "detailLine", "cta", "terms", "offer", "posterDeck", "posterFooter", "socialPost")
+            if not any(cp.get(k) and replace_price(cp[k], old, new) != cp[k] for k in fields):
                 raise ValueError("作品中找不到这个原价，请核对后再改。")
 
             def replace(value):
                 if isinstance(value, str):
-                    return pattern.sub(new, value)
+                    return replace_price(value, old, new)
                 if isinstance(value, list):
                     return [replace(x) for x in value]
                 if isinstance(value, dict):
@@ -103,7 +105,7 @@ def edit_request(spec, cp, instruction, field):
             for k in fields:
                 if k in cp:
                     cp[k] = replace(cp[k])
-            for k in ("facts", "productFacts", "profile", "coordination", "original", "promptBrief"):
+            for k in ("facts", "productFacts", "profile", "coordination", "original", "promptBrief", "requiredDeal"):
                 if k in plan:
                     plan[k] = replace(plan[k])
             cp.pop("fullPosterPrompt", None)

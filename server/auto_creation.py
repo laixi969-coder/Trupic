@@ -9,8 +9,8 @@ from flask import abort, jsonify, send_file
 from itsdangerous import BadSignature
 
 from .visual_subject import UPLOAD_MESSAGE, needs_original
-from .campaign import LOCKED, OFFER, public_facts, storyboard
-from .creative import copy_inputs
+from .campaign import COPY_QUOTE, LOCKED, OFFER, public_evidence, published_text, storyboard
+from .creative import copy_inputs, promotion_terms
 from .film_edit import downloadable_edit
 from .copy_choices import apply_choice, poster_for_copy, recipe_option, selected_copy
 from .design import visual_requests
@@ -21,7 +21,7 @@ from .reference_assets import study
 from . import montage
 from .design import choose_style, layout_alternative
 from .formats import output_spec, RATIOS
-from .product_bundle import qualified_cutout
+from .product_bundle import qualified_cutout, saved_brand
 from .prompt_agent import direct_photo, apply_poster_layout, optimize
 from .skill_library import attach, effective_versions
 from .store import DATA, db, dump, ident, now
@@ -82,7 +82,7 @@ def factual_lines(brief, extra, profile):
     """Keep user-provided product facts, excluding requests and sample instructions."""
     values = []
     for text, confirmed in ((profile.get("facts", ""), True), (extra, True), (brief, False)):
-        for clause in re.split(r"[。；;\n，,]", public_facts(text)):
+        for clause in re.split(r"[。；;\n，,]", COPY_QUOTE.sub("", public_evidence(text))):
             # Canvas dimensions are a delivery requirement, never a product specification.
             clause = PIXELS.sub("", clause)
             clause = clause.strip(" ·")
@@ -96,7 +96,7 @@ def factual_lines(brief, extra, profile):
                 continue
             if not confirmed and re.search(r"策划|做一份|写一[条份封段]|设计一[次份张]|做[一张套].*(?:宣传|海报|视频|邀约)|面向.*(?:宣传|内容)|请勿|给.*做|仅要|只要|做促销", clause):
                 continue
-            if confirmed or OFFER.search(clause) or re.search(r"\d|搭配|材质|配料|成分|可拆|冲调|尺寸|规格|开播|仅限|不与|售后|保修|口味|适用|不限|全店|全场|同享|不叠加|无其他限制|今天|明天|本周|周末|长期|买.{1,4}送", clause):
+            if confirmed or OFFER.search(clause) or promotion_terms(clause) or re.search(r"\d|搭配|材质|配料|成分|可拆|冲调|尺寸|规格|开播|仅限|不与|售后|保修|口味|适用|不限|全店|全场|同享|不叠加|无其他限制|今天|明天|本周|周末|长期|买.{1,4}送", clause):
                 values.append(clause)
     return list(dict.fromkeys(values))
 
@@ -131,8 +131,7 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     asset_id = services["string"](v.get("asset"), 60)
     profile = (agent_context["profile"] if agent_context is not None else
                json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (tenant,)).fetchone()[0]))
-    kit_row = c.execute("SELECT value FROM brand_kit WHERE tenant=?", (tenant,)).fetchone()
-    kit = json.loads(kit_row[0]) if kit_row else {}
+    kit = saved_brand(c, tenant)
     if route["workflow"] == "brand":
         sources = visual_requests(brief + "。" + extra)
         named = re.search(r"(?:品牌名(?:称)?|品牌叫)(?:叫|为|是|用|[：:])?\s*[「“\"]?([^」”\"，,。；;\n]{1,30})", sources)
@@ -153,7 +152,10 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     if not asset and (fidelity or route["workflow"] in {"brand", "launch", "mockup", "live", *SHOP_PAGES}):
         return dict(ready=False, message="请上传能看清商品外观与标识的照片。", questions=[])
     if visual and asset.get("risk"):
-        return dict(ready=False, message=asset["detail"], questions=[], action="review-asset")
+        message = asset["detail"]
+        if mode == "video":
+            message = "原图不够清楚，请对焦商品细节，补拍一张光线均匀的近照。"
+        return dict(ready=False, message=message, questions=[], action="review-asset")
     if visual and (fidelity or v.get("identityRegion")) and not (v.get("identityRegion") and confirmed):
         return dict(ready=False, message="请核对商品素材，框选要保真的标识或包装文字并确认。", questions=[], action="review-asset")
     if visual and v.get("assetMode") != "original" and asset.get("action") == "主体抠图" and not asset.get("suppliedTransparency") and not confirmed:
@@ -173,7 +175,7 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
             agent_context is None
             or bool(re.search(r"满减|折扣|打折|买.{1,3}送|优惠券|半价", visual_requests(brief)))
         )
-        if needs_terms and not re.search(r"仅限|适用|不限|全店|全场|不与|同享|不叠加|无其他限制", facts):
+        if needs_terms and not re.search(r"仅限|适用|不限|全店|全场|不与|同享|不叠加|无其他限制|每[人位桌单]限|提前|需预约|限购", facts):
             questions.append("请补充适用条件，没有额外限制也可说明。")
     if route["workflow"] == "live" and not re.search(r"\d{1,2}[:：]\d{2}|\d{1,2}点", facts):
         questions.append("请补充直播日期、开播时间与直播内容。")
@@ -234,13 +236,8 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
     cp = copy_inputs(base["plan"])
     cp["body"] = "；".join(lines)
     promotion = route["workflow"] == "promotion" or bool(re.search(r"半价|买.{1,4}送", visual_requests(brief)))
-    condition = r"仅限|适用|不限|全店|全场|不与|同享|不叠加|无其他限制|月\d+日|\d{4}[-/]\d|今天|明天|本周|周[一二三四五六日末]|长期"
-    if promotion:
-        cp["terms"] = "；".join(line for line in lines if re.search(condition, line))
-    if promotion:
-        # Keep the qualifiers in each confirmed offer, including non-numeric deals.
-        offers = [line for line in lines if OFFER.search(line) or re.search(r"[￥¥]\s*\d|买.{1,4}送|满.{1,6}减", line)]
-        cp["offer"] = "；".join(offers)
+    if promotion and not cp["offer"]:
+        cp["offer"] = "；".join(line for line in lines if re.search(r"半价|买.{1,4}送", line))
     cp["review"] = "文案、画面与分镜共用本次商品资料；原图像素和成品文字在导出后复检。"
     if knowledge:
         cp.update(title=knowledge["title"], body="\n".join(knowledge["points"]), cta="", terms="", offer="",
@@ -295,6 +292,12 @@ def coordinate(services, c, tenant, v, *, agent_context=None):
                     economy_config()
                 p["videoMotion"] = motion
                 common["videoMotion"] = motion
+                if asset_mode == "original" and motion != "economy":
+                    # Plan and render the same detail crop; never expose a local path in the quote.
+                    from .shot_detail import product_detail
+                    source = DATA / tenant / "assets" / asset_id / "original.png"
+                    if source.is_file():
+                        p["photoDetail"] = product_detail(p, source)
             elif v.get("videoMotion") == "cinematic":
                 p["videoMotion"] = "cinematic"
                 common["videoMotion"] = "cinematic"
@@ -444,7 +447,7 @@ def register(app, services):
                           "post": base + "/post" if done and spec["kind"] == "video" else None,
                           "subtitles": base + "/subtitles" if done and spec["kind"] == "video" and (cp.get("narration") or spec["plan"].get("knowledgeVisual")) else None,
                           "directions":spec["plan"].get("promptBrief", {}).get("prompts", {}),
-                          "copyEngine":cp.get("engine") if cp else None, "kind":spec["kind"],"state":job["state"],"copyReady":bool(job["copy_checkpoint"]),"error":job["error"],"work":job["work"],"preview":base+"/poster" if done and spec["kind"]!="copy" else None,"video":base+"/video" if done and spec["kind"]=="video" else None,"text":"\n\n".join(cp[k] for k in ("title","body","cta") if cp.get(k)) if done and spec["kind"]=="copy" else None,"download":base+"/download" if done else None})
+                          "copyEngine":cp.get("engine") if cp else None, "kind":spec["kind"],"state":job["state"],"copyReady":bool(job["copy_checkpoint"]),"error":job["error"],"work":job["work"],"preview":base+"/poster" if done and spec["kind"]!="copy" else None,"video":base+"/video" if done and spec["kind"]=="video" else None,"text":published_text(cp, "moment" in spec["plan"]) if done and spec["kind"]=="copy" else None,"download":base+"/download" if done else None})
         complete=bool(items) and all(i["state"]=="complete" for i in items)
         return dict(id=row["id"],requestKey=row["request_key"],title=row["title"],brief=row["brief"],created=row["created"],items=items,complete=complete,active=any(i["state"] in ("queued","running") for i in items),download=f"/api/creations/{row['id']}/download",summary=json.loads(row["plan"]))
 

@@ -640,7 +640,7 @@ def state():
         jobs = [
             dict(x)
             for x in c.execute(
-                "SELECT id,state,work,error,created,json_extract(spec,'$.plan.autoCreation') AS autoCreation FROM job WHERE tenant=? AND work NOT IN (SELECT work FROM work_trash) AND state IN ('queued','running','failed') ORDER BY created DESC,rowid DESC LIMIT 15",
+                "SELECT id,state,work,error,cost,created,json_extract(spec,'$.plan.autoCreation') AS autoCreation FROM job WHERE tenant=? AND work NOT IN (SELECT work FROM work_trash) AND state IN ('queued','running','failed') ORDER BY created DESC,rowid DESC LIMIT 15",
                 (t,),
             )
         ]
@@ -1182,6 +1182,10 @@ def plan_spec(c, t, v, *, original_photo=False, agent_profile=None):
         "做张海报",
     ):
         raise ValueError("想宣传什么商品或门店？请补充一句，或先填写商家档案。")
+    from .product_bundle import saved_brand
+    kit = saved_brand(c, t) if kind in ("poster", "video") else {}
+    if kit.get("name"):
+        prof = {**prof, "name": kit["name"]}
     promoted = string(v.get("promotedItem"), 80)
     if promoted:
         prof = {**prof, "product": promoted}
@@ -1197,12 +1201,14 @@ def plan_spec(c, t, v, *, original_photo=False, agent_profile=None):
         [] if agent_profile is not None else history(c, t),
         rule,
         recipe.get("reference", "") if recipe else string(v.get("reference")),
-        string(v.get("facts"), 250),
+        string(v.get("facts"), 2400),
     )
     ref = c.execute(
         "SELECT c.id,c.title,c.lesson,c.kind,c.source,c.license FROM cases c JOIN rules r ON c.id=r.case_id WHERE r.id=? AND c.status='approved' AND c.category!='反面案例'",
         (plan["ruleId"],),
     ).fetchone()
+    if kit:
+        plan["brandKit"] = kit
     plan["promotedItem"] = promoted or prof.get("product", "")
     plan["industryTags"] = prof.get("industryTags", [prof["industry"]] if prof.get("industry") else [])
     plan["businessGoal"] = string(v.get("businessGoal"), 40)
@@ -1211,6 +1217,12 @@ def plan_spec(c, t, v, *, original_photo=False, agent_profile=None):
         plan["briefGoal"] = plan["businessGoal"]
     plan["output"] = output
     plan["kind"] = kind
+    if kind == "poster":
+        from .creative import copy_inputs
+        initial = copy_inputs(plan)
+        if initial["offer"]:
+            # The signed quote keeps the source facts even if a later draft loses a field.
+            plan["requiredDeal"] = {k: initial[k] for k in ("offer", "terms")}
     if v.get("shotClips"):
         if kind != "video":
             raise ValueError("实拍镜头用于视频创作。")
@@ -1251,7 +1263,7 @@ def plan_spec(c, t, v, *, original_photo=False, agent_profile=None):
         if plan["design"]["id"] == "ipscene" and not asset:
             raise ValueError("请先上传品牌角色参考图，才能保留角色的轮廓、配件和颜色。")
         if font_id == "profile":
-            font_id = prof.get("brandFont", "")
+            font_id = kit.get("font") or prof.get("brandFont", "")
         if font_id and font_id != "builtin" and not plan.get("titleTypeface"):
             row = owner(c, "brand_font", font_id, t)
             plan["brandType"] = {"id": font_id, "name": json.loads(row["info"])["name"]}
@@ -2304,7 +2316,7 @@ def finish_version(j, s, cp, checks, dest):
 def job_status(id):
     with db() as c:
         r = owner(c, "job", id, reqtenant())
-    return jsonify({k: r[k] for k in ("id", "state", "work", "error", "version", "stage")})
+    return jsonify({k: r[k] for k in ("id", "state", "work", "error", "version", "stage", "cost")})
 
 
 @app.post("/api/jobs/<id>/retry")

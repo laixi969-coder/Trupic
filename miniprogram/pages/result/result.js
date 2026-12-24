@@ -4,6 +4,7 @@ Page({
   dislike: require("../../lib/feedback"),
   data: {
     state: "loading",
+    retryCost: null,
     error: "",
     work: null,
     version: null,
@@ -42,7 +43,8 @@ Page({
         const j = await api.request("jobs/" + this.job);
         if (epoch !== this.epoch) return;
         if (j.state !== "complete") {
-          this.setData({ state: j.state, error: j.error || "", stage: j.stage || "" });
+          this.setData({ state: j.state, error: j.error || "", stage: j.stage || "",
+            retryCost: j.state === "failed" && Number.isInteger(j.cost) ? j.cost : null });
           if (j.state !== "failed")
             this.timer = setTimeout(() => this.refresh(), 1200);
           return;
@@ -178,11 +180,10 @@ Page({
     }
   },
   async retry() {
-    if (this.data.busy) return;
+    if (this.data.busy || this.data.state !== "failed" || this.data.retryCost == null) return;
     this.setData({ busy: true });
     try {
-      if (this.data.state === "failed")
-        await api.request("jobs/" + this.job + "/retry", "POST", {});
+      await api.request("jobs/" + this.job + "/retry", "POST", {});
       await this.refresh();
     } catch (e) {
       api.message(e);
@@ -192,7 +193,7 @@ Page({
   },
   copy() {
     const v = this.data.version;
-    return uptake.copy([this.data.isMoment ? "" : v.title, v.body, v.cta].filter(Boolean).join("\n\n"),
+    return uptake.copy([this.data.isMoment ? "" : v.title, v.body, v.dealLine, v.cta].filter(Boolean).join("\n\n"),
       { work: this.id, version: v.n });
   },
   copyPosterPrompt() {

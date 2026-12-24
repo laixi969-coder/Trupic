@@ -1076,6 +1076,10 @@ function DeliveryReport({ d }) {
           }
         />
       </div>
+      <Table title="同店文案重复率" rows={d.copyRepetition || []}
+        note="同店同品类至少两件才比较。只看本期交付且仍在使用的版本。忽略排版空白，完全相同的文案从第二份起计为重复。主动复用定稿也会计入。"
+        cols={[col("品类","kind"), ["可比较商家","merchants"], ["可比较作品","works"],
+          ["重复份数","repeats"], ["重复率", r => pct(r.repeats, r.works)]]} />
       <Table title="同一作品的片尾读法对照" rows={d.blind.endingStyles || []}
         note="每件作品取期内首组核验通过的正式对照。工时只算已填写的版本，积分按结算流水汇总。"
         cols={[["行业", r => r.sector === "service" ? "到店服务" : name(r.sector)], col("读法","style"),

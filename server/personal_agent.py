@@ -249,6 +249,10 @@ def task_view(c, services, row):
         productNarration=brief.get("productNarration", False),
         asset=data.get("asset", ""),
     )
+    if (view["productNarration"] and len(view["storyboard"]) > 1 and not view["note"]
+            and view["status"] in ("waiting_script", "quoted")):
+        from .shot_detail import focus_note
+        view["note"] = focus_note(view["storyboard"][1], view["request"])
     if row["locked"]:
         chosen = json.loads(row["locked"])
         view["locked"] = copy_choices.display_copy(chosen, "socialPost", "shareTo", "reply")
@@ -1189,16 +1193,16 @@ def register(app, services):
                 options["duration"] = v["duration"]
             # Fast 2-step conversion for posters: pre-lock the already-approved consult headline/body
             # so zero-AI merchants skip the 3-option copy picker unless they explicitly want to choose
-            if target_kind == "poster" and v.get("quickApprove", True):
+            if target_kind == "poster" and v.get("quickApprove", True) and card.get("businessAction", {}).get("kind") != "leads":
                 headline = (card.get("headline") or card.get("title") or "").strip()
                 pts = card.get("keyPoints") or []
                 body_txt = (
-                    "；".join(str(p).strip()[:32] for p in pts[:2])
+                    "；".join(str(p).strip() for p in pts[:2])
                     if pts
-                    else (card.get("painPoint") or card.get("sayDirectly") or "")[:64]
+                    else (card.get("painPoint") or card.get("sayDirectly") or "")
                 )
-                if headline and body_txt:
-                    options["ownCopy"] = f"{headline[:28]}\n{body_txt[:96]}"
+                if headline and body_txt and len(headline) <= 28 and len(body_txt) <= 96:
+                    options["ownCopy"] = f"{headline}\n{body_txt}"
             values = planner.task_input(brief, options)
             tid = ident()
             daily_assistant.record_signal(c, t, "convert", kind=card.get("mode") or "knowledge", meta={"target": target_kind})
@@ -1228,7 +1232,10 @@ def register(app, services):
                 )
         v = body()
         days = v.get("days", 7)
-        focus = (v.get("focus") or "").strip()[:80]
+        focus = v.get("focus") or ""
+        if not isinstance(focus, str) or len(focus) > 1200:
+            raise ValueError("请把选题重点写在 1200 字以内，保留全部活动条件。")
+        focus = focus.strip()
         with db(True) as c:
             quota = daily_assistant.consume_consult(c, t)
             profile = json.loads(
@@ -1288,6 +1295,7 @@ def register(app, services):
             synthetic_card = {
                 "title": item["title"],
                 "keyPoints": [item["brief"]],
+                "promotion": item.get("promotion"),
                 "isFictionalCase": item.get("isFictionalCase", False),
                 "riskLevel": item.get("riskLevel", "L1"),
             }
@@ -1435,6 +1443,8 @@ def register(app, services):
         return path
 
     def _quote_offline_material(c, t, v):
+        from .product_bundle import brand_identity
+        v = {**v, "brandKit": brand_identity(c, t)}
         spec = print_material.get_spec(c, (v.get("specKind") or v.get("specId") or "x_stand").strip())
         if not spec:
             raise ValueError("不支持的线下物料规格。")
@@ -1451,6 +1461,7 @@ def register(app, services):
         )
         cost = int(spec["creditCost"])
         quote_params = {
+            "brandKit": v["brandKit"],
             "widthMm": preflight["widthMm"],
             "heightMm": preflight["heightMm"],
             "bleedMm": preflight["bleedMm"],
@@ -1619,9 +1630,9 @@ def register(app, services):
                         t,
                         {
                             "specKind": mat_id,
-                            "title": title[:32],
-                            "subtitle": discount_cap[:60],
-                            "details": rule_summary[:220],
+                            "title": title,
+                            "subtitle": discount_cap,
+                            "details": rule_summary,
                             "qrUrl": (v.get("qrUrl") or "").strip(),
                             "tiers": v.get("tiers"),
                         },
@@ -2341,9 +2352,9 @@ def register(app, services):
                     t,
                     {
                         "specKind": mat_kind,
-                        "title": clean_title[:36],
+                        "title": clean_title,
                         "subtitle": "",
-                        "details": text[:200],
+                        "details": text,
                     },
                 )
                 record()
@@ -2358,14 +2369,14 @@ def register(app, services):
                 days = int(routed.get("days") or 7)
                 if days not in (3, 7, 30):
                     days = 7
-                plan = daily_assistant.create_content_plan(c, t, profile, days=days, focus=text[:80])
+                plan = daily_assistant.create_content_plan(c, t, profile, days=days, focus=text)
                 record()
                 message(c, cid, "assistant", "content_plan", {"planId": plan["id"], "plan": plan})
                 c.execute(
                     "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
                     (plan["title"][:28], cid),
                 )
-                return cid, {"contentPlan": plan, "profile": profile, "focus": text[:80]}
+                return cid, {"contentPlan": plan, "profile": profile, "focus": text}
             elif (
                 routed["intent"] == "fast_consult"
                 and routed.get("mode")

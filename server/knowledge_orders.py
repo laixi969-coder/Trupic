@@ -93,7 +93,9 @@ def prepare(c, tenant, cid, card, kind, profile, theme, key):
     oid = ident()
     message(c, cid, "assistant", "knowledge_quote", {})
     seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
+    from .product_bundle import brand_identity
     profile = {k: profile.get(k, "") for k in ("name", "industry")}
+    profile["brandKit"] = brand_identity(c, tenant)
     spec = dump({"card": card, "kind": kind, "theme": theme, "profile": profile})
     c.execute(
         """INSERT INTO knowledge_order

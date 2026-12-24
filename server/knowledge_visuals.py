@@ -283,11 +283,20 @@ def _footer(page, content, shop, y, w, h, color=INK, rule_color=INK):
         page.text(notice, (w * 0.06, y + 6, w * 0.94, h * 0.985), min(w, h) * 0.0265, color)
 
 
+def comic_lines(content):
+    """Keep every supplied point, using dialogue turns for missing panels."""
+    points = content["points"]
+    question = content["question"]
+    if len(points) == 1:
+        return [question, "先看这个细节。", "要记住哪一点？", points[0]]
+    if len(points) == 2:
+        return [question, points[0], "还有什么要注意的？", points[1]]
+    return [question, *points]
+
+
 def _comic(page, content, colors, top, bottom):
     paper, _accent, sage, clay = colors
-    items = [content["question"], *content["points"]]
-    if len(items) < 4:
-        return _story_single(page, content, colors, top, bottom)
+    items = comic_lines(content)
     rows = 2
     gap, left, width = 14, 50, 800
     cell_w = (width - gap) / 2
@@ -316,7 +325,7 @@ def _comic(page, content, colors, top, bottom):
         page.text(words, (bx + 13, by + 7, bx + bw - 13, by + bh - 7), 28)
         ay = by + bh + 14
         ah = cell_h - (ay - y) - 9
-        if i == 0:
+        if i == 0 or (i == 2 and len(content["points"]) < 3):
             page.art("reader", (x + cell_w * 0.16, ay, cell_w * 0.72, ah))
         elif i == 2:
             page.art(
@@ -326,7 +335,7 @@ def _comic(page, content, colors, top, bottom):
         else:
             page.art("guide", (x + cell_w * 0.02, ay, cell_w * 0.57, ah))
             page.art(
-                _subject(words, content["title"], "notes"),
+                _subject(items[-1] if i == 1 and len(content["points"]) == 1 else words, content["title"], "notes"),
                 (x + cell_w * 0.54, ay + ah * 0.14, cell_w * 0.44, ah * 0.78),
             )
 
@@ -405,10 +414,12 @@ def _story_series_plan(content):
                                                          ("reader", "compare", "guide"), lines))]
 
 
-def _render_series_slide(page, content, colors, shop, slot, total):
+def _render_series_slide(page, content, colors, shop, slot, total, spot):
     paper, accent, sage, clay = colors
     idx = slot["index"]
     page.layer("header")
+    if spot:
+        page.rect(50, 18, 92, 6, spot)
     page.text(slot["label"], (50, 26, 660, 74), 26, accent)
     page.text(f"0{idx} / 0{total}", (680, 26, 850, 74), 26, accent, align="right")
     page.text(content["title"], (50, 80, 850, 194), 50, role="serif")
@@ -460,7 +471,9 @@ def render_card(tenant, card, kind, profile=None, theme=None):
         norm_kind = STORY_SINGLE
     resolved_theme = normalize_theme(norm_kind, theme)
     content = card_content(card)
-    shop = (profile or {}).get("name", "")
+    kit = (profile or {}).get("brandKit") or {}
+    shop = kit.get("name") or (profile or {}).get("name", "")
+    spot = kit.get("color") if resolved_theme == "illustration" else None
     folder = DATA / tenant / "knowledge_cards"
     folder.mkdir(parents=True, exist_ok=True)
     colors = palette(content, resolved_theme)
@@ -470,7 +483,7 @@ def render_card(tenant, card, kind, profile=None, theme=None):
         pages = []
         for slot in plan:
             page = Sketch((900, 1200), colors[0])
-            _render_series_slide(page, content, colors, shop, slot, len(plan))
+            _render_series_slide(page, content, colors, shop, slot, len(plan), spot)
             cid, url, svg_url, draw_url = _save_sketch(folder, page)
             pages.append({
                 "id": cid,
@@ -497,7 +510,7 @@ def render_card(tenant, card, kind, profile=None, theme=None):
 
     page = Sketch((900, 1200), colors[0])
     page.layer("heading")
-    page.rect(50, 52, 92, 8, colors[1])
+    page.rect(50, 52, 92, 8, spot or colors[1])
     page.rect(157, 52, 693, 2, colors[2])
     page.text(content["title"], (48, 79, 850, 211), 54, role="serif")
     bottom = 1072 if shop or content["notice"] or content["fictional"] else 1146

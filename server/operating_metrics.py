@@ -4,6 +4,53 @@ import datetime as dt
 import json
 import os
 from decimal import Decimal, InvalidOperation
+from itertools import groupby
+
+
+def copy_repetition(c, period):
+    """Count extra copies of a final text within one shop and output kind.
+
+    Read visible versions, not attempts or merchant inputs. A coordinated poster
+    and video can intentionally share copy. Keep those populations separate.
+    Only aggregate counts are returned to the reporting client.
+    """
+    from .campaign import published_text
+    stats = {kind: dict(kind=kind, merchants=0, works=0, repeats=0, rate=None)
+             for kind in ("copy", "poster", "video")}
+    if os.getenv("TRUPIC_USAGE_MODE", "merchant") != "merchant":
+        return list(stats.values())
+    demo = set(os.getenv("TRUPIC_DEMO_WORKSPACES", "").split(","))
+    rows = c.execute("""
+        SELECT w.tenant,w.kind,
+               CASE WHEN json_type(v.spec,'$.plan.moment') IS NULL THEN json_extract(v.copy,'$.title') END title,
+               json_extract(v.copy,'$.body') body,json_extract(v.copy,'$.cta') cta,
+               json_extract(v.copy,'$.offer') offer,json_extract(v.copy,'$.terms') terms
+        FROM work w JOIN version v ON v.work=w.id AND v.n=w.current
+        WHERE w.kind IN ('copy','poster','video') AND v.created>=:s AND v.created<:e
+          AND NOT EXISTS (SELECT 1 FROM work_trash t WHERE t.work=w.id)
+        ORDER BY w.tenant,w.kind""", period)
+    for (tenant, kind), versions in groupby(rows, key=lambda row: (row["tenant"], row["kind"])):
+        if tenant in demo:
+            continue
+        unique = set()
+        total = 0
+        for row in versions:
+            # Compare the words on the deliverable. Keep punctuation, decimals
+            # and eligibility conditions, but ignore line wraps and layout gaps.
+            fields = {k: row[k] for k in ("title", "body", "cta", "offer", "terms") if isinstance(row[k], str)}
+            text = "".join(published_text(fields).split())
+            if not text:
+                continue
+            unique.add(text)
+            total += 1
+        if total >= 2:
+            stats[kind]["merchants"] += 1
+            stats[kind]["works"] += total
+            stats[kind]["repeats"] += total - len(unique)
+    for item in stats.values():
+        if item["works"]:
+            item["rate"] = item["repeats"] / item["works"]
+    return list(stats.values())
 
 
 def agent_metrics(c):

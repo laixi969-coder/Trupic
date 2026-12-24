@@ -2,7 +2,7 @@ import { Dislike } from "./DeveloperFeedback.jsx";
 import { saveContent, workTarget } from "./contentUse.js";
 import CopyChoices from "./CopyChoices.jsx";
 import React, { useEffect, useRef, useState } from "react";
-import { api, Modal } from "./ui.jsx";
+import { api, Modal, RetryJob } from "./ui.jsx";
 
 export default function ProductBundle({
   assets,
@@ -438,13 +438,7 @@ export default function ProductBundle({
                   </a>
                 )}
                 {item.state === "failed" && (
-                  <button
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => retry(item.job)}
-                  >
-                    重试此项
-                  </button>
+                  <RetryJob cost={item.cost} busy={busy} onClick={() => retry(item.job)} />
                 )}
               </article>
             ))}

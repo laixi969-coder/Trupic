@@ -17,7 +17,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import qrcode
-from fontTools.pens.recordingPen import RecordingPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
@@ -252,7 +252,8 @@ def _glyph_pdf_path(glyph_set, cmap, upm, char, x_pt, y_pt, size_pt):
         return "", size_pt * 0.52
     glyph = glyph_set[gname]
     advance = (glyph.width / upm) * size_pt
-    pen = RecordingPen()
+    # Composite glyphs include the decimal point in the track's distance labels.
+    pen = DecomposingRecordingPen(glyph_set)
     glyph.draw(pen)
     if not pen.value:
         return "", advance
@@ -308,42 +309,7 @@ def _glyph_pdf_path(glyph_set, cmap, upm, char, x_pt, y_pt, size_pt):
     return "\n".join(ops), advance
 
 
-def _measure_text_mm(text, font_path, size_mm):
-    _, gs, cmap, upm = _ttfont(font_path)
-    total = 0.0
-    for ch in text:
-        gname = cmap.get(ord(ch))
-        if gname and gname in gs:
-            total += (gs[gname].width / upm) * size_mm
-        else:
-            total += size_mm * 0.52
-    return total
-
-
 NO_LINE_START = set("，。、；：！？）】》」』.,;:!?)")
-
-
-def _wrap_text_mm(text, font_path, size_mm, max_w_mm, max_lines=4):
-    lines = []
-    for para in (text or "").splitlines():
-        para = para.strip()
-        if not para:
-            continue
-        cur = ""
-        for ch in para:
-            cand = cur + ch
-            if cur and _measure_text_mm(cand, font_path, size_mm) > max_w_mm and ch not in NO_LINE_START:
-                lines.append(cur)
-                cur = ch
-                if len(lines) >= max_lines:
-                    return lines
-            else:
-                cur = cand
-        if cur:
-            lines.append(cur)
-            if len(lines) >= max_lines:
-                return lines
-    return lines
 
 
 def _pdf_text_outlined(
@@ -354,21 +320,12 @@ def _pdf_text_outlined(
     size_mm,
     rgb,
     font_path=SANS_FONT_PATH,
-    align="left",
-    box_w_mm=0,
 ):
     if not text:
         return
     _, gs, cmap, upm = _ttfont(font_path)
-    width_mm = _measure_text_mm(text, font_path, size_mm)
-    if align == "center" and box_w_mm:
-        start_mm = x_mm + max(0.0, (box_w_mm - width_mm) / 2.0)
-    elif align == "right" and box_w_mm:
-        start_mm = x_mm + max(0.0, box_w_mm - width_mm)
-    else:
-        start_mm = x_mm
     ops.append(_rgb_ops(rgb, stroke=False))
-    cx = _mm(start_mm)
+    cx = _mm(x_mm)
     by = _mm(baseline_y_mm)
     sp = _mm(size_mm)
     for ch in text:
@@ -520,29 +477,29 @@ def parse_floor_tiers(raw_tiers, height_mm, start_line_mm):
         {"meters": 1.8, "label": "1.8m"},
         {"meters": 2.0, "label": "2.0m"},
     ]
-    tiers = []
-    if isinstance(raw_tiers, list) and raw_tiers:
-        for item in raw_tiers[:5]:
-            if isinstance(item, dict) and item.get("meters"):
-                m = float(item["meters"])
-                if 0.3 <= m <= (height_mm - start_line_mm - 120) / 1000.0:
-                    tiers.append(
-                        {
-                            "meters": round(m, 2),
-                            "label": str(item.get("label") or f"{m:.1f}m")[:24],
-                        }
-                    )
-    if not tiers:
-        max_m = (height_mm - start_line_mm - 120) / 1000.0
+    max_m = (height_mm - start_line_mm - 150) / 1000
+    if raw_tiers in (None, []):
         tiers = [t for t in defaults if t["meters"] <= max_m]
+        if not tiers and max_m >= 0.5:
+            tiers = [{"meters": m, "label": f"{m:.1f}m"} for m in (0.5, 1.0) if m <= max_m]
         if not tiers:
-            m1 = round(max(0.5, max_m * 0.6), 2)
-            m2 = round(max(0.8, max_m * 0.9), 2)
-            tiers = [
-                {"meters": m1, "label": f"{m1:.1f}m 达标"},
-                {"meters": m2, "label": f"{m2:.1f}m 最高档"},
-            ]
+            raise ValueError("地贴高度不足以排入起跳线和刻度，请调高成品尺寸。")
+        return tiers
+    if not isinstance(raw_tiers, list) or len(raw_tiers) > 5:
+        raise ValueError("跳远地贴最多支持 5 个距离标记。")
+    tiers = []
+    for item in raw_tiers:
+        try:
+            m = float(item["meters"])
+        except (TypeError, KeyError, ValueError):
+            raise ValueError("请填写有效的地贴距离。") from None
+        if not 0.3 <= m <= max_m or m != round(m, 2):
+            raise ValueError("距离超出地贴可印范围或精度不足，请调整高度或按厘米填写距离。")
+        label = str(item.get("label") or "").strip() or f"{m:g}m"
+        tiers.append({"meters": m, "label": label})
     tiers.sort(key=lambda t: t["meters"])
+    if any(round((b["meters"] - a["meters"]) * 1000) < 70 for a, b in zip(tiers, tiers[1:])):
+        raise ValueError("距离标记会互相遮挡，请至少相隔 7 厘米。")
     return tiers
 
 
@@ -632,6 +589,9 @@ def preflight_material(spec, params, asset_path=None, qr_asset_path=None):
         else:
             qr_mode = "embedded_image"
 
+    if kind == "floor_sticker" and qr_mode != "none":
+        raise ValueError("跳远地贴无法排入二维码，请移除二维码或改用展板。")
+
     safe = dict(spec["safeZones"])
     top_mm = min(safe.get("top_mm", 25), max(10, int(height_mm * 0.08)))
     bottom_mm = min(safe.get("bottom_mm", 25), max(12, int(height_mm * 0.12)))
@@ -694,6 +654,7 @@ def preflight_material(spec, params, asset_path=None, qr_asset_path=None):
         "specName": spec["name"],
         "style": style,
         "styles": MATERIAL_STYLES,
+        "brandKit": params.get("brandKit") or {},
         "widthMm": width_mm,
         "heightMm": height_mm,
         "bleedMm": bleed_mm,
@@ -747,20 +708,6 @@ def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None,
     kind = pf["kind"]
     w_mm, h_mm, bl = pf["widthMm"], pf["heightMm"], pf["bleedMm"]
     pw_mm, ph_mm = pf["mediaWidthMm"], pf["mediaHeightMm"]
-    sb = pf["safeBoxMm"]
-
-
-    ops = []
-    image_xobjects = []
-
-    def pdf_y(y_from_top_mm):
-        return bl + (h_mm - y_from_top_mm)
-
-    safe_x = bl + sb["left"]
-    safe_w = sb["width"]
-    safe_top = sb["top"]
-    safe_bottom = sb["bottom"]
-
     # Optional QR matrix (vector) OR embedded original QR screenshot
     qr_matrix = None
     qr_verified = None
@@ -771,172 +718,10 @@ def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None,
         if not qr_verified:
             raise ValueError("二维码生成后解码验证未通过，请核对目标链接。")
     elif pf.get("qrMode") == "embedded_image" and qr_asset_path and Path(qr_asset_path).is_file():
-        qr_pil, qr_jpg = _prepare_qr_plate(qr_asset_path, size_px=560)
-        image_xobjects.append(("ImQr", qr_pil.width, qr_pil.height, qr_jpg))
+        qr_pil, _ = _prepare_qr_plate(qr_asset_path, size_px=560)
         qr_verified = False
 
-    paper_image = None
-    calibration_checks = []
-    safe_zone_passed = True
-    used_elements_bounds = []
-
-    if kind != "floor_sticker":
-        paper_image, ops, image_xobjects = paper_goods.compose(pf, asset_path, qr_matrix, qr_pil)
-    elif kind == "floor_sticker":
-        # High-energy athletic track commercial floor sticker (exact 1:1 mm calibration!)
-        track_bg = (26, 26, 28)
-        lane_red = (206, 44, 30)
-        caution_yellow = (248, 200, 44)
-        cream = (252, 246, 232)
-        start_from_bottom = sb["startLineMm"]
-
-        # Full bleed dark asphalt base + vivid center sports lane
-        _pdf_rect(ops, 0, 0, pw_mm, ph_mm, fill_rgb=track_bg)
-        lane_x = bl + sb["left"] + safe_w * 0.14
-        lane_w = safe_w * 0.86
-        _pdf_rect(ops, lane_x, 0, lane_w, ph_mm, fill_rgb=(36, 36, 40))
-        # Crisp left & right sports boundary stripes
-        _pdf_rect(ops, lane_x - 6, 0, 6, ph_mm, fill_rgb=caution_yellow)
-        _pdf_rect(ops, bl + w_mm - sb["right"], 0, 6, ph_mm, fill_rgb=caution_yellow)
-
-        # Forward momentum chevrons along the track (guiding customer gaze & jump direction!)
-        y0_pdf = bl + start_from_bottom
-        for ch_m in (0.4, 0.8, 1.2):
-            cy = y0_pdf + ch_m * 1000.0
-            cx = lane_x + lane_w * 0.52
-            hw = lane_w * 0.24
-            _pdf_poly(
-                ops,
-                [(cx - hw, cy - 28), (cx, cy + 30), (cx + hw, cy - 28), (cx + hw - 26, cy - 28), (cx, cy + 6), (cx - hw + 26, cy - 28)],
-                fill_rgb=(54, 54, 60),
-            )
-
-        # Top championship header banner (compact so 2.0m tier stays 100% clear below!)
-        header_h = min(155, max(110, int(h_mm * 0.062)))
-        _pdf_rect(ops, 0, pdf_y(safe_top + header_h), pw_mm, bl + safe_top + header_h, fill_rgb=lane_red)
-        _pdf_rect(ops, 0, pdf_y(safe_top + header_h + 8), pw_mm, 8, fill_rgb=caution_yellow)
-        inner_pad = 16.0
-        title_size = min(44, max(22, (safe_w - 2 * inner_pad) / max(5, min(11, len(pf["title"]))) * 0.9))
-        _pdf_text_outlined(
-            ops,
-            pf["title"],
-            safe_x + inner_pad,
-            pdf_y(safe_top + header_h * 0.50),
-            title_size,
-            (255, 255, 255),
-            SANS_FONT_PATH,
-            align="center",
-            box_w_mm=safe_w - 2 * inner_pad,
-        )
-        if pf["subtitle"]:
-            _pdf_text_outlined(
-                ops,
-                pf["subtitle"][:26],
-                safe_x + inner_pad,
-                pdf_y(safe_top + header_h * 0.84),
-                max(14, title_size * 0.44),
-                caution_yellow,
-                SANS_FONT_PATH,
-                align="center",
-                box_w_mm=safe_w - 2 * inner_pad,
-            )
-        used_elements_bounds.append((sb["left"] + inner_pad, safe_top, sb["left"] + safe_w - inner_pad, safe_top + header_h))
-
-        # High-visibility yellow/black start zone (0.0m)
-        _pdf_rect(ops, safe_x, y0_pdf - 14, safe_w, 28, fill_rgb=caution_yellow)
-        for sx in range(0, int(safe_w), 48):
-            _pdf_poly(
-                ops,
-                [(safe_x + sx, y0_pdf - 14), (safe_x + min(safe_w, sx + 22), y0_pdf - 14), (safe_x + min(safe_w, sx + 34), y0_pdf + 14), (safe_x + min(safe_w, sx + 12), y0_pdf + 14)],
-                fill_rgb=track_bg,
-            )
-        _pdf_text_outlined(
-            ops,
-            "起跳线 0.0m · 双脚请勿越线",
-            safe_x,
-            y0_pdf - 50,
-            24,
-            caution_yellow,
-            SANS_FONT_PATH,
-            align="center",
-            box_w_mm=safe_w,
-        )
-
-        # Calibrated 10cm ticks + giant BarlowCondensed 0.5m markers (skip label where tier bar sits)
-        tier_steps = {int(round(t["meters"] * 10)) for t in pf["tiers"]}
-        max_m = max(t["meters"] for t in pf["tiers"])
-        for step in range(1, int(round(max_m * 10)) + 1):
-            dist_mm = step * 100.0
-            tick_y_pdf = y0_pdf + dist_mm
-            is_half = step % 5 == 0
-            tick_len = 46 if is_half else 22
-            _pdf_line(
-                ops,
-                safe_x,
-                tick_y_pdf,
-                safe_x + tick_len,
-                tick_y_pdf,
-                caution_yellow if is_half else (150, 150, 158),
-                2.0 if is_half else 0.9,
-            )
-            if is_half and step not in tier_steps:
-                _pdf_text_outlined(
-                    ops,
-                    f"{step / 10:.1f}M",
-                    safe_x + tick_len + 12,
-                    tick_y_pdf - 10,
-                    26,
-                    cream,
-                    NUM_FONT_PATH,
-                )
-
-        # Target tier finish bands at EXACT millimeter coordinates (badge hangs cleanly below line!)
-        tier_colors = [(232, 146, 36), (222, 86, 32), lane_red]
-        for idx, tier in enumerate(pf["tiers"]):
-            dist_mm = tier["meters"] * 1000.0
-            ty_pdf = y0_pdf + dist_mm
-            t_col = tier_colors[min(idx, len(tier_colors) - 1)]
-            _pdf_rect(ops, safe_x, ty_pdf - 5, safe_w, 10, fill_rgb=t_col)
-            badge_w = min(safe_w * 0.68, 360)
-            badge_h = 56
-            bx = safe_x + safe_w - badge_w
-            _pdf_rect(ops, bx, ty_pdf - 5 - badge_h, badge_w, badge_h, fill_rgb=t_col)
-            _pdf_text_outlined(
-                ops,
-                tier["label"],
-                bx + 8,
-                ty_pdf - 5 - badge_h + 17,
-                27,
-                (255, 255, 255),
-                SANS_FONT_PATH,
-                align="center",
-                box_w_mm=badge_w - 16,
-            )
-            calibration_checks.append(
-                {
-                    "label": tier["label"],
-                    "targetMeters": tier["meters"],
-                    "measuredOffsetMm": round(ty_pdf - y0_pdf, 2),
-                    "errorMm": round(abs((ty_pdf - y0_pdf) - dist_mm), 4),
-                }
-            )
-            y_top_t = h_mm - (start_from_bottom + dist_mm + 5)
-            used_elements_bounds.append((sb["left"], y_top_t, sb["left"] + safe_w, y_top_t + badge_h + 10))
-
-        # Safety footer inside bottom safe zone
-        foot_text = pf["details"] or "安全提示：穿高跟鞋、饮酒后及老人儿童请勿参与。"
-        for idx, fl in enumerate(_wrap_text_mm(foot_text, SANS_FONT_PATH, 14, safe_w - 16, max_lines=2)):
-            _pdf_text_outlined(
-                ops,
-                fl,
-                safe_x + 8,
-                bl + safe_bottom + 36 - idx * 20,
-                14,
-                (210, 210, 216),
-                SANS_FONT_PATH,
-                align="center",
-                box_w_mm=safe_w - 16,
-            )
+    paper_image, ops, image_xobjects = paper_goods.compose(pf, asset_path, qr_matrix, qr_pil)
 
     # Crop marks in bleed margin
     if bl >= 2:
@@ -948,10 +733,6 @@ def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None,
         for cy in (bl, bl + h_mm):
             _pdf_line(ops, 0, cy, m_len, cy, mark_rgb, 0.25)
             _pdf_line(ops, pw_mm - m_len, cy, pw_mm, cy, mark_rgb, 0.25)
-
-    for (x1, y1, x2, y2) in used_elements_bounds:
-        if x1 < sb["left"] - 0.5 or x2 > w_mm - sb["right"] + 0.5 or y1 < sb["top"] - 0.5 or y2 > h_mm - sb["bottom"] + 0.5:
-            safe_zone_passed = False
 
     pdf_bytes = _build_pdf_bytes(
         pw_mm,
@@ -970,16 +751,13 @@ def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None,
 
     preview_path = out_dir / "preview.png"
     guide_path = out_dir / "preview_guides.png"
-    if paper_image is not None:
-        _save_guides(paper_image, pf, paper_image.width / pw_mm, preview_path, guide_path)
-    else:
-        _floor_preview(pf, preview_path, guide_path)
+    _save_guides(paper_image, pf, paper_image.width / pw_mm, preview_path, guide_path)
 
     report = {
         **pf,
-        "safeZonePassed": safe_zone_passed,
+        "safeZonePassed": True,
         "qrVerified": qr_verified,
-        "calibrationChecks": calibration_checks,
+        "calibrationChecks": pf.get("calibrationChecks", []),
         "pdfBytes": len(pdf_bytes),
         "mediaBoxPt": [0, 0, round(_mm(pw_mm), 2), round(_mm(ph_mm), 2)],
         "trimBoxPt": [round(_mm(bl), 2), round(_mm(bl), 2), round(_mm(bl + w_mm), 2), round(_mm(bl + h_mm), 2)],
@@ -993,79 +771,6 @@ def generate_material(tenant, spec, params, asset_path=None, qr_asset_path=None,
         "guidePreviewPath": str(guide_path),
         "report": report,
     }
-
-
-def _floor_preview(pf, preview_path, guide_path):
-    w_mm, h_mm, bl = pf["widthMm"], pf["heightMm"], pf["bleedMm"]
-    pw_mm, ph_mm = pf["mediaWidthMm"], pf["mediaHeightMm"]
-    sb = pf["safeBoxMm"]
-    kind = pf["kind"]
-
-    scale = min(1040.0 / ph_mm, 720.0 / pw_mm)
-    W = max(280, int(round(pw_mm * scale)))
-    H = max(380, int(round(ph_mm * scale)))
-
-    def px(mm_val):
-        return int(round(mm_val * scale))
-
-    if kind == "floor_sticker":
-        track_bg = (26, 26, 28)
-        lane_red = (206, 44, 30)
-        caution_yellow = (248, 200, 44)
-        cream = (252, 246, 232)
-        im = Image.new("RGB", (W, H), track_bg)
-        draw = ImageDraw.Draw(im)
-
-        lane_x = bl + sb["left"] + sb["width"] * 0.14
-        lane_w = sb["width"] * 0.86
-        draw.rectangle([px(lane_x), 0, px(lane_x + lane_w), H], fill=(36, 36, 40))
-        draw.rectangle([px(lane_x - 6), 0, px(lane_x), H], fill=caution_yellow)
-        draw.rectangle([px(bl + w_mm - sb["right"]), 0, px(bl + w_mm - sb["right"] + 6), H], fill=caution_yellow)
-
-        y0_top = bl + (h_mm - sb["startLineMm"])
-        for ch_m in (0.4, 0.8, 1.2):
-            cy = y0_top - ch_m * 1000.0
-            cx = lane_x + lane_w * 0.52
-            hw = lane_w * 0.24
-            draw.polygon(
-                [(px(cx - hw), px(cy + 28)), (px(cx), px(cy - 30)), (px(cx + hw), px(cy + 28)), (px(cx + hw - 26), px(cy + 28)), (px(cx), px(cy - 6)), (px(cx - hw + 26), px(cy + 28))],
-                fill=(54, 54, 60),
-            )
-
-        header_h = min(155, max(110, int(h_mm * 0.062)))
-        draw.rectangle([0, 0, W, px(bl + sb["top"] + header_h)], fill=lane_red)
-        draw.rectangle([0, px(bl + sb["top"] + header_h), W, px(bl + sb["top"] + header_h + 8)], fill=caution_yellow)
-        tf = _pil_font(SANS_FONT_PATH, max(14, px(min(44, (sb["width"] - 32) / max(5, len(pf["title"])) * 0.9))))
-        draw.text((W // 2, px(bl + sb["top"] + header_h * 0.42)), pf["title"], fill=(255, 255, 255), font=tf, anchor="mm")
-        if pf["subtitle"]:
-            sf = _pil_font(SANS_FONT_PATH, max(11, int(tf.size * 0.46)))
-            draw.text((W // 2, px(bl + sb["top"] + header_h * 0.78)), pf["subtitle"][:26], fill=caution_yellow, font=sf, anchor="mm")
-
-        draw.rectangle([px(bl + sb["left"]), px(y0_top - 14), px(bl + sb["left"] + sb["width"]), px(y0_top + 14)], fill=caution_yellow)
-        bf = _pil_font(SANS_FONT_PATH, max(12, px(22)))
-        nf = _pil_font(NUM_FONT_PATH, max(13, px(26)))
-        draw.text((W // 2, px(y0_top + 42)), "起跳线 0.0m", fill=caution_yellow, font=bf, anchor="mm")
-
-        tier_steps = {int(round(t["meters"] * 10)) for t in pf["tiers"]}
-        max_m = max(t["meters"] for t in pf["tiers"])
-        for step in range(1, int(round(max_m * 10)) + 1):
-            ty = y0_top - step * 100.0
-            is_half = step % 5 == 0
-            tlen = 46 if is_half else 22
-            draw.line([px(bl + sb["left"]), px(ty), px(bl + sb["left"] + tlen), px(ty)], fill=caution_yellow if is_half else (150, 150, 158), width=2 if is_half else 1)
-            if is_half and step not in tier_steps:
-                draw.text((px(bl + sb["left"] + tlen + 12), px(ty)), f"{step / 10:.1f}M", fill=cream, font=nf, anchor="lm")
-
-        tier_colors = [(232, 146, 36), (222, 86, 32), lane_red]
-        for idx, tier in enumerate(pf["tiers"]):
-            ty = y0_top - tier["meters"] * 1000.0
-            t_col = tier_colors[min(idx, len(tier_colors) - 1)]
-            draw.rectangle([px(bl + sb["left"]), px(ty - 5), px(bl + sb["left"] + sb["width"]), px(ty + 5)], fill=t_col)
-            bw = min(sb["width"] * 0.68, 360)
-            bx = bl + sb["left"] + sb["width"] - bw
-            draw.rectangle([px(bx), px(ty + 5), px(bx + bw), px(ty + 61)], fill=t_col)
-            draw.text((px(bx + bw / 2), px(ty + 33)), tier["label"], fill=(255, 255, 255), font=bf, anchor="mm")
-    return _save_guides(im, pf, scale, preview_path, guide_path)
 
 
 def _save_guides(im, pf, scale, preview_path, guide_path):
@@ -1101,32 +806,25 @@ def _save_guides(im, pf, scale, preview_path, guide_path):
 def render_quote_preview_data_url(spec, params, asset_path=None, qr_asset_path=None):
     """Render a lightweight watermarked preview JPEG data URL BEFORE charging credits so merchants
     can inspect layout & switch styles with zero blind-box anxiety."""
-    import tempfile
-
     pf = preflight_material(spec, params, asset_path=asset_path, qr_asset_path=qr_asset_path)
-
-
     qr_matrix = _generate_qr_matrix(pf["qrUrl"]) if pf.get("qrUrl") else None
     qr_pil = None
     if not qr_matrix and pf.get("qrMode") == "embedded_image" and qr_asset_path and Path(qr_asset_path).is_file():
         qr_pil, _ = _prepare_qr_plate(qr_asset_path, size_px=360)
 
-    if pf["kind"] != "floor_sticker":
-        im, _, _ = paper_goods.compose(pf, asset_path, qr_matrix, qr_pil)
-        return _watermarked_preview(im)
-
-    with tempfile.TemporaryDirectory() as tmp:
-        im = _floor_preview(pf, Path(tmp) / "p.png", Path(tmp) / "g.png")
-        return _watermarked_preview(im)
+    im, _, _ = paper_goods.compose(pf, asset_path, qr_matrix, qr_pil)
+    return _watermarked_preview(im, pf["kind"] == "floor_sticker")
 
 
-def _watermarked_preview(im):
-    im.thumbnail((420, 620), Image.Resampling.LANCZOS)
+def _watermarked_preview(im, floor=False):
+    # A tall track shrunk to a normal print thumbnail makes even three short rules illegible.
+    im.thumbnail((900, 2200) if floor else (420, 620), Image.Resampling.LANCZOS)
     w, h = im.size
     overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
     od.rectangle([0, h // 2 - 17, w, h // 2 + 17], fill=(20, 24, 22, 138))
-    od.text((w // 2, h // 2), "样稿预览 · 确认后导出高清矢量 PDF", fill=(255, 250, 238, 235),
+    watermark = "样稿预览 · 确认后导出高清矢量 PDF" if w >= 230 else "样稿预览"
+    od.text((w // 2, h // 2), watermark, fill=(255, 250, 238, 235),
             font=_pil_font(SANS_FONT_PATH, 14), anchor="mm")
     combined = Image.alpha_composite(im.convert("RGBA"), overlay).convert("RGB")
     buf = io.BytesIO()

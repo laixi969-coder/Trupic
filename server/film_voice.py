@@ -298,6 +298,8 @@ def _timeline(shots, duration):
 
 
 def _place_sentences(temp, lines, groups, duration):
+    from .film_timing import speech_spacing
+
     voice = np.zeros(round(duration * RATE), dtype=np.float32)
     cues = []
     for shot_index, start, end, indexes in groups:
@@ -317,6 +319,9 @@ def _place_sentences(temp, lines, groups, duration):
             clips = [_decode(temp / f"line-{idx}.wav", filters=f"atempo={ratio * 1.008:.5f}")[:, 0] for idx in indexes]
         if sum(map(len, clips)) > available + round(0.035 * RATE):
             raise ValueError(f"第 {shot_index + 1} 镜读白无法完整落入镜头，请调整台词")
+        lead, pause = speech_spacing(shot_index, len(clips), (available - sum(map(len, clips))) / RATE)
+        cursor += round(lead * RATE)
+        gap += round(pause * RATE)
         for idx, clip in zip(indexes, clips):
             stop = cursor + len(clip)
             voice[cursor:stop] = clip

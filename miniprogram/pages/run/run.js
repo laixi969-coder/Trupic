@@ -52,7 +52,8 @@ Page({
   },
   async retry(e) {
     const job = e.currentTarget.dataset.job;
-    if (this.data.busy) return;
+    if (this.data.busy || !this.data.items.some(item =>
+      item.job === job && item.state === "failed" && Number.isInteger(item.cost))) return;
     this.setData({ busy: job });
     try {
       await api.request("jobs/" + job + "/retry", "POST", {});

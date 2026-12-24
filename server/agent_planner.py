@@ -83,17 +83,19 @@ def correct_price(values, locked, text):
     if not correction:
         return False
     old, new = correction.groups()
-    pattern = re.compile(r"(?<![\d.])" + re.escape(old) + r"(?=\s*元)")
+    from .price_edit import check_price_scope, replace_price
+    for key in ("brief", "facts", "ownCopy"):
+        check_price_scope(values.get(key), old)
     found = False
     for obj, fields in (
         (values, ("brief", "facts", "ownCopy")),
-        (locked, ("title", "body", "detailLine", "cta", "terms", "offer")),
+        (locked, ("title", "body", "detailLine", "cta", "terms", "offer", "posterDeck", "posterFooter", "socialPost")),
     ):
         for key in fields:
             if obj and obj.get(key):
-                updated, count = pattern.subn(new, obj[key])
+                updated = replace_price(obj[key], old, new)
+                found = found or updated != obj[key]
                 obj[key] = updated
-                found = found or bool(count)
     if not found:
         raise ValueError("当前任务中找不到这个原价，请核对要修改的金额。")
     return True

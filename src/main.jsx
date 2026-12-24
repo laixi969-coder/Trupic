@@ -53,6 +53,7 @@ import {
   PageHead,
   Blank,
   Busy,
+  RetryJob,
   CaseCard,
   Field,
   formats,
@@ -822,20 +823,17 @@ function App() {
                   {j.state === "failed"
                     ? "创作中断 · " + j.error
                     : "作品正在制作中"}
-                  <button
-                    className="textbtn"
-                    onClick={() =>
-                      j.state === "failed"
-                        ? run("retry", async () => {
-                            await api("/jobs/" + j.id + "/retry", "POST", {});
-                            setJob(j);
-                            open("progress");
-                          })
-                        : (setJob(j), open("progress"))
-                    }
-                  >
-                    {j.state === "failed" ? "重新制作" : "查看进度"}
-                  </button>
+                  {j.state === "failed" ? (
+                    <RetryJob className="textbtn" cost={j.cost} busy={busy} onClick={() =>
+                      run("retry", async () => {
+                        await api("/jobs/" + j.id + "/retry", "POST", {});
+                        setJob(j);
+                        open("progress");
+                      })
+                    } />
+                  ) : (
+                    <button className="textbtn" onClick={() => { setJob(j); open("progress"); }}>查看进度</button>
+                  )}
                 </div>
               ))}
               <WorkHistory works={currentWorks} total={data.works.length} refresh={refresh}
@@ -1087,6 +1085,7 @@ function App() {
                         <span>搭两把手 / COPY</span>
                         <h2>{versionData.title}</h2>
                         <p>{versionData.body}</p>
+                        {versionData.dealLine && <p>{versionData.dealLine}</p>}
                         <b>{versionData.cta}</b>
                       </article>
                     ) : (
@@ -1120,6 +1119,7 @@ function App() {
                         <>
                           <h3>{versionData.title}</h3>
                           <p className="pre">{versionData.body}</p>
+                          {versionData.dealLine && <p><b>活动信息</b> · {versionData.dealLine}</p>}
                           <p>{versionData.cta}</p>
                           {versionData.storyboard && (
                             <details className="shot-list">
@@ -1147,8 +1147,9 @@ function App() {
                                 [
                                   versionData.title,
                                   versionData.body,
+                                  versionData.dealLine,
                                   versionData.cta,
-                                ].join("\n\n"), { work: work.id, version: versionData.n },
+                                ].filter(Boolean).join("\n\n"), { work: work.id, version: versionData.n },
                               )))
                                 throw new Error("复制未成功，请长按文案手动复制。");
                               tip("文案已复制");
@@ -1585,7 +1586,7 @@ function App() {
             fullPosterPrompt={preview.requiresCopyChoice ? (chosenCopy?.quote === preview.quote && chosenCopy.fullPosterPrompt) : preview.fullPosterPrompt}
           />
           <p className="fineprint">
-            {data.unlimitedCredits ? "制作积分不限量，确认后只记用量。" : `当前余额 ${data.credits} 积分。作品生成成功后结算，失败可免费重试。`}
+            {data.unlimitedCredits ? "制作积分不限量，确认后只记用量。" : `当前余额 ${data.credits} 积分。确认后预占，成功后结算。失败自动退回，重试时重新预占。`}
           </p>
           {error && <p className="error">{error}</p>}
           <div className="modalfoot">

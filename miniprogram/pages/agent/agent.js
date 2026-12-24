@@ -1328,6 +1328,18 @@ Page({
       workRef: work,
     });
   },
+  retryItem(e) {
+    const { job } = e.currentTarget.dataset;
+    const chat = this.data.chat;
+    if (!chat?.tasks.some(task => task.items?.some(item =>
+      item.job === job && item.state === "failed" && Number.isInteger(item.cost)))) return;
+    return this.act(async (valid) => {
+      await api.request("jobs/" + job + "/retry", "POST", {});
+      if (!valid()) return;
+      const updated = await api.request("agent/conversations/" + chat.id);
+      if (valid()) this.display(updated);
+    });
+  },
   stage(e) {
     const { card, action, style } = e.currentTarget.dataset;
     this.stopEnding();

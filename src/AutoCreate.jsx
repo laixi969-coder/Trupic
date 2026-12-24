@@ -6,7 +6,7 @@ import ReferenceStylePicker from "./ReferenceStylePicker.jsx";
 import CopyChoices from "./CopyChoices.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { UploadCloud, Mic, Sparkles, RefreshCw, Download, X } from "lucide-react";
-import { api, Modal, Busy, dateText } from "./ui.jsx";
+import { api, Modal, Busy, RetryJob, dateText } from "./ui.jsx";
 
 const statusText = { queued: "等待制作", running: "正在制作", failed: "制作中断", complete: "已完成" };
 
@@ -30,7 +30,7 @@ function RunProgress({ run, busy, retry }) {
       </li>)}</ul>
     </div>
     {run.items.filter(item => item.state === "failed").map(item =>
-      <button type="button" key={item.job} className="secondary" disabled={!!busy} onClick={() => retry(item.job)}>重试{item.label}</button>)}
+      <RetryJob key={item.job} cost={item.cost} busy={busy} onClick={() => retry(item.job)}>重试{item.label}</RetryJob>)}
     {done > 0 && <button type="button" className="textbtn" onClick={() =>
       document.getElementById("creation-" + run.id)?.scrollIntoView({block:"start"})}>查看已完成作品 ↓</button>}
   </section>;
@@ -298,7 +298,7 @@ export default function AutoCreate({ assets, draft, patch, refresh, textRef, che
         {currentRun && <RunProgress run={currentRun} busy={busy} retry={retry} />}
         {statusOffline && <p role="status">暂时无法更新制作状态，正在自动重连。</p>}
         {currentRun || (submitted && submitted === keyRef.current) ?
-          (!currentRun?.active && <button className="secondary" type="button" disabled={!!busy} onClick={() => { newRun.current = true; setPlanVersion(v => v + 1); }}>用同一需求重新制作</button>)
+          (!currentRun?.active && <button className="secondary" type="button" disabled={!!busy} onClick={() => { newRun.current = true; setPlanVersion(v => v + 1); }}>用原需求重新报价 · 不扣积分</button>)
           : needsChoice && plan?.request === request ?
           <CopyChoices key={plan.quote} quote={plan.quote} recipeChoice={plan.recipeChoice} value={choice} onChange={setChosen}
             confirmCost={plan.cost} submitting={busy === "create"} disabled={!!busy} onReplan={() => setPlanVersion(v => v + 1)} />
@@ -323,7 +323,7 @@ export default function AutoCreate({ assets, draft, patch, refresh, textRef, che
         {item.error && <p role="alert" className="error">此项生成失败，预占积分已退回。{item.error}</p>}
         <div className="auto-item-actions">
           {item.download && <Dislike work={item.work} n={item.version} title={item.label} />}
-          {item.text && <button className="textbtn" type="button" onClick={() => perform("copy", async () => { if (!(await copyContent(item.text, workTarget(item, "creation")))) throw new Error("复制未成功，请长按文案手动复制。"); setCopied(item.job); })}>{copied === item.job ? "已复制" : "复制文案"}</button>}{item.titleLayer && <a href={item.titleLayer} download onClick={e => saveContent(e, workTarget(item, "creation"))}>下载透明标题 PNG</a>}{item.modelPoster && <a href={item.modelPoster} download onClick={e => saveContent(e, workTarget(item, "creation"))}>下载模型创意稿</a>}{item.download && <><a href={item.download} download onClick={e => saveContent(e, workTarget(item, "creation"))}>{item.modelPoster ? "下载分层交付稿" : "下载此项"}</a><a href={"#work/" + item.work}>查看建议与版本</a></>}{item.state === "failed" && <button className="secondary" disabled={!!busy} onClick={() => retry(item.job)}><RefreshCw size={14} />重试此项</button>}</div>
+          {item.text && <button className="textbtn" type="button" onClick={() => perform("copy", async () => { if (!(await copyContent(item.text, workTarget(item, "creation")))) throw new Error("复制未成功，请长按文案手动复制。"); setCopied(item.job); })}>{copied === item.job ? "已复制" : "复制文案"}</button>}{item.titleLayer && <a href={item.titleLayer} download onClick={e => saveContent(e, workTarget(item, "creation"))}>下载透明标题 PNG</a>}{item.modelPoster && <a href={item.modelPoster} download onClick={e => saveContent(e, workTarget(item, "creation"))}>下载模型创意稿</a>}{item.download && <><a href={item.download} download onClick={e => saveContent(e, workTarget(item, "creation"))}>{item.modelPoster ? "下载分层交付稿" : "下载此项"}</a><a href={"#work/" + item.work}>查看建议与版本</a></>}{item.state === "failed" && <RetryJob cost={item.cost} busy={busy} onClick={() => retry(item.job)}><RefreshCw size={14} />重试此项</RetryJob>}</div>
       </section>)}</div>
       <details className="auto-facts"><summary>核对本次商品资料</summary><p>{run.summary.facts.join("；") || "未补充商品参数，成品未新增规格与价格。"}</p>{run.summary.notes.map((note) => <p key={note}>{note}</p>)}</details>
     </article>)}</section>}

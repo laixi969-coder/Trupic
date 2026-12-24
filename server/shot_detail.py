@@ -73,7 +73,32 @@ def merchant_detail(request, path):
     return detail
 
 
-def surface_detail(asset):
+def _photo_focus(photo):
+    """Locate sustained detail, without inferring what the product is.
+
+    A single high contrast edge (table or shadow) is a poor camera target.
+    Use local gradients in both axes and favour detail near the frame centre.
+    """
+    if min(photo.size) < 96:
+        return None
+    grey = np.asarray(photo.convert("L").resize((96, 96), Image.Resampling.LANCZOS), dtype=float)
+    dy, dx = np.gradient(grey)
+    energy = np.sqrt(np.abs(dx * dy)).clip(max=32)
+    # Window spans just under half the picture. Preserve context around the
+    # chosen area and let a merchant selection or a model observation override it.
+    options = []
+    for y in range(28, 69, 4):
+        for x in range(28, 69, 4):
+            strength = energy[y-20:y+20, x-20:x+20].mean()
+            options.append((strength / (1 + ((x-48)**2 + (y-48)**2) / 576), x, y))
+    strength, x, y = max(options)
+    if strength < 1.5:
+        return None
+    region = [n / 96 for n in (x-20, y-20, x+20, y+20)]
+    return dict(label="原图细节", region=region, source="原图取景")
+
+
+def surface_detail(asset, *, focus=False):
     with Image.open(asset) as opened:
         photo = opened.convert("RGBA")
         photo.thumbnail((384, 384), Image.Resampling.LANCZOS)
@@ -84,7 +109,7 @@ def surface_detail(asset):
         border = np.concatenate((rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]))
         background = np.median(border, axis=0)
         if np.percentile(np.abs(border - background).max(axis=1), 95) > 8:
-            return None
+            return _photo_focus(photo) if focus else None
         foreground = np.abs(rgb - background).max(axis=2) > 32
         if not 0.05 < foreground.mean() < 0.9:
             return None
@@ -106,8 +131,24 @@ def product_detail(plan, asset=None):
         return observed
     if region := plan.get("identityRegion"):
         return dict(label="商品标识", claim="认准这处标识", region=region, source="标识选区")
-    if asset and (surface := surface_detail(asset)):
+    if plan.get("photoDetail"):
+        return plan["photoDetail"]
+    if asset and (surface := surface_detail(asset, focus=plan.get("productNarration"))):
         return surface
     if asset or plan.get("visualSource") in ("cutout", "photograph"):
         return dict(label="商品实拍", region=[0, 0, 1, 1], source="完整原图")
     return None
+
+
+def focus_note(shot, request):
+    """Tell the merchant what the automatic crop cannot verify before payment."""
+    if shot.get("footage"):
+        return ""
+    source = (shot.get("evidence") or {}).get("source")
+    if source == "完整原图":
+        return "第二镜保留全图，没找到清楚的细节。可以补拍近照，或在原图上框选要展示的部位。"
+    if source in ("原图取景", "商品原图", "标识选区") and re.search(
+        r"分层|细节|局部|特写|纹理|纹路|刻度|切面|接口|走线|杯壁", request + shot.get("narration", "")
+    ):
+        return "第二镜会放大原图局部，尚未确认是否对准你说的部位。可框选该处或补拍近照。"
+    return ""

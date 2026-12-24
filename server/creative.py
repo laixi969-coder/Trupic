@@ -157,12 +157,48 @@ def prepare(brief, profile, history, rule, reference="", facts=""):
     )
 
 
+_DAY = r"(?:[本这下每]?(?:周|星期|礼拜)[一二三四五六日天末]|(?:\d{4}年)?\d{1,2}月\d{1,2}[日号]|\d{4}[-/]\d{1,2}[-/]\d{1,2}|今天|明天|本周|工作日|节假日)"
+_CLOCK = r"(?:\d{1,2}(?:[:：]\d{2}|[点时](?:半|\d{1,2}分?)?))"
+_PERIOD = r"(?:午市|晚市|早市|上午|下午|晚上|中午|早上|晚间|早|晚)"
+_RANGE = r"\s*(?:至|到|[-–—~～])\s*"
+_WINDOW = re.compile(
+    rf"(?:{_DAY}(?:{_RANGE}(?:{_DAY}|[一二三四五六日天]|\d{{1,2}}[日号]))?)?"
+    rf"(?:{_PERIOD})?\s*{_CLOCK}(?:{_RANGE}(?:{_PERIOD})?{_CLOCK})?"
+    rf"|{_DAY}(?:{_RANGE}(?:{_DAY}|[一二三四五六日天]|\d{{1,2}}[日号]))?(?:{_PERIOD})?"
+)
+_LIMIT = re.compile(
+    r"^(?:仅(?:限|供|面向|适用|可|会员|新客|老客|到店|堂食|周|星期)|限(?:堂食|外带|本店|到店|每人|每桌|每单|购|用|量)|"
+    r"每(?:位|人|单|桌|天|日|店|个账号)(?:仅|限|最多)|不可(?:叠加|同享|与|用)|"
+    r"不(?:与|叠加|同享|适用|参与|含|可用)|活动(?:时间|日期|期间)|有效期|截至|截止|"
+    r"(?:请|需要?|须|必须|务必)?提前|(?:需|须|需要)(?:到店|预约|预订|出示)|"
+    r"定金|订金|押金|运费|配送费|包装费|服务费|优惠券|代金券|抵用券|预约制|售完即止|限时限量|适用(?:门店|范围|于)|节假日|周末除外|全店|全场|不限|无其他限制|长期)"
+)
+
+
 def promotion_terms(brief):
-    conditions = re.compile(
-        r"^(?:(?:本周|周|星期)[一二三四五六日天末](?:午市|晚市|上午|下午|晚上|\s*\d{1,2}[:点时])|本周末(?:供应|有效|适用)|仅(?:限|供|面向)|限(?:堂食|外带|本店|到店|每人|每桌|每单)|每(?:位|人|单|桌)限|不可(?:叠加|同享)|不(?:与其他优惠|叠加|同享|适用|参与)|活动(?:时间|日期)|有效期|截至)"
-    )
-    clauses = (part.strip() for part in re.split(r"[，。；！？\n]", brief))
-    return "，".join(dict.fromkeys(part for part in clauses if conditions.match(part)))
+    """Keep the terms, even when a price and its validity share one clause."""
+    terms = {}
+    for part in re.split(r"[，,。；;！？\n]", brief):
+        part = part.strip()
+        if not part:
+            continue
+        price = OFFER.search(part)
+        window = _WINDOW.search(part)
+        if _LIMIT.match(part) and not (window and price and window.end() <= price.start()):
+            terms[part] = None
+            continue
+        if window and not re.search(r"排期|拍摄|发布|发圈|发帖|出图|上线|文案用|标题用", part):
+            text = window[0].strip()
+            tail = part[window.end():].strip()
+            ending = re.match(r"(?:有效|供应|适用|可用|限定|除外|截止|前|后)", tail)
+            # A conversational opening such as 今天吃顿火锅 is not a validity date.
+            if not tail or price or ending or re.search(_CLOCK, text):
+                terms[text + (ending[0] if ending else "")] = None
+        if price:
+            tail = part[price.end():].strip()
+            if _LIMIT.match(tail):
+                terms[tail] = None
+    return "，".join(terms)
 
 
 def copy_inputs(plan):
@@ -355,7 +391,11 @@ def generate_copy(plan, variant=0, *, revision_note=""):
     spec = wenan.spec_line(plan)
     narrated = plan.get("productNarration") is True
     if narrated:
-        prompt = wenan.PRODUCT_NARRATION
+        prompt = wenan.PRODUCT_NARRATION + (
+            " 开场直接给顾客一个选择或动作，删掉只喊人看的开头。中镜指向一处能放大验证的差别，"
+            "收尾接着这处差别说顾客可以怎么选、怎么试。只说来店里点一杯、来试试之类不算理由。"
+            "已有指定台词按原句保留。"
+        )
     else:
         prompt = (wenan.instructions(plan) + "\n按上述 Skill 和商家要求写成品。只返回 JSON 对象，含 title、body、cta、detailLine。"
                   "cta 在无需行动引导时可为空。detailLine 为可选的短片中段字幕。目标篇幅按用户要求和当前交付尺寸。"
@@ -466,6 +506,9 @@ def generate_copy(plan, variant=0, *, revision_note=""):
                     or len({re.sub(r"\W", "", line) for line in spoken}) < 3):
                 return {**base, "reviewFlag": "三镜口播稿不合时长",
                         "revisionNote": "请写三句简短口语，开场、中段、收尾均需有可朗读的定稿。"}
+            if wenan.generic_closing(val["cta"], plan):
+                return {**base, "reviewFlag": "口播收尾只有泛泛的邀请",
+                        "revisionNote": "承接中镜可见的商品细节，邀请顾客做一次具体选择。保留已确认的活动条件。"}
         content = " ".join((val["title"], val["body"], val["cta"], detail))
         known = "。".join((plan["original"], plan["facts"], json.dumps(plan["profile"], ensure_ascii=False)))
         if unsupported_copy(content, known):
@@ -528,6 +571,7 @@ def generate_copy(plan, variant=0, *, revision_note=""):
                 "将三句台词和配文与这些资料比对。核对已写出的品名、数字、优惠、限制条件和购买途径。"
                 "需求和草稿均未提价格或优惠时，这一项通过。若商家邀请到店，到店即为已有渠道。"
                 "聊天式问句和邀请允许。若确有错误，请指出原句和与之冲突的资料。"
+                "检查中镜是否回应了开场，收尾有没有接住这个细节。三句只是换词重复、只催到店或下单则退稿。"
                 "返回 JSON：ok 为事实准确与否，closingOk 为收尾符合需求与已有渠道与否，reason 写简短依据。"
             )
             evidence = {**inputs, "待核对定稿": {label: val[key] for key, label in spoken_fields.items()}}

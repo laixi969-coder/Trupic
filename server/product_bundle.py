@@ -22,6 +22,16 @@ from .skill_library import attach as attach_skills, effective_versions
 ROLES = {"hero": "主图", "benefit": "卖点图", "scene": "场景图", "white": "白底图"}
 
 
+def saved_brand(c, tenant):
+    row = c.execute("SELECT value FROM brand_kit WHERE tenant=?", (tenant,)).fetchone()
+    return json.loads(row[0]) if row else {}
+
+
+def brand_identity(c, tenant):
+    kit = saved_brand(c, tenant)
+    return {key: kit[key] for key in ("name", "color") if kit.get(key)}
+
+
 def qualified_cutout(asset, confirmed):
     if not confirmed or asset["risk"] or asset["file"] != "subject.png":
         return False
@@ -109,7 +119,7 @@ def register(app, services):
                 {
                     **item,
                     "work": job["work"], "version": job["version"],
-                    "state": job["state"],
+                    "state": job["state"], "cost": job["cost"],
                     "kind": json.loads(job["spec"])["kind"],
                     "video": base + "/video"
                     if job["state"] == "complete"

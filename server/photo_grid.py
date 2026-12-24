@@ -24,8 +24,8 @@ def grid_layout(size, ts, brand, copy, detail, mode, first, *, body="", logo=Fal
                      for part in re.split(r"[；;。]", value or "")}
         support = "；".join(part for part in re.split(r"[；;。]", body)
                            if part.strip() and part.strip() not in displayed)
-    elif copy.get("writingSkill", {}).get("posterHeadings"):
-        support = copy.get("body", "")
+    elif copy.get("writingSkill", {}).get("posterHeadings") or copy.get("engine") == "商家定稿":
+        support = copy.get("posterDeck", copy.get("body", ""))
     elif offer:
         support = ""
     if support == terms:
@@ -42,7 +42,12 @@ def grid_layout(size, ts, brand, copy, detail, mode, first, *, body="", logo=Fal
             title_size = max(7, int(title_size * (width - 4) / longest))
     # Each gap precedes its line. Price and conditions are read together.
     heading = (title, "display", title_size / unit, 0.021)
-    deal = [(offer, "numeric", 0.17 if first == "offer" else 0.064, 0.020),
+    price_size = .17 if first == "offer" else .064
+    if group_offer and offer and len(offer) <= 12:
+        # Keep a short product label and its price on one line.
+        length = ts.width(offer, round(unit * price_size), "numeric")
+        price_size *= min(1, (width - 6) / max(1, length))
+    deal = [(offer, "numeric", price_size, 0.020),
             (terms, "body", 0.036, 0.009)]
     groups = [(brand, "body", 0.029, 0)]
     if logo:
@@ -116,3 +121,86 @@ def grid_layout(size, ts, brand, copy, detail, mode, first, *, body="", logo=Fal
         for value, role, points, y, block in lines
     ]
     return photo, entries
+
+
+def sale_layout(size, ts, copy, brand, first, aspect, *, repair=False):
+    """Fit the actual headline, deal and conditions around an uncropped original.
+
+    Try a full-width image and a two-column masthead. Keep the larger subject
+    among the layouts that can print every line at phone size.
+    """
+    w, h = size
+    unit = min(size)
+    margin = round(unit * .046)
+    gap = round(unit * .016)
+    width = w - 2 * margin
+    title, offer, terms = copy["title"], copy["offer"], copy["terms"]
+    if not title or not terms or title == offer:
+        return None
+    if any(copy.get(k) for k in ("body", "posterDeck", "cta")):
+        return None
+    if w > h or not .66 <= aspect <= 1.8:
+        return None
+
+    def line(value, role, limit, ratio, rows=1):
+        points = round(unit * ratio)
+        floor = round(unit * (.055 if role != "body" else .03))
+        while points >= floor:
+            lines, asc, desc, step = ts.measure(value, points, role, limit - 4)
+            if len(lines) <= rows and all(ts.line_width(runs, points, role) <= limit - 4 for runs, _, _ in lines):
+                return value, role, points, asc + desc + (len(lines) - 1) * step + 5
+            points -= max(1, round(unit * .003))
+
+    def place(row, left, top, span):
+        return (*row[:3], (left, top, left + span, top + row[3]))
+
+    priority = first == "offer"
+    price = line(offer, "numeric", width, .125 if priority else .078)
+    conditions = line(terms, "body", width, .041, 2)
+    if not price or not conditions:
+        return None
+    price_top = h - margin - price[3] - gap - conditions[3]
+    footer = [place(price, margin, price_top, width),
+              place(conditions, margin, price_top + price[3] + gap, width)]
+    candidates = []
+    name = line(brand, "body", width, .034) if brand else None
+    if brand and not name:
+        return None
+    heading = line(title, "display", width, .074 if priority else .096, 2)
+    if heading:
+        title_top = price_top - heading[3] - gap * 2
+        height = title_top - margin - (name[3] + gap if name else 0)
+        pw = min(w, round(height * aspect))
+        ph = round(pw / aspect)
+        if pw >= w * .59:
+            x = (w - pw) // 2
+            y = (height - ph) // 2
+            lines = [place(heading, margin, title_top, width), *footer]
+            if name:
+                lines.insert(0, place(name, margin, height + margin, width))
+            candidates.append((pw, (x, y, x + pw, y + ph), lines))
+
+    # A square cover can use the side of the photograph for a short two-line title.
+    side = price_top - margin
+    pw = min(round(side * aspect), round(w * .67))
+    ph = round(pw / aspect)
+    span = w - pw - margin * 2
+    if pw >= w * .54 and len(title) <= 12 and "\n" not in title:
+        text = re.sub(r"([，。！？])(?=.)", r"\1\n", title, count=1)
+        if "\n" not in text and len(text) >= 6:
+            split = (len(text) + 1) // 2
+            text = text[:split] + "\n" + text[split:]
+        heading = line(text, "display", span, .099, 2)
+        name = line(brand, "body", span, .033, 2) if brand else None
+        if heading and (name or not brand):
+            height = heading[3] + (name[3] + 2 * gap if name else 0)
+            if height < ph - margin:
+                y = (side - ph) // 2
+                left, top = pw + margin, (side - height) // 2
+                lines = [place(heading, left, top + height - heading[3], span), *footer]
+                if name:
+                    lines.insert(0, place(name, left, top, span))
+                candidates.append((pw, (0, y, pw, y + ph), lines))
+    if candidates:
+        _, photo, lines = sorted(candidates, key=lambda c: c[0], reverse=not repair)[0]
+        return photo, lines

@@ -1,6 +1,7 @@
 """Regression checks for cohort, attribution, model and cash reporting boundaries."""
 
 from unittest import TestCase
+from unittest.mock import patch
 from urllib.parse import urlencode
 import datetime as dt
 
@@ -34,6 +35,43 @@ class AdminAnalyticsTests(TestCase):
         result = self.reports.get("/api/admin/analytics/" + page + "?" + urlencode(query))
         self.assertEqual(result.status_code, 200, result.json)
         return result.json
+
+    def test_repetition_only_compares_visible_current_copies_within_each_shop(self):
+        day = "2018-05-16"
+        shop, other, demo = (self.account(studio.app.test_client()) for _ in range(3))
+        with studio.db(True) as c:
+            def deliver(tenant, copy, kind="copy", previous=None, hidden=False, date=day, spec="{}"):
+                work = studio.ident()
+                versions = [previous, copy] if previous else [copy]
+                c.execute("INSERT INTO work VALUES(?,?,?,?,?)", (work, tenant, kind, len(versions), date))
+                for n, value in enumerate(versions, 1):
+                    c.execute("INSERT INTO version VALUES(?,?,?,?,?,?)",
+                              (work, n, spec, studio.dump(value), "[]", date))
+                if hidden:
+                    c.execute("INSERT INTO work_trash VALUES(?,?,?,?)", (work, tenant, "batch", date))
+
+            first = {"body": "明天一起吃？", "offer": "双人套餐88元", "terms": "仅限堂食"}
+            deliver(shop, first)
+            deliver(shop, dict(first, body="明天\n一起吃？"), previous=first)
+            deliver(shop, dict(first, terms="需提前一天预约"))
+            deliver(shop, dict(first, offer="双人套餐8.8元"))
+            deliver(shop, first, kind="poster")
+            deliver(shop, first, hidden=True)
+            deliver(shop, first, date="2018-05-15")
+            deliver(shop, {"body": " \n"})
+            deliver(other, first)
+            deliver(demo, first)
+            deliver(demo, first)
+            for heading in ("内部题目甲", "内部题目乙"):
+                deliver(other, dict(first, title=heading), kind="video", spec='{"plan":{"moment":{}}}')
+        with patch.dict("os.environ", TRUPIC_DEMO_WORKSPACES=demo, TRUPIC_USAGE_MODE="merchant"):
+            report = self.report("delivery", start=day, end=day)["copyRepetition"]
+        results = {row["kind"]: row for row in report}
+        self.assertEqual(results["copy"], dict(kind="copy", merchants=1, works=4, repeats=1, rate=0.25))
+        self.assertEqual(results["poster"], dict(kind="poster", merchants=0, works=0, repeats=0, rate=None))
+        self.assertEqual(results["video"], dict(kind="video", merchants=1, works=2, repeats=1, rate=0.5))
+        self.assertNotIn("一起吃", str(report))
+        self.assertNotIn(shop, str(report))
 
     def account(self, client, surface="web", **extras):
         who = studio.ident()

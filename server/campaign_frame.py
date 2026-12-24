@@ -10,7 +10,7 @@ from .poster_quality import best_p10_ink
 from .design import DIRECTIONS, visual_sector
 from .poster_composition import LAYOUTS, boxes as reference_boxes, picture_layout
 from .shot_detail import textured_patch
-from .photo_grid import grid_layout
+from .photo_grid import grid_layout, sale_layout
 from . import reference_style
 from .campaign import poster_footer
 
@@ -19,6 +19,27 @@ def video_stage(image):
     # Keep moving footage readable beneath stationary light captions, without
     # altering the separately composited original product pixels.
     return Image.blend(image.convert('RGB'), Image.new('RGB',image.size,'#0d0c0d'),0.78)
+
+
+def _continue_photo(image, size, visible):
+    """Match the last real pixel at every edge, then diffuse only the margins."""
+    l, t, r, b = visible
+    w, h = size
+    if (l, t, r, b) == (0, 0, w, h):
+        return image
+    # Avoid stretching a single tinted JPEG border pixel across the whole
+    # margin. Continue a narrow strip of neighbouring light, not the subject.
+    inset = min(6, min(image.size) // 4)
+    margin_px = np.array(((t, h-b), (l, w-r), (0, 0)))
+    rim = np.minimum(margin_px, inset)
+    border = np.pad(np.asarray(image), rim, mode="symmetric")
+    extended = Image.fromarray(np.pad(border, margin_px - rim, mode="edge"))
+    y, x = np.ogrid[0:h, 0:w]
+    margin = np.maximum(np.maximum(l-x, x-r+1), np.maximum(t-y, y-b+1))
+    # No feathering over the photographed product, even its outermost pixel.
+    blend = np.clip((margin - 1) / max(1, min(w, h) * .12), 0, 1)
+    mask = Image.fromarray(np.uint8(255 * blend * blend * (3 - 2 * blend)))
+    return Image.composite(extended.filter(ImageFilter.GaussianBlur(min(w, h) * .06)), extended, mask)
 
 
 def material_plate(photo, bounds, size):
@@ -79,7 +100,7 @@ def print_plate(photo, size, palette, layers=None):
     return paper
 
 
-def photograph(plan, asset, background, size, index, image_layers, repair, ts, detail=None, photo_area=None):
+def photograph(plan, asset, background, size, index, image_layers, repair, ts, detail=None, photo_area=None, sale_paper=None):
     w, h = size
     wide = w > h
     if index == 2 and not detail and plan.get("identityRegion"):
@@ -130,7 +151,7 @@ def photograph(plan, asset, background, size, index, image_layers, repair, ts, d
             reference_color=next((r["color"] for r in plan.get("references",[]) if r["role"]=="color"),None),
             framed=plan.get("design", {}).get("photoLayout", "framed") == "framed" if treatment == "photo-grid" else None,
             background=background if asset and treatment == "photo-grid" and not repair else None,
-            plate=Image.new("RGB", size, style["palette"][0]["hex"]) if style else None,
+            plate=Image.new("RGB", size, sale_paper or style["palette"][0]["hex"]) if sale_paper or style else None,
             frame_color=(plan.get("brandKit", {}).get("color") or style["accent"]) if style else None,
         )
     if not asset:
@@ -188,11 +209,23 @@ def photograph(plan, asset, background, size, index, image_layers, repair, ts, d
     # Leave a strip of the set outside the photographed SKU, including during
     # the detail push. The subtitle is fitted into that strip after typesetting.
     spoken = index and plan.get("productNarration") is True and plan.get("output", {}).get("duration") == 15
+    # New local single-photo plans use one continuous set. Keep older framing for
+    # archived edits: their masks, subtitle positions and clean plates are locked.
+    local_photo = spoken and not cut and not background and not art.get("print") and bool(plan.get("photoDetail"))
     if spoken:
         # The detail view can be larger than the opening and end card while the
         # stationary headline and lower caption remain outside its camera sweep.
-        max_height = (0.52 if index == 2 else 0.46) * h
-        scale = min(scale, 0.44 * w / (r - l) if wide else max_height / (b - t))
+        if local_photo and not repair:
+            # Show the product, move in on the recorded feature, then reveal
+            # the full pack. Respect a separate identity mark during the move.
+            if index == 2 and detail:
+                scale = min(scale, .82 * h / ah, (0.50 if wide else 1.65) * w / aw)
+            else:
+                width = .44 if wide else (.90 if index == 3 or plan.get("identityRegion") else 1)
+                scale = min(width * w / aw, (.76 if wide else .59) * h / ah)
+        else:
+            max_height = (0.52 if index == 2 else 0.46) * h
+            scale = min(scale, 0.44 * w / (r - l) if wide else max_height / (b - t))
     pw, ph = max(1, round(aw * scale)), max(1, round(ah * scale))
     cx, cy = (0.70, 0.51) if wide else (0.51, 0.57)
     if art.get("print") and not wide:
@@ -214,7 +247,22 @@ def photograph(plan, asset, background, size, index, image_layers, repair, ts, d
         x = round(max(safe_x[0] - left * pw, min(x, safe_x[1] - right * pw)))
         y = round(max(safe_y[0] - top * ph, min(y, safe_y[1] - bottom * ph)))
     if spoken:
-        if wide:
+        if local_photo and not repair and not wide:
+            if not detail:
+                x, y = (w - pw) // 2, (h - ph) // 2
+            else:
+                # Leave a continuous subtitle band below or above the image.
+                # Never shift a protected detail or mark outside its safe area.
+                below = round(.81 * h - ph)
+                above = round(.19 * h)
+                if detail.get("source") == "原图取景" and not plan.get("identityRegion"):
+                    y = min(y, max(below, round(.12 * h - top * ph)))
+                if y > below and y < above:
+                    if below >= safe_y[0] - top * ph:
+                        y = below
+                    elif above <= safe_y[1] - bottom * ph:
+                        y = above
+        elif wide:
             x = round(max(x, 0.49 * w - l * pw / aw))
         else:
             y = round(max(0.30 * h - t * ph / ah, min(y, 0.825 * h - b * ph / ah)))
@@ -234,6 +282,8 @@ def photograph(plan, asset, background, size, index, image_layers, repair, ts, d
     if not cut and not art.get("print") and not background:
         # Preserve a continuous photographic setting beyond the edges of the source.
         cropped = placed if detail else placed.crop(tuple(v - position[i % 2] for i, v in enumerate(visible)))
+        if local_photo:
+            return _continue_photo(cropped.convert("RGB"), size, visible), box
         return extend_edges(cropped.convert("RGB"), size, visible), box
     macro = material_plate(photo, bounds, size) if material else None
     if macro is not None:
@@ -337,7 +387,7 @@ def campaign_frame(
         art = {k:v for k,v in art.items() if k not in ("print","composition","story")}
     treatment = art.get("composition") if not shot else None
     reference_layout = LAYOUTS.get(treatment)
-    photo_area = entries = None
+    photo_area = entries = sale_paper = None
     kit = plan.get("brandKit", {})
     style = reference_style.from_plan(plan)
     from .skill_render import brand_logo
@@ -361,11 +411,26 @@ def campaign_frame(
         mode = design.get("photoLayout", "framed")
         first = design.get("readingOrder", {}).get("first", "offer" if mode == "bleed" and copy.get("offer") else "title")
         brand = kit.get("name") or plan["profile"].get("name", "")
-        methods = {s["id"] for s in plan.get("skillPlan", {}).get("skills", [])}
-        group_offer = bool(copy.get("offer") and copy.get("terms") and "moment" not in plan
-                           and (first == "offer" or methods.intersection({"promotion", "paid_social"})))
-        # Use the infinite parametric editorial layout engine for clean commercial posters
-        # (eliminates muddy blurred edge-stretching while preserving protected product fidelity).
+        group_offer = bool(copy.get("offer") and copy.get("terms") and "moment" not in plan)
+        # Keep the full merchant photograph on its own layer, with no edge enlargement
+        # behind the terms. Explicit references, creative plates and frames take priority.
+        if (group_offer and asset and asset.name == "original.png" and not background
+                and not (direction or style or plan.get("references") or plan.get("layoutOverride"))
+                and mode == "bleed" and not plan.get("bundleRole")):
+            with Image.open(asset) as original:
+                tone = original.convert("RGB").resize((1, 1), Image.Resampling.BOX).getpixel((0, 0))
+                aspect = original.width / original.height
+            evening = re.search(r"晚|夜|(?:1[789]|2[0-3])[:：点]", copy["terms"])
+            sale_paper = kit.get("color") or (
+                tuple(round(v * .53) for v in tone) if evening else
+                tuple(round(v * .09 + p * .91) for v, p in zip(tone, (255, 249, 235)))
+            )
+            if not logo_path:
+                product = plan.get("promotedItem") or plan["profile"].get("product", "")
+                if product and len(product) <= 15 and product not in copy["offer"] + copy["title"] and product != brand:
+                    brand = " · ".join(filter(None, (brand, product)))
+                if fit := sale_layout(size, ts, copy, brand, first, aspect, repair=repair):
+                    photo_area, entries = fit
         hero_path = asset or background
         use_editorial = (
             not shot and not direction
@@ -404,17 +469,18 @@ def campaign_frame(
         # Keep the signed deck intact. Avoid repeating its brand as a second masthead.
         if direction and brand and grid_copy.get("body", "").startswith(brand + " "):
             brand = ""
-        photo_area, entries = grid_layout(
-            size, ts, brand, grid_copy, "" if "moment" in plan else art.get("detail"), mode, first,
-            body=copy.get("body") if plan.get("bundleRole") else "",
-            logo=bool(logo_path), has_picture=bool(asset or background),
-            group_offer=group_offer, style=style, direction=direction,
-        )
+        if entries is None:
+            photo_area, entries = grid_layout(
+                size, ts, brand, grid_copy, "" if "moment" in plan else art.get("detail"), mode, first,
+                body=copy.get("body") if plan.get("bundleRole") else "",
+                logo=bool(logo_path), has_picture=bool(asset or background),
+                group_offer=group_offer, style=style, direction=direction,
+            )
         if group_offer:
             ts.offer_group = (copy["offer"], copy["terms"])
     scene, box = photograph(
         plan, asset, background, size, index, image_layers, repair, ts,
-        (shot or {}).get("evidence") if index == 2 else None, photo_area,
+        (shot or {}).get("evidence") if index == 2 else None, photo_area, sale_paper,
     )
     layer = Image.new("RGBA", size)
     draw = ImageDraw.Draw(layer)
@@ -429,7 +495,10 @@ def campaign_frame(
     if wide:
         mask = mask.transpose(Image.Transpose.ROTATE_90)
     shade = mask.resize(size, Image.Resampling.BILINEAR)
-    if plan.get("videoBackground") or reference_layout or art.get("print") or art.get("story") or (asset and asset.name == "subject.png"):
+    if ((shot and plan.get("photoDetail")) or plan.get("videoBackground") or reference_layout
+            or art.get("print") or art.get("story") or (asset and asset.name == "subject.png")):
+        # The spoken titles have their own contrast plate. A separate vignette
+        # cut out at the photo boundary would put the rectangle back in view.
         shade = Image.new("L", size, 0)
     elif box:
         ImageDraw.Draw(shade).rectangle(box, fill=0)
@@ -491,7 +560,11 @@ def campaign_frame(
                 place_logo(area)
                 continue
             patch = scene.crop(area)
-            if direction:
+            if sale_paper:
+                accent = "#ffdba4" if evening else "#a13417"
+                inks = [accent] if role == "numeric" and not kit.get("color") else []
+                ink = best_p10_ink(patch, [*inks, "#211b15", "#fffaf1"])
+            elif direction:
                 ink = best_p10_ink(patch, [kit.get("color"), direction["ink"], "#181417", "#fffaf1"])
             elif style:
                 accents = [kit.get("color"), style["accent"]] if role == "numeric" or value == copy.get("cta") else []
@@ -549,7 +622,7 @@ def campaign_frame(
     if reference_layout:
         _, brand, headline, support, foot = reference_boxes(treatment, size)
 
-    def line(text, rect, points, role):
+    def line(text, rect, points, role, align="left"):
         if not text:
             return
         area = tuple(round(v * size[i % 2]) for i, v in enumerate(rect))
@@ -585,7 +658,7 @@ def campaign_frame(
             layer.info.setdefault("titleBackings", []).append((backing, padding))
             return "#fffaf3"
 
-        ts.draw(draw, text, area, min_edge * points / 1080, role, ink)
+        ts.draw(draw, text, area, min_edge * points / 1080, role, ink, align=align)
 
     if logo_path:
         left, top, right, bottom = brand
@@ -601,7 +674,12 @@ def campaign_frame(
         role = "serif"
     if shot:
         line(shot["line"], headline, 155 if index != 2 else 110, role)
-        line(shot.get("caption"), foot, 39, "body")
+        if index == 3 and plan.get("photoDetail") and not wide and not shot["line"]:
+            # A stationary product name or approved offer above the packshot
+            # leaves the lower speech band in the same place across the cut.
+            line(shot.get("caption"), (.06, .10, .94, .175), 69, "display", align="center")
+        else:
+            line(shot.get("caption"), foot, 39, "body")
     else:
         title = "\n".join(copy["title"]) if upright else copy["title"]
         points = reference_layout["points"] if reference_layout else 225

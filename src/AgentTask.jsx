@@ -14,7 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { shapes } from "./CreationSpecs.jsx";
-import { copyText } from "./ui.jsx";
+import { copyText, RetryJob } from "./ui.jsx";
 
 export const states = {
   planning: "正在梳理需求",
@@ -164,6 +164,7 @@ export default function AgentTask({
           {t.storyboard.map((s) => (
             <p key={s.start}><small>{s.start}–{s.end} 秒</small>　{s.narration || "仅展示商品"}</p>
           ))}
+          {t.locked.dealLine && <p><strong>活动信息</strong> · {t.locked.dealLine}</p>}
         </div>
       ) : t.storyboard?.length > 0 && open && (
         <details>
@@ -216,7 +217,7 @@ export default function AgentTask({
               <b>{o.title}</b>
               {o.englishAccent && <small className="agent-choice-body">{o.englishAccent}</small>}
               {o.body && <span className="agent-choice-body">{o.body}</span>}
-              {o.dealLine && <span className="agent-choice-body">{o.dealLine}</span>}
+              {o.dealLine && <span className="agent-choice-body"><strong>活动信息</strong> · {o.dealLine}</span>}
               {o.cta && <span className="agent-choice-cta">{o.cta}</span>}
               {o.shareTo && (
                 <small className="agent-choice-social">
@@ -253,10 +254,11 @@ export default function AgentTask({
       )}
       {t.locked && !t.productNarration && (
         <div className="agent-locked-tiers">
+          <strong>已定文案</strong>
           <blockquote>
-            {[t.locked.title, t.locked.body, t.locked.dealLine, t.locked.cta]
-              .filter(Boolean)
-              .join("\n")}
+            {[t.locked.title, t.locked.body].filter(Boolean).join("\n")}
+            {t.locked.dealLine && <div><strong>活动信息</strong> · {t.locked.dealLine}</div>}
+            {t.locked.cta && <div>{t.locked.cta}</div>}
           </blockquote>
           {t.locked.socialPost && (
             <div className="agent-social-post">
@@ -370,7 +372,7 @@ export default function AgentTask({
               disabled={busy}
               onClick={() => sendAction("刷新报价", "refresh")}
             >
-              重新算积分
+              刷新报价 · 不扣积分
             </button>
           )}
           <button disabled={busy} onClick={() => action(t, "cancel")}>
@@ -518,14 +520,8 @@ export default function AgentTask({
             </>
           ) : i.state === "failed" ? (
             <div className="agent-failed-box">
-              <p role="alert">生成失败。{i.error}</p>
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() => action(t, "retry", i.job)}
-              >
-                重新制作 · 确认 {i.cost} 积分
-              </button>
+              <p role="alert">此项失败，预占积分已退回。{i.error}</p>
+              <RetryJob cost={i.cost} busy={busy} onClick={() => action(t, "retry", i.job)} />
             </div>
           ) : null}
         </div>

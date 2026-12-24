@@ -1,20 +1,23 @@
-"""Signed weekday offers and readback of the merchant's actual deliverables."""
+"""Signed single-date offers and readback of the merchant's actual deliverables."""
 
 import math
 import os
 import re
 import threading
 import unicodedata
+from datetime import date
 from decimal import Decimal
 
-DAY = r"(?:周|星期|礼拜)[一二三四五六日天]"
+DATE = r"(?:(?:[0-9零〇一二三四五六七八九]{4})年)?[0-9一二三四五六七八九十]{1,2}月[0-9一二三四五六七八九十]{1,3}[日号]"
+DAY = rf"(?:[本这下上]?(?:(?:周|星期|礼拜)[一二三四五六日天]|周末)|{DATE})"
 NUMBER = r"\d{1,8}(?:\.\d{1,2})?"
 AMOUNT = re.compile(
     rf"(?<![\d.])(?:(?:[¥￥]\s*({NUMBER}))(?:\s*元)?|({NUMBER})\s*元)(?![\d.])"
 )
 DAY_PRICE = re.compile(
-    rf"(?P<day>{DAY})(?:的)?(?:到店|门店|活动|限定|特惠|优惠|专享|单杯|每杯|售|现|特)*"
-    rf"(?:价(?:格)?(?:为|是)?|(?=[¥￥]))\s*[:：]?\s*[¥￥]?\s*(?P<amount>{NUMBER})(?![\d.])\s*元?"
+    rf"(?P<day>{DAY})(?:的)?\s*(?:到店|门店|活动|限定|特惠|优惠|专享|单杯|每杯|售|现|特)*"
+    rf"(?:价(?:格)?(?:为|是)?|(?=\s*[,，:：]?\s*(?:[¥￥]|{NUMBER}\s*元)))"
+    rf"\s*[,，:：]?\s*[¥￥]?\s*(?P<amount>{NUMBER})(?![\d.])\s*元?"
 )
 AMOUNT_DAY = re.compile(
     rf"(?:[¥￥]\s*({NUMBER})\s*元?|({NUMBER})\s*元)[，,；;\s]*仅限\s*({DAY})"
@@ -28,7 +31,10 @@ DIGITS = "零一二三四五六七八九"
 
 
 def _day(value):
-    return "周" + ("日" if value[-1] == "天" else value[-1])
+    if "月" in value:
+        # Speech recognition often spells out the month/day and uses 号.
+        return re.sub(r"[0-9零〇一二三四五六七八九十]+", lambda m: str(_integer(m[0])), value).replace("号", "日")
+    return value.replace("星期", "周").replace("礼拜", "周").replace("天", "日")
 
 
 def _money(value):
@@ -67,25 +73,34 @@ def _conflicting_claim(text):
 
 
 def confirmed_offer(brief, facts, product):
-    """Read only an explicit merchant-authored weekday price, scoped to this task."""
+    """Only bind a price next to its date, never dimensions or a shot duration."""
     candidates = set()
     channels = set()
     for part in re.split(r"[。！？；;\n]", "\n".join((brief or "", facts or ""))):
         if re.search(
-            r"假设|举例|例如|比如|参考价|未确认|待定|可能|拟定|不是|别用|不要|改成|改为|调为|调整为",
+            r"假设|举例|例如|比如|参考价|未确认|待定|可能|拟定|不是|别用|不要|改成|改为|调为|调整为|内部|成本|底价|不公开",
             part,
         ) or _conflicting_claim(part):
             continue
         for match in DAY_PRICE.finditer(part):
+            if re.match(r"\s*(?:优惠券|代金券|抵用券|券|运费|押金|订金|定金|起送|包邮)", part[match.end():]):
+                continue
             candidates.add((_day(match["day"]), _money(match["amount"])))
             if "到店" in match[0]:
                 channels.add("到店")
         for match in AMOUNT_DAY.finditer(part):
             candidates.add((_day(match[3]), _money(match[1] or match[2])))
     if len(candidates) > 1:
-        raise ValueError("发现多组工作日价格，请指出本次作品使用的一个日期和价格。")
+        raise ValueError("发现多组活动价，请指出本次作品使用的一个日期和价格。")
     if candidates:
         day, amount = candidates.pop()
+        if "月" in day:
+            *year, month, month_day = map(int, re.findall(r"\d+", day))
+            try:
+                # With no year specified a leap day remains valid.
+                date(year[0] if year else 2000, month, month_day)
+            except ValueError as exc:
+                raise ValueError("请核对活动日期，再确认价格。") from exc
         result = {
             "product": product or "",
             "weekday": day,
@@ -147,25 +162,19 @@ def spoken_prices(text):
 
 def replace_amount(text, change):
     """Change only currency references and explicit price fields, keeping precision."""
+    from .price_edit import replace_price
 
-    def replace(m):
-        amount = m[1] or m[2]
-        return (
-            m[0].replace(amount, change["new"], 1)
-            if _money(amount) == change["old"]
-            else m[0]
-        )
-
-    text = AMOUNT.sub(replace, text)
+    text = replace_price(text, change["old"], change["new"])
 
     def weekday_price(m):
-        if (
-            change["weekday"]
-            and _day(m["day"]) != change["weekday"]
-            or _money(m["amount"]) != change["old"]
-        ):
+        # Currency expressions have already been handled, including the ones
+        # intentionally left untouched (thresholds, vouchers and fees).
+        if AMOUNT.search(m[0]) or _money(m["amount"]) != change["old"]:
             return m[0]
-        return m[0].replace(m["amount"], change["new"], 1)
+        if change["weekday"] and _day(m["day"]) != change["weekday"]:
+            return m[0]
+        start, end = m.span("amount")
+        return text[m.start():start] + change["new"] + text[end:m.end()]
 
     return DAY_PRICE.sub(weekday_price, text)
 
@@ -233,27 +242,28 @@ def _written_facts(text):
     return {_day(d) for d in re.findall(DAY, text)}, values
 
 
+def _integer(value):
+    if value.isascii() and value.isdigit():
+        return int(value)
+    if "万" in value:
+        high, low = value.split("万", 1)
+        return _integer(high) * 10000 + (_integer(low) if low else 0)
+    total, digit = 0, ""
+    for ch in value.replace("两", "二").replace("〇", "零"):
+        if ch in "十百千":
+            total += int(digit or 1) * {"十": 10, "百": 100, "千": 1000}[ch]
+            digit = ""
+        else:
+            digit += ch if ch.isascii() else str(DIGITS.index(ch))
+    return total + int(digit or 0)
+
+
 def _audio_facts(text):
     text = unicodedata.normalize("NFKC", text).translate(
         str.maketrans("週禮點塊兩圓", "周礼点块两元")
     )
     text = re.sub(r"[\s,，。！？!？]", "", text)
     spoken_digits = "零〇一二两三四五六七八九十百千万0123456789"
-
-    def integer(value):
-        if value.isascii() and value.isdigit():
-            return int(value)
-        if "万" in value:
-            high, low = value.split("万", 1)
-            return integer(high) * 10000 + (integer(low) if low else 0)
-        total, digit = 0, ""
-        for ch in value.replace("两", "二").replace("〇", "零"):
-            if ch in "十百千":
-                total += int(digit or 1) * {"十": 10, "百": 100, "千": 1000}[ch]
-                digit = ""
-            else:
-                digit += ch if ch.isascii() else str(DIGITS.index(ch))
-        return total + int(digit or 0)
 
     amounts = set()
     normalized = re.sub(DAY, " ", text.replace("圆", "元"))
@@ -267,12 +277,12 @@ def _audio_facts(text):
     for m in re.finditer(pattern, normalized):
         decimal = m[2]
         if decimal is not None:
-            cents = "".join(str(integer(ch)) for ch in decimal).ljust(2, "0")
+            cents = "".join(str(_integer(ch)) for ch in decimal).ljust(2, "0")
         else:
-            cents = str(integer(m[3] or m[6] or "0")) + str(
-                integer(m[4] or m[5] or "0")
+            cents = str(_integer(m[3] or m[6] or "0")) + str(
+                _integer(m[4] or m[5] or "0")
             )
-        amounts.add(_money(str(integer(m[1])) + "." + cents))
+        amounts.add(_money(str(_integer(m[1])) + "." + cents))
     # Whisper sometimes formats the fraction as a single decimal without 元.
     for m in re.finditer(r"(?<![\d.])(\d+\.\d{1,2})(?![\d.])", normalized):
         amounts.add(_money(m[1]))
@@ -300,13 +310,15 @@ def bind_script(draft, offer, *, supplied=False):
         return
     words = "".join(draft.get(key, "") for key in ("title", "detailLine", "cta"))
     days, amounts = _written_facts(words)
+    post_days, post_amounts = _written_facts(draft.get("body", ""))
     expected = offer["amount"]
     if (
-        (days - {offer["weekday"]})
-        or (amounts - {expected})
+        ((days | post_days) - {offer["weekday"]})
+        or ((amounts | post_amounts) - {expected})
         or _conflicting_claim(words)
+        or _conflicting_claim(draft.get("body", ""))
     ):
-        raise ValueError("分镜稿与确认的工作日或价格不符，请核对活动资料。")
+        raise ValueError("分镜稿与确认的日期或价格不符，请核对活动资料。")
     if (
         amounts != {expected}
         or days != {offer["weekday"]}
@@ -320,7 +332,8 @@ def bind_script(draft, offer, *, supplied=False):
         draft["cta"] = f"{offer['weekday']}{offer.get('channel', '')}{expected}元。"
     # These fields are metadata used by layout and post generation as well.
     draft["offer"] = f"{expected}元"
-    draft["terms"] = offer["weekday"]
+    terms = draft.get("terms", "")
+    draft["terms"] = terms if offer["weekday"] in terms else "，".join(filter(None, (offer["weekday"], terms)))
 
 
 def campaign_poster(folder, asset, offer):

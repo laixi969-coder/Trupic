@@ -15,6 +15,12 @@ export const formats = {
   copy: { name: "推广文案", icon: FileText },
   video: { name: "宣传短片", icon: Clapperboard },
 };
+export function RetryJob({ cost, busy, onClick, children = "重试此项", className = "secondary" }) {
+  const known = Number.isInteger(cost) && cost >= 0;
+  return <button type="button" className={className} disabled={!!busy || !known} onClick={onClick}>
+    {children} · {known ? (cost ? `预占 ${cost} 积分` : "不扣积分") : "请刷新查看积分"}
+  </button>;
+}
 export const imageUrl = (id) => "/visuals/" + id + ".webp?v=" + (id === "studio-hero" ? 6 : 8);
 export const dateText = (value) =>
   new Date(value).toLocaleDateString("zh-CN", {

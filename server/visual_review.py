@@ -295,6 +295,19 @@ def picture_preview(entry, tick):
     return frame.resize((80, 80))
 
 
+def missing_deal(text, deal):
+    """Read each sale condition independently of the approved wording and row order."""
+    compact = re.sub(r"\s+", "", text)
+    for key in ("offer", "terms"):
+        for phrase in re.split("[，；]", deal.get(key) or ""):
+            phrase = re.sub(r"\s+", "", phrase)
+            if not phrase:
+                continue
+            pattern = (r"(?<![\d.])" if phrase[0].isdigit() else "") + re.escape(phrase)
+            if not re.search(pattern, compact):
+                return phrase
+
+
 def inspect_export(dest, layout, original, asset, region, copy, output):
     frames = layout["frames"]
     expected_size = (output["width"], output["height"])
@@ -429,6 +442,10 @@ def inspect_export(dest, layout, original, asset, region, copy, output):
             if issue:
                 issues.append("海报 · " + issue)
         actual_text = "".join(s[3] for s in entry["text"]) + "".join(c["text"] for c in entry.get("spoken", ()))
+        if not index and (deal := layout.get("requiredDeal")):
+            for label, text in (("海报", actual_text), ("配文", (dest / "copy.txt").read_text(encoding="utf-8"))):
+                if missing := missing_deal(text, deal):
+                    issues.append(f"{label} · 缺少已确认的交易条件「{missing}」")
         expected_lines = (
             layout.get("requiredPosterWords", [copy["title"], copy.get("terms")])
             if index == 0
@@ -857,6 +874,7 @@ def classify_repair(issues, review=None, has_generated_bg=False):
         "裁切",
         "商品区域过小",
         "与原图不一致",
+        "原图像素发生改动",
         "遮挡",
         "遮掉",
         "标识",
@@ -864,6 +882,8 @@ def classify_repair(issues, review=None, has_generated_bg=False):
     )
     typography_tokens = (
         "文字过小",
+        "读区",
+        "交易条件",
         "超出画面",
         "文字区域过小",
         "笔画无法分辨",

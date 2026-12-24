@@ -214,7 +214,7 @@ def _build_single_prompt(content, kind, profile, theme, story):
     shop = ((profile or {}).get("name") or "").strip()
     title = content["title"]
     points = content["points"][:3]
-    footer = content["notice"] or (f"{shop}" if shop else "")
+    footer = "　·　".join(dict.fromkeys(filter(None, (shop, content["notice"]))))
     fictional_note = "角落带极小字标注「虚构情景示例」。" if content.get("fictional") else ""
 
     if kind == knowledge_visuals.STORY_COMIC:
@@ -224,15 +224,9 @@ def _build_single_prompt(content, kind, profile, theme, story):
                 for i, p in enumerate(story["panels"])
             )
         else:
-            fallback_bubbles = [
-                _short_phrase(content["question"], 12),
-                *[_short_phrase(p, 12) for p in points],
-            ]
-            while len(fallback_bubbles) < 4:
-                fallback_bubbles.append(_short_phrase(title, 12))
             panel_lines = "\n".join(
-                f"第{i + 1}格：围绕「{industry or title}」画出老板与顾客互动的真实生活瞬间与具体实物道具；极简气泡文字：「{b}」"
-                for i, b in enumerate(fallback_bubbles[:4])
+                f"第{i + 1}格围绕「{industry or title}」画出老板与顾客互动的生活瞬间与实物道具。气泡原文「{b}」"
+                for i, b in enumerate(knowledge_visuals.comic_lines(content))
             )
         return (
             f"3:4 竖版中文生活化【四格小故事】漫画图，适合朋友圈与小红书分享。画风：{style_desc}。\n"
@@ -315,7 +309,7 @@ def _build_series_prompts(content, profile, theme, story):
     shop = ((profile or {}).get("name") or "").strip()
     title = content["title"]
     points = content["points"][:3]
-    footer = content["notice"] or (f"{shop}" if shop else "")
+    footer = "　·　".join(dict.fromkeys(filter(None, (shop, content["notice"]))))
     fictional_note = "角落带极小字标注「虚构情景示例」。" if content.get("fictional") else ""
 
     if story and story.get("slides") and len(story["slides"]) == 3:
@@ -395,14 +389,20 @@ def render_with_model(tenant, card, kind, profile=None, theme=None, *, cost=0, r
 
     channel, cfg = route
     content = knowledge_visuals.card_content(card)
-    industry = ((profile or {}).get("industry") or "").strip()
-    shop = ((profile or {}).get("name") or "").strip()
+    profile = dict(profile or {})
+    kit = profile.get("brandKit") or {}
+    if kit.get("name"):
+        profile["name"] = kit["name"]
+    industry = (profile.get("industry") or "").strip()
+    shop = (profile.get("name") or "").strip()
     story = _story_plan(content, norm_kind, industry, shop)
 
     width, height = 1080, 1440
     selection = dict(channel=channel, provider=cfg["provider"], model=cfg["model"])
 
     def directed(prompt):
+        if resolved_theme == "illustration" and kit.get("color"):
+            prompt += f"\n用品牌色 {kit['color']} 做小面积点缀。色号不印在画面里。"
         return (prompt + "\n只用主题有依据的物件，保留真实比例与材质。"
                 "用动作或局部特写解释差别，背景只保留必要的场景线索，主角与文字分区。"
                 "不要印制作指令、格式名称、风格名称或虚构品牌。不得杜撰数据、价格或结论。"

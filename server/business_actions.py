@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from . import business_audit, business_playbooks, business_practice, business_todos
 from .business_metrics import fmt
+from .campaign import OFFER, public_evidence
 from .industry_notes import Promotion, brief_for, promotion_for
 from .sales_evidence import publishable
 
@@ -94,15 +95,87 @@ def intent(query):
     return None
 
 
-def lead_plan(query, industry, subject, solo, facts=""):
-    channel = next((v for v in ("小红书", "抖音", "视频号", "短视频", "朋友圈") if v in query), "朋友圈")
-    # Only a whole, explicit shop statement can add a feature to a public post.
-    confirmed = [s.strip() for s in re.split(r"[。；;！？!?\n]", query) if s.strip().startswith("本店")]
+# Keep a single current merchant announcement intact, including restrictions.
+# Only known words for timing, prices, scope and booking may surround the named
+# product. Do not promote a price alone from a longer, ambiguous statement.
+_TIME = r"(?:[01]?\d|2[0-3])[:：][0-5]\d"
+_SCOPE = (
+    rf"(?:每?周[一二三四五六日天末]|工作日|节假日除外|午市|晚市|上午|下午|中午|晚上?|{_TIME}|至|到|[-—~～])"
+    r"|(?:仅限|只限|限)(?:堂食|到店|外带|自取|新客|会员|工作日|周末)"
+    r"|(?:需|需要|请|须)?提前[一二三四五六七八九十\d]*(?:天|小时)?预约"
+    r"|(?:不可|不能|不)(?:与其他优惠)?(?:叠加|同享|同时使用)"
+    r"|每[人桌单]限[用购]?[一二两三四五六七八九十\d]+[次份套张]"
+    r"|[、，,。；; \t]"
+)
+_UNSET = re.compile(
+    r"未确认|待确认|没确认|待核|未核|没核|不确定|还没|暂定|待定|仅供|保密|不外传|别发|不要发|不公开|不对外|"
+    r"未授权|改价|已过期|取消|暂停|假设|例如|比如|如果|转述|听说|对方说|顾客说|客户说|顾客问|客户问|别家|同行|竞品|"
+    r"不许|不发|先不|别用|不要用|拟定|拟价|暂未|仅内部|不可外传|别告诉|不要透露|不能透露"
+)
+
+
+def _current_terms(query, subject):
+    if _UNSET.search(query) or not re.fullmatch(r"[\w· ]{1,32}", subject):
+        return ""
+    # A separate private note cannot supply a product, amount or condition.
+    visible = []
+    for sentence in re.split(r"[。；;\n]", query):
+        if public_evidence(sentence) == sentence.strip():
+            visible.append(sentence)
+        elif not re.match(r"^\s*(?:内部|成本|进货价|采购价|底价|毛利)", sentence):
+            return ""
+    parts = "。".join(visible)
+    claims = list(re.finditer(r"(?:^|[，,。])\s*(?:本店|我们店|我店)(?:已确认)?[：:]?", parts))
+    if len(claims) != 1:
+        return ""
+    statement = parts[claims[0].end():].strip()
+    if not statement or len(statement) > 120 or len(list(OFFER.finditer(parts))) != 1:
+        return ""
+    item = re.escape(subject)
+    match = re.fullmatch(
+        rf"(?:{_SCOPE})*{item}(?:的)?(?:售价|价格|活动价)?(?:为|是)?(?:{OFFER.pattern})(?:{_SCOPE})*",
+        statement,
+    )
+    if not match:
+        return ""
+    # Keep scope and price inseparable, including when typed on separate lines.
+    return re.sub("[。；;]+", "，", statement.rstrip("；;，,。")) + "。"
+
+
+def content_scene(query, industry, subject, solo, facts=""):
+    """Use the same customer decision for channel copy and the topic calendar."""
+    terms = _current_terms(query, subject) if not solo else ""
+    if terms:
+        if re.search("火锅|餐厅|餐饮|双人套餐", industry + subject):
+            if "预约" in terms:
+                evening_pair = "晚" in terms and "双人" in subject
+                tip = ("把那句“改天一起吃饭”，换成一个两个人都空的晚上。" if evening_pair
+                       else "把想来的日子和到店时间一起商量好，别等到出门才想起要预约。")
+                return Promotion(
+                    f"{subject}，约好哪天吃了吗？", tip, "你们想几点到店？",
+                    "拍实际套餐和菜单上的预约条件", "核对可约时段和用餐人数", terms, "reservation" if evening_pair else "",
+                )
+            if re.search("午市|午餐|中午|午休", query) and not re.search("晚|外带|自取", terms):
+                return Promotion(
+                    f"午休吃{subject}，几点出发？", "午休碰个头，今天换你挑同桌。",
+                    "哪天中午一起吃？", "拍一桌实际份量和菜单上的午市时段", "核对午市供应时间和用餐规则",
+                    terms, "lunch" if "双人" in subject else "",
+                )
+        return Promotion(
+            f"{subject}，这个价包含什么？", "先看清这一份包含什么，再决定要不要加别的。",
+            "选之前，最想先问清哪一项？", "用实物和价目表对照，拍清适用条件", "核对价格和适用范围", terms,
+        )
+    confirmed = [s.strip() for s in re.split(r"[。；;！？!?\n]|[，,](?=本店)", query) if s.strip().startswith("本店")]
     if confirmed:
         facts = confirmed[0] if len(confirmed) == 1 and publishable(confirmed[0]) else ""
-    if re.search("未确认|待核实|未核实|做不了|不支持|不能刻|暂停|取消", query):
+    if _UNSET.search(query) or re.search("做不了|不支持|不能刻", query):
         facts = ""
-    scene = promotion_for(query, industry, subject, solo=solo, facts=facts)
+    return promotion_for(query, industry, subject, solo=solo, facts=facts)
+
+
+def lead_plan(query, industry, subject, solo, facts=""):
+    channel = next((v for v in ("小红书", "抖音", "视频号", "短视频", "朋友圈") if v in query), "朋友圈")
+    scene = content_scene(query, industry, subject, solo, facts)
     if not scene and solo:
         scene = Promotion(
             "第一次咨询该准备什么", "把想办的事和最晚要办完的时间写在一起，个人资料先不用发。",
@@ -122,22 +195,27 @@ def lead_plan(query, industry, subject, solo, facts=""):
             brief.choice if brief else "您这次最想解决哪个不方便的地方？",
             "用同一场景实拍两种选法，只标出能核对的差别", "核实用途和适用条件",
         )
-    topic, tip, question, visual, check, terms = scene
+    topic, tip, question, visual, check, terms, _ = scene
     tip += terms
     opening = topic if topic.endswith(("？", "！")) else topic + "。"
-    private = f"{question}如果已经有合适的选择，可以先说说想保留哪一点。"
-    if not solo and re.search("花束|花店|鲜花", industry + subject):
-        private = "是送给谁的、哪天要用？如果有喜欢的配色和大概预算，可以一起告诉我，我先核对当天能用的花材。"
-    elif not solo and re.search("茶叶|熟普|普洱", industry + subject) and not re.search("茶室|包间|包厢", query + subject):
+    private = question
+    if terms and OFFER.search(terms):
+        private = terms + question
+    elif not solo and re.search("花束|花店|鲜花", industry + subject):
+        private = "哪天要用？如果心里有喜欢的配色和大概预算，我先核对当天能用的花材。"
+    elif not solo and re.search("送茶|怎么泡", topic):
         private = "平时喜欢哪种茶味？如果是送人，可以从对方常喝的那一款说起。"
     elif re.search("摄影|拍照|写真|合影|毕业照", industry + subject) and re.search("毕业|合影|合照|全家福", query + subject):
         private = "大概有多少人一起拍？想在哪儿留影？先把时间和地点核对一下。"
     if channel == "小红书":
         copy = f"{topic}\n{tip}\n{question}"
         shoot = f"首图提出选择，下一张给出对照。{visual}。"
-    elif channel in ("抖音", "视频号", "短视频"):
-        copy = f"{question}{tip}"
+    elif channel in ("抖音", "短视频"):
+        copy = opening + tip
         shoot = f"开场先问，跟着动作讲。{visual}。最后停在能看清差别的画面。"
+    elif channel == "视频号":
+        copy = question + tip
+        shoot = f"先给全景，再停在答案上。{visual}。"
     else:
         copy = tip + question
         shoot = f"配一组实拍。{visual}。"
@@ -151,6 +229,7 @@ def lead_plan(query, industry, subject, solo, facts=""):
         watch = "同渠道、相近曝光下比较去重有效咨询人数。收藏与点赞单列，未开口的原因未知。"
     return {
         "title": f"{channel} · 从一条内容接到咨询",
+        "promotion": scene._asdict(),
         "lead": opening + shoot,
         "steps": [
             experiment,
@@ -445,4 +524,5 @@ def card_for(action, mode, query, profile, role, subject):
         card.update(highlight=plan["lead"], steps=plan["steps"], safetyAndCompliance=plan["guard"])
         if action == "leads":
             card["socialPost"] = plan["scripts"][0][1]
+            card["promotion"] = plan["promotion"]
     return card

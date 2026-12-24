@@ -13,7 +13,7 @@ UNSUPPORTED = re.compile(
 
 
 _PRIVATE = re.compile(
-    r"进货价|采购价|拿货价|成本价?|内部(?:价|资料|备注|使用|底价)|底价|毛利|净利|利润率?|员工提成|"
+    r"进价|供货价|进货价|采购价|拿货价|成本价?|内部(?:价|资料|备注|使用|底价)|底价|毛利|净利|利润率?|员工提成|"
     r"不要外传|不对外|不公开|勿公开|仅供店内|不要告诉顾客|待确认价格|仅供内部|内部成本|禁止外传|不能对外"
 )
 
@@ -27,7 +27,7 @@ def public_facts(text):
 
 
 _UNVERIFIED = re.compile(
-    r"待确认|未确认|没确认|未核实|待核实|没核实|未经核实|待定|不确定|暂不清楚|尚未验证|未授权|假设|参考价|例如|举例|竞品|别家|顾客问|客户问"
+    r"待确认|未确认|没确认|未核实|待核实|没核实|未经核实|待定|不确定|暂不清楚|尚未验证|未授权|假设|参考价|例如|比如|举例|竞品|别家|顾客问|客户问"
 )
 
 
@@ -61,6 +61,7 @@ def evidence_clauses(plan):
 LOCKED = re.compile(
     r'(?:主标题|(?<![副级])标题)(?:逐字|原样)?(?:使用|写成|写作|定为|保留|用|是|为)?[：:\s]*[「“"]([^」”"]{1,360})[」”"]'
 )
+COPY_QUOTE = re.compile(r'(?:文案|(?:主|副)?标题)(?:逐字|原样)?(?:使用|写成|写作|定为|保留|用|是|为)?[：:\s]*[「“"]([^」”"]+)[」”"]')
 NUMBER = r"\d+(?:\.\d+)?"
 COUNT = r"[一二两三四五六七八九十0-9]+"
 OFFER = re.compile(
@@ -68,7 +69,8 @@ OFFER = re.compile(
     rf"|(?:满|任选){COUNT}(?:件|杯|份)\s*(?:享|打)?\s*{NUMBER}折"
     rf"|第{COUNT}(?:件|杯|份)(?:半价|(?:享|打)?{NUMBER}折)"
     rf"|买{COUNT}[赠送]{COUNT}|(?:立省|优惠|折扣)\s*{NUMBER}\s*[%％]"
-    rf"|(?:每[杯份位人]|会员专享|会员价|低至|最低|最高|售价|优惠价|活动价|原价|现价|折后价|首单)?\s*[¥￥]?{NUMBER}\s*(?:元|折)(?:起)?(?:\s*[/／]\s*(?:杯|份|位|人|件|套|瓶|单|盒|双|条|桌|碗|斤))?(?:起)?"
+    rf"|满\s*{NUMBER}\s*元(?:包邮|免运费|起送)|(?:双|单|{COUNT})人(?:套餐|份|餐|套票)\s*[¥￥]?{NUMBER}\s*元(?:起)?"
+    rf"|(?:到店价|早市价|午市价|晚市价|每[杯份位人]|会员专享|会员价|低至|最低|最高|售价|优惠价|活动价|原价|现价|折后价|首单)?\s*[¥￥]?{NUMBER}\s*(?:元|折)(?:起)?(?:\s*[/／]\s*(?:杯|份|位|人|件|套|瓶|单|盒|双|条|桌|碗|斤))?(?:起)?"
     rf"|[¥￥]\s*{NUMBER}(?:\s*[/／]\s*(?:杯|份|位|人|件|套|瓶|单|盒|双|条|桌|碗|斤))?(?:起)?"
 )
 SPECIFICATION = re.compile(
@@ -110,10 +112,21 @@ def offer_and_terms(plan, conditions):
     known = "。".join(
         (plan["original"], plan.get("facts", ""), plan["profile"].get("facts", ""))
     )
-    known = "，".join(part for part in re.split(r"[，,。；;！？?\n]", public_facts(known))
-                    if not re.search(r"比如|例如|举例|示例|假设|参考价|待定|待确认|未确认|不确定|竞品|别家", part))
-    prices = dict.fromkeys(x.group().strip() for x in OFFER.finditer(known))
-    return "，".join(prices), conditions(known)
+    known = "，".join(part for part in re.split(r"[，,。；;！？?\n]", public_evidence(known))
+                    if not re.search(r"示例|不要|不提|禁止|别写|不写|不展示|勿写|未定|暂定|不确定", part))
+    prices = {}
+    for match in OFFER.finditer(known):
+        if re.search(r"(?:定金|订金|押金|运费|配送费|包装费|服务费|优惠券|代金券|抵用券|券面额)[：:\s]*$", known[:match.start()]):
+            continue
+        price = match[0].strip()
+        # Title, source facts and a model brief may all refer to the same amount.
+        if any(p.endswith(price) and re.fullmatch(r"[^\d.]*", p[:-len(price)]) for p in prices):
+            continue
+        for prev in list(prices):
+            if price.endswith(prev) and re.fullmatch(r"[^\d.]+", price[:-len(prev)]):
+                del prices[prev]
+        prices[price] = None
+    return "，".join(prices), conditions(COPY_QUOTE.sub("", known))
 
 
 def separate_offer(copy):
@@ -124,6 +137,18 @@ def separate_offer(copy):
         if text and not any(text in line for line in [*shown, *extra]):
             extra.append(text)
     return extra
+
+
+def published_text(copy, moment=False):
+    fields = ("body", "cta") if moment else ("title", "body", "cta")
+    lines = [copy[k] for k in fields if copy.get(k)]
+    for key in ("offer", "terms"):
+        value = copy.get(key)
+        if value:
+            missing = [part for part in re.split("[，；]", value) if part and not any(part in line for line in lines)]
+            if missing:
+                lines.append("，".join(missing))
+    return "\n\n".join(lines)
 
 
 def complete_body(plan, body, offer, terms):
@@ -201,10 +226,15 @@ def storyboard(plan, copy, asset=None):
         label = evidence["label"]
         shots[1].update(
             line=evidence.get("claim") or label,
-            camera="原图慢推",
+            camera="细节特写" if evidence["source"] in ("商家框选", "原图识别") else "原图慢推",
             evidence=evidence,
             purpose="从完整实拍画面缓慢推近。" if evidence["source"] == "完整原图" else f"先在「{label}」上停一拍，再向这处细节缓慢推近。",
         )
+        if evidence["source"] == "原图取景":
+            shots[1]["camera"] = "原图局部"
+            shots[1]["purpose"] = "放大原图中纹理清楚的区域。如需指定部位，可在原图上框选。"
+        elif plan.get("photoDetail") and evidence["source"] == "完整原图":
+            shots[1]["purpose"] = "原图细节不够清楚，本镜保留全景。可补一张近照或框选要看的部位。"
     elif plan.get("visualSource") == "concept":
         shots[1]["purpose"] = "以场景承接开场，字幕沿用文案里的信息。"
     duration = plan.get("output", {}).get("duration", 9)
@@ -263,10 +293,17 @@ def storyboard(plan, copy, asset=None):
         for shot, field in zip(shots, ("title", "detailLine", "cta")):
             shot["narration"] = copy.get(field, "").strip()
             evidence = shot.get("evidence") or {}
-            if evidence.get("source") == "完整原图" and shot["line"] == evidence.get("label"):
+            if evidence.get("source") in ("完整原图", "原图取景") and shot["line"] == evidence.get("label"):
                 shot["line"] = shot["narration"]
             if direction:
                 shot["voiceStyle"] = "bright" if direction in ("轻快", "活泼", "明亮", "兴奋") else "warm"
+        # Leave the merchant's own product name in view when the invitation
+        # finishes. Offer conditions and signed lines always take precedence.
+        product = (plan.get("profile", {}).get("product") or "").strip()
+        if (plan.get("photoDetail") and not shots[-1]["caption"] and 1 < len(product) <= 18
+                and public_evidence(product) == product and product not in closing
+                and product != plan["profile"].get("name")):
+            shots[-1]["caption"] = product
     from .montage import assign
     return assign(shots, plan.get("shotClips", []))
 

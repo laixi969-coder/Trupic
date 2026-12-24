@@ -38,7 +38,10 @@ def creation_plan(plan):
 
 
 def work_copy(draft):
+    from .campaign import separate_offer
     view = dict(draft)
+    if deal := separate_offer(draft):
+        view["dealLine"] = " · ".join(deal)
     for field in ("writingSkill", "supplementSkill"):
         if receipt := draft.get(field):
             view[field] = {k: receipt[k] for k in ("mode", "closingHook") if k in receipt}

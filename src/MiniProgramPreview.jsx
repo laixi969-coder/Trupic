@@ -1933,7 +1933,7 @@ export default function MiniProgramPreview({
                       (selectedWork.versions || []).find((v) => v.n === selectedWork.current) ||
                       (selectedWork.versions || []).slice(-1)[0] ||
                       {};
-                    const copyContent = [ver.title, ver.body, ver.cta].filter(Boolean).join("\n\n");
+                    const copyContent = [ver.title, ver.body, ver.dealLine, ver.cta].filter(Boolean).join("\n\n");
                     const imgSrc = selectedWork.kind === "copy" ? null : ver.poster || ver.image || ver.preview || selectedWork.cover;
                     const target = { work: selectedWork.id, version: ver.n };
                     return (

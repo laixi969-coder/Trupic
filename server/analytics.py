@@ -451,7 +451,7 @@ def models(c, a):
 
 
 def delivery(c, a):
-    data = {}
+    data = {"copyRepetition": operating_metrics.copy_repetition(c, a)}
     # UTC Monday. End-of-week clicks resolved next week belong to the result week.
     data["weeklyUse"] = rows(c, """
         WITH per_merchant AS (
