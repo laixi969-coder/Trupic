@@ -607,9 +607,11 @@ def handle_memory_command(c, tenant, project, text, source_seq=None):
             return "请再说具体一点，我好帮你准确记下来。"
         name, value, kind = parsed
         industry = shop_stories.source_industry(c, tenant, name)
-        if name == shop_stories.NAME:
-            name = shop_stories.memory_name({"industry": industry})
         value, redacted = redact_sensitive(value)
+        if name == shop_stories.NAME:
+            name = shop_stories.manual_name(c, tenant, industry, value) if not project else shop_stories.memory_name({"industry": industry})
+            if not name:
+                return "已经有这条特色了。可以在「排几天」里单独纠正或重新启用。"
         scope_project = project or ""
         if not scope_project and kind == "fact" and PROMO_PRICE_GUARD.search(value):
             return (
@@ -712,22 +714,31 @@ def propose_explicit_candidate(c, tenant, project, name, value, kind="preference
         return None
     if refine and shop_stories.is_habit(clean_name):
         saved = c.execute("""UPDATE agent_memory SET value=?,source_message_id=?,version=version+1,updated=?
-                             WHERE tenant=? AND id=? AND name=? AND version=? AND status='candidate' AND active=0""",
-                          (clean_val, source_seq, now(), tenant, refine["id"], clean_name, refine["version"]))
+                             WHERE tenant=? AND id=? AND version=? AND status='candidate' AND active=0""",
+                          (clean_val, source_seq, now(), tenant, refine["id"], refine["version"]))
         if saved.rowcount:
             return dict(id=refine["id"], name=clean_name, value=clean_val, kind=kind, version=refine["version"]+1)
         return None
     existing = memory_rows(c, tenant, project, include_candidates=True)
     scope_project = ""
+    industry = None
+    if shop_stories.is_habit(clean_name):
+        profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (tenant,)).fetchone()[0])
+        industry = profile.get("industry", "")
+        if project or not industry or not shop_stories.candidate_allowed(c, tenant, clean_name, clean_val):
+            return None
+        clean_name = shop_stories.next_name(existing, profile, clean_name, clean_val)
+        if not clean_name or len(clean_name) > 60:
+            return None
     if any(r["project"] == scope_project and r["name"] == clean_name for r in existing):
         return None
     if not shop_stories.is_habit(clean_name) and any(_normalize(r["value"]) == _normalize(clean_val) for r in existing):
         return None
     mid = ident()
     c.execute(
-        """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status,source_message_id,origin)
-           VALUES(?,?,?,?,?,?,0,1,?,'candidate',?,'candidate')""",
-        (mid, tenant, scope_project, clean_name, clean_val, kind, now(), source_seq),
+        """INSERT INTO agent_memory(id,tenant,project,name,value,kind,active,version,updated,status,source_message_id,origin,source_industry)
+           VALUES(?,?,?,?,?,?,0,1,?,'candidate',?,'candidate',?)""",
+        (mid, tenant, scope_project, clean_name, clean_val, kind, now(), source_seq, industry),
     )
     return dict(id=mid, name=clean_name, value=clean_val, kind=kind, version=1)
 

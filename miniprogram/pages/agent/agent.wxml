@@ -186,8 +186,9 @@
           <button wx:if="{{copyAuditEnabled && item.card.mode==='knowledge' && item.card.socialPost}}" class="link" data-text="{{item.card.socialPost}}" bindtap="checkCopy" disabled="{{busy}}">检查配文{{consultQuota.unlimited?'':' · 1 次咨询'}}</button>
         </view>
         <view wx:if="{{item.card.storyKind && item.card.shopInsight}}" class="biz-box">
-          <view class="playbook-label">{{item.card.derivedFrom?'从你确认过的做法里发现':'顾客可能记住'}}</view>
+          <view class="playbook-label">{{item.card.derivedFrom && !item.card.discovery?'从你确认过的做法里发现':'顾客可能记住'}}</view>
           <view>{{item.card.shopInsight.focus}}</view>
+          <view class="sub" wx:if="{{item.card.discovery}}">还发现一条 · {{item.card.discovery.focus}}</view>
           <view class="sub" wx:if="{{item.card.shopInsight.reason}}">你的考虑 · {{item.card.shopInsight.reason}}</view>
           <view wx:if="{{item.card.storyKind==='event'}}">{{item.card.shopInsight.question}}</view>
           <view class="sub" wx:if="{{item.card.receptionOnly}}">只谈接待过程，不提供专业建议或效果承诺。</view>
@@ -548,6 +549,7 @@
         </button>
         <block wx:if="{{(planDays['s'+item.seq] || 0)===index}}">
           <view wx:if="{{dayItem.brief && dayItem.brief!==dayItem.title}}" class="sub">{{dayItem.brief}}</view>
+          <view wx:if="{{dayItem.reviewHint}}" class="sub">{{dayItem.reviewHint}}</view>
           <view wx:if="{{dayItem.photoTip}}" class="sub">配图建议　{{dayItem.photoTip}}</view>
           <view wx:if="{{dayItem.status!=='skipped'}}" class="quick-row">
             <button class="small-action" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="convert" data-kind="copy" bindtap="planAction" disabled="{{busy}}">配文 · {{creditGuide.copy ? creditGuide.copy+'积分' : '免费'}}</button>
@@ -601,7 +603,7 @@
     <view class="sub">{{generatingTip}}</view>
   </view>
   <view wx:if="{{candidate}}" class="candidate-bar">
-    <view class="candidate-text">{{candidate.shopHabit?'平时也这样做吗？确认后用于推广。':'需要长期记住吗？'}}{{candidate.name}}：{{candidate.value}}</view>
+    <view class="candidate-text">{{candidate.shopHabit?(candidate.dimension==='做法'?'平时也这样做吗？确认后用于推广。':'这条可以用来写内容吗？'):'需要长期记住吗？'}}{{candidate.dimension||candidate.name}}：{{candidate.value}}</view>
     <view class="candidate-actions"><button class="cand-ok" data-accept="1" bindtap="decideMemory" disabled="{{busy}}">记住</button><button class="cand-no" data-accept="0" bindtap="decideMemory" disabled="{{busy}}">不用</button></view>
   </view>
   <view wx:if="{{turns.length}}" class="reply-tools">

@@ -37,6 +37,7 @@ from . import (
     role_home,
     shop_stories,
     owner_voice,
+    owner_editor,
     order_advice,
     sales_dialogue,
     skill_library,
@@ -1475,10 +1476,10 @@ def build_recommendations(c, services, tenant, profile, offset=0, limit=3, *, fo
         risk = detect_risk_level(industry, subject)
         items = role_home.select(profile, pool, subject, risk, offset)
         if role in ("store_owner", "solo_advisor") and risk == "L1" and shop_stories.enabled(c):
-            habit = shop_stories.current(c, tenant, profile)
+            habit = shop_stories.current(c, tenant, profile, offset=offset)
             if not habit:
                 return items[:limit]
-            post = shop_stories.daily_card(habit, offset)
+            post = _daily_story(c, tenant, habit, offset)
             key = habit.ref
             items[2] = dict(id=f"habit-{key}-{offset}", mode="knowledge", kind="science", riskLevel=risk,
                             title=post["title"], copyText=post["socialPost"], preview=post["socialPost"],
@@ -2346,6 +2347,18 @@ def recognize_photo(image_path, filename=""):
     }
 
 
+def _daily_story(c, tenant, habit, offset):
+    planned = None
+    if not offset and not habit.feedback:
+        saved = c.execute("SELECT items FROM content_plan WHERE tenant=? ORDER BY rowid DESC LIMIT 1",
+                          (tenant,)).fetchone()
+        if saved:
+            planned = next((r for r in json.loads(saved[0]) if r.get("shopRef") == habit.ref
+                            and r.get("date") == dt.date.today().isoformat() and r.get("status") == "planned"
+                            and r.get("author") == "模型写作" and not r.get("alsoRef")), None)
+    return shop_stories.daily_card(habit, offset, planned=planned)
+
+
 def shop_decision(c, tenant, profile, query, lead=None, previous=None):
     """Resolve first-party notes before any model, durable extraction or billing."""
     owner = infer_role(profile) in ("store_owner", "solo_advisor")
@@ -2368,18 +2381,21 @@ def shop_decision(c, tenant, profile, query, lead=None, previous=None):
     if follow:
         card = follow
     elif event is not None:
-        card = shop_stories.story_card(profile, event, owner and not shop_stories.entry(c, tenant, profile), restricted)
+        card = shop_stories.story_card(profile, event, owner, restricted)
         card["privateStory"] = True
-    elif habit := shop_stories.current(c, tenant, profile, query, reception=restricted):
+    elif habit := shop_stories.current(c, tenant, profile, query, reception=restricted, offset=(lead or {}).get("storyOffset")):
         if restricted and (not owner_voice.RECEPTION.search(habit.choice.action) or not habit.choice.evidence):
             return None
-        card = shop_stories.daily_card(habit, (lead or {}).get("storyOffset", 0))
+        card = _daily_story(c, tenant, habit, (lead or {}).get("storyOffset", 0))
     elif restricted:
         return None
     else:
         card = shop_stories.product_card(profile)
-        if owner and shop_stories.TODAY.fullmatch(query):
-            card.update(shop_stories.seed(c, tenant, profile) or {})
+    if owner and not restricted and shop_stories.TODAY.fullmatch(query):
+        if offer := shop_stories.seed(c, tenant, profile):
+            if card.get("storyKind") == "habit":
+                offer["discovery"] = offer.pop("shopInsight")
+            card.update(offer)
     if restricted and card.get("storyKind"):
         card["receptionOnly"] = True
     card.setdefault("clarification", False)
@@ -2523,7 +2539,7 @@ def run_consult(
             "businessAction", "memorySuggestion", "memoryCandidateId", "convertActions", "postmortem",
             "economicsCheck", "businessDiagnosis", "drillPack", "practice", "salesContext", "salesClosed",
             "shopRef", "shopVisual", "storyKind", "storySeq", "shot", "privateStory", "feedbackUsed",
-            "shopInsight", "derivedFrom", "receptionOnly", "refineCandidate",
+            "shopInsight", "derivedFrom", "receptionOnly", "refineCandidate", "discovery",
         )}
         fields = ["shareTemplate", "sayDirectly", "followUp", "whyExplain"]
         if not (mode == "knowledge" and card.get("isFictionalCase") is True and "虚构情景" in str(card.get("socialPost"))):
@@ -3213,7 +3229,10 @@ def create_content_plan(c, tenant, profile, days=7, focus=""):
     start = dt.date.today()
     # Keep explicit subjects, restrictions and offers ahead of a general shop habit.
     general = re.sub(r"(?:帮我|安排|规划|排个?|做个?|出个?|一份|一周|一个月|这周|三|七|三十|3|7|30|天|的|发圈|朋友圈|内容|选题|计划|今天|本店特色|围绕|不想露脸|不露脸|[，,。！？?\s])", "", focus)
-    habit = shop_stories.current(c, tenant, profile, focus) if risk == "L1" and not general else None
+    notes = shop_stories.portfolio(c, tenant, profile, focus) if (
+        risk == "L1" and not general and role in ("store_owner", "solo_advisor")) else []
+    series = owner_editor.schedule(notes, days)
+    action_count = sum(n.kind == "做法" for n in notes)
 
     scene = business_actions.content_scene(focus, industry, product, role == "solo_advisor") if risk == "L1" else None
     # Reserve the quota and a usable plan in the same transaction, even if the provider fails.
@@ -3225,14 +3244,21 @@ def create_content_plan(c, tenant, profile, days=7, focus=""):
                       (s["kind"] == "fictional_case") == (angle[0] == "情景案例")]
         item = _make_plan_item(i, start, angle, industry, product, role, risk, candidates,
                                variant=i // len(PLAN_ANGLES), scene=scene)
-        if habit:
-            item.update(shop_stories.topic(habit, i))
+        if i < len(series):
+            note, partner, turn = series[i]
+            idea = owner_editor.fallback(note, turn, action_count == 1, partner, i % max(1, action_count))
+            while idea["title"] in used and turn < 36:
+                turn += 1
+                idea = owner_editor.fallback(note, turn, action_count == 1)
+            item.update(idea)
             item.pop("promotion", None)
         if item["title"] in used:
             item["title"] = f"第{i + 1}天 · {item['title']}"
         items.append(item)
         used.add(item["title"])
 
+    if series:
+        owner_editor.review(items)
     pid = ident()
     ts = now()
     subject = product or industry or ("个人顾问" if role == "solo_advisor" else "日常经营")
@@ -3258,7 +3284,23 @@ def finish_content_plan(tenant, plan, profile, focus):
     product = public_evidence(profile.get("product") or "")
     original = plan["items"]
     if original[0].get("shopRef"):
-        return plan
+        with db() as c:
+            notes = shop_stories.portfolio(c, tenant, profile)
+        items = owner_editor.review([dict(i) for i in owner_editor.enrich(original, notes)])
+        with db(write=items != original) as c:
+            current = c.execute("SELECT items,updated FROM content_plan WHERE id=? AND tenant=?",
+                                (plan["id"], tenant)).fetchone()
+            if not current:
+                abort(404, description="找不到这份内容计划。")
+            saved = json.loads(current["items"])
+            live = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (tenant,)).fetchone()[0])
+            if (items == original or saved != original or profile != live
+                    or notes != shop_stories.portfolio(c, tenant, live)):
+                return dict(plan, items=saved, updated=current["updated"])
+            ts = now()
+            c.execute("UPDATE content_plan SET items=?,updated=? WHERE id=? AND tenant=?",
+                      (dump(items), ts, plan["id"], tenant))
+            return dict(plan, items=items, updated=ts)
     scene = Promotion(**original[0]["promotion"]) if original[0].get("promotion") else None
     suggestions = _try_model_content_plan(
         industry, product, infer_role(profile), original[0]["riskLevel"], plan["days"],
@@ -3342,16 +3384,21 @@ def replace_plan_item(c, tenant, pid, index, profile):
         variant=old.get("variant", 0) + 1,
         scene=Promotion(**old["promotion"]) if old.get("promotion") else None,
     )
-    if old.get("shopRef") and risk == "L1" and (habit := shop_stories.current(c, tenant, profile)):
+    if old.get("shopRef") and risk == "L1" and role in ("store_owner", "solo_advisor"):
+        notes = [n for n in shop_stories.portfolio(c, tenant, profile) if n.kind == "做法"]
         used = {i["title"] for i in items}
-        for step in range(1, 37):
-            idea = shop_stories.topic(habit, old["variant"] + step)
-            if idea["title"] not in used:
-                updated_item.update(idea)
+        for habit in sorted(notes, key=lambda n: n.ref == old["shopRef"]):
+            for step in range(1, 37):
+                idea = owner_editor.fallback(habit, old["variant"] + step, len(notes) == 1)
+                if idea["title"] not in used:
+                    updated_item.update(idea)
+                    break
+            if updated_item.get("shopRef"):
                 break
     if updated_item["title"] in {i["title"] for i in items}:
         updated_item["title"] = f"第{index + 1}天 · {updated_item['title']}"
     items[index] = updated_item
+    owner_editor.review(items)
     ts = now()
     c.execute(
         "UPDATE content_plan SET items=?, updated=? WHERE id=? AND tenant=?",
@@ -3377,6 +3424,7 @@ def skip_plan_item(c, tenant, pid, index):
     if not isinstance(index, int) or not 0 <= index < len(items):
         raise ValueError("选题序号无效。")
     items[index]["status"] = "skipped"
+    owner_editor.review(items)
     ts = now()
     c.execute(
         "UPDATE content_plan SET items=?, updated=? WHERE id=? AND tenant=?",

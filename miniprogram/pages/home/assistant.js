@@ -144,7 +144,7 @@ module.exports = {
     ...industryList([]),
     homeBusinessRoles: [],
     homeGuide: null,
-    storyText: "", storyEnabled: false, shopQuestion:"", shopHabit: null, habitEdit: null, habitSaving:false,
+    storyText: "", storyEnabled: false, shopQuestion:"", shopHabit: null, shopHabits:[], habitIndex:0, habitEdit: null, habitSaving:false,
     ...homeCards([]),
     homeWeekStrip: [],
     homeUpcomingNode: null,
@@ -223,7 +223,7 @@ module.exports = {
       this.homePhotoVersion = (this.homePhotoVersion || 0) + 1;
       this.homeSummaryVersion = (this.homeSummaryVersion || 0) + 1;
       this.setData({ ...emptyDraft, ...industryList([]), homeShowProfile: false, homeNeedsOnboarding: false,
-        homeGreeting: greetingText(), storyText:"", shopHabit:null, habitEdit:null, habitSaving:false, storyEnabled:false, shopQuestion:"", homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
+        homeGreeting: greetingText(), storyText:"", shopHabit:null, shopHabits:[], habitIndex:0, habitEdit:null, habitSaving:false, storyEnabled:false, shopQuestion:"", homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
         homeSavingProfile: false, homeRecognizingPhoto: false, homeDraftRole: "", homeDraftRoleLabel: "",
         homeIndustry: "", homeDraftIndustry: "", homeGuide: null, ...homeCards([]), homeScenarios: [], homeDock: [],
         homeRefreshOffset: 0, homeDeskEditing: false, homeReminder:null, reminderSaving:false, reminderDesk:false, homeShopName: "", businessTodos:null, homePending: null, homePendingState: "loading", legacyMoment: false });
@@ -331,6 +331,7 @@ module.exports = {
           homeGreeting: greetingText(result.shopName, role, industry),
           homeIndustry: industry,
           storyEnabled: !!result.storyEnabled, shopQuestion:result.shopQuestion || "", shopHabit:result.shopHabit || null,
+          shopHabits:result.shopHabits || [], habitIndex:0,
           homeRole: role,
           homeRoleLabel: roleLabels[role] || roleLabels.store_owner,
           homeNeedsOnboarding: !!result.needsOnboarding,
@@ -783,6 +784,12 @@ module.exports = {
       this.setData({homeActiveScenario:"", storyText:""});
       this.openHomeAgent("mode=new", {workspace:this.workspace,
         consult:{mode:"knowledge", query:text ? "今天店里发生了什么：" + text : "今天发啥"}});
+    },
+    switchHabit() {
+      const {shopHabits, habitIndex} = this.data;
+      if (!shopHabits.length || this.data.habitSaving || this.data.habitEdit) return;
+      const index = (habitIndex + 1) % shopHabits.length;
+      this.setData({habitIndex:index, shopHabit:shopHabits[index]});
     },
     editHabit() {
       const {id, value, version} = this.data.shopHabit;

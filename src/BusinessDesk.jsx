@@ -12,9 +12,12 @@ const line = (item, clock) => {
 };
 
 export function ShopStory({ home, busy, consult, refresh }) {
-  const habit = home.shopHabit;
+  const habits = home.shopHabits || (home.shopHabit ? [home.shopHabit] : []);
+  const [selected, setSelected] = useState("");
+  const index = Math.max(0, habits.findIndex(h => h.id === selected));
+  const habit = habits[index];
   const [event, setEvent] = useState("");
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(null);
   const [value, setValue] = useState(habit?.value || "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -23,11 +26,12 @@ export function ShopStory({ home, busy, consult, refresh }) {
     setSaving(true);
     setError("");
     try {
-      await api("/agent/memory/" + habit.id + "/edit", "POST", {
-        version: habit.version, active, ...(active ? {value: value.trim()} : {}),
+      const target = editing || habit;
+      await api("/agent/memory/" + target.id + "/edit", "POST", {
+        version: target.version, active, ...(active ? {value: value.trim()} : {}),
       });
       await refresh();
-      setEditing(false);
+      setEditing(null);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -47,11 +51,15 @@ export function ShopStory({ home, busy, consult, refresh }) {
     {habit && <div className="story-row">
       {editing ? <>
         <input aria-label="平时的做法" maxLength={120} value={value} onChange={e => setValue(e.target.value)} />
-        <button type="button" disabled={saving || !value.trim()} onClick={() => save(true)}>确认常做</button>
-        <button type="button" disabled={saving} onClick={() => setEditing(false)}>取消</button>
+        <button type="button" disabled={saving || !value.trim()} onClick={() => save(true)}>{habit.dimension === "做法" ? "确认常做" : "确认修改"}</button>
+        <button type="button" disabled={saving} onClick={() => setEditing(null)}>取消</button>
       </> : <>
-        <small>{habit.active ? "常做" : "已停用"} · {habit.value}</small>
-        <button type="button" disabled={saving || busy} onClick={() => {setValue(habit.value); setEditing(true);}}>
+        <small>{habit.active ? habit.dimension || "常做" : "已停用"} · {habit.value}</small>
+        {habits.length > 1 && <button type="button" disabled={busy || saving}
+          onClick={() => {setSelected(habits[(index + 1) % habits.length].id); setError("");}}>
+          下一条 {index + 1}/{habits.length}
+        </button>}
+        <button type="button" disabled={saving || busy} onClick={() => {setValue(habit.value); setEditing(habit);}}>
           {habit.active ? "纠正" : "重新核对"}
         </button>
         {!!habit.active && <button type="button" disabled={saving || busy} onClick={() => save(false)}>撤回</button>}
@@ -312,10 +320,17 @@ export function BusinessDesk({ ref, summary, action, onChange, title = "经营�
                   onChange={e => setDraft(d => ({...d, reason:e.target.value, reason_ref:""}))} />
               </label>}
               {extra && !!current.reason && !!board.habitRef && current.contact !== "拒绝联系" &&
-                <button className="story-confirm" type="button" aria-pressed={current.reason_ref === board.habitRef}
-                  onClick={() => update("reason_ref", current.reason_ref === board.habitRef ? "" : board.habitRef)}>
-                  {current.reason_ref === board.habitRef ? "已确认，取消使用" : "确认是本店特色的反馈，用于选题"}
-                </button>}
+                (board.habitOptions?.length > 1 ?
+                  <label>这条反馈可以用在哪个选题
+                    <select value={current.reason_ref || ""} onChange={e => update("reason_ref", e.target.value)}>
+                      <option value="">只做记录</option>
+                      {board.habitOptions.map(o => <option key={o.ref} value={o.ref}>{o.label}</option>)}
+                    </select>
+                  </label> :
+                  <button className="story-confirm" type="button" aria-pressed={current.reason_ref === board.habitRef}
+                    onClick={() => update("reason_ref", current.reason_ref === board.habitRef ? "" : board.habitRef)}>
+                    {current.reason_ref === board.habitRef ? "已确认，取消使用" : "确认是本店特色的反馈，用于选题"}
+                  </button>)}
               {current.contact === "拒绝联系" && <small>确认后将结束此待办，停止提醒。</small>}
               <div className="biz-tools">
                 <button

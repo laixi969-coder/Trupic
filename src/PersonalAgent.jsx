@@ -2404,7 +2404,7 @@ export default function PersonalAgent({
               <div className="agent-candidate-bar" role="status">
                 <span>
                   <Sparkles size={14} />
-                  {pendingCandidate.name.startsWith("本店特色") ? "平时也这样做吗？确认后用于推广。" : "需要长期记住吗？"}<b>{pendingCandidate.name}</b>：
+                  {pendingCandidate.shopHabit ? (pendingCandidate.dimension === "做法" ? "平时也这样做吗？确认后用于推广。" : "这条可以用来写内容吗？") : "需要长期记住吗？"}<b>{pendingCandidate.dimension || pendingCandidate.name}</b>：
                   {pendingCandidate.value}
                 </span>
                 <div>

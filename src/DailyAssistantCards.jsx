@@ -964,8 +964,9 @@ export function ConsultCard({
         <div className="da-knowledge-body">
           {!showGuide && postCopy}
           {card.storyKind && card.shopInsight && <div className="da-detail-block">
-            <b>{card.derivedFrom ? "从你确认过的做法里发现" : "顾客可能记住"}</b>
+            <b>{card.derivedFrom && !card.discovery ? "从你确认过的做法里发现" : "顾客可能记住"}</b>
             <p>{card.shopInsight.focus}</p>
+            {card.discovery && <small>还发现一条 · {card.discovery.focus}</small>}
             {card.shopInsight.reason && <small>你的考虑 · {card.shopInsight.reason}</small>}
             {card.storyKind === "event" && <p>{card.shopInsight.question}</p>}
             {card.receptionOnly && <small>只谈接待过程，不提供专业建议或效果承诺。</small>}
@@ -1649,6 +1650,7 @@ export function ContentPlanCard({ plan, busy, onItemAction, creditGuide }) {
             {selectedDay === idx && item.brief && item.brief !== item.title && (
               <div className="da-plan-item-brief">{item.brief}</div>
             )}
+            {selectedDay === idx && item.reviewHint && <div className="da-plan-photo-tip">{item.reviewHint}</div>}
             {selectedDay === idx && item.photoTip && (
               <div className="da-plan-photo-tip">📷 配图建议：{item.photoTip}</div>
             )}

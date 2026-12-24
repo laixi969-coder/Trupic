@@ -147,8 +147,10 @@ def reserve_provider_call(kind):
         )
 
 
-def ask(instructions, payload, max_tokens=650):
+def ask(instructions, payload, max_tokens=650, *, deadline=None):
     cfg = route("text")
+    if deadline is not None:
+        cfg = {**cfg, "deadline": deadline}
     text = json.dumps(payload, ensure_ascii=False)
     if cfg["url"] and cfg["model"]:
         return routed_chat(
@@ -176,7 +178,7 @@ def ask(instructions, payload, max_tokens=650):
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            timeout=28,
+            timeout=min(28, max(.1, deadline-time.monotonic())) if deadline is not None else 28,
             check=True,
         )
         raw = r.stdout
@@ -237,6 +239,8 @@ def routed_chat(cfg, messages, max_tokens, kind):
         backup = cfg.get("backup")
         if not backup:
             raise
+        if "deadline" in cfg:
+            backup = {**backup, "deadline": cfg["deadline"]}
         if "responseSchema" in cfg:
             backup = {**backup, "responseSchema": cfg["responseSchema"]}
         return chat_request(backup, backup["model"], messages, max_tokens, kind), backup["model"]
@@ -279,13 +283,16 @@ def chat_request(cfg, name, messages, max_tokens, kind):
     req = urllib.request.Request(cfg["url"], json.dumps(data).encode(), headers)
     if cfg["key"]:
         req.add_unredirected_header("Authorization", "Bearer " + cfg["key"])
+    remaining = cfg["deadline"] - time.monotonic() if "deadline" in cfg else 90
+    if remaining <= 0:
+        raise TimeoutError("本次请求的生成时间已用完。")
     reserve_provider_call(kind)
     started = time.monotonic()
     usage = {}
     ok, reason = False, None
     try:
         with urllib.request.urlopen(
-            req, timeout=90
+            req, timeout=min(90, remaining)
         ) as response:
             body = response.read(250_001)
         if len(body) > 250_000:

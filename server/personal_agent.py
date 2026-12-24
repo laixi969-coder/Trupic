@@ -388,10 +388,13 @@ def register(app, services):
                 (cid, t),
             )
         ]
+        shop = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
         candidates = [
-            dict(r, shopHabit=True) if shop_stories.is_habit(r["name"]) else r
+            dict(r, shopHabit=True, dimension=shop_stories.dimension(r["name"])) if shop_stories.is_habit(r["name"]) else r
             for r in memory_rows(c, t, row["project"], include_candidates=True)
-            if r["status"] == "candidate"
+            if r["status"] == "candidate" and (not shop_stories.is_habit(r["name"]) or
+                not row["project"] and shop_stories.belongs(r, shop)
+                and daily_assistant.infer_role(shop) in ("store_owner", "solo_advisor") and shop_stories.enabled(c))
         ]
         # The one-tap bar must offer the suggestion the merchant is currently reading.
         newest = next((m["card"]["memoryCandidateId"] for m in reversed(turns)
@@ -477,6 +480,17 @@ def register(app, services):
         if (decision and decision["clarification"]) or operating_choices.VIEW_TODOS.fullmatch(query.strip()):
             return 0
         return 0 if daily_assistant.consume_consult(c, t)["unlimited"] else 1
+
+    def learn(c, t, project, profile, text, seq, *, review=False):
+        if (project or not profile.get("industry") or not shop_stories.enabled(c)
+                or daily_assistant.infer_role(profile) not in ("store_owner", "solo_advisor")
+                or daily_assistant.detect_risk_level(profile["industry"], profile.get("product", "") + text) != "L1"):
+            return []
+        created = []
+        for note in shop_stories.observed(profile, text, review=review):
+            if item := context_memory.propose_explicit_candidate(c, t, "", **note, source_seq=seq):
+                created.append(item)
+        return created
 
     def queue_consult(c, t, cid, user_seq, values):
         message(c, cid, "assistant", "text", {"text": "正在准备回复，请稍候。"})
@@ -634,6 +648,10 @@ def register(app, services):
                             "UPDATE agent_consult_request SET result=? WHERE user_seq=? AND tenant=?",
                             (dump(card), user_seq, t),
                         )
+                if (not card.get("privateStory") and not values.get("assetId") and not values.get("previousText")
+                        and not card.get("practice") and not values.get("recommendation") and mode in ("knowledge", "playbook", "sales_coach")):
+                    review = bool(card.get("postmortem") or re.search("复盘", values["query"]))
+                    learn(c, t, conv_row["project"], values["profile"], values["query"], user_seq, review=review)
                 context_memory.compact_conversation(c, t, cid)
             if pending_visual and not pending_visual[1]:
                 knowledge_orders.decide(t, pending_visual[0], "free", {})
@@ -786,6 +804,7 @@ def register(app, services):
             overrides = skill_library.effective_versions(c, t)
             plans = daily_assistant.list_content_plans(c, t, limit=5)
             pref = preferences(c, t)
+            notes = shop_stories.entries(c, t, profile) if role in ("store_owner", "solo_advisor") else []
             return jsonify(
                 workspace=t,
                 copyAuditEnabled=overrides.get(business_audit.SKILL, {}).get("enabled") is not False,
@@ -807,7 +826,7 @@ def register(app, services):
                 reminders=reminder_state(t, pref),
                 candidateCount=cand_count,
                 storyEnabled=shop_stories.enabled(c),
-                shopHabit=shop_stories.entry(c, t, profile) if role in ("store_owner", "solo_advisor") else None,
+                shopHabit=notes[0] if notes else None, shopHabits=notes,
                 shopQuestion=owner_voice.question(profile),
                 shopName=profile.get("name") or "",
                 businessRole=role,
@@ -1155,8 +1174,9 @@ def register(app, services):
         if daily_assistant.detect_risk_level(profile.get("industry", ""), profile.get("product", "")) != "L1":
             abort(409, description="门店资料已变化，请重新核对推广内容。")
         if card.get("shopRef"):
-            active = shop_stories.current(c, t, profile)
-            if not active or active.ref != card["shopRef"]:
+            active = shop_stories.current(c, t, profile, ref=card["shopRef"])
+            if (not active or daily_assistant.infer_role(profile) not in ("store_owner", "solo_advisor")
+                    or card.get("alsoRef") and not shop_stories.current(c, t, profile, ref=card["alsoRef"])):
                 abort(409, description="这条特色已变更或撤回，请换题或重新问今天发啥。")
             return active
 
@@ -2113,8 +2133,6 @@ def register(app, services):
                 return jsonify(entries=memory_rows(c, t, project))
             name = checked_text(v.get("name"), 60, "记忆名称")
             industry = shop_stories.source_industry(c, t, name)
-            if name == shop_stories.NAME:
-                name = shop_stories.memory_name({"industry": industry})
             value = checked_text(v.get("value"), 240, "记忆内容")
             kind = v.get("kind", "fact")
             if kind not in ("fact", "preference", "asset"):
@@ -2124,6 +2142,10 @@ def register(app, services):
                 owner(c, "asset", value, t)
             else:
                 value, redacted = context_memory.redact_sensitive(value)
+            if name == shop_stories.NAME:
+                name = shop_stories.manual_name(c, t, industry, value) if not project else shop_stories.memory_name({"industry": industry})
+                if not name:
+                    abort(409, description="已有这条特色，请打开原条目核对。")
             expires_at = _checked_expiry(v.get("expiresAt"))
             if c.execute(
                 "SELECT 1 FROM agent_memory WHERE tenant=? AND project=? AND name=?",
@@ -2185,8 +2207,13 @@ def register(app, services):
                 active = v.get("active", bool(row["active"]))
                 if type(active) is not bool:
                     raise ValueError("请选择是否启用。")
-                if shop_stories.is_habit(row["name"]) and active and not shop_stories.extract(value.rstrip("。")):
-                    raise ValueError("请只写平时能做到的具体动作，去掉姓名、金额和临时条件。")
+                if shop_stories.is_habit(row["name"]) and active:
+                    profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
+                    if (not shop_stories.belongs(dict(row), profile) or row["project"]
+                            or daily_assistant.infer_role(profile) not in ("store_owner", "solo_advisor")):
+                        abort(409, description="请回到原门店核对这条记忆。")
+                    if not shop_stories.valid_memory(row["name"], value.rstrip("。")):
+                        raise ValueError("请用自己的话核对这条记忆，去掉姓名、金额和临时条件。")
                 status = v.get("status", row["status"] or "confirmed")
                 if status not in ("candidate", "confirmed", "expired", "revoked"):
                     raise ValueError("记忆状态无效。")
@@ -2222,12 +2249,17 @@ def register(app, services):
             if v.get("version") is not None and v.get("version") != row["version"]:
                 abort(409, description="记忆已更新，请重新查看。")
             if shop_stories.is_habit(row["name"]):
+                profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
+                if (row["project"] or not shop_stories.belongs(dict(row), profile)
+                        or daily_assistant.infer_role(profile) not in ("store_owner", "solo_advisor")
+                        or not shop_stories.enabled(c)):
+                    abort(409, description="当前门店或身份已变化，请重新核对。")
                 if row["status"] != "candidate" or v.get("version") != row["version"]:
                     abort(409, description="本店特色已变化，请重新核对。")
                 source = shop_stories.source_card(c, t, row)
                 if not shop_stories.live_source(c, t, source.get("derivedFrom")):
                     abort(409, description="原做法已变更，请重新核对。")
-                if not shop_stories.extract(row["value"]):
+                if not shop_stories.valid_memory(row["name"], row["value"]):
                     raise ValueError("请核对平时能做到的具体动作。")
             before = context_memory._snapshot(row)
             c.execute(
@@ -2349,9 +2381,13 @@ def register(app, services):
             message(c, cid, "user", "text", dict(text=text, **extra), key)
             return c.execute("SELECT last_insert_rowid()").fetchone()[0]
 
+        profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
+
         def queue_qa(category, mode=""):
             user_seq = record()
             context_memory.propose_candidates(c, t, conv["project"], text, source_seq=user_seq)
+            if category == "general_qa":
+                learn(c, t, conv["project"], profile, text, user_seq)
             message(
                 c,
                 cid,
@@ -2392,7 +2428,6 @@ def register(app, services):
                 and task["status"]
                 in ("waiting_input", "waiting_copy", "waiting_script", "quoted")
             )
-            profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
             industry = profile.get("industry") or ""
             previous = None
             if not has_open_task and last and last["kind"] == "consult":
@@ -2406,6 +2441,17 @@ def register(app, services):
                 decision = daily_assistant.shop_decision(c, t, profile, text, previous=previous) or operating_choices.decide(text, profile, previous)
             routed = (dict(intent="fast_consult", mode=decision["mode"]) if decision else
                       intent_router.route_message(text, has_active_task=has_open_task, industry=industry, previous_sales=previous))
+            if (not decision and not has_open_task and routed["intent"] in ("unknown", "general_qa")
+                    and not re.search(r"[？?]|怎么办|帮我|怎么|为什么|记住|给我|写一|做一", text)
+                    and shop_stories.observed(profile, text)):
+                if notes := learn(c, t, conv["project"], profile, text, None):
+                    seq = record(privateStory=True)
+                    c.executemany("UPDATE agent_memory SET source_message_id=? WHERE id=? AND tenant=?",
+                                  [(seq, item["id"], t) for item in notes])
+                    message(c, cid, "assistant", "text", dict(privateStory=True,
+                            text="从刚才的话里找到了这些线索，选你愿意留给以后写内容的就好。\n" +
+                            "\n".join("· " + note["value"] for note in notes)))
+                    return cid, None
             if routed["intent"] == "memory_remember" and routed.get("payload"):
                 user_seq = record()
                 reply_text = context_memory.handle_memory_command(
@@ -2559,6 +2605,7 @@ def register(app, services):
                 context_memory.compact_conversation(c, t, cid)
                 return cid, None
             context_memory.propose_candidates(c, t, conv["project"], text, source_seq=user_seq)
+            learn(c, t, conv["project"], profile, text, user_seq)
             message(
                 c,
                 cid,

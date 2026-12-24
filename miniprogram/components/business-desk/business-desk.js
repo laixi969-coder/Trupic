@@ -129,9 +129,10 @@ Component({
     reasonInput(e) {
       this.setData({"draft.reason":e.detail.value, "draft.reason_ref":""});
     },
-    confirmReason() {
+    confirmReason(e) {
       const {draft, board} = this.data;
-      this.setData({"draft.reason_ref":draft.reason_ref === board.habitRef ? "" : board.habitRef});
+      const ref = e?.currentTarget?.dataset?.ref || board.habitRef;
+      this.setData({"draft.reason_ref":draft.reason_ref === ref ? "" : ref});
     },
     cancel() {
       this.triggerEvent("editing", { open: false });

@@ -188,7 +188,7 @@ def initialize():
         # Completed turns already retain their result in the conversation. Do
         # not keep the temporary merchant profile and memory snapshot as well.
         c.execute("UPDATE agent_consult_request SET input='{}' WHERE result IS NOT NULL AND input!='{}'")
-        for field in ("reason", "reason_ref", "reason_date"):
+        for field in ("reason", "reason_ref", "reason_date", "source_industry"):
             _ensure_column(c, "business_todo", field, "TEXT NOT NULL DEFAULT ''")
         _ensure_column(c, "agent_memory", "status", "TEXT NOT NULL DEFAULT 'confirmed'")
         _ensure_column(c, "agent_memory", "source_message_id", "INTEGER")

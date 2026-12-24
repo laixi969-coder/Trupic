@@ -791,6 +791,7 @@ test("店里一件事在网页和小程序预览都能成稿、确认、纠正�
         if (mp) {
           await page.click('[aria-label="打开侧边抽屉"]');
           await page.locator(".mp-return-pill").click();
+          await page.waitForFunction(() => document.querySelector(".mp-drawer").getBoundingClientRect().right <= 1);
         } else await click("回到今日推荐");
         await page.waitForSelector(".biz-add");
       };
@@ -839,6 +840,28 @@ test("店里一件事在网页和小程序预览都能成稿、确认、纠正�
       const clothing = await home();
       assert.match(clothing.shopHabit.value,/裤脚/);
       assert.doesNotMatch(clothing.recommendations.at(-1).copyText,/划掉/);
+      await backToHome();
+      await panel();
+      await page.type(".shop-story input","我拿衬衫到窗边比颜色，因为我怕暖灯把白色照黄");
+      await click("写成一条",".shop-story button");
+      await page.waitForSelector(bar);
+      await click("记住",bar+" button");
+      await page.waitForSelector(bar,{hidden:true});
+      await backToHome();
+      await panel();
+      const list = (await home()).shopHabits;
+      assert.equal(list.length,2);
+      await click("30 天",".da-pick-chip");
+      await page.waitForFunction(() => document.querySelectorAll(".da-plan-toggle").length >= 30);
+      const days = (await page.$$(".da-plan-toggle")).slice(-30);
+      await days[29].click();
+      assert.ok((await days[29].evaluate(el => el.parentElement.innerText)).includes("配图建议"));
+      await panel();
+      await click("下一条 1/2",".shop-story button");
+      assert.ok((await page.$eval(".shop-story",e=>e.textContent)).includes(list[1].value));
+      await click("撤回",".shop-story button");
+      await page.waitForFunction(async () => (await (await fetch("/api/agent")).json()).shopHabits.filter(h=>h.active).length===1);
+      assert.equal((await home()).shopHabit.id,list[0].id);
       assert.deepEqual(errors,[]);
     } catch (e) {
       console.error({mp,errors,screen:await page.evaluate(() => document.body.innerText.slice(-650))});

@@ -1499,7 +1499,7 @@ export default function MiniProgramPreview({
                       <div className="mp-cand-card">
                         <span>
                           <Sparkles size={13} />
-                          {pendingCand.name.startsWith("本店特色") ? "平时也这样做吗？确认后用于推广。" : "长期记住吗？"}<b>{pendingCand.name}</b>：{pendingCand.value}
+                          {pendingCand.shopHabit ? (pendingCand.dimension === "做法" ? "平时也这样做吗？确认后用于推广。" : "这条可以用来写内容吗？") : "长期记住吗？"}<b>{pendingCand.dimension || pendingCand.name}</b>：{pendingCand.value}
                         </span>
                         <div>
                           <button

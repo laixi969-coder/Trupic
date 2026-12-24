@@ -835,6 +835,35 @@ app.start()
   garment.onHide();
   await home.loadHomePending();
   assert.match(home.data.shopHabit.value,/露出脚踝/);
+  home.storyInput({detail:{value:"我拿衬衫到窗边比颜色，因为我怕暖灯把白色照黄"}});
+  home.writeStory();
+  app.globalData.agentEntry = home.entry;
+  const shirt = page("agent");
+  t.after(() => shirt.onHide());
+  shirt.onLoad({mode:"new"});
+  await shirt.onShow();
+  await shirt.decideMemory(click({accept:"1"}));
+  shirt.onHide();
+  await home.loadHomePending();
+  assert.equal(home.data.shopHabits.length, 2);
+  home.homeStartPlan(click({days:30}));
+  app.globalData.agentEntry = home.entry;
+  const monthPage = page("agent");
+  t.after(() => monthPage.onHide());
+  monthPage.onLoad({mode:"new"});
+  await monthPage.onShow();
+  const month = monthPage.data.turns.find(turn => turn.kind === "content_plan");
+  assert.equal(month.plan.items.length,30);
+  assert.equal(new Set(month.plan.items.map(i=>i.shopRef)).size,2);
+  monthPage.togglePlanDay(click({seq:month.seq,index:29}));
+  assert.equal(monthPage.data.planDays["s"+month.seq],29);
+  monthPage.onHide();
+  const firstId = home.data.shopHabit.id;
+  home.switchHabit();
+  assert.notEqual(home.data.shopHabit.id,firstId);
+  await home.saveHabit(click({active:"0"}));
+  assert.equal(home.data.shopHabit.id,firstId);
+  assert.equal(home.data.shopHabits.filter(h=>h.active).length,1);
 
   // Exercise the native ballot controls separately from the server-side eligibility tests.
   const ballot = page("blind");

@@ -40,7 +40,13 @@
       <picker range="{{board.statuses}}" data-key="status" data-list="statuses" bindchange="input"><view>进度　{{draft.status}} ▾</view></picker>
       <view class="sub">来店理由或转述（选填，不计到店）</view>
       <input aria-label="匿名来店理由" maxlength="60" value="{{draft.reason}}" placeholder="只记匿名理由，不填人名、号码" bindinput="reasonInput"/>
-      <button wx:if="{{draft.reason && board.habitRef && draft.contact!=='拒绝联系'}}" bindtap="confirmReason">{{draft.reason_ref===board.habitRef?'已确认，取消使用':'确认是本店特色的反馈，用于选题'}}</button>
+      <block wx:if="{{draft.reason && board.habitRef && draft.contact!=='拒绝联系'}}">
+        <block wx:if="{{board.habitOptions.length>1}}">
+          <text class="sub">可选一条用于选题，不选只做记录</text>
+          <button wx:for="{{board.habitOptions}}" wx:key="ref" data-ref="{{item.ref}}" bindtap="confirmReason">{{draft.reason_ref===item.ref?'已选 · ':''}}{{item.label}}</button>
+        </block>
+        <button wx:else bindtap="confirmReason">{{draft.reason_ref===board.habitRef?'已确认，取消使用':'确认是本店特色的反馈，用于选题'}}</button>
+      </block>
       <input aria-label="处理结果" maxlength="150" value="{{draft.outcome}}" placeholder="可选，记录处理结果" data-key="outcome" bindinput="input"/>
       </block>
       <view class="sub" wx:if="{{draft.contact==='拒绝联系'}}">保存后结束此待办，停止提醒。</view>

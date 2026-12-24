@@ -115,8 +115,9 @@ def board(c, tenant, *, summary=False):
     }
     if not summary:
         profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (tenant,)).fetchone()[0])
-        habit = shop_stories.current(c, tenant, profile)
-        data["habitRef"] = habit.ref if habit else ""
+        options = [dict(ref=n.ref, label=n.choice.action) for n in shop_stories.portfolio(c, tenant, profile)
+                   if n.kind == "做法"]
+        data.update(habitOptions=options, habitRef=options[0]["ref"] if options else "")
         recent = [
             dict(r)
             for r in c.execute(
@@ -175,8 +176,8 @@ def save(c, tenant, data):
     unchanged = record and reason == record["reason"] and ref == record["reason_ref"]
     if ref and not unchanged:
         profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (tenant,)).fetchone()[0])
-        habit = shop_stories.current(c, tenant, profile)
-        if not habit or habit.ref != ref:
+        habit = shop_stories.current(c, tenant, profile, ref=ref)
+        if not habit or habit.kind != "做法":
             abort(409, description="本店特色已变化，请重新核对来店理由。")
     date = record["reason_date"] if unchanged else beijing_today().isoformat() if ref else ""
     values = (title.strip(), due, stage, contact, status, outcome.strip())
@@ -199,8 +200,9 @@ def save(c, tenant, data):
         if digest != old["fingerprint"]:
             abort(409, description="这项待办已保存，请打开原记录修改。")
         return
+    profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (tenant,)).fetchone()[0])
     c.execute(
         """INSERT INTO business_todo(id,tenant,request_key,fingerprint,title,due,stage,contact,status,outcome,
-            reason,reason_ref,reason_date,revision,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1,?)""",
-        (ident(), tenant, key, digest, *values, *feedback, now()),
+            reason,reason_ref,reason_date,revision,updated,source_industry) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)""",
+        (ident(), tenant, key, digest, *values, *feedback, now(), profile.get("industry") or ""),
     )

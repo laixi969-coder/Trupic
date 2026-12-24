@@ -280,11 +280,12 @@
         <view class="story-row" wx:else>
           <block wx:if="{{habitEdit}}">
             <input aria-label="平时的做法" maxlength="120" value="{{habitEdit.value}}" bindinput="habitInput"/>
-            <button class="pick-chip" data-active="1" bindtap="saveHabit" disabled="{{habitSaving || !habitEdit.value}}">确认常做</button>
+            <button class="pick-chip" data-active="1" bindtap="saveHabit" disabled="{{habitSaving || !habitEdit.value}}">{{shopHabit.dimension==='做法'?'确认常做':'确认修改'}}</button>
             <button class="pick-chip" bindtap="cancelHabit" disabled="{{habitSaving}}">取消</button>
           </block>
           <block wx:else>
-            <text class="sub">{{shopHabit.active?'常做':'已停用'}} · {{shopHabit.value}}</text>
+            <text class="sub">{{shopHabit.active?shopHabit.dimension:'已停用'}} · {{shopHabit.value}}</text>
+            <button class="pick-chip" wx:if="{{shopHabits.length>1}}" bindtap="switchHabit" disabled="{{habitSaving}}">下一条 {{habitIndex+1}}/{{shopHabits.length}}</button>
             <button class="pick-chip" bindtap="editHabit" disabled="{{habitSaving}}">{{shopHabit.active?'纠正':'重新核对'}}</button>
             <button class="pick-chip" wx:if="{{shopHabit.active}}" data-active="0" bindtap="saveHabit" disabled="{{habitSaving}}">撤回</button>
           </block>
