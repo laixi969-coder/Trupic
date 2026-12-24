@@ -144,6 +144,7 @@ module.exports = {
     ...industryList([]),
     homeBusinessRoles: [],
     homeGuide: null,
+    storyText: "", storyEnabled: false, shopHabit: null, habitEdit: null, habitSaving:false,
     ...homeCards([]),
     homeWeekStrip: [],
     homeUpcomingNode: null,
@@ -222,7 +223,7 @@ module.exports = {
       this.homePhotoVersion = (this.homePhotoVersion || 0) + 1;
       this.homeSummaryVersion = (this.homeSummaryVersion || 0) + 1;
       this.setData({ ...emptyDraft, ...industryList([]), homeShowProfile: false, homeNeedsOnboarding: false,
-        homeGreeting: greetingText(), homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
+        homeGreeting: greetingText(), storyText:"", shopHabit:null, habitEdit:null, habitSaving:false, storyEnabled:false, homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
         homeSavingProfile: false, homeRecognizingPhoto: false, homeDraftRole: "", homeDraftRoleLabel: "",
         homeIndustry: "", homeDraftIndustry: "", homeGuide: null, ...homeCards([]), homeScenarios: [], homeDock: [],
         homeRefreshOffset: 0, homeDeskEditing: false, homeReminder:null, reminderSaving:false, reminderDesk:false, homeShopName: "", businessTodos:null, homePending: null, homePendingState: "loading", legacyMoment: false });
@@ -329,6 +330,7 @@ module.exports = {
           homeLargeText: !!wx.getStorageSync("trupic.largeText"),
           homeGreeting: greetingText(result.shopName, role, industry),
           homeIndustry: industry,
+          storyEnabled: !!result.storyEnabled, shopHabit:result.shopHabit || null,
           homeRole: role,
           homeRoleLabel: roleLabels[role] || roleLabels.store_owner,
           homeNeedsOnboarding: !!result.needsOnboarding,
@@ -772,6 +774,44 @@ module.exports = {
           assetId: pick.assetId || "",
         },
       });
+    },
+    storyInput(e) {
+      this.setData({storyText:e.detail.value});
+    },
+    writeStory() {
+      const text = this.data.storyText.trim();
+      this.setData({homeActiveScenario:"", storyText:""});
+      this.openHomeAgent("mode=new", {workspace:this.workspace,
+        consult:{mode:"knowledge", query:text ? "今天店里发生了什么：" + text : "今天发啥"}});
+    },
+    editHabit() {
+      const {id, value, version} = this.data.shopHabit;
+      this.setData({habitEdit:{id, value, version}});
+    },
+    habitInput(e) {
+      this.setData({"habitEdit.value":e.detail.value});
+    },
+    cancelHabit() {
+      this.setData({habitEdit:null});
+    },
+    async saveHabit(e) {
+      const active = e.currentTarget.dataset.active === "1";
+      const item = active ? this.data.habitEdit : this.data.shopHabit;
+      if (!item || this.data.habitSaving) return;
+      const workspace = this.workspace;
+      this.setData({habitSaving:true});
+      try {
+        await api.request("agent/memory/" + item.id + "/edit", "POST", {
+          version:item.version, active, ...(active ? {value:item.value.trim()} : {}),
+        });
+        if (workspace !== this.workspace) return;
+        this.cancelHabit();
+        await this.loadHomePending();
+      } catch (err) {
+        if (workspace === this.workspace) api.message(err);
+      } finally {
+        if (workspace === this.workspace) this.setData({habitSaving:false});
+      }
     },
     homeStartPlan(e) {
       const days = Number(e.currentTarget.dataset.days) || 7;

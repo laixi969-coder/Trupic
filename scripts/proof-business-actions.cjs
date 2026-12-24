@@ -738,3 +738,89 @@ test("跨端待办、24 个经营入口、图片检查、复盘、排期、对�
     await browser.close();
   }
 });
+
+test("店里一件事在网页和小程序预览都能成稿、确认、纠正和撤回", {timeout:60000}, async t => {
+  const {origin} = await startServer(t);
+  const browser = await puppeteer.launch({
+    executablePath: process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    headless:true, args:["--disable-sync","--no-first-run","--disable-background-networking"],
+  });
+  t.after(() => browser.close());
+  for (const mp of [false, true]) {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    const click = async (label, selector = "button") => {
+      const h = await page.waitForFunction((s, label) =>
+        [...document.querySelectorAll(s)].find(b => b.innerText.trim() === label && b.offsetWidth && !b.disabled),
+        {timeout:5000}, selector, label);
+      await h.asElement().click();
+      await h.dispose();
+    };
+    const home = () => page.evaluate(async () => (await (await fetch("/api/agent")).json()));
+    const panel = async () => {
+      await click("经营", ".pa-bottom-dock button,.mp-bottom-dock button");
+      await click("排几天", ".da-quick-panel button");
+      await page.waitForSelector(".shop-story input", {visible:true});
+      assert.ok(await page.$eval(".shop-story", e => e.scrollWidth <= e.clientWidth + 1));
+    };
+    try {
+      await page.setViewport({width:mp ? 390 : 1280, height:844});
+      await page.goto(origin + (mp ? "/#mp" : "/"));
+      await page.waitForSelector(".da-role-card");
+      await page.evaluate(async () => {
+        const res = await fetch("/api/agent/profile/quick", {method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({industry:"火锅",product:"牛肉火锅",businessRole:"store_owner"})});
+        if (!res.ok) throw Error(res.statusText);
+      });
+      await page.reload();
+      await page.waitForSelector(".role-store_owner");
+      await panel();
+      await page.type(".shop-story input","今天我按人数帮顾客划掉了两道菜");
+      await click("写成一条",".shop-story button");
+      const bar = mp ? ".mp-cand-card" : ".agent-candidate-bar";
+      await page.waitForSelector(bar);
+      assert.match(await page.$eval(".post-copy",e => e.textContent),/划掉/);
+      assert.equal((await home()).shopHabit,null);
+      await click("记住",bar + " button");
+      await page.waitForSelector(bar, {hidden:true});
+      assert.match((await home()).shopHabit.value,/划掉/);
+      if (mp) {
+        await page.click('[aria-label="打开侧边抽屉"]');
+        await page.locator(".mp-return-pill").click();
+      } else await click("回到今日推荐");
+      await page.waitForSelector(".biz-add");
+      await click("记一件事",".biz-add");
+      await page.waitForSelector(".biz-editor input");
+      await page.type(".biz-editor input","核对来店转述");
+      await click("补充跟进信息（选填）",".biz-extra");
+      await page.type('.biz-editor input[maxlength="60"]',"听说老板会帮人看菜量");
+      await click("确认是本店特色的反馈，用于选题",".story-confirm");
+      await click("确认保存",".biz-save");
+      await page.waitForSelector(".biz-editor", {hidden:true});
+      assert.match((await home()).recommendations.at(-1).copyText, /菜量/);
+      await panel();
+      await click("7 天",".da-pick-chip");
+      await page.waitForSelector(".da-plan-toggle");
+      assert.equal((await page.$$(".da-plan-toggle")).length,7);
+      assert.match(await page.$eval(".da-plan-item", el => el.innerText), /菜量/);
+      await panel();
+      await click("纠正",".shop-story button");
+      await page.$eval(".shop-story input", input => input.select());
+      await page.type(".shop-story input","先问顾客喜欢哪种锅底");
+      await click("确认常做",".shop-story button");
+      await page.waitForFunction(() => document.querySelector(".shop-story small")?.textContent.includes("锅底"));
+      assert.equal((await home()).shopHabit.value,"先问顾客喜欢哪种锅底");
+      await click("撤回",".shop-story button");
+      await page.waitForFunction(() => document.querySelector(".shop-story small")?.textContent.includes("已停用"));
+      assert.equal((await home()).shopHabit.active,0);
+      assert.deepEqual(errors,[]);
+    } catch (e) {
+      console.error({mp,errors,screen:await page.evaluate(() => document.body.innerText.slice(-650))});
+      throw e;
+    }
+    await context.close();
+  }
+});

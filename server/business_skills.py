@@ -505,10 +505,10 @@ def build_business_diagnosis(query, profile=None, role="store_owner"):
     is_solo = role == "solo_advisor"
     subj = _subject(profile, role)
 
-    if re.search(r"不赚钱|亏|毛利|打折|利润|没钱赚", text):
+    if re.search(r"不赚钱|亏|毛利|利润|没钱赚", text):
         ring_id = "profit"
         ring_label = "优先排查：利润与定价环"
-        summary = f"卖得动却留不下钱，多半是只会硬打折或赠品没设上限。先把{subj}的单单毛利和三层货盘理清，再谈做活动。"
+        summary = f"拿一笔{subj}的常见订单，按实收减去进货、包装、平台和赠品费用，先找出钱花在哪里，再决定要不要调价。"
         questions = [
             "最近成交最多的单子，扣掉进价和赠品后每单实际剩多少毛利？",
             "是不是每次做活动都在给主力款直接打折，缺少高毛利连带项？",
@@ -521,7 +521,7 @@ def build_business_diagnosis(query, profile=None, role="store_owner"):
     elif re.search(r"回头|复购|老客|死群|留不住|来一次", text):
         ring_id = "retention"
         ring_label = "优先排查：复购与老客留存环"
-        summary = f"只靠拉新越做越累。把买过{subj}的熟客按消费周期唤醒、把微信群暖起来，稳住基本盘最省钱。"
+        summary = f"先看买过{subj}的老客里，有多少人到了该再买的时候。只问愿意回访的顾客，上次哪一步还不方便。"
         questions = [
             "上个月成交的客人里，有多少人加上了微信并被一对一跟进过？",
             "最近 30 天内，有没有给老客发过不带硬广的实用提醒或老带新推荐语？",
@@ -534,7 +534,7 @@ def build_business_diagnosis(query, profile=None, role="store_owner"):
     elif re.search(r"不买|成交|签单|转化|问完就走|没下文|嫌贵", text):
         ring_id = "conversion"
         ring_label = "优先排查：进店/咨询转化环"
-        summary = f"有人问、有人进店却不下单，关键不在再花钱买流量，而在把{subj}的顾虑接住、把“再想想”跟住。"
+        summary = f"先把{subj}的实物、价格和包含项目摆在一起，记下顾客最常问的一件事。对比相同时段问过以后下单的比例。"
         questions = [
             "最近 10 个问过价或体验过的客人里，卡在“嫌贵”还是“回去想想没下文”的多？",
             "店员或自己被问到比价/犹豫时，有没有留好第 3 天自然回访的由头？",

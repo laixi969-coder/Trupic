@@ -232,3 +232,12 @@
   font-size: 13px;
   color: #555d69;
 }
+
+.shop-story {display:grid;gap:6px;flex:none;min-width:0}
+.shop-story .story-row {display:flex;gap:8px;align-items:center;min-width:0}
+.shop-story input,.shop-story .story-row small {flex:1;min-width:0}
+.shop-story input {border:1px solid var(--line,#ddd);border-radius:10px;background:var(--surface,#fff);color:inherit;padding:0 10px;height:44px;font-size:15px}
+.shop-story small {color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.shop-story button,.biz-editor .story-confirm {min-height:44px;font:inherit;font-size:14px;color:var(--ink);border:none;background:transparent;cursor:pointer}
+.shop-story .da-pick-chip,.biz-editor .story-confirm[aria-pressed=true] {background:var(--accent-soft,#eef4ef);font-weight:600}
+.mp-dock-tray:has(.shop-story),.pa-dock-tray:has(.shop-story) {max-height:min(54vh,340px);overflow-y:auto}

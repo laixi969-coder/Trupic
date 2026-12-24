@@ -34,6 +34,7 @@ from . import (
     pricing,
     print_material,
     role_home,
+    shop_stories,
     order_advice,
     sales_dialogue,
     skill_library,
@@ -1469,7 +1470,19 @@ def build_recommendations(c, services, tenant, profile, offset=0, limit=3, *, fo
     if for_home and role_home.guide(profile):
         subject = subject_phrase(industry, product, role)
         pool.sort(key=lambda item: (-weights.get(item["kind"], 0), item["id"]))
-        return role_home.select(profile, pool, subject, detect_risk_level(industry, subject), offset)[:limit]
+        risk = detect_risk_level(industry, subject)
+        items = role_home.select(profile, pool, subject, risk, offset)
+        if role == "store_owner" and risk == "L1" and shop_stories.enabled(c):
+            habit = shop_stories.current(c, tenant, profile)
+            if not habit and not (items[2]["id"].startswith("explain-") and "火锅" in industry + product):
+                return items[:limit]
+            post = shop_stories.daily_card(habit, offset) if habit else shop_stories.product_card(profile)
+            key = habit.ref if habit else "menu"
+            items[2] = dict(id=f"habit-{key}-{offset}", mode="knowledge", kind="science", riskLevel=risk,
+                            title=post["title"], copyText=post["socialPost"], preview=post["socialPost"],
+                            summary=post["socialPost"][:64], query="今天发啥", storyOffset=offset,
+                            tab="发圈获客", tag="本店特色" if habit else "朋友圈配文", copyLabel="复制配文", detail="看怎么拍")
+        return items[:limit]
     if len(pool) < limit:
         present_modes = {item["mode"] for item in pool}
         pool.extend(item for item in _cold_start_recommendations(industry, role, product)
@@ -1602,7 +1615,7 @@ def _pick_best_asset(assets, query, mode):
     return best if best_score >= 4 else None
 
 
-def build_campaign_staff_script(title, discount_cap, time_window, participation_limit, safety_note, profile):
+def build_campaign_staff_script(title, discount_cap, time_window, participation_limit, safety_note, profile, habit=None):
     industry = (profile or {}).get("industry") or ""
     role = infer_role(profile)
     risk = detect_risk_level(industry, title)
@@ -1610,8 +1623,12 @@ def build_campaign_staff_script(title, discount_cap, time_window, participation_
         f"您好！咱们店里正在做「{title}」小活动，{time_window}进店都能参加，"
         f"{participation_limit}，达标可享{discount_cap}，要不要一起试试手气？"
     )
-    why = "先用轻松的语气把活动亮点和真实边界一次讲清，不让顾客误解规则，也不用硬推销。"
+    if habit and risk == "L1":
+        say = f"{habit.choice.staff} 今天的「{title}」适用时段为{time_window}，{participation_limit}，优惠上限为{discount_cap}。"
+    why = "先核对顾客需要，再说清活动时段、参与限制和优惠上限。"
     follow = "如果您穿着高跟鞋、刚喝过酒或者不太方便参与，咱们也可以让同桌朋友代为挑战，安全第一！"
+    if habit or not re.search("跳远|挑战", title):
+        follow = safety_note or "您想参加的话，我先帮您对一下适用条件。"
     caution = f"【执行红线】严格按已确认规则执行：{discount_cap}（{time_window}，{participation_limit}），不得口头追加未确认优惠。"
     if safety_note:
         caution += f" {safety_note}"
@@ -2327,6 +2344,44 @@ def recognize_photo(image_path, filename=""):
     }
 
 
+def shop_decision(c, tenant, profile, query, lead=None):
+    """Resolve first-party notes before any model, durable extraction or billing."""
+    event = shop_stories.event_text(query)
+    if event is None:
+        question = shop_stories.MENU_ONLY.sub("", query).strip("，,。？！ ")
+        if not shop_stories.TODAY.fullmatch(question):
+            return None
+    industry = profile.get("industry", "")
+    if detect_risk_level(industry, profile.get("product", "") + query) != "L1" or not shop_stories.enabled(c):
+        if event is None:
+            return None
+        raise ValueError("这条经历暂不适合直接转成推广内容，请用已核实的商品资料。")
+    if event is not None:
+        owner = infer_role(profile) == "store_owner"
+        card = shop_stories.story_card(profile, event, owner and not shop_stories.entry(c, tenant, profile))
+        card["privateStory"] = True
+    elif habit := shop_stories.current(c, tenant, profile, query):
+        card = shop_stories.daily_card(habit, (lead or {}).get("storyOffset", 0))
+    else:
+        card = shop_stories.product_card(profile)
+    card.setdefault("clarification", False)
+    card.update(source="business_skill", convertActions=[], query="今天发啥")
+    return card
+
+
+def story_actions(card, rates):
+    if card["storyKind"] == "staff":
+        return []
+    actions = [a for a in convert_actions_for("playbook", card.get("businessRole"), rates)
+               if a["kind"] in ("poster", "video")]
+    for action in actions:
+        label = "做推广海报" if action["kind"] == "poster" else "拍短视频"
+        action["label"] = f"{label} · {_cost_tag(action['cost'])}"
+    if card["storyKind"] == "habit":
+        actions.append(dict(kind="sales_coach", label="整理员工话术", cost=0, consultUnits=1))
+    return actions
+
+
 def run_consult(
     c,
     tenant,
@@ -2449,6 +2504,7 @@ def run_consult(
         card = {k: v for k, v in card.items() if k not in (
             "businessAction", "memorySuggestion", "memoryCandidateId", "convertActions", "postmortem",
             "economicsCheck", "businessDiagnosis", "drillPack", "practice", "salesContext", "salesClosed",
+            "shopRef", "shopVisual", "storyKind", "storySeq", "shot", "privateStory", "feedbackUsed",
         )}
         fields = ["shareTemplate", "sayDirectly", "followUp", "whyExplain"]
         if not (mode == "knowledge" and card.get("isFictionalCase") is True and "虚构情景" in str(card.get("socialPost"))):
@@ -2608,6 +2664,17 @@ def run_consult(
     if card.get("salesClosed") or action in ("todo", "stop", "review", "drill") or (action == "slots" and not card["businessAction"]["scripts"]):
         card["convertActions"] = []
         return card
+    if action == "leads" and risk == "L1" and shop_stories.GENERAL_LEADS.fullmatch(query):
+        if habit := shop_stories.current(c, tenant, profile):
+            # Preserve channel tracking, consent and the follow-up task alongside the approved post.
+            daily = shop_stories.daily_card(habit)
+            card.update(daily, mode="playbook", highlight=daily["shot"])
+            card.pop("promotion", None)
+            scripts = card["businessAction"]["scripts"]
+            scripts[0]["text"] = daily["socialPost"]
+            scripts[1]["text"] = "您最拿不准哪一步？方便的话，我再私信您一起看。"
+            scripts[2]["text"] = habit.choice.staff
+            return card
     if mode == "playbook":
         card["campaignId"] = ident()
         is_jump = "跳远" in (card.get("title", "") + " " + query)
@@ -3125,6 +3192,9 @@ def create_content_plan(c, tenant, profile, days=7, focus=""):
     risk = detect_risk_level(industry, f"{product} {focus}")
     seeds = query_assets(c, tenant, industry=industry, role=role)
     start = dt.date.today()
+    # Keep explicit subjects, restrictions and offers ahead of a general shop habit.
+    general = re.sub(r"(?:帮我|安排|规划|排个?|做个?|出个?|一份|一周|一个月|这周|三|七|三十|3|7|30|天|的|发圈|朋友圈|内容|选题|计划|今天|本店特色|围绕|不想露脸|不露脸|[，,。！？?\s])", "", focus)
+    habit = shop_stories.current(c, tenant, profile, focus) if risk == "L1" and not general else None
 
     scene = business_actions.content_scene(focus, industry, product, role == "solo_advisor") if risk == "L1" else None
     # Reserve the quota and a usable plan in the same transaction, even if the provider fails.
@@ -3136,6 +3206,9 @@ def create_content_plan(c, tenant, profile, days=7, focus=""):
                       (s["kind"] == "fictional_case") == (angle[0] == "情景案例")]
         item = _make_plan_item(i, start, angle, industry, product, role, risk, candidates,
                                variant=i // len(PLAN_ANGLES), scene=scene)
+        if habit:
+            item.update(shop_stories.topic(habit, i))
+            item.pop("promotion", None)
         if item["title"] in used:
             item["title"] = f"第{i + 1}天 · {item['title']}"
         items.append(item)
@@ -3165,6 +3238,8 @@ def finish_content_plan(tenant, plan, profile, focus):
     industry = profile.get("industry") or ""
     product = public_evidence(profile.get("product") or "")
     original = plan["items"]
+    if original[0].get("shopRef"):
+        return plan
     scene = Promotion(**original[0]["promotion"]) if original[0].get("promotion") else None
     suggestions = _try_model_content_plan(
         industry, product, infer_role(profile), original[0]["riskLevel"], plan["days"],
@@ -3248,6 +3323,13 @@ def replace_plan_item(c, tenant, pid, index, profile):
         variant=old.get("variant", 0) + 1,
         scene=Promotion(**old["promotion"]) if old.get("promotion") else None,
     )
+    if old.get("shopRef") and risk == "L1" and (habit := shop_stories.current(c, tenant, profile)):
+        used = {i["title"] for i in items}
+        for step in range(1, 37):
+            idea = shop_stories.topic(habit, old["variant"] + step)
+            if idea["title"] not in used:
+                updated_item.update(idea)
+                break
     if updated_item["title"] in {i["title"] for i in items}:
         updated_item["title"] = f"第{index + 1}天 · {updated_item['title']}"
     items[index] = updated_item

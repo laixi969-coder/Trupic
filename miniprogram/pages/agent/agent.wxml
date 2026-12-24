@@ -134,7 +134,7 @@
     <block wx:elif="{{item.kind==='consult' && item.card}}">
       <view wx:if="{{!item.card.practice}}" class="between">
         <view class="card-state">{{item.card.businessAction.internal ? '经营建议' : item.card.mode==='screenshot_reply' ? '聊天分析' : item.card.mode==='sales_coach' ? '对客话术' : item.card.mode==='playbook' ? (item.card.businessAction?'经营建议':'门店玩法') : item.card.isFictionalCase ? '虚构情景示例' : '教顾客懂行'}}</view>
-        <text class="sub">{{item.card.replayedReply?'回看下一句 · 不扣咨询次数 · ':item.card.consultUnits===1?'本次 1 次咨询 · ':item.card.consultUnits===0?'不限次 · ':''}}0 制作积分</text>
+        <text class="sub">{{item.card.replayedReply?'回看下一句 · 不扣咨询次数 · ':item.card.consultUnits===1?'本次 1 次咨询 · ':item.card.consultUnits===0?(item.card.clarification?'补充情况不扣次数 · ':'不限次 · '):''}}0 制作积分</text>
       </view>
       <view wx:if="{{!item.card.practice && item.card.businessSkill && item.card.businessSkill.badge}}" class="biz-skill-tag">{{item.card.businessSkill.badge}}</view>
       <view wx:if="{{!item.card.practice && item.card.learnedHabitHint}}" class="habit-tag">✨ {{item.card.learnedHabitHint}}</view>
@@ -184,6 +184,11 @@
           <button wx:if="{{item.card.mode==='sales_coach' && item.card.sayDirectly}}" class="small-action" data-seq="{{item.seq}}" data-text="{{item.card.sayDirectly}}" bindtap="readText" disabled="{{busy || callActive || voiceState !== 'idle'}}">{{speaking ? '停止' : '读给我听'}}</button>
           <button wx:if="{{!item.card.fromRecommendation && item.card.mode==='knowledge' && item.card.socialPost && item.card.keyPoints.length}}" class="small-action" data-seq="{{item.seq}}" bindtap="togglePost" aria-expanded="{{!!openPosts[item.seq]}}">{{openPosts[item.seq]?'收起要点':'查看要点'}}</button>
           <button wx:if="{{copyAuditEnabled && item.card.mode==='knowledge' && item.card.socialPost}}" class="link" data-text="{{item.card.socialPost}}" bindtap="checkCopy" disabled="{{busy}}">检查配文{{consultQuota.unlimited?'':' · 1 次咨询'}}</button>
+        </view>
+        <view wx:if="{{item.card.storyKind && item.card.shot}}" class="biz-box">
+          <view class="playbook-label">{{item.card.storyKind==='event'?'只讲这一次':item.card.feedbackUsed?'参考了已确认的匿名反馈':'拍摄建议'}}</view>
+          <view>{{item.card.shot}}</view>
+          <view wx:if="{{item.card.storyKind==='event'}}" class="sub">这条只写进对话。确认平时也做，才会用在以后选题里。</view>
         </view>
         <view wx:if="{{item.card.nextReplies.length}}" class="next-reply">
           <view class="playbook-label">顾客接着问</view>
@@ -589,7 +594,7 @@
     <view class="sub">{{generatingTip}}</view>
   </view>
   <view wx:if="{{candidate}}" class="candidate-bar">
-    <view class="candidate-text">需要长期记住吗？{{candidate.name}}：{{candidate.value}}</view>
+    <view class="candidate-text">{{candidate.shopHabit?'平时也这样做吗？确认后用于推广。':'需要长期记住吗？'}}{{candidate.name}}：{{candidate.value}}</view>
     <view class="candidate-actions"><button class="cand-ok" data-accept="1" bindtap="decideMemory" disabled="{{busy}}">记住</button><button class="cand-no" data-accept="0" bindtap="decideMemory" disabled="{{busy}}">不用</button></view>
   </view>
   <view wx:if="{{turns.length}}" class="reply-tools">

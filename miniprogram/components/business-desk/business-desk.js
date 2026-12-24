@@ -126,6 +126,13 @@ Component({
         this.setData({ "draft.due": this.data.day ? this.data.day + "T" + this.data.time : "" });
       } else this.setData({ ["draft." + key]: value });
     },
+    reasonInput(e) {
+      this.setData({"draft.reason":e.detail.value, "draft.reason_ref":""});
+    },
+    confirmReason() {
+      const {draft, board} = this.data;
+      this.setData({"draft.reason_ref":draft.reason_ref === board.habitRef ? "" : board.habitRef});
+    },
     cancel() {
       this.triggerEvent("editing", { open: false });
       this.setData({ draft: null });

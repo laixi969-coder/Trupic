@@ -52,6 +52,7 @@ import {
   ContentPlanCard,
   ConsultCard,
   BusinessDesk,
+  ShopStory,
   BusinessPicks,
   KnowledgeCardResult,
   KnowledgeQuote,
@@ -1142,7 +1143,7 @@ export default function PersonalAgent({
         {!cameraMenuOpen && !plusMenuOpen && selectedScenario?.action === "content_plan" && (
           <div className="da-quick-panel pa-dock-tray">
             <div className="da-quick-head">
-              <span>选几天的内容？{!unlimitedConsults && "共用 1 次咨询"}</span>
+              <span>单条或多天计划{!unlimitedConsults && " · 每次 1 次咨询"}</span>
               <button
                 type="button"
                 className="pa-tray-close"
@@ -1152,6 +1153,7 @@ export default function PersonalAgent({
                 <X size={14} />
               </button>
             </div>
+            <ShopStory key={home.workspace + (home.shopHabit?.version || "")} home={home} busy={!!busy} consult={runConsult} refresh={syncHome} />
             <div className="da-quick-chips">
               {[
                 { d: 3, label: "3 天" },
@@ -2402,7 +2404,7 @@ export default function PersonalAgent({
               <div className="agent-candidate-bar" role="status">
                 <span>
                   <Sparkles size={14} />
-                  需要长期记住吗？<b>{pendingCandidate.name}</b>：
+                  {pendingCandidate.name.startsWith("本店特色") ? "平时也这样做吗？确认后用于推广。" : "需要长期记住吗？"}<b>{pendingCandidate.name}</b>：
                   {pendingCandidate.value}
                 </span>
                 <div>

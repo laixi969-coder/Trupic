@@ -2019,3 +2019,8 @@
 .today-inbox {display:flex;align-items:center;flex-wrap:wrap;gap:10rpx;background:#fff1e6;color:#79320e;padding:12rpx 22rpx;border-radius:24rpx;margin-bottom:18rpx;font-size:29rpx;line-height:1.5}
 .today-inbox text {flex:1 1 220rpx}
 .today-inbox .link {min-height:88rpx;padding:0 8rpx;margin:0;color:#a33913;font-size:inherit}
+
+.dock-tray.shop-tray {max-height:54vh;overflow-y:auto}
+.story-row {display:flex;align-items:center;gap:12rpx;margin:8rpx 0}
+.story-row input,.story-row .sub {flex:1;min-width:0}
+.story-row input {height:44px;border:1px solid var(--line);border-radius:16rpx;padding:0 12rpx;font-size:28rpx}

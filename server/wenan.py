@@ -364,6 +364,12 @@ def scene_direction(plan):
     if factual_only(brief) or re.search("营业时间|通知|公告|逐字|原文|改错|翻译|只改|不要改", brief):
         return ""
     profile = plan["profile"]
+    if profile.get("shopShot"):
+        medium = {"poster": "主标题只说一个选择，画面让人看见动作。",
+                  "video": "开头抛出顾虑，中段只拍手和工具，结尾给一个选法。"}
+        return (medium.get(plan.get("kind"), "用老板的口吻，写一句顾客转述得出来的话。")
+                + "保留这家店具体做的事和顾客少费的心。拍摄建议只供构图，不写进配文，不编证言或承诺。"
+                + profile["shopShot"])
     facts = "。".join(x for x in (plan.get("facts"), profile.get("facts")) if x)
     scene = promotion_for(brief, profile.get("industry", ""), profile.get("product", ""),
                           facts="" if UNSUPPORTED.search(facts) else facts)

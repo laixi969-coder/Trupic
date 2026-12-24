@@ -3,7 +3,7 @@
 import json
 import re
 
-from . import auto_creation, context_memory, providers, merchant_offer
+from . import auto_creation, context_memory, providers, merchant_offer, shop_stories
 from .formats import RATIOS, requested_ratio
 
 KINDS = {"poster": "营销海报", "copy": "推广文案", "video": "宣传短片"}
@@ -217,10 +217,12 @@ def assemble(c, tenant, project, values):
     current_text = "；".join(
         filter(None, [values.get("brief"), values.get("facts"), values.get("ownCopy")])
     )
-    selected, recalled = context_memory.select_memories(
-        c, tenant, project, current_text
-    )
-    facts = [profile.get("facts", "")]
+    # A verified public story carries its own subject and copy, independent of unrelated notes.
+    if values.get("shopDraft"):
+        selected, recalled, facts = [], [], []
+    else:
+        selected, recalled = context_memory.select_memories(c, tenant, project, current_text)
+        facts = [profile.get("facts", "")]
     price = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*元")
     confirmed = re.search(
         r"本次(?:按|以|用)\s*(\d+(?:\.\d+)?)\s*元(?:为准)?", current_text
@@ -252,6 +254,14 @@ def assemble(c, tenant, project, values):
             target = tones if r["kind"] == "preference" else facts
             target.append(r["name"] + "：" + r["value"])
             used_recalled.append(meta)
+    if values.get("shopShot") and not shop_stories.OVERRIDE.search(values.get("facts", "")):
+        profile["shopShot"] = values["shopShot"]
+        profile["shopVisual"] = values.get("shopVisual", "")
+    elif not values.get("ownCopy") and re.search("本店特色|店里特色|来店理由|招牌服务|为什么选我", current_text):
+        if habit := shop_stories.current(c, tenant, profile, current_text):
+            facts.append(habit.choice.action)
+            profile["shopShot"] = habit.choice.shot
+            profile["shopVisual"] = habit.choice.visual
     profile.update(
         facts="；".join(filter(None, facts)), tone="；".join(filter(None, tones))
     )

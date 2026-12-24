@@ -235,6 +235,8 @@ def storyboard(plan, copy, asset=None):
             shots[1]["purpose"] = "放大原图中纹理清楚的区域。如需指定部位，可在原图上框选。"
         elif plan.get("photoDetail") and evidence["source"] == "完整原图":
             shots[1]["purpose"] = "原图细节不够清楚，本镜保留全景。可补一张近照或框选要看的部位。"
+    elif plan["profile"].get("shopShot"):
+        shots[1].update(camera="手部特写", purpose=plan["profile"]["shopShot"])
     elif plan.get("visualSource") == "concept":
         shots[1]["purpose"] = "以场景承接开场，字幕沿用文案里的信息。"
     duration = plan.get("output", {}).get("duration", 9)

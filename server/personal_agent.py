@@ -25,6 +25,7 @@ from . import (
     copy_choices,
     daily_assistant,
     operating_choices,
+    shop_stories,
     design_methods,
     design_review,
     intent_router,
@@ -184,10 +185,14 @@ def build_plan(services, tid, tenant):
             video = next(
                 i["spec"] for i in result["items"] if i["spec"]["kind"] == "video"
             )
-            brief["storyboard"] = storyboard(
-                video["plan"], locked or video["replacement"]
-            )
+            preview = shop_stories.carried_copy(values, video)
+            if preview and not locked and not model.engine_name():
+                locked = preview
+            brief["storyboard"] = storyboard(video["plan"], locked or preview or video["replacement"])
             brief["productNarration"] = bool(video["plan"].get("productNarration"))
+        preset = None
+        if values["kind"] == "poster" and not locked:
+            preset = shop_stories.carried_copy(values, poster) or copy_choices.recipe_draft(poster)
         status = (
             {"poster": "waiting_copy", "video": "waiting_script"}.get(
                 values["kind"], "quoted"
@@ -204,7 +209,7 @@ def build_plan(services, tid, tenant):
                 result["cost"],
                 dump(brief),
                 dump(locked) if locked else None,
-                dump([preset] if status == "waiting_copy" and (preset := copy_choices.recipe_draft(poster)) else []),
+                dump([preset] if status == "waiting_copy" and preset else []),
                 tid,
             ),
         )
@@ -363,7 +368,10 @@ def register(app, services):
             if (card.get("practice") or {}).get("kind") == "calendar":
                 card["practice"]["dates"] = business_practice.date_choices()
             kind = (card.get("businessAction") or {}).get("kind")
-            if card.get("mode") in ("knowledge", "sales_coach") and not card.get("practice") and kind not in ("stop", "order_decision") and kind not in business_playbooks.CASES:
+            if card.get("storyKind"):
+                rates = rates or daily_assistant.credit_guide(c)
+                card["convertActions"] = daily_assistant.story_actions(card, rates)
+            elif card.get("mode") in ("knowledge", "sales_coach") and not card.get("practice") and kind not in ("stop", "order_decision") and kind not in business_playbooks.CASES:
                 rates = rates or daily_assistant.credit_guide(c)
                 card["convertActions"] = daily_assistant.convert_actions_for(card.get("mode"), card.get("businessRole"), rates)
             if len(card.get("convertActions") or []) > 4:
@@ -380,10 +388,15 @@ def register(app, services):
             )
         ]
         candidates = [
-            r
+            dict(r, shopHabit=True) if shop_stories.is_habit(r["name"]) else r
             for r in memory_rows(c, t, row["project"], include_candidates=True)
             if r["status"] == "candidate"
         ]
+        # The one-tap bar must offer the suggestion the merchant is currently reading.
+        newest = next((m["card"]["memoryCandidateId"] for m in reversed(turns)
+                       if (m.get("card") or {}).get("memoryCandidateId")), None)
+        if newest:
+            candidates.sort(key=lambda r: r["id"] != newest)
         summary_row = c.execute(
             "SELECT up_to_seq,summary,updated FROM agent_context_summary WHERE conversation=? AND tenant=?",
             (cid, t),
@@ -523,7 +536,7 @@ def register(app, services):
                     industry = values["profile"].get("industry", "")
                     card = daily_assistant.apply_compliance(
                         values["decision"], daily_assistant.detect_risk_level(industry, values["query"]),
-                        industry=industry, query=values["query"], mode="sales_coach",
+                        industry=industry, query=values["query"], mode=values["decision"]["mode"],
                     )
                     card["businessRole"] = daily_assistant.infer_role(values["profile"])
                 elif mode == "design":
@@ -553,6 +566,9 @@ def register(app, services):
                         history=history, recommendation=values.get("recommendation"),
                         previous_sales=preceding_sales(c, cid, user_seq) if mode == "sales_coach" else None,
                     )
+                if card.get("storyKind"):
+                    card["storySeq"] = user_seq
+                    card["convertActions"] = daily_assistant.story_actions(card, daily_assistant.credit_guide(c))
                 if values.get("recommendation"):
                     role_home.continue_reply(card, values["recommendation"])
                 if card.get("mode") == "sales_coach" and not card.get("businessAction") and not card.get("practice"):
@@ -788,6 +804,8 @@ def register(app, services):
                 weeks=pref["weeks"],
                 reminders=reminder_state(t, pref),
                 candidateCount=cand_count,
+                storyEnabled=shop_stories.enabled(c),
+                shopHabit=shop_stories.entry(c, t, profile) if role == "store_owner" else None,
                 shopName=profile.get("name") or "",
                 businessRole=role,
                 homeGuide=role_home.guide(profile),
@@ -984,7 +1002,12 @@ def register(app, services):
                 user_seq = record_design(c, t, cid, query, key, design)
             else:
                 profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
-                decision = None if lead or asset_id or previous_text or tweak_kind else operating_choices.decide(query, profile, prior)
+                decision = None
+                if not (asset_id or previous_text or tweak_kind):
+                    if not lead or "storyOffset" in lead:
+                        decision = daily_assistant.shop_decision(c, t, profile, query, lead)
+                    if not decision and not lead:
+                        decision = operating_choices.decide(query, profile, prior)
                 units = consultation_units(c, t, query, decision)
                 _, recalled = context_memory.select_memories(c, t, conv["project"], query, limit=5)
                 context_memory.touch_memories(c, [r["id"] for r in recalled])
@@ -992,7 +1015,9 @@ def register(app, services):
                 if inferred_tk:
                     daily_assistant.record_signal(c, t, "tweak", kind=mode, meta={"tweakKind": inferred_tk})
                 display_q = query or "日常经营咨询"
-                message(c, cid, "user", "text", {"text": display_q}, key=key)
+                message(c, cid, "user", "text", {"text": display_q, **(
+                    {"privateStory": True} if (decision or {}).get("privateStory") else {}
+                )}, key=key)
                 user_seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
                 queue_consult(c, t, cid, user_seq, {
                     "mode": mode, "query": query, "profile": profile, "recalled": recalled,
@@ -1114,6 +1139,32 @@ def register(app, services):
         daily_assistant.record_signal(c, t, "convert", kind="knowledge", meta={"target": knowledge_visuals.ANIMATION})
         return tid
 
+    def verify_story(c, t, profile, card):
+        if not shop_stories.enabled(c):
+            abort(403, description="内容获客已暂停。")
+        if daily_assistant.detect_risk_level(profile.get("industry", ""), profile.get("product", "")) != "L1":
+            abort(409, description="门店资料已变化，请重新核对推广内容。")
+        if card.get("shopRef"):
+            active = shop_stories.current(c, t, profile)
+            if not active or active.ref != card["shopRef"]:
+                abort(409, description="这条特色已变更或撤回，请换题或重新问今天发啥。")
+            return active
+
+    def saved_story(c, t, cid, card, target, profile):
+        # Retrieve the original card. Never take edited private or public fields from the client.
+        if type(card.get("storySeq")) is not int:
+            raise ValueError("请重新打开原来的配文。")
+        row = c.execute(
+            "SELECT result FROM agent_consult_request WHERE user_seq=? AND tenant=? AND conversation=?",
+            (card["storySeq"], t, cid),
+        ).fetchone()
+        if not row or not row["result"]:
+            abort(404)
+        saved = json.loads(row["result"])
+        if not saved.get("storyKind") or target not in {a["kind"] for a in saved["convertActions"]}:
+            raise ValueError("请按原配文提供的用途制作。")
+        return saved, verify_story(c, t, profile, saved)
+
     @app.post("/api/agent/consult/convert")
     def agent_consult_convert():
         t, v = tenant(), body()
@@ -1121,6 +1172,9 @@ def register(app, services):
         card = v.get("card")
         if not isinstance(card, dict):
             raise ValueError("缺少要转换的内容卡片。")
+        story = bool(card.get("storyKind") or card.get("storySeq") or card.get("shopRef"))
+        if story and target_kind not in ("poster", "video", "sales_coach"):
+            raise ValueError("请选择配文上的用途。")
         if knowledge_visuals.is_knowledge_visual(target_kind):
             norm_kind = knowledge_visuals.normalize_format(target_kind)
             static = norm_kind != knowledge_visuals.ANIMATION
@@ -1162,17 +1216,22 @@ def register(app, services):
                 profile = json.loads(
                     c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
                 )
+                decision = None
+                if story:
+                    card, habit = saved_story(c, t, cid, card, target_kind, profile)
+                    decision = shop_stories.staff_card(habit)
+                    decision.update(source="business_skill", convertActions=[])
                 q = f"把「{card.get('title') or ''}」转成直接能对顾客说的销售话术"
                 _, recalled = context_memory.select_memories(c, t, conv["project"], q, limit=5)
                 known = card.get("socialPost") or card.get("sayDirectly") or ""
                 if isinstance(known, str) and known.strip():
                     q += "。参考内容：" + known.strip()[:600]
                 daily_assistant.record_signal(c, t, "convert", kind="sales_coach")
-                message(c, cid, "user", "text", {"text": q})
+                message(c, cid, "user", "text", {"text": q, "privateStory": story})
                 user_seq = c.execute("SELECT last_insert_rowid()").fetchone()[0]
                 queue_consult(c, t, cid, user_seq, {
                     "mode": "sales_coach", "query": q, "profile": profile, "recalled": recalled,
-                    "consultUnits": 0 if quota["unlimited"] else 1,
+                    "consultUnits": 0 if quota["unlimited"] else 1, "decision": decision,
                 })
             script_card = finish_consult(t, cid, user_seq)
             with db() as c:
@@ -1185,7 +1244,11 @@ def register(app, services):
             profile = json.loads(
                 c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0]
             )
-            brief = daily_assistant.build_convert_brief(card, target_kind, profile)
+            if story:
+                card, _ = saved_story(c, t, cid, card, target_kind, profile)
+                brief = shop_stories.production_brief(card, target_kind)
+            else:
+                brief = daily_assistant.build_convert_brief(card, target_kind, profile)
             options = {"kind": target_kind}
             if v.get("ratio"):
                 options["ratio"] = v["ratio"]
@@ -1193,7 +1256,7 @@ def register(app, services):
                 options["duration"] = v["duration"]
             # Fast 2-step conversion for posters: pre-lock the already-approved consult headline/body
             # so zero-AI merchants skip the 3-option copy picker unless they explicitly want to choose
-            if target_kind == "poster" and v.get("quickApprove", True) and card.get("businessAction", {}).get("kind") != "leads":
+            if not story and target_kind == "poster" and v.get("quickApprove", True) and card.get("businessAction", {}).get("kind") != "leads":
                 headline = (card.get("headline") or card.get("title") or "").strip()
                 pts = card.get("keyPoints") or []
                 body_txt = (
@@ -1204,6 +1267,8 @@ def register(app, services):
                 if headline and body_txt and len(headline) <= 28 and len(body_txt) <= 96:
                     options["ownCopy"] = f"{headline}\n{body_txt}"
             values = planner.task_input(brief, options)
+            if story:
+                values.update(shop_stories.production_source(card))
             tid = ident()
             daily_assistant.record_signal(c, t, "convert", kind=card.get("mode") or "knowledge", meta={"target": target_kind})
             message(c, cid, "user", "text", {"text": f"按这个主题{ {'copy':'写条配文','poster':'做张图','video':'拍条短片'}[target_kind] }：{card.get('title') or ''}"})
@@ -1299,8 +1364,14 @@ def register(app, services):
                 "isFictionalCase": item.get("isFictionalCase", False),
                 "riskLevel": item.get("riskLevel", "L1"),
             }
-            brief = daily_assistant.build_convert_brief(synthetic_card, target_kind, profile)
+            if item.get("shopRef"):
+                verify_story(c, t, profile, item)
+                brief = shop_stories.production_brief(item, target_kind)
+            else:
+                brief = daily_assistant.build_convert_brief(synthetic_card, target_kind, profile)
             values = planner.task_input(brief, {"kind": target_kind})
+            if item.get("shopRef"):
+                values.update(shop_stories.production_source(item))
             tid = ident()
             message(
                 c,
@@ -1601,6 +1672,8 @@ def register(app, services):
                     participation_limit,
                     safety_note,
                     profile,
+                    habit=None if re.search("暂停|取消|不帮|不再|不提供|不替|别提|不划|改为|改成|临时", rule_summary)
+                    else shop_stories.current(c, t, profile, title),
                 )
                 message(
                     c,
@@ -2073,6 +2146,7 @@ def register(app, services):
             invalidate_summaries(c, t, project)
             return jsonify(id=mid, version=1, redacted=redacted)
 
+    @app.post("/api/agent/memory/<mid>/edit")  # wx.request has no PATCH method.
     @app.route("/api/agent/memory/<mid>", methods=["GET", "PATCH", "DELETE"])
     def agent_memory_item(mid):
         t, v = tenant(), body()
@@ -2098,6 +2172,8 @@ def register(app, services):
                 active = v.get("active", bool(row["active"]))
                 if type(active) is not bool:
                     raise ValueError("请选择是否启用。")
+                if shop_stories.is_habit(row["name"]) and active and not shop_stories.extract(value.rstrip("。")):
+                    raise ValueError("请只写平时能做到的具体动作，去掉姓名、金额和临时条件。")
                 status = v.get("status", row["status"] or "confirmed")
                 if status not in ("candidate", "confirmed", "expired", "revoked"):
                     raise ValueError("记忆状态无效。")
@@ -2132,6 +2208,11 @@ def register(app, services):
             row = owner(c, "agent_memory", mid, t)
             if v.get("version") is not None and v.get("version") != row["version"]:
                 abort(409, description="记忆已更新，请重新查看。")
+            if shop_stories.is_habit(row["name"]):
+                if row["status"] != "candidate" or v.get("version") != row["version"]:
+                    abort(409, description="本店特色已变化，请重新核对。")
+                if not shop_stories.extract(row["value"]):
+                    raise ValueError("请核对平时能做到的具体动作。")
             before = context_memory._snapshot(row)
             c.execute(
                 """UPDATE agent_memory SET status='confirmed',active=1,version=version+1,updated=?
@@ -2306,8 +2387,8 @@ def register(app, services):
                     return cid, None
             decision = None
             if not has_open_task and not intent_router.is_explicit_production(text):
-                decision = operating_choices.decide(text, profile, previous)
-            routed = (dict(intent="fast_consult", mode="sales_coach") if decision else
+                decision = daily_assistant.shop_decision(c, t, profile, text) or operating_choices.decide(text, profile, previous)
+            routed = (dict(intent="fast_consult", mode=decision["mode"]) if decision else
                       intent_router.route_message(text, has_active_task=has_open_task, industry=industry, previous_sales=previous))
             if routed["intent"] == "memory_remember" and routed.get("payload"):
                 user_seq = record()
@@ -2412,9 +2493,10 @@ def register(app, services):
                     c, t, conv["project"], text, limit=5
                 )
                 context_memory.touch_memories(c, [r["id"] for r in recalled])
-                user_seq = record()
+                private_story = (decision or {}).get("privateStory")
+                user_seq = record(privateStory=True) if private_story else record()
                 merchant_action = business_actions.intent(text)
-                if not business_actions.TODO.search(text) and not (
+                if not private_story and not business_actions.TODO.search(text) and not (
                     merchant_action and merchant_action[0] in business_playbooks.CASES
                 ):
                     context_memory.propose_candidates(
@@ -2819,6 +2901,10 @@ def register(app, services):
             check_revision(task, v.get("revision"))
             if task["status"] not in ("waiting_copy", "waiting_script"):
                 abort(409, description="任务已离开选稿阶段。")
+            source = json.loads(task["input"])
+            if source.get("shopRef"):
+                profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
+                verify_story(c, t, profile, source)
             existing = json.loads(task["options"])
             if existing and not all(option.get("recipeCopy") for option in existing):
                 return jsonify(task_view(c, services, task))
@@ -2912,7 +2998,7 @@ def register(app, services):
         t, v = tenant(), body()
         key = checked_text(v.get("requestKey"), 90, "确认标识")
 
-        def validate(task):
+        def validate(c, task):
             check_revision(task, v.get("revision"))
             if (
                 v.get("approvalType") != "production"
@@ -2928,17 +3014,21 @@ def register(app, services):
                 abort(409, description="请先试听并选定片尾读法。")
             if task["status"] != "quoted" or task["run"]:
                 abort(409, description="任务当前不能确认制作。")
+            source = json.loads(task["input"])
+            if source.get("shopRef"):
+                profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
+                verify_story(c, t, profile, source)
 
         with db() as c:
             task = owner(c, "agent_task", tid, t)
-            validate(task)
+            validate(c, task)
             if task["run"]:
                 return jsonify(task_view(c, services, task))
             locked = json.loads(task["locked"]) if task["locked"] else None
 
         def bind(c, rid):
             cur = owner(c, "agent_task", tid, t)
-            validate(cur)
+            validate(c, cur)
             limit = int(os.getenv("TRUPIC_AGENT_ACTIVE_LIMIT", "0"))
             if (
                 limit
@@ -2997,7 +3087,7 @@ def register(app, services):
             )
         with db() as c:
             current = owner(c, "agent_task", tid, t)
-            validate(current)
+            validate(c, current)
             return jsonify(task_view(c, services, current))
 
     @app.post("/api/agent/tasks/<tid>/cancel")

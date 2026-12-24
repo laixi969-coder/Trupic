@@ -11,7 +11,9 @@ _STOCK = re.compile(r"(?:剩下?|没卖完|还压着|剩了|积压)(?:了|有|�
 _EXPECT = re.compile(r"(?:还能卖|估计卖|平时卖|大概卖|能走|能卖掉?|预计(?:卖|走)?|大概|差不多)?" + _COUNT + r"(?:左右|吧|多点|上下)?[了。？?！!]*$")
 _LOST = re.compile(r"(?:试了?|看了?|问了?|听了?|咨询|询盘|询价|报价|进店|到店|体验|来的人|客户|顾客|访客|报名|流量|来问|来看的|新客).{0,26}(?:就走|就跑|没下文|不(?:下单|买|成交|签|预约|报名|点单|付钱|付费|转化|到场|到店)|成交[少低难]|转化.{0,3}[低差少]|没几[个人单]|很少.{0,4}买|没人买|没成交|留不住|没转化)|(?:转化率|成交率).{0,5}(?:低|差|降|下滑)|只问不买|光看不买")
 _AMBIGUOUS = re.compile(r"(?:店里|生意|经营|客流|开店|业绩|门店|店铺).{0,12}(?:不行|犯难|咋整|怎么办|怎么弄|没起色|没思路|拿不准|没方向|没头绪)|(?:这个|这事|这生意|我这店|我现在)(?:到底|该|应该)?(?:咋办|怎么办|该怎么弄|怎么选)[呢啊？?。]*$")
-_UNRELATED = re.compile(r"跟进|回访|投诉|退款|拒绝|差评|骗|别联系|不要联系|停止联系|退货|欠款|尾款|赊账|已读不回|定金|插单|加急|违约|涨价|改期|进货价|临时加项|催款|欠钱|要我降|买过一次|复购|续费|复诊|复购率")
+_DISCOUNT = re.compile(r"(?:该不该|应不应该|要不要|能不能|适不适合|有必要|是不是该|要不要做).{0,7}(?:打折|降价|[一二三四五六七八九\d]折|让利)|(?:打折|降价|[一二三四五六七八九\d]折)(?:合适|有用|好吗|行吗)")
+_TROUBLE = re.compile("为什么没人来|为啥没人来|没人来店|没人进店|没人来[？?。]*$|客流量?(?:少|低|下滑|下降|变少|差)|进店的人少")
+_UNRELATED = re.compile(r"跟进|回访|投诉|退款|拒绝|差评|骗|别联系|不要联系|停止联系|退货|欠款|尾款|赊账|已读不回|定金|插单|加急|违约|涨价|改期|进货价|临时加项|催款|欠钱|要我降|续费|复诊|海报|视频|主图|回复|顾客说|客户问")
 
 
 def decide(text, profile, previous=None):
@@ -27,13 +29,17 @@ def decide(text, profile, previous=None):
         last = {}
 
     def decision(topic, title, answer, *, clarify=False, **facts):
-        if role == "staff_sales" and topic in ("stock", "surplus", "shift", "conversion", "reach"):
+        if role == "staff_sales" and topic in ("stock", "surplus", "shift", "conversion", "reach", "retention", "profit", "discount"):
             answer += "先核对当班能做的事，调价、改进货量或承诺优惠前请负责人确认。"
         return dict(mode="sales_coach", source="business_skill", title=title, query=text,
                     sayDirectly=answer, convertActions=[], clarification=clarify,
                     operating=dict(topic=topic, industry=industry, **facts),
                     businessAction=dict(kind="order_decision", internal=True, scripts=[]))
 
+    discount = _DISCOUNT.search(q)
+    follow = last.get("topic") == "discount" and len(q) <= 36
+    if re.search("买过一次|复购", q) and not (discount or follow):
+        return None
     stock = _STOCK.search(q)
     if stock and re.search(r"打烊|卖|库存|到货|进货|明天|清掉|咋办|处理|临期|降价|积压|出掉", q) and not re.search(r"名额|预约|工时|订单|排单", q):
         qty, unit = stock.groups()
@@ -71,6 +77,30 @@ def decide(text, profile, previous=None):
         busy, slow = ("午市", "晚市") if lunch_full else ("晚市", "午市")
         return decision("shift", "先不做全店折扣",
                         f"不建议全店打折。{busy}已满，让利会直接减少原价桌的收入。只在{slow}试一款明码标价的套餐，先问没进店的人卡在等位时间、份量还是总价。和上周同一天比新增桌数与扣掉食材、赠品后的收益。")
+    if (discount or follow or _TROUBLE.search(q)) and not re.search("下雨|雨天|天气|空档|补位|候补|团购核销|退款|差评|顾客问|顾客要|老客要|对方|客户要|顾客想|能便宜|进货|供货|订单|接单|单子|打几折|盘点", q):
+        option = "想按原意做，直接说“做一张折扣海报”，带上折扣和适用时段。" if discount or follow else ""
+        ring = None
+        if re.search("不赚钱|没钱赚|毛利|利润|亏本|越卖越亏|赚得少|赚不到|^4$", q):
+            ring = ("profit", "先守住每单利润", "先拿一笔常卖的单，按折后实收减进货、包装和平台费用。单笔剩得更少，就只在有余量的时段小范围试，比较同一时段总共多留了多少钱。")
+        elif re.search("老客|回头|复购|买过一次|只来一次|来过一次|^3$", q):
+            ring = ("retention", "先看复购", "给一位同意回访的老客发个使用提醒，问问上次哪点不合适。先解决不满意的地方，再看到了正常购买周期有多少人回来。")
+        elif _LOST.search(q) or re.search("不买|成交少|不成交|问了就走|不下单|^2$", q):
+            test = brief.experiment if brief else "把价格和包含的项目放在一起，让客人自己对照"
+            ring = ("conversion", "先看成交", f"有人问却没买，还不能认定是嫌贵。{test}。先不改价，看相同时段每十个来问的人里有几位下单。")
+        elif _TROUBLE.search(q) or re.search("客流|进店少|没人问|没人来|人少|^1$", q):
+            if last.get("topic") != "diagnose":
+                trial = f"把「{brief.invitation}」和实物放在门口" if brief else "门口只摆一件实物和它的明码标价"
+                if role == "solo_advisor":
+                    trial = "只换一张作品封面，标清可约档期"
+                elif "火锅" in industry + (profile.get("product") or ""):
+                    trial = "在门口放一张本店实拍的菜量图，旁边写清几个人吃、加上锅底一共多少钱"
+                ring = ("reach", "先看客流", f"先找人停在哪一步。{trial}，暂时保持原价。对比上周同一时段，分别记停下来看、主动问和进店的人数。看到的人少，改价也很难被看到。")
+        if ring:
+            topic, title, advice = ring
+            return decision(topic, title, advice + option)
+        if discount:
+            return decision("discount", "先弄清降价要解决什么",
+                            "最近最困扰你的是客流少、问了不买、老客不回头，还是卖了不赚钱？先拿上周同一时段比一比，免得把原本就能成交的单也让了利。" + option, clarify=True)
     if last.get("topic") == "diagnose" and re.fullmatch("进店少|进店人少|没人进店|没人来|没人问|客流少|第一[个项]?|1", q):
         if brief:
             if role == "solo_advisor":

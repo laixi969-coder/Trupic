@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import DesignReview from "./DesignReview.jsx";
 import { BusinessPractice } from "./BusinessPractice.jsx";
 import { BusinessAction } from "./BusinessDesk.jsx";
-export { BusinessDesk, BusinessPicks } from "./BusinessDesk.jsx";
+export { BusinessDesk, BusinessPicks, ShopStory } from "./BusinessDesk.jsx";
 import { copyContent, saveContent } from "./contentUse.js";
 import { api, copyText } from "./ui.jsx";
 import {
@@ -638,7 +638,7 @@ export function ConsultCard({
             </span>
           )}
         </div>
-        <span className="da-free-tag">{card.replayedReply ? "回看下一句 · 不扣咨询次数 · " : card.consultUnits != null && (card.consultUnits ? "本次 1 次咨询 · " : "不限次 · ")}0 制作积分</span>
+        <span className="da-free-tag">{card.replayedReply ? "回看下一句 · 不扣咨询次数 · " : card.consultUnits != null && (card.consultUnits ? "本次 1 次咨询 · " : card.clarification ? "补充情况不扣次数 · " : "不限次 · ")}0 制作积分</span>
       </header>}
       <h3 className="da-card-title">{card.headline || card.title}</h3>
 
@@ -963,6 +963,11 @@ export function ConsultCard({
       {mode === "knowledge" && (
         <div className="da-knowledge-body">
           {!showGuide && postCopy}
+          {card.storyKind && card.shot && <div className="da-detail-block">
+            <b>{card.storyKind === "event" ? "只讲这一次" : card.feedbackUsed ? "参考了已确认的匿名反馈" : "拍摄建议"}</b>
+            <p>{card.shot}</p>
+            {card.storyKind === "event" && <small>这条只写进对话。确认平时也做，才会用在以后选题里。</small>}
+          </div>}
           {showGuide && hasPoints && pointsOpen && <strong>讲解要点</strong>}
           {hasPoints && (!card.socialPost || pointsOpen) && (
             <ul className="da-points">

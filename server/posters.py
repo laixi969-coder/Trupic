@@ -38,12 +38,52 @@ def extend_edges(photo, size, box):
     return stage
 
 
+def order_slip(size, art):
+    """Illustrate a crossed-off menu row without inventing any items, names or prices."""
+    w, h = size
+    side = min(w, h)
+    ink, paper, accent = art["ink"], art["paper"], art["accent"]
+    # The illustration lives between the headline and caption, or to the right on landscape.
+    x, y = (.76 * w, .52 * h) if w > h else (.5 * w, .585 * h)
+    scale = min(.55 * side, .41 * h, .36 * w if w > h else .55 * w)
+    tile = Image.new("RGBA", (1080, 980))
+    p = ImageDraw.Draw(tile)
+    p.rounded_rectangle((205, 94, 812, 921), 18, fill=accent)
+    p.rounded_rectangle((176, 63, 784, 893), 18, fill=paper)
+    for i in range(10):
+        p.ellipse((196 + i * 59, 34, 233 + i * 59, 91), fill=ink)
+        p.ellipse((196 + i * 59, 872, 233 + i * 59, 922), fill=accent)
+    # Two place settings above the list.
+    for cx in (307, 447):
+        p.chord((cx-52, 122, cx+52, 215), 0, 180, fill=ink)
+        p.line((cx-23, 220, cx+23, 220), fill=ink, width=8)
+        for dx in (-6, 6):
+            p.line((cx+dx, 184, cx+dx+35, 127), fill=ink, width=7)
+    p.line((232, 268, 722, 268), fill=ink, width=6)
+    for row, length in enumerate((232, 175, 279, 206, 244)):
+        top = 334 + row * 108
+        p.rounded_rectangle((238, top, 273, top+35), 4, outline=ink, width=6)
+        p.rounded_rectangle((311, top+9, 311+length, top+26), 8, fill=ink)
+        p.rounded_rectangle((662, top+7, 722, top+28), 8, fill=ink)
+    p.line((189, 598, 770, 542, 253, 570), fill=ink, width=30)
+    p.line((189, 598, 770, 542, 253, 570), fill=accent, width=17)
+    p.polygon([(748, 547), (772, 442), (881, 519)], fill=ink)
+    p.polygon([(772, 442), (953, 198), (1060, 277), (881, 519)], fill=accent, outline=ink, width=8)
+    tile = tile.rotate(9, resample=Image.Resampling.BICUBIC, expand=True)
+    tile.thumbnail((round(scale * 1.16), round(scale * 1.16)), Image.Resampling.LANCZOS)
+    sheet = Image.new("RGB", size, ink)
+    sheet.paste(tile, (round(x-tile.width/2), round(y-tile.height/2)), tile)
+    return sheet
+
+
 def backdrop(
     plan, asset, size, style, variant, scene, background, art, graphic_type=None, photo_box=None
 ):
     w, h = size
     path = asset or background
     if not path:
+        if plan.get("profile", {}).get("shopVisual") == "order_slip":
+            return order_slip(size, art)
         return picture(
             plan, None, size, variant, scene, None, art["ink"], art["accent"]
         )

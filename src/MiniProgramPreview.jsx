@@ -46,6 +46,7 @@ import AgentMemory from "./AgentMemory.jsx";
 import {
   ConsultCard,
   BusinessDesk,
+  ShopStory,
   BusinessPicks,
   DailyRecommendations,
   ContentPlanCard,
@@ -1498,7 +1499,7 @@ export default function MiniProgramPreview({
                       <div className="mp-cand-card">
                         <span>
                           <Sparkles size={13} />
-                          长期记住吗？<b>{pendingCand.name}</b>：{pendingCand.value}
+                          {pendingCand.name.startsWith("本店特色") ? "平时也这样做吗？确认后用于推广。" : "长期记住吗？"}<b>{pendingCand.name}</b>：{pendingCand.value}
                         </span>
                         <div>
                           <button
@@ -1654,7 +1655,7 @@ export default function MiniProgramPreview({
                       <div className="da-quick-head">
                         <span>
                           {selected.action === "content_plan"
-                            ? "选几天的内容？" + (unlimitedConsults ? "" : "共用 1 次咨询")
+                            ? "单条或多天计划" + (unlimitedConsults ? "" : " · 每次 1 次咨询")
                             : selected.action === "material"
                               ? "物料用在哪里？"
                               : selected.panelHeading || (selected.id === "playbook"
@@ -1670,6 +1671,7 @@ export default function MiniProgramPreview({
                           <X size={13} />
                         </button>
                       </div>
+                      {selected.action === "content_plan" && <ShopStory key={home.workspace + (home.shopHabit?.version || "")} home={home} busy={!!busy} consult={runConsult} refresh={syncHome} />}
                       <div className="da-quick-chips">
                         {selected.action === "content_plan" &&
                           [3, 7, 30].map((d) => (

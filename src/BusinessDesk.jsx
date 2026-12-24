@@ -11,6 +11,56 @@ const line = (item, clock) => {
   return (item.due <= clock ? "已到期 · " : "") + date + " · " + item.status;
 };
 
+export function ShopStory({ home, busy, consult, refresh }) {
+  const habit = home.shopHabit;
+  const [event, setEvent] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(habit?.value || "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  if (!home.storyEnabled) return null;
+  const save = async (active) => {
+    setSaving(true);
+    setError("");
+    try {
+      await api("/agent/memory/" + habit.id + "/edit", "POST", {
+        version: habit.version, active, ...(active ? {value: value.trim()} : {}),
+      });
+      await refresh();
+      setEditing(false);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return <div className="shop-story">
+    {!editing && <div className="story-row">
+      <input aria-label="今天店里发生了什么" placeholder="今天店里发生了什么？" maxLength={160} value={event}
+        onChange={e => setEvent(e.target.value)} />
+      <button type="button" className="da-pick-chip" disabled={busy || saving}
+        onClick={() => consult({mode:"knowledge", query:event.trim() ? "今天店里发生了什么：" + event.trim() : "今天发啥"})}>
+        {event.trim() ? "写成一条" : "今天发啥"}
+      </button>
+    </div>}
+    {!editing && !habit && <small>说说你做的一件小事，别填人名和私聊。也可留空。</small>}
+    {habit && home.businessRole === "store_owner" && <div className="story-row">
+      {editing ? <>
+        <input aria-label="平时的做法" maxLength={48} value={value} onChange={e => setValue(e.target.value)} />
+        <button type="button" disabled={saving || !value.trim()} onClick={() => save(true)}>确认常做</button>
+        <button type="button" disabled={saving} onClick={() => setEditing(false)}>取消</button>
+      </> : <>
+        <small>{habit.active ? "常做" : "已停用"} · {habit.value}</small>
+        <button type="button" disabled={saving || busy} onClick={() => {setValue(habit.value); setEditing(true);}}>
+          {habit.active ? "纠正" : "重新核对"}
+        </button>
+        {!!habit.active && <button type="button" disabled={saving || busy} onClick={() => save(false)}>撤回</button>}
+      </>}
+    </div>}
+    {error && <small role="alert">{error}</small>}
+  </div>;
+}
+
 export function BusinessDesk({ ref, summary, action, onChange, title = "经营待办" }) {
   const workspace = summary.workspace;
   const [board, setBoard] = useState(null);
@@ -196,6 +246,7 @@ export function BusinessDesk({ ref, summary, action, onChange, title = "经营�
                   </span>
                   {item.title}
                   {item.outcome && <small>结果 · {item.outcome}</small>}
+                  {item.reason && <small>匿名转述 · {item.reason}</small>}
                 </button>
               ))}
             </>
@@ -256,6 +307,15 @@ export function BusinessDesk({ ref, summary, action, onChange, title = "经营�
                   />
                 </label>
               )}
+              {extra && <label>来店理由或转述（选填，不计到店）
+                <input maxLength={60} value={current.reason || ""} placeholder="只记匿名理由，不填人名、号码"
+                  onChange={e => setDraft(d => ({...d, reason:e.target.value, reason_ref:""}))} />
+              </label>}
+              {extra && !!current.reason && !!board.habitRef && current.contact !== "拒绝联系" &&
+                <button className="story-confirm" type="button" aria-pressed={current.reason_ref === board.habitRef}
+                  onClick={() => update("reason_ref", current.reason_ref === board.habitRef ? "" : board.habitRef)}>
+                  {current.reason_ref === board.habitRef ? "已确认，取消使用" : "确认是本店特色的反馈，用于选题"}
+                </button>}
               {current.contact === "拒绝联系" && <small>确认后将结束此待办，停止提醒。</small>}
               <div className="biz-tools">
                 <button

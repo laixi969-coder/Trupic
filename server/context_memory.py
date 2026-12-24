@@ -19,6 +19,7 @@ import datetime as dt
 import json
 import re
 
+from . import shop_stories
 from .agent_store import invalidate_summaries, memory_rows
 from .store import dump, ident, now
 
@@ -33,6 +34,10 @@ HISTORY_KINDS = ("text", "consult", "qa", "content_plan")
 def message_history_text(kind, payload, limit=240):
     """Extract compact readable text from any conversational message kind."""
     if not isinstance(payload, dict):
+        return ""
+    if payload.get("privateStory") or (payload.get("card") or {}).get("storyKind") or (
+        kind == "content_plan" and any(i.get("shopRef") for i in (payload.get("plan") or {}).get("items", []))
+    ):
         return ""
     if kind == "text":
         return str(payload.get("text") or "").strip()[:limit]
@@ -327,7 +332,7 @@ def consolidate_memories(c, tenant, project="", llm_propose=None):
     rows = [
         r
         for r in memory_rows(c, tenant, project, include_candidates=True)
-        if r["kind"] != "asset" and r["project"] == (project or "")
+        if r["kind"] != "asset" and r["project"] == (project or "") and not shop_stories.is_habit(r["name"])
     ]
     if len(rows) < 2:
         return dict(merged=0, dropped=0, skipped=0, changes=[])
@@ -487,7 +492,7 @@ def select_memories(c, tenant, project, query_text="", limit=MAX_SELECTIVE_MEMOR
     rows = [
         r
         for r in memory_rows(c, tenant, project, include_candidates=False)
-        if r["active"] and r["status"] == "confirmed"
+        if r["active"] and r["status"] == "confirmed" and not shop_stories.is_habit(r["name"])
     ]
     # Project entries override same-named global merchant entries
     scoped = {}
@@ -655,7 +660,7 @@ def propose_candidates(c, tenant, project, text, source_seq=None):
     - Semantic dedupe: skips if identical or already tracked
     - Stored as status='candidate', active=0 until merchant confirms with 1 tap
     """
-    if not text or len(text.strip()) < 6:
+    if not text or len(text.strip()) < 6 or shop_stories.NO_SAVE.search(text):
         return []
     existing = memory_rows(c, tenant, project, include_candidates=True)
     by_name = {(r["project"], r["name"]): r for r in existing}
@@ -766,7 +771,7 @@ def compact_conversation(c, tenant, cid, up_to_seq=None):
     for r in older:
         payload = json.loads(r["content"])
         if r["role"] == "user":
-            txt = payload.get("text", "").strip()
+            txt = "" if payload.get("privateStory") else payload.get("text", "").strip()
             norm = _normalize(txt)
             if txt and norm not in greetings and norm not in seen_goals:
                 seen_goals.add(norm)
