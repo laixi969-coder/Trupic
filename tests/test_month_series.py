@@ -189,20 +189,128 @@ class Series(TestCase):
         self.assertNotRegex(str(plan),"漏了着|一下着|「着杯子|核对着")
         self.assertIn("拿着杯子试姿势",plan["items"][0]["socialPost"])
 
-    def test_private_editor_flags_unverified_claims_and_ignores_injected_comments(self):
-        self.actions(support.A,support.B,support.C)
-        sample = "我让客人坐下再量裤脚，量完多出一寸的布。"
+    def test_private_editor_rewrites_without_laundering_failed_claims(self):
+        self.actions(support.A, support.B, support.C)
+        old = "我让客人坐下再量裤脚，量完多出一寸的布。"
+        fixed = "上班时你坐多久？来试裤子，坐下再量裤脚，看看脚踝露出多少。"
+        good = "拿白衬衫到窗边比颜色。领口和暖灯下比，还是一样的白吗？"
+        first = "背上通勤包再试大衣，肩膀勒不勒？"
+        extra = "大衣扣上以后肩膀刚好。"
+        seen = []
+
+        def writer(prompt, payload, *args, **kwargs):
+            seen.append(payload)
+            if "待校对" in payload:
+                return dict(reviews=[dict(day=3, issue="fact", cut=extra),
+                                     dict(day=1, issue="ok"), dict(day=2, issue="ok", cut="凭空添加的备注")]), "test"
+            if "改稿" in payload:
+                self.assertNotIn("多出一寸", str(payload))
+                return dict(posts=[dict(day=1, title="坐着量裤脚", body=fixed),
+                                   dict(day=2, title="不能动", body="衬衫的颜色我保证。")]), "test"
+            if "复核" in payload:
+                self.assertNotRegex(str(payload), "一寸|肩膀刚好|凭空添加")
+                return dict(reviews=[dict(day=3, picks=["A"]), dict(day=2, picks=["A"]), dict(day=1, picks=["B"])]), "test"
+            bodies = {1: old, 2: good, 3: first+extra}
+            return dict(posts=[{"day": r["day"], r["栏目"][0]: bodies[r["day"]]}
+                               for r in payload["系列"] if r["day"] in bodies]), "test"
+
+        count = self.get()["consultQuota"]["used"]
+        with patch("server.model.engine_name", return_value="fixture"), patch("server.model.ask", side_effect=writer):
+            plan = self.plan()
+        self.assertLessEqual(len(seen), 12)
+        self.assertEqual(self.get()["consultQuota"]["used"], count+1)
+        self.assertEqual(self.get("state")["credits"], 120)
+        self.assertEqual([r["socialPost"] for r in plan["items"][:3]], [fixed, good, first])
+        self.assertNotRegex(str(plan), "一寸|肩膀刚好|凭空添加|改稿要求")
+        self.assertEqual(plan["items"], self.get("agent/content-plans")["plans"][0]["items"])
+        self.assertEqual(self.ask()["card"]["socialPost"], fixed)
+
+    def test_unknown_or_missing_final_verdict_never_promotes_a_draft(self):
+        self.actions(support.A, support.B, support.C)
+        drafts = [dict(day=1, title="看裤脚", body="上班坐着的时间有多长？拉把椅子来，坐下再量裤脚。"),
+                  dict(day=2, title="窗边比色", body="拿白衬衫到窗边比颜色。领口和暖灯下比，还是一样的白吗？"),
+                  dict(day=3, title="试穿大衣", body="背上通勤包再试大衣。大衣扣上以后肩膀刚好，勒不勒？")]
+
         def writer(prompt, payload, *args, **kwargs):
             if "待校对" in payload:
-                return dict(issues=[dict(day=1,quote="量完多出一寸"),dict(day=2,quote="凭空添加的备注"),
-                                    dict(day=3,quote="大衣扣上以后肩膀刚好"),dict(day=False,quote="无效")]),"test"
-            return dict(posts=[dict(day=1,title="坐着量裤脚",body=sample),
-                               dict(day=2,title="窗边比色",body="穿白衬衫去上班，先走到窗边比颜色，看看袖口偏黄吗？"),
-                               dict(day=3,title="试穿大衣",body="背上通勤包再试大衣。大衣扣上以后肩膀刚好，勒不勒？")]),"test"
-        with patch("server.model.engine_name",return_value="fixture"),patch("server.model.ask",side_effect=writer):
-            rows = self.plan(30)["items"]
-        self.assertIn("核对",rows[0]["reviewHint"])
-        self.assertIn("大衣扣上以后肩膀刚好",rows[2]["reviewHint"])
-        self.assertNotIn("凭空添加",str(rows))
-        self.assertNotIn("核对",rows[0]["socialPost"])
-        self.assertNotEqual(self.ask()["card"]["socialPost"],sample)
+                return dict(reviews=[dict(day=r["day"], issue="ok") for r in payload["待校对"]]), "test"
+            if "复核" in payload:
+                return dict(reviews=[dict(day=1, picks=["A"]), dict(day=1, picks=["A"]),
+                                     dict(day=2, picks="A"), dict(day=False, picks=["A"]),
+                                     dict(day=31, pick="凭空添加的备注")]), "test"
+            if "系列" in payload:
+                return dict(posts=[{"day": r["day"], r["栏目"][0]: drafts[r["day"]-1]["body"]}
+                                   for r in payload["系列"] if r["day"] <= 3]), "test"
+            return dict(posts=[]), "test"
+
+        with patch("server.model.engine_name", return_value="fixture"), patch("server.model.ask", side_effect=writer):
+            rows = self.plan()["items"]
+        for row in rows[:3]:
+            self.assertIn("核对", row["reviewHint"])
+            self.assertNotIn("发前请核对", row["socialPost"])
+        self.assertNotRegex(str(rows), "凭空添加|以后肩膀刚好|上班坐着的时间")
+        self.assertNotEqual(self.ask()["card"]["socialPost"], drafts[0]["body"])
+
+    def test_duplicate_requires_a_second_read_and_does_not_displace_a_unique_post(self):
+        self.actions(support.A, support.B, support.C)
+        repeated = "试裤子别光站着，先坐下再量裤脚，看脚踝露多少。"
+        fresh = "上班喜欢坐高凳还是矮凳？按平时的坐姿，坐下再量裤脚。"
+        asked = []
+
+        def writer(prompt, payload, *args, **kwargs):
+            asked.append(payload)
+            if "系列" in payload:
+                return {"posts": [{"day": r["day"], **dict.fromkeys(r["栏目"], repeated)}
+                                  for r in payload["系列"] if r["day"] == 1]}, "test"
+            if "待校对" in payload:
+                return {"reviews": [dict(day=r["day"], issue="ok") for r in payload["待校对"]]}, "test"
+            if "复核" in payload:
+                return {"reviews": [dict(day=r["day"], picks=["A"]) for r in payload["复核"]
+                                    if r["day"] in (1,4,7)]}, "test"
+            if "补稿" in payload:
+                return {"posts": [dict(day=4, title="办公椅有多高", body=fresh),
+                                  dict(day=7, title="试穿", body="改完裤脚要坐下再量，脚踝上方看着很合适。")]}, "test"
+            if "补稿复核" in payload:
+                return {"reviews": [dict(day=4, picks=["A"]), dict(day=7, picks=[])]}, "test"
+            return {"posts": []}, "test"
+
+        with patch("server.model.engine_name", return_value="fixture"), patch("server.model.ask", side_effect=writer):
+            rows = self.plan()["items"]
+        self.assertLessEqual(len(asked), 14)
+        self.assertEqual(rows[0]["socialPost"], repeated)
+        self.assertEqual(rows[3]["socialPost"], fresh)
+        self.assertNotIn("很合适", str(rows))
+        self.assertIn("核对", rows[6]["reviewHint"])
+
+    def test_model_approval_cannot_turn_an_inference_into_a_daily_fact(self):
+        self.actions(support.A, support.B, support.C)
+        unsupported = "坐下再量裤脚。裤脚越长，穿着就越舒服。"
+        def writer(prompt, payload, *args, **kwargs):
+            if "系列" in payload:
+                return {"posts": [{"day": 1, "使用场合": unsupported}]}, "test"
+            if "待校对" in payload:
+                return {"reviews": [dict(day=1, issue="ok")]}, "test"
+            if "复核" in payload:
+                return {"reviews": [dict(day=1, picks=["A"])]}, "test"
+            return {"posts": []}, "test"
+
+        with patch("server.model.engine_name", return_value="fixture"), patch("server.model.ask", side_effect=writer):
+            rows = self.plan()["items"]
+        self.assertEqual(rows[0]["socialPost"], unsupported)
+        self.assertIn("结论", rows[0]["reviewHint"])
+        self.assertNotEqual(self.ask()["card"]["socialPost"], unsupported)
+
+    def test_rejected_fallback_cannot_repeat_a_verified_owner_statement(self):
+        self.actions(support.A, support.B)
+
+        def writer(prompt, payload, *args, **kwargs):
+            if "复核" in payload:
+                return {"reviews": [dict(day=4, picks=["D"])]}, "test"
+            return {"posts": []}, "test"
+
+        with patch("server.model.engine_name", return_value="fixture"), patch("server.model.ask", side_effect=writer):
+            rows = self.plan()["items"]
+        self.assertEqual(rows[3]["socialPost"], "我拿衬衫到窗边比颜色。我怕暖灯把白色照黄。")
+        self.assertNotIn("factHint", rows[3])
+        self.assertNotEqual(rows[1]["socialPost"], rows[3]["socialPost"])
+        self.assertIn("核对", rows[1]["reviewHint"])

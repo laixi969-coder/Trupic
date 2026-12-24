@@ -24,7 +24,7 @@ FIXTURES = ROOT / "docs" / "owner-month" / "inputs.json"
 OFF = dict(provider="local-rules", model="", url="")
 
 
-def connected():
+def connected(name="qwen3.8-flash"):
     source = ROOT / ".trupic" / "studio.sqlite3"
     with contextlib.closing(sqlite3.connect(source.as_uri()+"?mode=ro", uri=True)) as c:
         c.row_factory = sqlite3.Row
@@ -35,6 +35,9 @@ def connected():
     url = urlsplit(cfg.get("url",""))
     if (url.scheme, url.hostname, cfg.get("provider"), cfg.get("model")) != expected or not cfg.get("key"):
         raise RuntimeError("Active route differs from the approved benchmark route.")
+    if name not in ("qwen3.8-flash", "deepseek-v4.1-flash"):
+        raise ValueError("Unapproved model")
+    cfg = dict(cfg, model=name)
     return {k: cfg[k] for k in ("model", "url", "key", "provider", "protocol") if k in cfg}
 
 
@@ -94,6 +97,38 @@ def generate(client, send, cfg):
     return plan,dict(seconds=elapsed,calls=calls,days=[{k:r[k] for k in fields if k in r} for r in items])
 
 
+def editorial(client, send, cfg):
+    """Observe real requests and selections in the synthetic fixture only."""
+    batch = owner_editor.editorial_batch
+    trace = {}
+
+    def observe(prompt, payload, label, *args, **kwargs):
+        output = batch(prompt, payload, label, *args, **kwargs)
+        for row in payload[label]:
+            day = row["day"]
+            value = output.get(day) or {}
+            record = trace.setdefault(day, dict(source=row["证据"]))
+            if label in ("系列", "改稿", "补稿"):
+                record["笔记" if label == "系列" else label] = value.get("body")
+                if "栏目" in row:
+                    record["栏目"] = row["栏目"]
+                if "改稿要求" in row:
+                    record["改稿要求"] = row["改稿要求"]
+            elif label == "待校对":
+                record[label] = value.get("issue")
+            else:
+                record[label] = value.get("picks")
+                if label == "复核":
+                    record["候选"] = {k: row[k][1] for k in "ABCD" if k in row}
+        return output
+
+    with patch.object(owner_editor, "editorial_batch", observe):
+        plan, entry = generate(client, send, cfg)
+    for row in entry["days"]:
+        row.update(trace[row["day"]])
+    return plan, entry
+
+
 def followup(client, send, plan, entry, cfg):
     from types import SimpleNamespace
 
@@ -139,6 +174,14 @@ def followup(client, send, plan, entry, cfg):
 
 def check_saved(cfg, out):
     """Run only the private fact check against the fixed, already generated synthetic series."""
+    # Replay the historical single-pass check with its original prompt and protocol.
+    old = subprocess.check_output(["git", "show", "3d46b24:server/owner_editor.py"], cwd=ROOT)
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "historical_editor.py"
+        path.write_bytes(old)
+        spec = spec_from_file_location("server.historical_editor", path)
+        historical = module_from_spec(spec)
+        spec.loader.exec_module(historical)
     data = json.loads((FIXTURES.parent.parent/"month-series"/"series.json").read_text())
     client = studio.app.test_client()
     client.get("/api/state")
@@ -151,7 +194,7 @@ def check_saved(cfg, out):
             with db() as c:
                 start = c.execute("SELECT COUNT(*) FROM model_call").fetchone()[0]
             with patch("server.model.route", return_value=cfg):
-                hints = owner_editor.fact_check(entry["days"], evidence, time.monotonic()+20)
+                hints = historical.fact_check(entry["days"], evidence, time.monotonic()+20)
             with db() as c:
                 call, = c.execute("""SELECT platform,model,ok,error,input_tokens,output_tokens,ms
                     FROM model_call ORDER BY rowid LIMIT -1 OFFSET ?""",(start,)).fetchall()
@@ -184,11 +227,12 @@ if __name__ == "__main__":
     mode.add_argument("--followup",action="store_true")
     mode.add_argument("--before",action="store_true")
     mode.add_argument("--check-saved",action="store_true")
+    mode.add_argument("--editorial",choices=["qwen3.8-flash","deepseek-v4.1-flash"])
     parser.add_argument("out",type=Path)
     args = parser.parse_args()
     if args.before:
         previous_planner()
-    cfg = connected()
+    cfg = connected(args.editorial or "qwen3.8-flash")
     if args.check_saved:
         check_saved(cfg,args.out)
         raise SystemExit()
@@ -196,7 +240,10 @@ if __name__ == "__main__":
     with patch("server.model.route",return_value=OFF):
         for key,shop in json.loads(FIXTURES.read_text()).items():
             client,send = seed(key,shop)
-            plan,entry = generate(client,send,cfg)
+            if args.editorial:
+                plan,entry = editorial(client,send,cfg)
+            else:
+                plan,entry = generate(client,send,cfg)
             data[key] = entry
             if args.followup:
                 args.out.write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n")

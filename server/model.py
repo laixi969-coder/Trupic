@@ -147,8 +147,10 @@ def reserve_provider_call(kind):
         )
 
 
-def ask(instructions, payload, max_tokens=650, *, deadline=None):
+def ask(instructions, payload, max_tokens=650, *, deadline=None, json_mode=False):
     cfg = route("text")
+    if json_mode:
+        cfg = {**cfg, "jsonMode": True}
     if deadline is not None:
         cfg = {**cfg, "deadline": deadline}
     text = json.dumps(payload, ensure_ascii=False)
@@ -241,6 +243,8 @@ def routed_chat(cfg, messages, max_tokens, kind):
             raise
         if "deadline" in cfg:
             backup = {**backup, "deadline": cfg["deadline"]}
+        if cfg.get("jsonMode"):
+            backup = {**backup, "jsonMode": True}
         if "responseSchema" in cfg:
             backup = {**backup, "responseSchema": cfg["responseSchema"]}
         return chat_request(backup, backup["model"], messages, max_tokens, kind), backup["model"]
@@ -271,7 +275,9 @@ def chat_request(cfg, name, messages, max_tokens, kind):
     if host in (
         "dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com", "dashscope-us.aliyuncs.com",
     ):
-        if kind == "text" and name == "qwen3.8-flash":
+        if kind == "text" and cfg.get("jsonMode") and name in ("qwen3.8-flash", "deepseek-v4.1-flash"):
+            data.update(enable_thinking=False, response_format={"type": "json_object"})
+        elif kind == "text" and name == "qwen3.8-flash":
             data["enable_thinking"] = False
         elif name == "qwen3.8-omni-flash":
             data["reasoning_effort"] = "none"
