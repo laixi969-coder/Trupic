@@ -1071,12 +1071,13 @@ Page({
     });
   },
   planAction(e) {
-    const { planId, index, action, kind } = e.currentTarget.dataset;
+    const { planId, index, action, kind, itemKey, outcome } = e.currentTarget.dataset;
     return this.act(async (valid) => {
       const res = await api.request(
         "agent/content-plans/" + planId + "/items/" + index + "/action",
         "POST",
-        { action, targetKind: kind || "poster", conversation: this.data.chat?.id || null },
+        action === "feedback" ? { action, itemKey, outcome } :
+          { action, targetKind: kind || "poster", conversation: this.data.chat?.id || null },
       );
       if (!valid()) return;
       if (res.conversation) {

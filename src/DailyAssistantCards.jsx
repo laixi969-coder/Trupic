@@ -1650,9 +1650,29 @@ export function ContentPlanCard({ plan, busy, onItemAction, creditGuide }) {
             {selectedDay === idx && item.brief && item.brief !== item.title && (
               <div className="da-plan-item-brief">{item.brief}</div>
             )}
+            {selectedDay === idx && item.strategyHint && <div className="da-plan-photo-tip">{item.strategyHint}</div>}
             {selectedDay === idx && item.reviewHint && <div className="da-plan-photo-tip">{item.reviewHint}</div>}
             {selectedDay === idx && item.photoTip && (
               <div className="da-plan-photo-tip">📷 配图建议：{item.photoTip}</div>
+            )}
+            {selectedDay === idx && item.itemKey && item.dimension === "做法" && !item.alsoRef && item.status !== "skipped" && (
+              <>
+                <div className="da-plan-photo-tip">发后反馈 · 下次排题会参考，再点可取消</div>
+                <div className="da-plan-actions" role="group" aria-label="发后反馈">
+                  {["没回应", "有人问", "到店", "成交"].map(value => {
+                    const selected = item.outcome?.value === value;
+                    return (
+                      <button type="button" key={value} aria-pressed={selected} disabled={busy}
+                        className={"da-mini-btn" + (selected ? " primary" : "")}
+                        onClick={() => onItemAction(plan.id, idx, "feedback", {
+                          itemKey: item.itemKey, outcome: selected ? "" : value,
+                        })}>
+                        {selected && <Check size={12} />}{value}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
             )}
             {selectedDay === idx && item.status !== "skipped" && (
               <div className="da-plan-actions">

@@ -857,6 +857,12 @@ app.start()
   assert.equal(new Set(month.plan.items.map(i=>i.shopRef)).size,2);
   monthPage.togglePlanDay(click({seq:month.seq,index:29}));
   assert.equal(monthPage.data.planDays["s"+month.seq],29);
+  for (const outcome of ["有人问","成交",""]) {
+    await monthPage.planAction(click({planId:month.plan.id,index:29,action:"feedback",
+      itemKey:month.plan.items[29].itemKey,outcome}));
+    const refreshed = monthPage.data.turns.find(turn => turn.kind === "content_plan");
+    assert.equal(refreshed.plan.items[29].outcome?.value || "",outcome);
+  }
   monthPage.onHide();
   const firstId = home.data.shopHabit.id;
   home.switchHabit();

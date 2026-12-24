@@ -706,7 +706,7 @@ export default function PersonalAgent({
         "POST",
         {
           action: actionName,
-          targetKind,
+          ...(actionName === "feedback" ? targetKind : { targetKind }),
           conversation: chat?.id || null,
           project: chat?.project || project || null,
         },

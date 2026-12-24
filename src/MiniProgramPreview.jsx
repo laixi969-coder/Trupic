@@ -617,7 +617,7 @@ export default function MiniProgramPreview({
         "POST",
         {
           action: itemAction,
-          targetKind: targetKind || "poster",
+          ...(itemAction === "feedback" ? targetKind : { targetKind }),
           conversation: chat?.id || null,
         },
       );

@@ -2355,7 +2355,8 @@ def _daily_story(c, tenant, habit, offset):
         if saved:
             planned = next((r for r in json.loads(saved[0]) if r.get("shopRef") == habit.ref
                             and r.get("date") == dt.date.today().isoformat() and r.get("status") == "planned"
-                            and r.get("author") == "模型写作" and not r.get("alsoRef")), None)
+                            and r.get("author") == "模型写作" and not r.get("alsoRef")
+                            and not r.get("factHint")), None)
     return shop_stories.daily_card(habit, offset, planned=planned)
 
 
@@ -3231,7 +3232,10 @@ def create_content_plan(c, tenant, profile, days=7, focus=""):
     general = re.sub(r"(?:帮我|安排|规划|排个?|做个?|出个?|一份|一周|一个月|这周|三|七|三十|3|7|30|天|的|发圈|朋友圈|内容|选题|计划|今天|本店特色|围绕|不想露脸|不露脸|[，,。！？?\s])", "", focus)
     notes = shop_stories.portfolio(c, tenant, profile, focus) if (
         risk == "L1" and not general and role in ("store_owner", "solo_advisor")) else []
-    series = owner_editor.schedule(notes, days)
+    past = owner_editor.history(c, tenant, notes)
+    series = owner_editor.schedule(notes, days, past)
+    old_titles = {r["title"] for r in past}
+    old_posts = {r["socialPost"] for r in past}
     action_count = sum(n.kind == "做法" for n in notes)
 
     scene = business_actions.content_scene(focus, industry, product, role == "solo_advisor") if risk == "L1" else None
@@ -3245,12 +3249,18 @@ def create_content_plan(c, tenant, profile, days=7, focus=""):
         item = _make_plan_item(i, start, angle, industry, product, role, risk, candidates,
                                variant=i // len(PLAN_ANGLES), scene=scene)
         if i < len(series):
-            note, partner, turn = series[i]
+            note, partner, turn, direction, hint = series[i]
             idea = owner_editor.fallback(note, turn, action_count == 1, partner, i % max(1, action_count))
-            while idea["title"] in used and turn < 36:
-                turn += 1
-                idea = owner_editor.fallback(note, turn, action_count == 1)
-            item.update(idea)
+            if note.kind == "做法":
+                for step in range(1, 37):
+                    if (idea["title"] not in used | old_titles and idea["socialPost"] not in old_posts):
+                        break
+                    alternative = owner_editor.fallback(note, turn + step, action_count == 1, partner)
+                    if alternative["title"] not in used:
+                        idea = alternative
+            item.update(idea, direction=direction, itemKey=ident())
+            if hint and not partner:
+                item.update(feedbackUsed=True, strategyHint=hint)
             item.pop("promotion", None)
         if item["title"] in used:
             item["title"] = f"第{i + 1}天 · {item['title']}"
@@ -3258,7 +3268,7 @@ def create_content_plan(c, tenant, profile, days=7, focus=""):
         used.add(item["title"])
 
     if series:
-        owner_editor.review(items)
+        owner_editor.review(items, past)
     pid = ident()
     ts = now()
     subject = product or industry or ("个人顾问" if role == "solo_advisor" else "日常经营")
@@ -3286,7 +3296,9 @@ def finish_content_plan(tenant, plan, profile, focus):
     if original[0].get("shopRef"):
         with db() as c:
             notes = shop_stories.portfolio(c, tenant, profile)
-        items = owner_editor.review([dict(i) for i in owner_editor.enrich(original, notes)])
+            past = owner_editor.history(c, tenant, notes, plan["id"])
+        revised = owner_editor.enrich(original, notes, past, product)
+        items = owner_editor.review([dict(i) for i in revised], past)
         with db(write=items != original) as c:
             current = c.execute("SELECT items,updated FROM content_plan WHERE id=? AND tenant=?",
                                 (plan["id"], tenant)).fetchone()
@@ -3386,12 +3398,14 @@ def replace_plan_item(c, tenant, pid, index, profile):
     )
     if old.get("shopRef") and risk == "L1" and role in ("store_owner", "solo_advisor"):
         notes = [n for n in shop_stories.portfolio(c, tenant, profile) if n.kind == "做法"]
-        used = {i["title"] for i in items}
+        past = owner_editor.history(c, tenant, notes, pid)
+        used = {i["title"] for i in items + past}
+        previous = {i.get("socialPost") for i in items + past}
         for habit in sorted(notes, key=lambda n: n.ref == old["shopRef"]):
             for step in range(1, 37):
                 idea = owner_editor.fallback(habit, old["variant"] + step, len(notes) == 1)
-                if idea["title"] not in used:
-                    updated_item.update(idea)
+                if idea["title"] not in used and idea["socialPost"] not in previous:
+                    updated_item.update(idea, itemKey=ident(), direction=idea["angle"])
                     break
             if updated_item.get("shopRef"):
                 break

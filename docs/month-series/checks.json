@@ -1,0 +1,101 @@
+{
+  "apparel": {
+    "first": {
+      "hints": {
+        "29": "文中的具体数量请先和实物核对，或换题。",
+        "1": "发之前请核对「露出的那圈皮肤，才是你办公椅上真实的长度」，和店里实际情况不符就换题。",
+        "10": "发之前请核对「单看裙子不透光」，和店里实际情况不符就换题。"
+      },
+      "call": {
+        "platform": "bailian",
+        "model": "qwen3.8-flash",
+        "ok": 1,
+        "error": null,
+        "input_tokens": 1739,
+        "output_tokens": 217,
+        "ms": 2446
+      }
+    },
+    "next": {
+      "hints": {
+        "10": "发之前请核对「肩缝位置往往偏后」，和店里实际情况不符就换题。"
+      },
+      "call": {
+        "platform": "bailian",
+        "model": "qwen3.8-flash",
+        "ok": 1,
+        "error": null,
+        "input_tokens": 1716,
+        "output_tokens": 70,
+        "ms": 1073
+      }
+    }
+  },
+  "photo": {
+    "first": {
+      "hints": {
+        "1": "发之前请核对「我把整组原片铺在桌上」，和店里实际情况不符就换题。",
+        "6": "发之前请核对「朋友来试拍时，让他先做这个动作」，和店里实际情况不符就换题。"
+      },
+      "call": {
+        "platform": "bailian",
+        "model": "qwen3.8-flash",
+        "ok": 1,
+        "error": null,
+        "input_tokens": 1549,
+        "output_tokens": 73,
+        "ms": 1298
+      }
+    },
+    "next": {
+      "hints": {
+        "3": "发之前请核对「那个位置拍出来眼睛才透亮」，和店里实际情况不符就换题。",
+        "9": "发之前请核对「这样拍出来不模糊」，和店里实际情况不符就换题。"
+      },
+      "call": {
+        "platform": "bailian",
+        "model": "qwen3.8-flash",
+        "ok": 1,
+        "error": null,
+        "input_tokens": 1795,
+        "output_tokens": 46,
+        "ms": 1153
+      }
+    }
+  },
+  "software": {
+    "first": {
+      "hints": {
+        "26": "这两个叫法意思相同吗？发之前请核对，或换题。",
+        "16": "发之前请核对「往往就差那几件没扫进去的小货」，和店里实际情况不符就换题。",
+        "25": "发之前请核对「退货入口藏在哪，全看手指往哪滑」，和店里实际情况不符就换题。"
+      },
+      "call": {
+        "platform": "bailian",
+        "model": "qwen3.8-flash",
+        "ok": 1,
+        "error": null,
+        "input_tokens": 1724,
+        "output_tokens": 57,
+        "ms": 1101
+      }
+    },
+    "next": {
+      "hints": {
+        "9": "这两个叫法意思相同吗？发之前请核对，或换题。",
+        "4": "发之前请核对「往往不是算术问题，是某个商品单位没统一」，和店里实际情况不符就换题。",
+        "8": "发之前请核对「屏幕上的按钮位置，跟纸上的箭头对不上」，和店里实际情况不符就换题。",
+        "26": "发之前请核对「退货入口的编号就印在那儿」，和店里实际情况不符就换题。"
+      },
+      "call": {
+        "platform": "bailian",
+        "model": "qwen3.8-flash",
+        "ok": 1,
+        "error": null,
+        "input_tokens": 1700,
+        "output_tokens": 106,
+        "ms": 2093
+      }
+    }
+  }
+}

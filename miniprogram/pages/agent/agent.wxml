@@ -549,8 +549,18 @@
         </button>
         <block wx:if="{{(planDays['s'+item.seq] || 0)===index}}">
           <view wx:if="{{dayItem.brief && dayItem.brief!==dayItem.title}}" class="sub">{{dayItem.brief}}</view>
+          <view wx:if="{{dayItem.strategyHint}}" class="sub">{{dayItem.strategyHint}}</view>
           <view wx:if="{{dayItem.reviewHint}}" class="sub">{{dayItem.reviewHint}}</view>
           <view wx:if="{{dayItem.photoTip}}" class="sub">配图建议　{{dayItem.photoTip}}</view>
+          <block wx:if="{{dayItem.itemKey && dayItem.dimension==='做法' && !dayItem.alsoRef && dayItem.status!=='skipped'}}">
+            <view class="sub">发后反馈 · 下次排题会参考，再点可取消</view>
+            <view class="quick-row">
+              <button wx:for="{{['没回应','有人问','到店','成交']}}" wx:for-item="result" wx:for-index="resultIndex" wx:key="*this"
+                class="small-action" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="feedback"
+                data-item-key="{{dayItem.itemKey}}" data-outcome="{{dayItem.outcome.value===result?'':result}}"
+                bindtap="planAction" disabled="{{busy}}">{{dayItem.outcome.value===result?'✓ ':''}}{{result}}</button>
+            </view>
+          </block>
           <view wx:if="{{dayItem.status!=='skipped'}}" class="quick-row">
             <button class="small-action" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="convert" data-kind="copy" bindtap="planAction" disabled="{{busy}}">配文 · {{creditGuide.copy ? creditGuide.copy+'积分' : '免费'}}</button>
             <button class="small-action" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-action="convert" data-kind="poster" bindtap="planAction" disabled="{{busy}}">做图 · {{creditGuide.poster ? creditGuide.poster+'积分' : '免费'}}</button>

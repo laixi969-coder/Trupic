@@ -27,6 +27,7 @@ from . import (
     operating_choices,
     shop_stories,
     owner_voice,
+    owner_editor,
     design_methods,
     design_review,
     intent_router,
@@ -1355,6 +1356,34 @@ def register(app, services):
     def agent_content_plan_action(pid, idx):
         t, v = tenant(), body()
         act = (v.get("action") or "").strip()
+        if act == "feedback":
+            value = v.get("outcome")
+            if not isinstance(value, str) or (value and value not in owner_editor.OUTCOMES):
+                raise ValueError("请选择这条内容发出去后的回应。")
+            with db(True) as c:
+                row = c.execute("SELECT * FROM content_plan WHERE tenant=? AND id=?", (t, pid)).fetchone()
+                if not row:
+                    abort(404, description="找不到这份内容计划。")
+                items = json.loads(row["items"])
+                if idx >= len(items):
+                    raise ValueError("选题序号无效。")
+                item = items[idx]
+                if (not item.get("itemKey") or item["itemKey"] != v.get("itemKey") or not item.get("shopRef")
+                        or item.get("dimension") != "做法" or item.get("alsoRef") or item.get("status") == "skipped"):
+                    abort(409, description="这条选题已变化或不能单独归因，请重新打开。")
+                profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (t,)).fetchone()[0])
+                verify_story(c, t, profile, item)
+                updated = row["updated"]
+                if item.get("outcome", {}).get("value", "") != value:
+                    if value:
+                        item["outcome"] = dict(value=value, date=dt.date.today().isoformat())
+                    else:
+                        item.pop("outcome", None)
+                    updated = now()
+                    c.execute("UPDATE content_plan SET items=?,updated=? WHERE tenant=? AND id=?",
+                              (dump(items), updated, t, pid))
+                return jsonify(plan=dict(id=pid, title=row["title"], days=row["days"], items=items,
+                                         created=row["created"], updated=updated))
         if act not in ("replace", "skip", "convert"):
             raise ValueError("不支持的选题操作。")
         if act == "skip":

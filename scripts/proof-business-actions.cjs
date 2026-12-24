@@ -856,6 +856,15 @@ test("店里一件事在网页和小程序预览都能成稿、确认、纠正�
       const days = (await page.$$(".da-plan-toggle")).slice(-30);
       await days[29].click();
       assert.ok((await days[29].evaluate(el => el.parentElement.innerText)).includes("配图建议"));
+      const responseButton = '.da-plan-item:last-child [aria-label="发后反馈"] button:last-child';
+      const outcome = () => page.evaluate(async () =>
+        (await (await fetch("/api/agent/content-plans")).json()).plans[0].items[29].outcome?.value || "");
+      await page.click(responseButton);
+      await page.waitForSelector(responseButton+'[aria-pressed="true"]');
+      assert.equal(await outcome(),"成交");
+      await page.click(responseButton);
+      await page.waitForSelector(responseButton+'[aria-pressed="false"]');
+      assert.equal(await outcome(),"");
       await panel();
       await click("下一条 1/2",".shop-story button");
       assert.ok((await page.$eval(".shop-story",e=>e.textContent)).includes(list[1].value));
