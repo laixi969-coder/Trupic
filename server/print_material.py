@@ -309,10 +309,10 @@ def _glyph_pdf_path(glyph_set, cmap, upm, char, x_pt, y_pt, size_pt):
     return "\n".join(ops), advance
 
 
-NO_LINE_START = set("，。、；：！？）】》」』”’.,;:!?)")
+NO_LINE_START = set("，。、；：！？）】》」』”’℃.,;:!?)")
 NO_LINE_END = set("（【《「『“‘([{<")
 _WRAP_TOKENS = re.compile(
-    r"[¥￥$]?\d+(?:[.,:]\d+)*(?:%|％|元|折)?(?:\s*[/／]\s*(?:杯|份|位|人|件|套|瓶|盒|袋|斤|两|次|单|张|支|只|颗|个|晚|天|小时|kg|g|ml|L))?|[A-Za-z]+(?:['’-][A-Za-z]+)*|."
+    r"[¥￥$]?\d+(?:[.,:\-–~]\d+)*(?:\s*(?:%|％|℃|°C|°F|元|折|ml|mL|L|kg|g|cm|mm|分钟|小时|秒|天|杯|份|位|人|次))?(?:\s*[/／]\s*(?:杯|份|位|人|件|套|瓶|盒|袋|斤|两|次|单|张|支|只|颗|个|晚|天|小时|kg|g|ml|mL|L))?|[A-Za-z]+(?:['’-][A-Za-z]+)*|."
 )
 
 
@@ -837,6 +837,67 @@ def _watermarked_preview(im, floor=False):
 
 
 KNOWLEDGE_CARD_THEMES = {
+    "cobalt": {
+        "bg": (238, 244, 252),
+        "card": (255, 255, 255),
+        "accent": (29, 86, 216),
+        "accentSoft": (215, 231, 255),
+        "ink": (20, 33, 61),
+        "muted": (82, 102, 134),
+        "border": (196, 214, 240),
+        "hl": (253, 224, 107, 145),
+    },
+    "coral": {
+        "bg": (255, 242, 241),
+        "card": (255, 255, 255),
+        "accent": (214, 59, 89),
+        "accentSoft": (253, 218, 226),
+        "ink": (56, 24, 38),
+        "muted": (128, 86, 102),
+        "border": (238, 198, 208),
+        "hl": (255, 224, 138, 145),
+    },
+    "violet": {
+        "bg": (244, 241, 252),
+        "card": (255, 255, 255),
+        "accent": (92, 59, 201),
+        "accentSoft": (226, 218, 252),
+        "ink": (33, 25, 61),
+        "muted": (104, 94, 136),
+        "border": (210, 200, 238),
+        "hl": (252, 228, 136, 145),
+    },
+    "citrus": {
+        "bg": (254, 250, 233),
+        "card": (255, 255, 255),
+        "accent": (223, 79, 30),
+        "accentSoft": (253, 228, 155),
+        "ink": (47, 34, 22),
+        "muted": (124, 102, 82),
+        "border": (232, 218, 174),
+        "hl": (195, 239, 240, 145),
+    },
+    "teal": {
+        "bg": (237, 246, 247),
+        "card": (255, 255, 255),
+        "accent": (18, 107, 120),
+        "accentSoft": (205, 233, 237),
+        "ink": (21, 50, 56),
+        "muted": (82, 114, 120),
+        "border": (188, 218, 224),
+        "hl": (253, 224, 124, 145),
+    },
+    "midnight": {
+        "bg": (21, 30, 46),
+        "card": (32, 45, 66),
+        "accent": (255, 122, 69),
+        "accentSoft": (255, 251, 240),
+        "ink": (247, 244, 236),
+        "muted": (176, 192, 214),
+        "border": (62, 82, 112),
+        "hl": (56, 94, 132, 155),
+        "dark": True,
+    },
     "paper": {
         "bg": (248, 244, 236),
         "card": (255, 255, 255),
@@ -845,26 +906,53 @@ KNOWLEDGE_CARD_THEMES = {
         "ink": (28, 32, 30),
         "muted": (106, 112, 108),
         "border": (228, 221, 208),
+        "hl": (247, 223, 124, 140),
     },
     "warm": {
-        "bg": (253, 246, 236),
+        "bg": (253, 243, 232),
         "card": (255, 253, 249),
         "accent": (186, 72, 36),
-        "accentSoft": (252, 236, 226),
-        "ink": (38, 28, 22),
-        "muted": (122, 102, 92),
-        "border": (238, 222, 204),
+        "accentSoft": (252, 228, 210),
+        "ink": (44, 28, 20),
+        "muted": (126, 98, 86),
+        "border": (236, 214, 194),
+        "hl": (252, 224, 126, 145),
     },
     "slate": {
-        "bg": (242, 245, 248),
+        "bg": (240, 245, 250),
         "card": (255, 255, 255),
-        "accent": (36, 68, 106),
-        "accentSoft": (228, 237, 248),
-        "ink": (24, 34, 46),
-        "muted": (96, 108, 122),
-        "border": (214, 222, 232),
+        "accent": (36, 82, 142),
+        "accentSoft": (222, 235, 250),
+        "ink": (22, 34, 52),
+        "muted": (92, 108, 128),
+        "border": (208, 220, 236),
+        "hl": (253, 224, 114, 145),
     },
 }
+
+
+def _resolve_card_theme(theme, headline, pain, profile):
+    """Avoid locking every default card to beige+green; auto-match vibrant editorial worlds by topic."""
+    if theme and theme != "paper" and theme in KNOWLEDGE_CARD_THEMES:
+        return theme, KNOWLEDGE_CARD_THEMES[theme]
+    from .knowledge_visuals import choose_color_world
+
+    industry = ((profile or {}).get("industry") or "").strip()
+    wid, _ = choose_color_world({"title": headline, "question": pain}, "illustration", industry=industry, kind="card")
+    world_to_theme = {
+        "cobalt_zine": "cobalt",
+        "coral_pop": "coral",
+        "midnight_cosmos": "midnight",
+        "violet_studio": "violet",
+        "sunlit_citrus": "citrus",
+        "nordic_teal": "teal",
+        "espresso_amber": "warm",
+        "terracotta_film": "warm",
+        "obsidian_gold": "midnight",
+        "botanical_fresh": "paper",
+    }
+    picked = world_to_theme.get(wid, "cobalt")
+    return picked, KNOWLEDGE_CARD_THEMES[picked]
 
 
 def _wrap_px(text, font, max_w_px, max_lines=4):
@@ -883,7 +971,9 @@ def _wrap_px(text, font, max_w_px, max_lines=4):
                 cur = cand
                 continue
             if len(tok) == 1 and tok in NO_LINE_START and len(cur) > 1:
-                cut = len(cur) - 1
+                prev_toks = _WRAP_TOKENS.findall(cur)
+                last_len = len(prev_toks[-1]) if prev_toks else 1
+                cut = len(cur) - last_len if len(cur) > last_len else len(cur) - 1
                 while cut > 1 and cur[cut - 1] in NO_LINE_END:
                     cut -= 1
                 lines.append(cur[:cut])
@@ -904,145 +994,182 @@ def _wrap_px(text, font, max_w_px, max_lines=4):
     return lines
 
 
-def _draw_sketch_art(draw, subject, box, stroke_color=(41, 61, 54)):
-    """Render an authored SVG hand-drawn line-art illustration cleanly inside box."""
+def _draw_sketch_art(im, subject, box, stroke_color=(36, 53, 47)):
+    """Render an authored SVG hand-drawn line-art illustration at 2x anti-aliased quality."""
     from .sketch import illustrations
 
     shapes = illustrations().get(subject) or illustrations().get("notes") or []
     left, top, w, h = box
-    scale = min(w / 200.0, h / 150.0)
-    ox = left + (w - scale * 200.0) / 2.0
-    oy = top + (h - scale * 150.0) / 2.0
-    line_w = max(2, round(2.2 * scale))
+    iw, ih = max(2, round(w)), max(2, round(h))
+    ss = 2
+    canvas = Image.new("RGBA", (iw * ss, ih * ss), (0, 0, 0, 0))
+    d = ImageDraw.Draw(canvas)
+    scale = min((iw * ss) / 200.0, (ih * ss) / 150.0)
+    ox = (iw * ss - scale * 200.0) / 2.0
+    oy = (ih * ss - scale * 150.0) / 2.0
+    line_w = max(2, round(2.25 * scale))
     for points, fill in shapes:
         pts = [(ox + a * scale, oy + b * scale) for a, b in points]
         if fill and fill != "none" and len(pts) >= 3:
-            draw.polygon(pts, fill=fill)
+            d.polygon(pts, fill=fill)
         if len(pts) >= 2:
-            draw.line(pts, fill=stroke_color, width=line_w, joint="curve")
+            d.line(pts, fill=stroke_color, width=line_w, joint="curve")
+    down = canvas.resize((iw, ih), Image.Resampling.LANCZOS)
+    im.paste(down, (round(left), round(top)), down)
+
+
+def _draw_highlighted_line(im, draw, x, y, text, font, fill, hl_rgba=(247, 223, 124, 138)):
+    """Draw a text line with warm translucent highlighter swipes behind factual numbers & quotes."""
+    from .sketch import HIGHLIGHT_TOKEN_RE
+
+    matches = [m.span() for m in HIGHLIGHT_TOKEN_RE.finditer(text) if m.group(0).strip()]
+    if matches:
+        overlay = Image.new("RGBA", im.size, (0, 0, 0, 0))
+        od = ImageDraw.Draw(overlay)
+        for s0, s1 in matches:
+            x0 = x + font.getlength(text[:s0])
+            x1 = x + font.getlength(text[:s1])
+            if x1 - x0 >= 10:
+                ht = round(y + font.size * 0.42)
+                hb = round(y + font.size * 1.12)
+                od.rounded_rectangle((x0 - 3, ht, x1 + 3, hb), radius=5, fill=hl_rgba)
+        im.paste(Image.alpha_composite(im.convert("RGBA"), overlay).convert("RGB"))
+    draw.text((x, y), text, fill=fill, font=font)
 
 
 def render_knowledge_card(tenant, card, profile=None, theme="paper"):
-    """Render a crisp 900×1200 (3:4) illustrated '手绘干货知识卡' PNG — clean editorial
-    paper feel with hand-drawn line-art illustrations on the header and each key point."""
+    """Render a crisp 900×1200 (3:4) illustrated '手绘干货知识卡' PNG across diverse
+    editorial color worlds (light, vibrant pop, and midnight dark mode), with archival
+    texture, 2x anti-aliased illustrations, tactile card shadows, and number highlights."""
     from .knowledge_visuals import _subject
+    from . import studio_optics
 
-    pal = KNOWLEDGE_CARD_THEMES.get(theme) or KNOWLEDGE_CARD_THEMES["paper"]
     W, H = 900, 1200
-    im = Image.new("RGB", (W, H), pal["bg"])
+    headline = (card.get("headline") or card.get("title") or "行家挑选指南").strip()
+    pain = (card.get("painPoint") or card.get("audienceAngle") or "").strip()
+    resolved_theme, pal = _resolve_card_theme(theme, headline, pain, profile)
+    is_dark = bool(pal.get("dark"))
+    pill_fg = (20, 27, 38) if is_dark else (255, 253, 248)
+    art_ink = (28, 40, 52) if is_dark else pal["ink"]
+    hl_rgba = pal.get("hl") or (247, 223, 124, 140)
+    im = studio_optics.render_editorial_surface(
+        (W, H), pal["bg"], accent_rgb=pal["accent"], seed_text=f"kcard-{headline}-{resolved_theme}", dark=is_dark
+    )
     draw = ImageDraw.Draw(im)
 
     # Top thin editorial bar & subtle sketchbook border frame
-    draw.rectangle([0, 0, W, 14], fill=pal["accent"])
-    draw.rounded_rectangle([24, 30, W - 24, H - 24], radius=24, outline=pal["border"], width=2)
+    draw.rectangle([0, 0, W, 12], fill=pal["accent"])
+    draw.rounded_rectangle([24, 28, W - 24, H - 24], radius=24, outline=pal["border"], width=2)
 
-    pad = 60
-    y = 62
+    pad = 58
+    y = 58
     is_fictional = bool(card.get("isFictionalCase"))
     badge_text = "虚构情景示例 · 懂行手绘卡" if is_fictional else "行家干货 · 手绘图解"
-    f_badge = _pil_font(SANS_FONT_PATH, 25)
-    bw = draw.textbbox((0, 0), badge_text, font=f_badge)[2] + 42
-    draw.rounded_rectangle([pad, y, pad + bw, y + 48], radius=24, fill=pal["accentSoft"])
-    draw.text((pad + 21, y + 10), badge_text, fill=pal["accent"], font=f_badge)
+    f_badge = _pil_font(SANS_FONT_PATH, 24)
+    bw = round(f_badge.getlength(badge_text)) + 40
+    draw.rounded_rectangle([pad, y, pad + bw, y + 46], radius=23, fill=pal["accent"])
+    draw.text((pad + 20, y + 10), badge_text, fill=pill_fg, font=f_badge)
 
     industry_label = ((profile or {}).get("industry") or "").strip()
     if industry_label:
-        f_ind = _pil_font(SANS_FONT_PATH, 24)
-        iw_txt = draw.textbbox((0, 0), industry_label, font=f_ind)[2]
-        draw.text((W - pad - iw_txt, y + 12), industry_label, fill=pal["muted"], font=f_ind)
+        f_ind = _pil_font(SANS_FONT_PATH, 23)
+        iw_txt = round(f_ind.getlength(industry_label))
+        draw.text((W - pad - iw_txt, y + 11), industry_label, fill=pal["muted"], font=f_ind)
 
-    # Headline (left) + Hand-drawn Hero Illustration Frame (right)
-    y += 72
-    hero_w, hero_h = 196, 152
+    # Headline (left) + 2x Anti-Aliased Hero Illustration Vignette (right)
+    y += 70
+    hero_w, hero_h = 204, 160
     hero_x = W - pad - hero_w
-    hero_y = y - 4
-    headline = (card.get("headline") or card.get("title") or "行家挑选指南").strip()
-    pain = (card.get("painPoint") or card.get("audienceAngle") or "").strip()
+    hero_y = y - 6
 
+    sh_col = (10, 14, 22) if is_dark else pal["border"]
+    draw.rounded_rectangle([hero_x + 4, hero_y + 6, hero_x + hero_w + 4, hero_y + hero_h + 6], radius=22, fill=sh_col)
     draw.rounded_rectangle(
         [hero_x, hero_y, hero_x + hero_w, hero_y + hero_h],
-        radius=20,
+        radius=22,
         fill=pal["accentSoft"],
         outline=pal["border"],
         width=2,
     )
+    draw.ellipse([hero_x + 22, hero_y + 10, hero_x + hero_w - 22, hero_y + hero_h - 10], fill=(255, 253, 248))
     hero_subject = _subject(headline, pain, "guide")
-    _draw_sketch_art(draw, hero_subject, (hero_x + 12, hero_y + 10, hero_w - 24, hero_h - 20), pal["ink"])
+    _draw_sketch_art(im, hero_subject, (hero_x + 12, hero_y + 10, hero_w - 24, hero_h - 20), art_ink)
 
     title_max_w = hero_x - pad - 24
-    f_title = _pil_font(SERIF_FONT_PATH, 46)
+    f_title = _pil_font(SERIF_FONT_PATH, 45)
+    title_lines = _wrap_px(headline, f_title, title_max_w, max_lines=3)
+    if len(title_lines) == 2 and len(title_lines[1]) <= 2:
+        title_lines = _wrap_px(headline, f_title, round(title_max_w * 0.80), max_lines=3)
     ty = y
-    for ln in _wrap_px(headline, f_title, title_max_w, max_lines=3):
+    for ln in title_lines:
         draw.text((pad, ty), ln, fill=pal["ink"], font=f_title)
-        ty += 60
+        ty += 58
 
     if pain:
-        ty += 6
-        f_sub = _pil_font(SANS_FONT_PATH, 25)
-        for ln in _wrap_px(pain, f_sub, title_max_w, max_lines=2):
+        ty += 8
+        f_sub = _pil_font(SANS_FONT_PATH, 24)
+        sub_lines = _wrap_px(pain, f_sub, title_max_w, max_lines=2)
+        if len(sub_lines) == 2 and len(sub_lines[1]) <= 2:
+            sub_lines = _wrap_px(pain, f_sub, round(title_max_w * 0.84), max_lines=2)
+        for ln in sub_lines:
             draw.text((pad, ty), ln, fill=pal["muted"], font=f_sub)
             ty += 34
 
-    y = max(ty + 18, hero_y + hero_h + 24)
-    # Hand-drawn accent wave divider
-    wave_pts = [
-        (pad + i * 24, y + (4 if i % 2 == 0 else -4))
-        for i in range(int((W - 2 * pad) // 24) + 1)
-    ]
-    if len(wave_pts) >= 2:
-        draw.line(wave_pts, fill=pal["accent"], width=3, joint="curve")
-    y += 28
+    y = max(ty + 22, hero_y + hero_h + 26)
+    cx = pad
+    while cx < W - pad:
+        draw.line([(cx, y), (min(W - pad, cx + 10), y)], fill=pal["accent"], width=2)
+        cx += 18
+    y += 26
 
-    # Key points numbered cards — each with its own hand-drawn line-art illustration!
     points = card.get("keyPoints") or []
     if not points and card.get("socialPost"):
         points = [s.strip() for s in re.split(r"(?<=[。！？])", card["socialPost"]) if s.strip()][:3]
     points = [str(p).strip() for p in points if str(p).strip()][:3]
 
-    f_num = _pil_font(NUM_FONT_PATH, 34)
-    f_pt = _pil_font(SANS_FONT_PATH, 28)
+    f_num = _pil_font(NUM_FONT_PATH, 32)
+    f_pt = _pil_font(SANS_FONT_PATH, 27)
     card_w = W - 2 * pad
-    art_w = 152
-    fallback_pool = ("lens", "notes", "compare", "tag", "cup", "leaf")
+    art_w = 148
+    fallback_pool = ("lens", "timer", "cup", "notes", "compare", "tag", "leaf")
     used_subjects = {hero_subject}
     for idx, pt in enumerate(points):
-        default_sub = next((s for s in fallback_pool if s not in used_subjects), fallback_pool[idx % len(fallback_pool)])
-        pt_subject = _subject(pt, headline, default_sub)
-        if pt_subject in used_subjects:
-            pt_subject = default_sub
+        pt_subject = _subject(pt, "", "")
+        if not pt_subject or pt_subject in used_subjects:
+            pt_subject = next((s for s in fallback_pool if s not in used_subjects), fallback_pool[idx % len(fallback_pool)])
         used_subjects.add(pt_subject)
 
-        text_max_w = card_w - 94 - art_w - 30
+        text_max_w = card_w - 96 - art_w - 30
         lines = _wrap_px(pt, f_pt, text_max_w, max_lines=4)
-        box_h = max(158, 42 + len(lines) * 40)
-        if y + box_h > H - 156:
+        box_h = max(160, 44 + len(lines) * 40)
+        if y + box_h > H - 150:
             break
+        draw.rounded_rectangle([pad + 4, y + 6, W - pad + 4, y + box_h + 6], radius=22, fill=sh_col)
         draw.rounded_rectangle([pad, y, W - pad, y + box_h], radius=22, fill=pal["card"], outline=pal["border"], width=2)
-        draw.rounded_rectangle([pad + 20, y + 24, pad + 72, y + 76], radius=14, fill=pal["accent"])
-        draw.text((pad + 46, y + 50), f"0{idx + 1}", fill=(255, 255, 255), font=f_num, anchor="mm")
+        draw.rounded_rectangle([pad, y + 18, pad + 7, y + box_h - 18], radius=4, fill=pal["accent"])
+        draw.ellipse([pad + 22, y + 26, pad + 72, y + 76], fill=pal["accent"])
+        draw.text((pad + 47, y + 51), f"0{idx + 1}", fill=pill_fg, font=f_num, anchor="mm")
 
         pty = y + 24
         for ln in lines:
-            draw.text((pad + 90, pty), ln, fill=pal["ink"], font=f_pt)
+            _draw_highlighted_line(im, draw, pad + 90, pty, ln, f_pt, pal["ink"], hl_rgba=hl_rgba)
             pty += 40
 
-        # Right-side hand-drawn sketch box
         ax = W - pad - art_w - 16
         ay = y + 16
         ah = box_h - 32
-        draw.rounded_rectangle(
-            [ax, ay, ax + art_w, ay + ah],
-            radius=16,
-            fill=pal["accentSoft"],
-            outline=pal["border"],
-            width=1,
-        )
-        _draw_sketch_art(draw, pt_subject, (ax + 10, ay + 8, art_w - 20, ah - 16), pal["ink"])
-        y += box_h + 20
+        rad_s = min(art_w, ah) - 8
+        cx_s = ax + (art_w - rad_s) // 2
+        cy_s = ay + (ah - rad_s) // 2
+        draw.ellipse([cx_s, cy_s, cx_s + rad_s, cy_s + rad_s], fill=pal["accentSoft"])
+        _draw_sketch_art(im, pt_subject, (ax + 8, ay + 6, art_w - 16, ah - 12), art_ink)
+        y += box_h + 22
 
-    # Bottom takeaway / compliance footer
-    footer_y = H - 138
-    draw.line([pad, footer_y, W - pad, footer_y], fill=pal["border"], width=2)
+    footer_y = H - 134
+    cx = pad
+    while cx < W - pad:
+        draw.line([(cx, footer_y), (min(W - pad, cx + 8), footer_y)], fill=pal["border"], width=2)
+        cx += 15
     notice = (card.get("complianceNotice") or "").strip() if card.get("riskLevel") in ("L2", "L3") else ""
     if not notice:
         shop = ((profile or {}).get("name") or "").strip()
@@ -1062,7 +1189,7 @@ def render_knowledge_card(tenant, card, profile=None, theme="paper"):
         "id": cid,
         "path": str(out_path),
         "imageUrl": f"/api/agent/knowledge-cards/{cid}",
-        "theme": theme,
+        "theme": resolved_theme,
         "format": "knowledge_card",
         "formatLabel": "手绘干货卡",
         "width": W,

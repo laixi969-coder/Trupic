@@ -274,7 +274,8 @@ def full_poster_prompt(plan, copy):
         brief.append(guide)
         brief.append("由图像模型在成图中直接排印以下定稿文字。")
     composition = art.get("modelConcept") or reading.get("visual") or reading.get("focus")
-    brief.extend(dict.fromkeys(filter(None, (idea, composition if guide or not idea else None))))
+    idea_cue = f"取景与光影参考（仅指导画面构图与布光，不要据此在画面中新增定稿列表之外的价签、时间或标牌文字）：{idea}" if idea else None
+    brief.extend(dict.fromkeys(filter(None, (idea_cue, composition if guide or not idea else None))))
     if craft_visual := craft.get("visual"):
         if craft_visual not in (idea or "") and craft_visual not in (method or ""):
             brief.append(f"视觉质感标准（{craft.get('label', '')}）：{craft_visual}")

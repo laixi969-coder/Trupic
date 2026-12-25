@@ -10,6 +10,7 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw
 
+from test_workflows import post, studio  # noqa: F401 - initializes isolated temp DB before server.store
 from server import background, creative, print_material, studio_optics
 from server.formats import output_spec
 from server.typography import CLOSING, OPENING, Typesetter
@@ -178,6 +179,206 @@ class StudioOpticsTests(unittest.TestCase):
             self.assertIn("tabletop", prompt)
             self.assertIn("shallow depth of field", prompt)
             self.assertIn("No objects", prompt)
+
+    def test_atomic_science_units_survive_closing_punctuation_pullback(self):
+        ts = Typesetter()
+        lines_temp = ts.wrap("水温超过 94℃ 容易把深烘豆尾段苦涩味一起拽出来，中深烘建议 88-90℃。", 27, "body", 440)
+        self.assertTrue(
+            any("88-90℃" in ln for ln in lines_temp),
+            f"Temperature range split on pullback: {lines_temp}",
+        )
+        lines_time = ts.wrap("磨得太细会让水流堵在滤纸里超过 3 分钟，过萃发涩最常见就是磨太细。", 32, "body", 520)
+        self.assertTrue(
+            any("3 分钟" in ln for ln in lines_time),
+            f"Duration unit split across lines: {lines_time}",
+        )
+        font = print_material._pil_font(print_material.SANS_FONT_PATH, 27)
+        pm_lines = print_material._wrap_px("磨得太细会让水流堵在滤纸里超过 3 分钟，建议 88-90℃。", font, 430, max_lines=4)
+        self.assertTrue(any("3 分钟" in ln for ln in pm_lines), pm_lines)
+        self.assertTrue(any("88-90℃" in ln for ln in pm_lines), pm_lines)
+
+    def test_knowledge_formats_render_highlights_rounded_svg_and_verbatim_copy(self):
+        import xml.etree.ElementTree as ET
+        from server import knowledge_visuals as kv
+        from server.store import DATA
+
+        card = {
+            "headline": "手冲咖啡为什么有时发涩？",
+            "painPoint": "明明买了精品豆，在家一冲就又苦又涩？",
+            "keyPoints": [
+                "中深烘建议水温 88-90℃，避免过萃苦涩。",
+                "水流堵在滤纸里超过 3 分钟多半是磨太细。",
+                "最后 30ml 尾段水杂味重，提前移开更干净。",
+            ],
+            "sayDirectly": "先把水温降到90℃、研磨调粗一格试试。",
+            "sourceCaption": "门店实测整理",
+        }
+        profile = {"name": "山谷手冲", "industry": "咖啡 / 茶饮", "brandKit": {"name": "山谷手冲", "color": "#2f5a41"}}
+        with tempfile.TemporaryDirectory() as tmp:
+            tenant = f"test_kv_{Path(tmp).name}"
+            try:
+                for kind in kv.STORY_FORMATS:
+                    res = kv.render_card(tenant, card, kind, profile=profile, theme="illustration")
+                    pages = res.get("pages") or [res]
+                    all_svg_text = ""
+                    has_rounded = False
+                    has_highlight = False
+                    for pg in pages:
+                        svg_path = DATA / tenant / "knowledge_cards" / f"{pg['id']}.svg"
+                        png_path = DATA / tenant / "knowledge_cards" / f"{pg['id']}.png"
+                        self.assertTrue(png_path.is_file())
+                        tree = ET.parse(svg_path)
+                        root = tree.getroot()
+                        all_svg_text += "".join(root.itertext())
+                        for el in root.iter():
+                            if el.attrib.get("rx"):
+                                has_rounded = True
+                            if el.attrib.get("fill-opacity") == "0.54":
+                                has_highlight = True
+                    for pt in card["keyPoints"]:
+                        self.assertIn(pt, all_svg_text, kind)
+                    self.assertTrue(has_rounded, f"Missing rounded cards in {kind}")
+                    self.assertTrue(has_highlight, f"Missing factual number highlights in {kind}")
+                # Offline print_material.render_knowledge_card also works cleanly.
+                pm_card = print_material.render_knowledge_card(tenant, card, profile=profile, theme="paper")
+                self.assertTrue(Path(pm_card["path"]).is_file())
+
+                # Diverse color worlds: topics across industries must NOT collapse into beige + green.
+                worlds = {
+                    kv.choose_color_world({"title": t, "question": ""}, "illustration", industry=ind, kind=kv.STORY_SINGLE)[0]
+                    for ind, t in (
+                        ("摄影 / 数码", "手机拍商品为什么发灰"),
+                        ("鲜花 / 花艺", "鲜花回家怎么多开5天"),
+                        ("火锅 / 烧烤", "毛肚怎么涮才脆嫩"),
+                        ("服装 / 穿搭", "纯棉T恤怎么洗不变形"),
+                        ("水果 / 饮品", "怎么挑甜脆脐橙"),
+                    )
+                }
+                self.assertGreaterEqual(len(worlds), 4, f"Expected diverse non-beige worlds, got {worlds}")
+                # Dark editorial worlds render cleanly with high contrast and verbatim SVG text.
+                for dark_world in ("midnight_cosmos", "obsidian_gold"):
+                    res_d = kv.render_card(tenant, card, kv.STORY_CONTRAST, profile=profile, world_id=dark_world)
+                    self.assertEqual(res_d["colorWorld"], dark_world)
+                    svg_d = ET.parse(DATA / tenant / "knowledge_cards" / f"{res_d['id']}.svg")
+                    txt_d = "".join(svg_d.getroot().itertext())
+                    for pt in card["keyPoints"]:
+                        self.assertIn(pt, txt_d)
+            finally:
+                import shutil
+                shutil.rmtree(DATA / tenant, ignore_errors=True)
+
+    def test_poster_copy_chat_edits_revisions_and_merchant_body_take_effect(self):
+        import uuid
+        import test_personal_agent
+        from test_workflows import post
+        from server import campaign_frame, model, revisions
+        from server.design import choose_style
+
+        x = test_personal_agent.PersonalAgentTests()
+        x.setUp()
+        c = x.c
+        with (Path(__file__).resolve().parents[1] / "server/scenes/matcha.webp").open("rb") as f:
+            asset = c.post("/api/assets", data={"image": (f, "matcha.webp")}).json["id"]
+        cid = post(c, "agent/conversations", project="").json["id"]
+
+        def send(text, options=None):
+            r = post(
+                c,
+                f"agent/conversations/{cid}/messages",
+                text=text,
+                options=options or {},
+                requestKey=uuid.uuid4().hex,
+            )
+            self.assertEqual(r.status_code, 200, r.json)
+            return r.json["tasks"][-1]
+
+        with patch.object(model, "engine_name", return_value="qwen3.8-flash"):
+            send("帮我做一张抹茶拿铁海报，主标题用「夏日先别搅」", {"kind": "poster", "asset": asset, "assetConfirmed": True})
+            t1 = send("使用我的文案", {"kind": "poster", "ownCopy": "夏日先别搅\n周五到店19.9元"})
+            self.assertEqual(t1["locked"]["title"], "夏日先别搅")
+            self.assertEqual(t1["locked"]["body"], "周五到店19.9元")
+
+            # Field edit in chat must update locked title without dropping body or keeping quotes.
+            t2 = send("把标题改成「冰爽一夏」", {"kind": "poster"})
+            self.assertEqual(t2["locked"]["title"], "冰爽一夏")
+            self.assertEqual(t2["locked"]["body"], "周五到店19.9元")
+
+            # Full copy edit in chat must replace locked title + body.
+            t3 = send("把文案改成：这一杯先别搅\n周五到店立减5元", {"kind": "poster"})
+            self.assertEqual(t3["locked"]["title"], "这一杯先别搅")
+            self.assertEqual(t3["locked"]["body"], "周五到店立减5元")
+
+            # Rewrite request must clear locked copy & return to waiting_copy (not switch to copy-only task).
+            t4 = send("重写文案，换个更有梗的", {"kind": "poster"})
+            self.assertEqual(t4["status"], "waiting_copy")
+            self.assertIsNone(t4.get("locked"))
+
+        # Completed-work revision strips Chinese corner brackets & clears stale fullPosterPrompt/emphasis.
+        spec = {"kind": "poster", "plan": {"original": "抹茶拿铁海报", "facts": ""}}
+        cp = {"title": "旧标题", "body": "旧正文", "cta": "", "emphasis": "旧标", "fullPosterPrompt": "stale"}
+        revisions.edit_request(spec, cp, "把海报标题改成「新主打」", None)
+        self.assertEqual(cp["title"], "新主打")
+        self.assertNotIn("fullPosterPrompt", cp)
+        self.assertNotIn("emphasis", cp)
+
+        # Merchant-supplied body ("商家定稿") must NOT be dropped by offer/detail in studio campaign_frame.
+        plan = creative.prepare("抹茶拿铁海报", {"name": "春山茶室", "product": "抹茶拿铁"}, [], {"method": "invite", "name": "新品", "id": "t"})
+        plan.update(
+            kind="poster",
+            subject="抹茶拿铁",
+            output=output_spec("poster", "portrait", 720),
+            posterArt={"composition": "studio", "detail": "默认细节不应覆盖商家副标题"},
+        )
+        plan["design"] = choose_style(plan)
+        ts = Typesetter()
+        ts.editable_text = []
+        merchant_cp = {
+            "title": "这一杯先别搅",
+            "body": "宇治现磨配冰牛乳",
+            "offer": "19.9元",
+            "terms": "周五专享",
+            "cta": "",
+            "engine": "商家定稿",
+        }
+        campaign_frame.campaign_frame(plan, merchant_cp, None, (720, 960), None, None, ts, 0)
+        rendered_text = "".join(run for block in ts.editable_text for _, run, _, _ in block)
+        self.assertIn("宇治现磨配冰牛乳", rendered_text)
+        self.assertIn("19.9元", rendered_text)
+
+    def test_seedream_text_to_image_allows_same_provider_edit_during_repair(self):
+        import io
+        from unittest.mock import patch
+        from server import model_poster
+
+        selection = {
+            "channel": "image",
+            "provider": "atlas",
+            "model": "bytedance/seedream-v5.5/text-to-image",
+        }
+        edit_cfg = {
+            "provider": "atlas",
+            "model": model_poster.SEEDREAM_EDIT,
+            "url": "https://api.atlascloud.ai/v1/images/generations",
+            "key": "k",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            draft_path = Path(tmp) / "draft.png"
+            Image.new("RGB", (540, 720), (240, 236, 228)).save(draft_path)
+            buf = io.BytesIO()
+            Image.new("RGB", (540, 720), (235, 232, 224)).save(buf, "PNG")
+            repair_dir = Path(tmp) / "model-repair"
+            with patch.object(model_poster, "connection", return_value=("edit", edit_cfg)), \
+                 patch.object(model_poster.atlas_image, "matches", return_value=True), \
+                 patch.object(model_poster.atlas_image, "generate", return_value=buf.getvalue()) as gen_mock:
+                model_poster.render_draft(
+                    repair_dir,
+                    selection,
+                    "修补海报文字",
+                    draft_path,
+                    {"width": 540, "height": 720, "dpi": 150},
+                )
+            self.assertTrue((repair_dir / "model-poster.png").is_file())
+            self.assertEqual(gen_mock.call_count, 1)
 
 
 if __name__ == "__main__":

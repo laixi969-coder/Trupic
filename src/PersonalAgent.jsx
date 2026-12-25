@@ -2768,14 +2768,21 @@ export default function PersonalAgent({
             <button
               className="primary"
               onClick={() => {
+                const isOwn = panel === "own";
                 setPanel("");
+                if (isOwn && task && !task.run && (options.ownCopy || "").trim()) {
+                  send("使用我的文案", {}, options, true);
+                  return;
+                }
                 if (task && !input)
                   setInput(options.ownCopy ? "使用我的文案" : "按这个规格制作");
                 textarea.current?.focus();
               }}
             >
               <Check size={16} />
-              确定规格
+              {panel === "own" && task && !task.run && (options.ownCopy || "").trim()
+                ? "应用这段文案"
+                : "确定规格"}
             </button>
           </div>
         </Modal>

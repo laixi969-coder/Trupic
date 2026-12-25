@@ -34,10 +34,13 @@ CLEAN_ENVIRONMENT_RULE = (
 )
 
 ANTI_INFOCHART_RULE = (
-    "【绝对红线】"
-    "1. 画面 85% 以上必须是真实生动的故事场景、人物动作神态与具体实物道具，让观众像在看一段有趣的生活小故事。"
+    "【绝对红线与高可读性要求】"
+    "1. 画面 85% 以上必须是真实生动、有戏剧反差与生活趣味的故事场景、人物神态与具体实物特写，不看文字也能 1 秒猜出发生了什么有趣的事。"
     "2. 严禁画成信息图、知识卡、干货文字图、PPT 页面、蓝图网格、数据柱状图、流程框图、要点清单、01/02/03 编号卡片、或带指向箭头标注的教材图解。"
-    "3. 画面文字极度克制，只保留上面指定的极简短句或短对话气泡，严禁大段说明文字；所有中文汉字工整锐利无错字、无乱码、无多余英文水印。\n"
+    "3. 构图呼吸感强、视觉焦点唯一，在手机缩略图宽度（360px）下仍一眼看清主角表情、关键实物差异与主文字；"
+    "文字极度克制，只保留上面指定的极简短句或干净白色圆角对话气泡（气泡背景与字色高对比、绝不压在人物五官或关键实物上；"
+    "只印纯文字本身，严禁把提示里的「」外框引号印到画面中，墙面相框或道具上不另造无关装饰标语），"
+    "所有中文汉字工整锐利无错字、无乱码、无多余英文水印。\n"
     + CLEAN_ENVIRONMENT_RULE
 )
 
@@ -400,9 +403,31 @@ def render_with_model(tenant, card, kind, profile=None, theme=None, *, cost=0, r
     width, height = 1080, 1440
     selection = dict(channel=channel, provider=cfg["provider"], model=cfg["model"])
 
+    _WORLD_SCENE_MOODS = {
+        "cobalt_zine": "鲜明清透的克莱因钴蓝与明黄杂志波普色块，干净浅冰蓝背景配深靛蓝线条与亮眼撞色细节",
+        "coral_pop": "明快活泼的珊瑚橘粉与薄荷绿杂志波普色调，清爽奶油白与饱和暖橘形成生动视觉张力",
+        "midnight_cosmos": "深邃电影感午夜靛蓝与星海暗调背景，配温暖琥珀金局部聚光灯打亮人物与实物主体",
+        "violet_studio": "摩登轻盈的雾紫丁香与莓果粉创意画室色调，柔紫底色与明快暖黄点缀出时尚设计感",
+        "sunlit_citrus": "元气明亮的柠檬黄、柑橘橙与清透青绿活力色调，通透高饱和日光感一眼抓眼",
+        "nordic_teal": "清爽高级的北欧松石青、海盐蓝白磁砖与极简冷灰空间，点缀一抹赤陶橘形成冷暖高级对比",
+        "espresso_amber": "醇厚质感焦糖琥珀与深烘焙暖棕影调，配克制鼠尾草青与暖斜光拉出层次",
+        "terracotta_film": "复古胶片赤陶红与暗孔雀蓝对比影调，浓烈温暖且自带电影剧照高级颗粒感",
+        "obsidian_gold": "深炭黑与香槟金高级暗黑杂志质感，冷暗背景用一束精准暖金侧光照亮实物肌理",
+        "botanical_fresh": "清澈通透的森系草本青绿与白昼自然光，点缀鲜活橘色调避免沉闷",
+    }
+
+    wid, world = knowledge_visuals.choose_color_world(
+        content, resolved_theme, industry=industry, kind=norm_kind
+    )
+
     def directed(prompt):
-        if resolved_theme == "illustration" and kit.get("color"):
-            prompt += f"\n用品牌色 {kit['color']} 做小面积点缀。色号不印在画面里。"
+        mood = _WORLD_SCENE_MOODS.get(wid, f"契合主题的「{world['name']}」色调")
+        prompt += (
+            f"\n【视觉色彩体系】不要千篇一律使用米黄色或墨绿色背景！本次采用「{world['name']}」视觉色域：{mood}；"
+            "让环境墙面、道具材质、光影冷暖与标签色块统一呼应此色域（色号与色域名不要印在画面里）。"
+        )
+        if resolved_theme == "illustration" and kit.get("color") and kit["color"].lower() != "#315744":
+            prompt += f"\n可用品牌色 {kit['color']} 做极小面积局部道具点缀。色号不印在画面里。"
         return (prompt + "\n只用主题有依据的物件，保留真实比例与材质。"
                 "用动作或局部特写解释差别，背景只保留必要的场景线索，主角与文字分区。"
                 "不要印制作指令、格式名称、风格名称或虚构品牌。不得杜撰数据、价格或结论。"
@@ -426,6 +451,8 @@ def render_with_model(tenant, card, kind, profile=None, theme=None, *, cost=0, r
             "id": first["id"],
             "imageUrl": first["imageUrl"],
             "theme": resolved_theme,
+            "colorWorld": wid,
+            "colorWorldLabel": world["name"],
             "styleLabel": knowledge_visuals.STYLE_LABELS[resolved_theme],
             "format": norm_kind,
             "formatLabel": FORMAT_LABELS[norm_kind],
@@ -445,6 +472,8 @@ def render_with_model(tenant, card, kind, profile=None, theme=None, *, cost=0, r
         "id": kcid,
         "imageUrl": url,
         "theme": resolved_theme,
+        "colorWorld": wid,
+        "colorWorldLabel": world["name"],
         "styleLabel": knowledge_visuals.STYLE_LABELS[resolved_theme],
         "format": norm_kind,
         "formatLabel": FORMAT_LABELS[norm_kind],

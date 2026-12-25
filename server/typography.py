@@ -16,12 +16,12 @@ FONT_DIR = Path(__file__).parent / "fonts"
 SANS = FONT_DIR / "SourceHanSansCN-Medium.otf"
 SERIF = FONT_DIR / "SourceHanSerifCN-SemiBold.otf"
 LATIN = FONT_DIR / "BarlowCondensed-Bold.ttf"
-# Preserve atomic price+unit pairs, brand words and punctuation at line boundaries.
+# Preserve atomic price+unit pairs, ranges, science units (even with space like "3 分钟"), brand words and punctuation.
 TOKENS = re.compile(
-    r"\n|[^\S\n]+|[¥￥$]?\d+(?:[.,:]\d+)*(?:%|％|元|折)?(?:\s*[/／]\s*(?:杯|份|位|人|件|套|瓶|盒|袋|斤|两|次|单|张|支|只|颗|个|晚|天|小时|kg|g|ml|L))?|[A-Za-z]+(?:['’-][A-Za-z]+)*|.",
+    r"\n|[^\S\n]+|[¥￥$]?\d+(?:[.,:\-–~]\d+)*(?:\s*(?:%|％|℃|°C|°F|元|折|ml|mL|L|kg|g|cm|mm|分钟|小时|秒|天|杯|份|位|人|次))?(?:\s*[/／]\s*(?:杯|份|位|人|件|套|瓶|盒|袋|斤|两|次|单|张|支|只|颗|个|晚|天|小时|kg|g|ml|mL|L))?|[A-Za-z]+(?:['’-][A-Za-z]+)*|.",
     re.S,
 )
-CLOSING = "，。！？；：、）】》」』”’％%.,!?:;)]"
+CLOSING = "，。！？；：、）】》」』”’％%℃.,!?:;)]"
 OPENING = "（【《「『“‘([{<"
 
 
@@ -141,7 +141,9 @@ class Typesetter:
                 line += token
                 continue
             if len(token) == 1 and token in CLOSING and len(line) > 1:
-                cut = len(line) - 1
+                prev_tokens = TOKENS.findall(line)
+                last_len = len(prev_tokens[-1]) if prev_tokens else 1
+                cut = len(line) - last_len if len(line) > last_len else len(line) - 1
                 while cut > 1 and line[cut - 1] in OPENING:
                     cut -= 1
                 lines.append(line[:cut].rstrip())

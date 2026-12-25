@@ -45,13 +45,14 @@ def _board(content, shot, index, count, size, types, terms):
         if wide
         else (0.075 * w, 0.605 * h, 0.85 * w, 0.22 * h)
     )
-    page.rect(*art_box, (sage, clay, "#e6dfbf", "#cddcd3")[index % 4])
+    page.rounded_rect(*art_box, (sage, clay, "#f5e6c4", "#d6e5dc")[index % 4], radius=22, shadow=True)
     page.layer("caption")
     page.text(
         shot["line"],
         (tx, ty, tx + tw, ty + th),
         min(w, h) * (0.088 if index == 0 else 0.071),
         role="serif" if index == 0 else "body",
+        highlight="#f7df7c" if index > 0 else None,
     )
     if terms:
         page.text(terms, (0.07 * w, 0.825 * h, 0.94 * w, 0.89 * h), min(w, h) * 0.03)

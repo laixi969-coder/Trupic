@@ -148,7 +148,15 @@ def render_draft(folder, selection, prompt, original, output):
         except (OSError, SyntaxError):
             pass
     channel, cfg = connection(original is not None)
-    if selection != dict(channel=channel, provider=cfg["provider"], model=cfg["model"]):
+    expected = selection
+    if (
+        original is not None
+        and folder.name == "model-repair"
+        and selection.get("channel") == "image"
+        and selection.get("model") == "bytedance/seedream-v5.5/text-to-image"
+    ):
+        expected = dict(channel="edit", provider=selection["provider"], model=SEEDREAM_EDIT)
+    if expected != dict(channel=channel, provider=cfg["provider"], model=cfg["model"]):
         raise ValueError("整图模型已变更，请重新确认本次创意稿方案。")
     folder.mkdir(parents=True, exist_ok=True)
     started, reason = time.monotonic(), None

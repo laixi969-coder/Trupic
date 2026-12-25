@@ -11,9 +11,93 @@ ORDINAL = re.compile(
     r"^(?:就|请)?(?:选|选用|选择|用|做|要)?第?([一二三123])(?:个|项|条|组|版|张|种|款)(?:吧|方案|文案|主题)?[。！! ]*$"
 )
 OWN_COPY = re.compile(
-    r'(?:已有文案|我的文案|文案(?:用|是|写成)|直接用这句|原文案)[：:\s]*[「“"]([^」”"]+)[」”"]|(?:已有文案|我的文案|直接用这句|文案用|文案)[:：]\s*(.+)$',
+    r'(?:已有文案|我的文案|(?:把|将)?(?:海报)?文案(?:改为|改成|换成|用|是|写成)|直接用这句|原文案)[：:\s]*[「“"]([^」”"]+)[」”"]'
+    r'|(?:已有文案|我的文案|直接用这句|(?:把|将)?(?:海报)?文案(?:改为|改成|换成|用)|文案)[:：]\s*(.+)$',
     re.S,
 )
+COPY_FIELD_EDIT = re.compile(
+    r"(?:把|将)?(?:海报)?(主标题|副标题|三级标题|标题|正文|行动句)(?:改为|改成|换成|用)[：:\s]*(.+)",
+    re.S,
+)
+COPY_RESET = re.compile(
+    r"(?:重写|重拟|重新写|换一批|换一组|换几条|另写|再写几条).{0,6}(?:文案|标题)|(?:文案|标题).{0,6}(?:太普通|不满意|不好|重来|重写|换一批|换一组)"
+)
+
+
+def _strip_quote_wrap(value):
+    text = (value or "").strip()
+    pairs = (("「", "」"), ("“", "”"), ('"', '"'), ("'", "'"), ("《", "》"))
+    for left, right in pairs:
+        if len(text) >= 2 and text.startswith(left) and text.endswith(right):
+            return text[1:-1].strip()
+    return text
+
+
+def apply_copy_revision(values, locked, text):
+    """Apply pre-approval chat copy edits (field edits, full ownCopy, or rewrite reset)
+    so merchant wording changes take immediate effect on the quoted task."""
+    raw = (text or "").strip()
+    if not raw:
+        return None, locked
+    if m := OWN_COPY.search(raw):
+        new_copy = _strip_quote_wrap(next(v for v in m.groups() if v))
+        if new_copy:
+            values["ownCopy"] = new_copy
+            return "replace", None
+    clauses = [s.strip() for s in re.split(r"[；;\n]", raw) if s.strip()]
+    if clauses and all(COPY_FIELD_EDIT.fullmatch(cl) for cl in clauses):
+        if isinstance(locked, dict):
+            mapping = {
+                "主标题": "title",
+                "标题": "title",
+                "副标题": "body",
+                "正文": "body",
+                "三级标题": "cta",
+                "行动句": "cta",
+            }
+            updated = dict(locked)
+            added_facts = []
+            for cl in clauses:
+                m = COPY_FIELD_EDIT.fullmatch(cl)
+                field = mapping[m[1]]
+                val = _strip_quote_wrap(m[2].rstrip("。"))
+                if not val or len(val) > 360:
+                    raise ValueError("修改后的文字请控制在 1–360 字以内。")
+                updated[field] = val
+                if field == "body":
+                    updated["detailLine"] = val
+                    if "posterDeck" in updated:
+                        updated["posterDeck"] = val
+                elif field == "title":
+                    if updated.get("emphasis") and updated["emphasis"] not in val:
+                        updated.pop("emphasis", None)
+                added_facts.append(val)
+            updated.pop("fullPosterPrompt", None)
+            updated["engine"] = "商家定稿"
+            # Drop stale ownCopy so build_plan() does not overwrite the edited locked copy.
+            values.pop("ownCopy", None)
+            values["facts"] = "；".join(filter(None, [values.get("facts"), *added_facts]))
+            return "updated", updated
+        # No locked copy yet (e.g. waiting_copy): preserve an explicit title lock for next options.
+        if len(clauses) == 1:
+            m = COPY_FIELD_EDIT.fullmatch(clauses[0])
+            if m and m[1] in ("主标题", "标题"):
+                val = _strip_quote_wrap(m[2].rstrip("。"))
+                if val and len(val) <= 60:
+                    from .campaign import LOCKED
+
+                    base_brief = LOCKED.sub("", values.get("brief") or "").strip(" ，。")
+                    values["brief"] = f"{base_brief}，主标题用「{val}」".strip("，")
+                    return "reset", None
+        return None, locked
+    if COPY_RESET.search(raw):
+        from .campaign import LOCKED
+
+        values.pop("ownCopy", None)
+        if values.get("brief"):
+            values["brief"] = LOCKED.sub("", values["brief"]).strip(" ，。") or values["brief"]
+        return "reset", None
+    return None, locked
 DELEGATE = re.compile(r"都由你决定|你来定|你来选|你决定|全权交给你")
 OPTIONS = {
     "asset",
@@ -58,6 +142,8 @@ def explicit_kind(text):
         return "video"
     if re.search(r"海报|主图|封面|组图|图片|品牌物料|品牌规范卡|品牌应用卡|品牌横幅|品牌识别|详情[长页图]|列表套图|商品列表图|电商套图", text):
         return "poster"
+    if COPY_RESET.search(text) or OWN_COPY.search(text) or COPY_FIELD_EDIT.fullmatch(text.strip()):
+        return None
     if re.search(r"写.{0,12}(?:文案|朋友圈)|朋友圈配文|推广语", text):
         return "copy"
 

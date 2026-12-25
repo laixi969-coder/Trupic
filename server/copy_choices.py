@@ -259,9 +259,10 @@ def write_options(spec, tenant, previous=()):
     bp = plan.get("autoBlueprint") or {}
     full_bleed = not plan.get("posterRecipe") and (not bp or bp.get("fullBleed", True))
     visual_idea_guide = (
-        "visualIdea 用一句话说明满版商业摄影的构图、光影与负空间怎样承接这句文案（严禁纯色纸底贴矩形方框图）。"
+        "visualIdea 用一句话说明满版商业摄影的构图、光影、道具材质与负空间怎样承接这句文案（严禁纯色纸底贴矩形方框图；"
+        "只写画面与布光，严禁在 visualIdea 中编写任何额外字样、价签文字、时间标牌或未定稿标语）。"
         if full_bleed
-        else "visualIdea 用一句话说明拍摄光影、主体取景和色温怎样配合本次版式结构承接这句文案。"
+        else "visualIdea 用一句话说明拍摄光影、主体取景和色温怎样配合本次版式结构承接这句文案（只写画面与布光，严禁在 visualIdea 中编写任何额外字样或价签文字）。"
     )
     task = (
         "返回 JSON " + json.dumps({"options": [dict.fromkeys(fields, "")]}, ensure_ascii=False) + "。"
@@ -310,7 +311,7 @@ def write_options(spec, tenant, previous=()):
                 "不要给人上课，不要编性能、感官体验、时间或库存。"
                 "返回 JSON " + json.dumps({"options": [dict.fromkeys(fields, "")]}, ensure_ascii=False) + "。"
                 "body 由系统排品名，只填一条从已知事实中连续摘录的短原文，可留空。"
-                "cta 取已确认的具体动作，visualIdea 说明标题与真实商品的图文关系。" + wenan.EXCHANGE_BRIEF)
+                "cta 取已确认的具体动作，visualIdea 只说明构图与光影关系、不写任何画面内文字或价签。" + wenan.EXCHANGE_BRIEF)
     if plan.get("capability"):
         inputs["本次图文构思"] = {
             "商品": plan.get("promptBrief", {}).get("reading", {}).get("product"),

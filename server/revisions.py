@@ -113,12 +113,27 @@ def edit_request(spec, cp, instruction, field):
             change_picture(spec, cp, keep_sample=clause != "换版式")
         else:
             match = re.fullmatch(
-                r"(?:把|将)?(主标题|副标题|三级标题|标题|正文|行动句)(?:改为|改成|换成)[：:]?(.+)", clause
+                r"(?:把|将)?(?:海报)?(主标题|副标题|三级标题|标题|正文|文案|行动句)(?:改为|改成|换成|用)[：:\s]*(.+)",
+                clause,
             )
             if match:
-                target = {"主标题": "title", "副标题": "body", "三级标题": "cta",
-                          "标题": "title", "正文": "body", "行动句": "cta"}[match[1]]
-                value = match[2].strip("“”")
+                label = match[1]
+                value = match[2].strip()
+                for ql, qr in (("「", "」"), ("“", "”"), ('"', '"'), ("'", "'")):
+                    if len(value) >= 2 and value.startswith(ql) and value.endswith(qr):
+                        value = value[1:-1].strip()
+                        break
+                if label == "文案":
+                    target = "title" if len(value) <= 24 else "body"
+                else:
+                    target = {
+                        "主标题": "title",
+                        "副标题": "body",
+                        "三级标题": "cta",
+                        "标题": "title",
+                        "正文": "body",
+                        "行动句": "cta",
+                    }[label]
             elif field in ("title", "body", "cta"):
                 target, value = field, clause
             else:
@@ -128,6 +143,9 @@ def edit_request(spec, cp, instruction, field):
             if RISK.search(value):
                 raise ValueError("请核实并调整效果或绝对化声明。")
             cp[target] = value
+            cp.pop("fullPosterPrompt", None)
+            if target == "title" and cp.get("emphasis") and cp["emphasis"] not in value:
+                cp.pop("emphasis", None)
             if target == "body":
                 cp["detailLine"] = value
                 if "posterDeck" in cp:

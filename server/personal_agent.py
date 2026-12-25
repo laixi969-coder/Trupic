@@ -2990,10 +2990,23 @@ def register(app, services):
                 options = {**options, "ownCopy": brief}
             locked = json.loads(task["locked"]) if revise and task["locked"] else None
             corrected = revise and planner.correct_price(previous, locked, brief)
+            copy_action = None
             if corrected and locked:
                 new_locked = dump(locked)
+            elif revise and options.get("ownCopy"):
+                new_locked = None
+            elif revise:
+                copy_action, updated_locked = planner.apply_copy_revision(
+                    previous, locked, brief
+                )
+                if copy_action == "updated" and updated_locked is not None:
+                    new_locked = dump(updated_locked)
+                elif copy_action in ("reset", "replace"):
+                    new_locked = None
             values = planner.task_input(
-                "" if corrected else brief, options, previous if revise else None
+                "" if (corrected or copy_action in ("updated", "replace")) else brief,
+                options,
+                previous if revise else None,
             )
         tid = task["id"] if revise else ident()
         user_seq = record(target=target, prepare=tid)

@@ -706,8 +706,8 @@ def campaign_frame(
                 title = re.sub(r"([，。！？：])", r"\1\n", title, count=1)
         line(title, headline, points, (plan.get("posterRecipe") or {}).get("titleFace", title_role))
         # Full copy is included in copy.txt. The key visual carries its factual support.
-        if copy.get("writingSkill", {}).get("posterHeadings"):
-            line(copy.get("posterDeck", copy["body"]), support, 48, "body")
+        if copy.get("writingSkill", {}).get("posterHeadings") or copy.get("engine") == "商家定稿":
+            line(copy.get("posterDeck") or copy.get("body"), support, 48, "body")
             line(poster_footer(copy, copy.get("offer"), copy.get("terms")), foot, 36, "body")
         else:
             support_text = (

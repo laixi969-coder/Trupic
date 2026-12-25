@@ -1,5 +1,10 @@
-"""Story-driven illustrated editions of an existing knowledge card. Keep the approved facts in concrete life scenes."""
+"""Story-driven illustrated editions of an existing knowledge card.
+Combines 10 diverse editorial color worlds (including cobalt zine, coral pop,
+violet studio, sunlit citrus, nordic teal, terracotta film, and rich midnight/obsidian
+dark modes), 2x anti-aliased illustrations, organic speech bubbles, and factual-number
+highlighting while preserving every approved word verbatim in PNG, SVG, and Excalidraw."""
 
+import hashlib
 import re
 
 from .design import visual_requests
@@ -45,6 +50,13 @@ LABELS = {
     ANIMATION: "科普小动画",
 }
 
+KICKERS = {
+    STORY_SINGLE: "行家图解",
+    STORY_COMIC: "四格小故事",
+    STORY_CONTRAST: "一眼看懂对比",
+    STORY_DIALOGUE: "门店小剧场",
+}
+
 STYLES = ("illustration", "photo", "film")
 STYLE_LABELS = {
     "illustration": "手绘漫画",
@@ -69,11 +81,223 @@ THEME_ALIASES = {
 
 MERCHANT_NOTE = "可结合本店真实商品、价格与服务细节微调，不编造未确认的优惠。"
 
-# Story-first fallback palettes (used only when no AI image model is configured).
+# Legacy 4-tuple palettes kept for backward-compatible callers like knowledge_film.py.
 PALETTES = {
-    "illustration": ("#faf4e5", "#36624e", "#dce7c6", "#efce9e"),
-    "photo": ("#f2f4f2", "#2f4e5d", "#d8e3e6", "#e7dfd1"),
-    "film": ("#fdf2e4", "#91452b", "#f3d8a8", "#e8b9a5"),
+    "illustration": ("#eef4fc", "#1d56d8", "#d7e7ff", "#fde0c7"),
+    "photo": ("#edf6f7", "#146c78", "#cde9ed", "#f4e5c8"),
+    "film": ("#fbf0e8", "#b53822", "#f5cfb8", "#f2dfa0"),
+}
+
+# 10 rich editorial color worlds — breaking free of single beige+green monotony.
+COLOR_WORLDS = {
+    "cobalt_zine": {
+        "name": "瑞士克莱因蓝",
+        "dark": False,
+        "paper": "#eef4fc",
+        "accent": "#1d56d8",
+        "accent2": "#e85d38",
+        "pill_ink": "#ffffff",
+        "ink": "#14213d",
+        "card": "#ffffff",
+        "card_ink": "#14213d",
+        "bubble_bg": "#ffffff",
+        "bubble_ink": "#14213d",
+        "stroke": "#1d3557",
+        "rule": "#b8cce8",
+        "panels": ("#d5e5ff", "#dff4ec", "#fff0c8", "#e5dcff"),
+        "hl": "#fde06b",
+        "bubble_hl": "#fde06b",
+        "spot_bg": "#ffffff",
+    },
+    "coral_pop": {
+        "name": "珊瑚莓红手账",
+        "dark": False,
+        "paper": "#fff2f1",
+        "accent": "#d63b59",
+        "accent2": "#f29b38",
+        "pill_ink": "#ffffff",
+        "ink": "#381826",
+        "card": "#ffffff",
+        "card_ink": "#381826",
+        "bubble_bg": "#ffffff",
+        "bubble_ink": "#381826",
+        "stroke": "#5c2538",
+        "rule": "#ecc1ca",
+        "panels": ("#fddae2", "#fde9be", "#dcf2ea", "#e6dcfd"),
+        "hl": "#ffe08a",
+        "bubble_hl": "#ffe08a",
+        "spot_bg": "#ffffff",
+    },
+    "midnight_cosmos": {
+        "name": "午夜星蓝暗黑",
+        "dark": True,
+        "paper": "#151e2e",
+        "accent": "#ff7a45",
+        "accent2": "#54c7b7",
+        "pill_ink": "#141b26",
+        "ink": "#f7f4ec",
+        "card": "#202d42",
+        "card_ink": "#f7f4ec",
+        "bubble_bg": "#fffcf5",
+        "bubble_ink": "#182230",
+        "stroke": "#4b6182",
+        "rule": "#384b68",
+        "panels": ("#21314a", "#1e373c", "#2d2542", "#35282c"),
+        "hl": "#33587a",
+        "bubble_hl": "#fde076",
+        "spot_bg": "#fffbf0",
+    },
+    "violet_studio": {
+        "name": "雾紫创意画室",
+        "dark": False,
+        "paper": "#f4f1fc",
+        "accent": "#5c3bc9",
+        "accent2": "#e05688",
+        "pill_ink": "#ffffff",
+        "ink": "#21193d",
+        "card": "#ffffff",
+        "card_ink": "#21193d",
+        "bubble_bg": "#ffffff",
+        "bubble_ink": "#21193d",
+        "stroke": "#3c2c70",
+        "rule": "#cfc5ec",
+        "panels": ("#e2dafc", "#fce0ec", "#d8f2ea", "#fdedc4"),
+        "hl": "#fce488",
+        "bubble_hl": "#fce488",
+        "spot_bg": "#ffffff",
+    },
+    "sunlit_citrus": {
+        "name": "日光柑橘活力",
+        "dark": False,
+        "paper": "#fefae9",
+        "accent": "#df4f1e",
+        "accent2": "#1c7c73",
+        "pill_ink": "#ffffff",
+        "ink": "#2f2216",
+        "card": "#ffffff",
+        "card_ink": "#2f2216",
+        "bubble_bg": "#ffffff",
+        "bubble_ink": "#2f2216",
+        "stroke": "#4f3422",
+        "rule": "#e6d8a8",
+        "panels": ("#fde49b", "#d3f0e4", "#fdd5c5", "#d8e9ff"),
+        "hl": "#c3eff0",
+        "bubble_hl": "#c3eff0",
+        "spot_bg": "#ffffff",
+    },
+    "nordic_teal": {
+        "name": "北欧松石青",
+        "dark": False,
+        "paper": "#edf6f7",
+        "accent": "#126b78",
+        "accent2": "#d96b38",
+        "pill_ink": "#ffffff",
+        "ink": "#153238",
+        "card": "#ffffff",
+        "card_ink": "#153238",
+        "bubble_bg": "#ffffff",
+        "bubble_ink": "#153238",
+        "stroke": "#1f4e57",
+        "rule": "#b5d6dc",
+        "panels": ("#cde9ed", "#f5e3c6", "#dbe7fb", "#f8d8ce"),
+        "hl": "#fde07c",
+        "bubble_hl": "#fde07c",
+        "spot_bg": "#ffffff",
+    },
+    "espresso_amber": {
+        "name": "焦糖烘焙暖调",
+        "dark": False,
+        "paper": "#fcf3e6",
+        "accent": "#bd471b",
+        "accent2": "#356478",
+        "pill_ink": "#ffffff",
+        "ink": "#331e15",
+        "card": "#fffdf9",
+        "card_ink": "#331e15",
+        "bubble_bg": "#fffdf9",
+        "bubble_ink": "#331e15",
+        "stroke": "#573222",
+        "rule": "#e3cab0",
+        "panels": ("#f7d6ad", "#d7e8ec", "#f4c6b2", "#efe2b6"),
+        "hl": "#fde07c",
+        "bubble_hl": "#fde07c",
+        "spot_bg": "#fffdf9",
+    },
+    "terracotta_film": {
+        "name": "暖陶胶片红",
+        "dark": False,
+        "paper": "#fbf0e9",
+        "accent": "#b53622",
+        "accent2": "#2b5e68",
+        "pill_ink": "#ffffff",
+        "ink": "#351b17",
+        "card": "#fffdf9",
+        "card_ink": "#351b17",
+        "bubble_bg": "#fffdf9",
+        "bubble_ink": "#351b17",
+        "stroke": "#5c2a22",
+        "rule": "#e6c3b5",
+        "panels": ("#f5cdba", "#f3dfa2", "#d4e6e4", "#ebd4ec"),
+        "hl": "#fce082",
+        "bubble_hl": "#fce082",
+        "spot_bg": "#fffdf9",
+    },
+    "obsidian_gold": {
+        "name": "墨金暗黑杂志",
+        "dark": True,
+        "paper": "#191b18",
+        "accent": "#e5a839",
+        "accent2": "#d96b43",
+        "pill_ink": "#181a17",
+        "ink": "#faf6ee",
+        "card": "#262924",
+        "card_ink": "#faf6ee",
+        "bubble_bg": "#fffdf6",
+        "bubble_ink": "#1f221d",
+        "stroke": "#5c5745",
+        "rule": "#42443c",
+        "panels": ("#2c2a22", "#23302c", "#322625", "#262a36"),
+        "hl": "#6b5420",
+        "bubble_hl": "#fde076",
+        "spot_bg": "#fffaf0",
+    },
+    "botanical_fresh": {
+        "name": "森系草本清绿",
+        "dark": False,
+        "paper": "#f1f7ef",
+        "accent": "#256646",
+        "accent2": "#d97a32",
+        "pill_ink": "#ffffff",
+        "ink": "#1c3328",
+        "card": "#ffffff",
+        "card_ink": "#1c3328",
+        "bubble_bg": "#ffffff",
+        "bubble_ink": "#1c3328",
+        "stroke": "#294f3b",
+        "rule": "#c0dac3",
+        "panels": ("#d7ecd0", "#f7e0b8", "#d5eae8", "#f6d6cc"),
+        "hl": "#fce07b",
+        "bubble_hl": "#fce07b",
+        "spot_bg": "#ffffff",
+    },
+}
+
+WORLD_ORDER = tuple(COLOR_WORLDS.keys())
+
+_DOMAIN_WORLDS = (
+    (r"咖啡|手冲|拿铁|美式|烘焙|可颂|面包|蛋糕|甜品|巧克力", ("espresso_amber", "terracotta_film", "obsidian_gold")),
+    (r"火锅|烧烤|烤肉|串串|小龙虾|川菜|湘菜|酒馆|精酿|夜市|餐馆|小馆", ("terracotta_film", "obsidian_gold", "espresso_amber")),
+    (r"鲜花|花艺|花店|美妆|护肤|美甲|香氛|美容|轻食|母婴", ("coral_pop", "violet_studio", "sunlit_citrus")),
+    (r"服装|穿搭|牛仔|棉|鞋|包|珠宝|腕表|红酒|威士忌|定制|奢品|设计|艺术|展览", ("violet_studio", "obsidian_gold", "coral_pop")),
+    (r"数码|手机|相机|摄影|汽车|补胎|机油|软件|电脑|工具|办公|理财|保险|效率|职场", ("cobalt_zine", "midnight_cosmos", "nordic_teal")),
+    (r"水果|果茶|奶茶|柠檬|脐橙|饮品|运动|健身|宠物|户外|亲子|露营", ("sunlit_citrus", "coral_pop", "cobalt_zine")),
+    (r"家装|家电|厨具|不粘锅|锅|清洁|口腔|牙科|体检|家居|维修|收纳|水电", ("nordic_teal", "cobalt_zine", "midnight_cosmos")),
+    (r"茶|普洱|绿茶|乌龙|抹茶|园艺|绿植|生鲜|蔬菜|有机", ("botanical_fresh", "nordic_teal", "espresso_amber")),
+)
+
+_THEME_BIAS = {
+    "photo": ("cobalt_zine", "nordic_teal", "coral_pop", "sunlit_citrus"),
+    "film": ("terracotta_film", "midnight_cosmos", "obsidian_gold", "espresso_amber"),
 }
 
 FORMATS = (
@@ -171,6 +395,31 @@ def default_theme(kind, query=""):
     return DEFAULT_STYLE_BY_FORMAT.get(norm, "illustration")
 
 
+def choose_color_world(content, theme="illustration", *, industry="", kind="", world_id=None):
+    """Select an expressive editorial color world matching topic, industry, style, and format —
+    never trapping knowledge cards in one monotonous beige + green template."""
+    if world_id and world_id in COLOR_WORLDS:
+        return world_id, COLOR_WORLDS[world_id]
+    text = " ".join(
+        filter(None, (content.get("title"), content.get("question"), industry, " ".join(content.get("points") or ())))
+    )
+    pool = None
+    for pat, candidates in _DOMAIN_WORLDS:
+        if re.search(pat, text):
+            pool = list(candidates)
+            break
+    if not pool:
+        # Broad diverse spectrum excluding over-used beige/green defaults.
+        pool = ["cobalt_zine", "coral_pop", "violet_studio", "sunlit_citrus", "nordic_teal", "midnight_cosmos", "terracotta_film", "obsidian_gold"]
+    if theme in _THEME_BIAS:
+        preferred = [w for w in _THEME_BIAS[theme] if w in pool]
+        pool = preferred + [w for w in _THEME_BIAS[theme] if w not in preferred]
+    seed = f"{content.get('title', '')}|{industry}|{kind}|{theme}"
+    idx = int(hashlib.sha256(seed.encode("utf-8")).hexdigest()[:8], 16) % len(pool)
+    wid = pool[idx]
+    return wid, COLOR_WORLDS[wid]
+
+
 def supplied_card(query):
     marker = re.search(r"要点[：:]", query)
     if not marker:
@@ -253,11 +502,11 @@ def _subject(words, context, default):
             (r"对比|比较|区别|相同|不同|差异", "compare"),
             (r"保障范围|责任范围|保障|保额|免赔", "cover"),
             (r"标签|价格|价签|配料|包装|标价|标注", "tag"),
-            (r"茶汤|试喝|试饮|冲泡|杯|开汤|滋味", "cup"),
+            (r"茶汤|试喝|试饮|冲泡|杯|开汤|滋味|水温|热水|尾段|回甘", "cup"),
             (r"叶|采摘|产地|原料|生普|熟普|芽|茶", "leaf"),
             (r"合同|条款|保单|清单|记录|说明书", "notes"),
-            (r"补水|湿|水滴|滋润|清洁", "drop"),
-            (r"查看|检查|观察|辨别|对比", "lens"),
+            (r"补水|湿|水滴|滋润|清洁|水流|冲水", "drop"),
+            (r"查看|检查|观察|辨别|对比|磨|细|粗", "lens"),
         ):
             if re.search(pattern, text):
                 return name
@@ -273,14 +522,14 @@ def _short_caption(text, limit=18):
     return clean[:limit]
 
 
-def _footer(page, content, shop, y, w, h, color=INK, rule_color=INK):
+def _footer(page, content, shop, y, w, h, color=INK, rule_color=None):
     notice = "　·　".join(dict.fromkeys(filter(None, (shop, content["notice"]))))
     if content["fictional"] and "虚构情景示例" not in notice:
         notice = "虚构情景示例　" + notice
     if notice:
         page.layer("source")
-        page.rect(w * 0.06, y, w * 0.88, 2, rule_color)
-        page.text(notice, (w * 0.06, y + 6, w * 0.94, h * 0.985), min(w, h) * 0.0265, color)
+        page.dashed_rule(w * 0.056, y, w * 0.888, rule_color or "#b8b4a6", dash=7, gap=6, weight=1.6)
+        page.text(notice, (w * 0.056, y + 10, w * 0.944, h * 0.985), min(w, h) * 0.0255, color)
 
 
 def comic_lines(content):
@@ -294,114 +543,290 @@ def comic_lines(content):
     return [question, *points]
 
 
-def _comic(page, content, colors, top, bottom):
-    paper, _accent, sage, clay = colors
+def _comic(page, content, world, top, bottom):
     items = comic_lines(content)
     rows = 2
-    gap, left, width = 14, 50, 800
+    gap, left, width = 18, 50, 800
     cell_w = (width - gap) / 2
     cell_h = (bottom - top - gap * (rows - 1)) / rows
+    panel_fills = world["panels"]
+    accent = world["accent"]
+    accent2 = world["accent2"]
+    pill_ink = world["pill_ink"]
+    stroke = world["stroke"]
+    b_bg = world["bubble_bg"]
+    b_ink = world["bubble_ink"]
+    b_hl = world["bubble_hl"]
+    spot_bg = world["spot_bg"]
+
     for i, words in enumerate(items):
         x, y = left + (i % 2) * (cell_w + gap), top + (i // 2) * (cell_h + gap)
         page.layer(f"panel-{i + 1}")
-        page.rect(x, y, cell_w, cell_h, (sage, clay, "#f0dfba", "#cddcd3")[i], INK, 3)
-        bx, by, bw, bh = x + 15, y + 16, cell_w - 30, cell_h * 0.40
-        tail = bx + bw * (0.28 if i % 2 == 0 else 0.67)
-        page.path(
-            [
-                (bx, by),
-                (bx + bw, by),
-                (bx + bw, by + bh),
-                (tail + 16, by + bh),
-                (tail + 6, by + bh + 18),
-                (tail - 9, by + bh),
-                (bx, by + bh),
-                (bx, by),
-            ],
-            paper,
-            INK,
-            2,
+        page.rounded_rect(x, y, cell_w, cell_h, panel_fills[i], stroke=stroke, weight=2.2, radius=22, shadow=True)
+        bx, by, bw, bh = x + 16, y + 48, cell_w - 32, cell_h * 0.39
+        tail_x = bx + bw * (0.34 if i % 2 == 0 else 0.66)
+        page.bubble(
+            bx,
+            by,
+            bw,
+            bh,
+            b_bg,
+            stroke=stroke,
+            weight=2.0,
+            radius=18,
+            tail_x=tail_x,
+            tail_dir="bottom",
+            tail_size=16,
+            shadow=True,
         )
-        page.text(words, (bx + 13, by + 7, bx + bw - 13, by + bh - 7), 28)
-        ay = by + bh + 14
-        ah = cell_h - (ay - y) - 9
+        tag_bg = accent if i in (1, 3) else (accent2 if world["dark"] else world["ink"])
+        tag_fg = pill_ink if i in (1, 3) else ("#141b26" if world["dark"] else "#ffffff")
+        page.pill(x + 14, y + 10, 56, 30, f"0{i + 1}", tag_bg, tag_fg, size=21, role="numeric")
+        page.text(words, (bx + 14, by + 8, bx + bw - 14, by + bh - 8), 27, b_ink, highlight=b_hl)
+
+        ay = by + bh + 16
+        ah = cell_h - (ay - y) - 10
+        spot_cx = x + cell_w * 0.50
+        spot_cy = ay + ah * 0.52
+        page.circle(spot_cx, spot_cy, min(cell_w * 0.34, ah * 0.46), spot_bg, alpha=230 if world["dark"] else 175)
         if i == 0 or (i == 2 and len(content["points"]) < 3):
-            page.art("reader", (x + cell_w * 0.16, ay, cell_w * 0.72, ah))
+            page.art("reader", (x + cell_w * 0.16, ay, cell_w * 0.70, ah))
         elif i == 2:
             page.art(
                 _subject(words, content["title"], "notes"),
                 (x + cell_w * 0.14, ay, cell_w * 0.72, ah),
             )
+            page.spark(x + cell_w - 34, ay + 24, 11, accent)
         else:
-            page.art("guide", (x + cell_w * 0.02, ay, cell_w * 0.57, ah))
+            page.art("guide", (x + cell_w * 0.03, ay, cell_w * 0.56, ah))
             page.art(
                 _subject(items[-1] if i == 1 and len(content["points"]) == 1 else words, content["title"], "notes"),
-                (x + cell_w * 0.54, ay + ah * 0.14, cell_w * 0.44, ah * 0.78),
+                (x + cell_w * 0.54, ay + ah * 0.14, cell_w * 0.43, ah * 0.78),
             )
+            if i == 3:
+                page.spark(x + cell_w - 30, ay + 18, 12, accent)
+                page.spark(x + 28, ay + 24, 8, accent2)
 
 
-def _story_single(page, content, colors, top, bottom):
-    paper, accent, sage, clay = colors
+def _story_single(page, content, world, top, bottom):
     points = content["points"]
-    hero = (bottom - top) * (.48 if len(points) == 3 else .59)
+    hero_h = round((bottom - top) * (0.37 if len(points) == 3 else 0.46))
+    accent = world["accent"]
+    accent2 = world["accent2"]
+    pill_ink = world["pill_ink"]
+    hero_bg = world["panels"][0]
+    card_bg = world["card"]
+    card_ink = world["card_ink"]
+    stroke = world["stroke"]
+    hl = world["hl"]
+    b_hl = world["bubble_hl"]
+    spot_bg = world["spot_bg"]
+
     page.layer("story-scene")
-    page.rect(50, top, 800, hero, sage)
+    page.rounded_rect(50, top, 800, hero_h, hero_bg, stroke=accent, weight=1.8, radius=24, shadow=True)
     subject = drawing(content["title"]) or _subject(" ".join(points), content["title"], "notes")
     question = content["question"]
     if question != content["title"] and question not in points:
-        page.art(subject, (438, top + 16, 380, hero - 32))
-        page.text(question, (90, top + 36, 426, top + hero - 36), 39, INK, role="serif")
+        page.bubble(
+            74,
+            top + 26,
+            396,
+            hero_h - 56,
+            world["bubble_bg"],
+            stroke=accent,
+            weight=1.8,
+            radius=20,
+            tail_x=410,
+            tail_dir="bottom",
+            tail_size=14,
+            shadow=True,
+        )
+        page.text(question, (96, top + 40, 448, top + hero_h - 44), 34, world["bubble_ink"], role="serif", highlight=b_hl)
+        art_cx, art_cy = 656, top + hero_h / 2
+        page.circle(art_cx, art_cy, min(140, hero_h * 0.42), spot_bg, alpha=238 if world["dark"] else 220)
+        page.art(subject, (496, top + 16, 326, hero_h - 32))
+        page.spark(804, top + 34, 12, accent)
+        page.spark(508, top + hero_h - 34, 8, accent2)
     else:
-        page.art(subject, (158, top + 14, 584, hero - 28))
-    y = top + hero + 20
-    step = (bottom - y) / len(points)
+        art_cx, art_cy = 450, top + hero_h / 2
+        page.circle(art_cx, art_cy, min(175, hero_h * 0.44), spot_bg, alpha=238 if world["dark"] else 215)
+        page.art(subject, (190, top + 14, 520, hero_h - 28))
+        page.spark(726, top + 42, 13, accent)
+        page.spark(176, top + hero_h - 42, 9, accent2)
+
+    y = top + hero_h + 22
+    gap = 14
+    card_h = (bottom - y - gap * (len(points) - 1)) / len(points)
+    fallback_pool = ("lens", "timer", "cup", "notes", "tag", "drop")
+    used_icons = {subject}
     for i, line in enumerate(points):
         page.layer(f"step-{i + 1}")
-        start = y + i * step
-        if i:
-            page.rect(50, start, 800, 2, sage)
-        page.text(f"{i + 1:02}", (50, start, 142, start + step), 43, accent, role="serif")
-        page.text(line, (157, start + 6, 842, start + step - 6), 35, INK)
+        sy = y + i * (card_h + gap)
+        page.rounded_rect(
+            50,
+            sy,
+            800,
+            card_h,
+            card_bg,
+            stroke=stroke if world["dark"] else world["rule"],
+            weight=1.8,
+            radius=18,
+            shadow=True,
+            shadow_offset=(4, 5),
+            shadow_alpha=26,
+        )
+        stripe_col = accent if i % 2 == 0 else accent2
+        page.rounded_rect(50, sy + 14, 8, card_h - 28, stripe_col, radius=4)
+        page.badge_circle(96, sy + card_h / 2, 24, f"0{i + 1}", stripe_col, pill_ink if i % 2 == 0 else "#ffffff", size=25)
+
+        show_mini = card_h >= 122
+        if show_mini:
+            icon = _subject(line, "", "")
+            if not icon or icon in used_icons:
+                icon = next((f for f in fallback_pool if f not in used_icons), fallback_pool[i % len(fallback_pool)])
+            used_icons.add(icon)
+            icon_box_s = min(106, card_h - 22)
+            ix = 850 - 18 - icon_box_s
+            iy = sy + (card_h - icon_box_s) / 2
+            medallion = spot_bg if world["dark"] else world["panels"][(i + 1) % len(world["panels"])]
+            page.circle(ix + icon_box_s / 2, iy + icon_box_s / 2, icon_box_s * 0.48, medallion, alpha=235 if world["dark"] else 200)
+            page.art(icon, (ix + 4, iy + 6, icon_box_s - 8, icon_box_s - 12))
+            text_right = ix - 16
+        else:
+            text_right = 830
+
+        page.text(line, (138, sy + 10, text_right, sy + card_h - 10), 32, card_ink, highlight=hl)
 
 
-def _story_contrast(page, content, colors, top, bottom):
-    paper, accent, sage, clay = colors
-    gap = 20
-    half_h = (bottom - top - gap) / 2
+def _story_contrast(page, content, world, top, bottom):
+    points = content["points"]
+    gap = 28
+    top_h = round((bottom - top - gap) * 0.37)
+    bot_h = (bottom - top - gap) - top_h
     wrong_line = content["question"]
-    right_line = "\n".join(content["points"])
+    accent = world["accent"]
+    accent2 = world["accent2"]
+    pill_ink = world["pill_ink"]
+    stroke = world["stroke"]
+    card_bg = world["card"]
+    card_ink = world["card_ink"]
+    hl = world["hl"]
+    spot_bg = world["spot_bg"]
 
     page.layer("contrast-before")
-    page.rect(50, top, 800, half_h, clay, INK, 3)
-    page.rect(70, top + 18, 176, 46, INK)
-    page.text("常见疑问", (76, top + 23, 240, top + 59), 24, paper, align="center")
-    page.art("reader", (68, top + 76, 255, half_h - 92))
-    page.text(wrong_line, (332, top + 84, 826, top + half_h - 22), 30, INK)
+    page.rounded_rect(50, top, 800, top_h, world["panels"][2], stroke=stroke, weight=2.2, radius=24, shadow=True)
+    top_pill_bg = accent2 if world["dark"] else world["ink"]
+    top_pill_fg = "#141b26" if world["dark"] else "#ffffff"
+    page.pill(74, top + 20, 152, 42, "常见疑问", top_pill_bg, top_pill_fg, size=23)
+    page.circle(188, top + top_h * 0.58, min(92, top_h * 0.34), spot_bg, alpha=232 if world["dark"] else 195)
+    page.art("reader", (76, top + 68, 224, top_h - 78))
+    page.rounded_rect(318, top + 24, 508, top_h - 48, card_bg, radius=16)
+    page.text(wrong_line, (342, top + 36, 804, top + top_h - 36), 31, card_ink, role="serif", highlight=hl)
 
-    y2 = top + half_h + gap
+    mid_y = top + top_h + gap / 2
+    page.chevron_down(450, mid_y, 24, accent, pill_ink)
+
+    y2 = top + top_h + gap
     page.layer("contrast-after")
-    page.rect(50, y2, 800, half_h, sage, INK, 3)
-    page.rect(70, y2 + 18, 176, 46, accent)
-    page.text("这样看", (76, y2 + 23, 240, y2 + 59), 24, paper, align="center")
-    page.art(drawing(content["title"]) or "guide", (68, y2 + 76, 255, half_h - 92))
-    page.text(right_line, (332, y2 + 84, 826, y2 + half_h - 22), 30, INK)
+    page.rounded_rect(50, y2, 800, bot_h, world["panels"][0], stroke=accent, weight=2.2, radius=24, shadow=True)
+    page.pill(74, y2 + 20, 146, 42, "这样看", accent, pill_ink, size=23)
+    page.circle(180, y2 + bot_h * 0.57, min(104, bot_h * 0.30), spot_bg, alpha=235 if world["dark"] else 210)
+    page.art(drawing(content["title"]) or "guide", (68, y2 + 78, 224, bot_h - 102))
+    page.spark(266, y2 + 86, 11, accent)
+
+    list_top = y2 + 22
+    list_bot = y2 + bot_h - 22
+    row_gap = 10
+    row_h = (list_bot - list_top - row_gap * (len(points) - 1)) / len(points)
+    for idx, pt in enumerate(points):
+        ry = list_top + idx * (row_h + row_gap)
+        page.rounded_rect(308, ry, 520, row_h, card_bg, radius=14)
+        page.badge_circle(340, ry + row_h / 2, 19, f"0{idx + 1}", accent, pill_ink, size=21)
+        page.text(pt, (370, ry + 6, 814, ry + row_h - 6), 27, card_ink, highlight=hl)
 
 
-def _story_dialogue(page, content, colors, top, bottom):
-    paper, accent, sage, clay = colors
+def _story_dialogue(page, content, world, top, bottom):
+    accent = world["accent"]
+    accent2 = world["accent2"]
+    pill_ink = world["pill_ink"]
+    stroke = world["stroke"]
+    card_bg = world["card"]
+    card_ink = world["card_ink"]
+    hl = world["hl"]
+    spot_bg = world["spot_bg"]
+
+    q_h = 152
     page.layer("question")
-    page.rect(50, top, 690, 160, sage)
-    page.text(content["question"], (80, top + 15, 710, top + 145), 35, INK)
-    reply = "\n".join(dict.fromkeys(filter(None, [content.get("sayDirectly"), *content["points"]])))
-    height = min(425, max(228, 126 + len(reply) * 1.8))
+    page.bubble(
+        50,
+        top + 16,
+        668,
+        q_h,
+        world["bubble_bg"],
+        stroke=accent,
+        weight=2.2,
+        radius=22,
+        tail_x=172,
+        tail_dir="bottom",
+        tail_size=18,
+        shadow=True,
+    )
+    q_pill_bg = accent2 if world["dark"] else world["ink"]
+    q_pill_fg = "#141b26" if world["dark"] else "#ffffff"
+    page.pill(72, top - 2, 120, 36, "顾客问", q_pill_bg, q_pill_fg, size=21)
+    page.text(content["question"], (78, top + 40, 694, top + q_h + 4), 32, world["bubble_ink"], role="serif", highlight=world["bubble_hl"])
+
+    ans_top = top + q_h + 46
+    stage_h = 224
+    ans_h = max(260, bottom - stage_h - 24 - ans_top)
     page.layer("answer")
-    page.rect(136, top + 190, 714, height, clay)
-    page.text(reply, (164, top + 207, 822, top + 170 + height), 32, INK)
-    art_y = top + 204 + height
-    art_h = bottom - art_y
-    page.art("reader", (76, art_y, 300, art_h))
-    page.art(drawing(content["title"]) or _subject(reply, content["title"], "notes"), (340, art_y, 210, art_h))
-    page.art("guide", (516, art_y, 310, art_h))
+    page.bubble(
+        118,
+        ans_top,
+        732,
+        ans_h,
+        world["panels"][0],
+        stroke=stroke,
+        weight=2.2,
+        radius=22,
+        tail_x=712,
+        tail_dir="bottom",
+        tail_size=18,
+        shadow=True,
+    )
+    page.pill(706, ans_top - 18, 120, 36, "行家答", accent, pill_ink, size=21)
+
+    lead = (content.get("sayDirectly") or "").strip()
+    pts = list(content["points"])
+    if lead and lead in pts:
+        lead = ""
+    inner_top = ans_top + 26
+    inner_bot = ans_top + ans_h - 18
+    if lead:
+        lead_h = min(98, round((inner_bot - inner_top) * 0.28))
+        page.rounded_rect(142, inner_top, 684, lead_h, card_bg, radius=14)
+        page.text(lead, (162, inner_top + 8, 808, inner_top + lead_h - 8), 28, accent, role="serif", highlight=hl)
+        inner_top += lead_h + 12
+
+    row_gap = 8
+    row_h = (inner_bot - inner_top - row_gap * (len(pts) - 1)) / len(pts)
+    for idx, pt in enumerate(pts):
+        ry = inner_top + idx * (row_h + row_gap)
+        page.rounded_rect(142, ry, 684, row_h, card_bg, radius=12)
+        page.badge_circle(172, ry + row_h / 2, 18, f"0{idx + 1}", accent, pill_ink, size=20)
+        page.text(pt, (202, ry + 5, 812, ry + row_h - 5), 26, card_ink, highlight=hl)
+
+    stage_y = ans_top + ans_h + 26
+    stage_real_h = max(140, bottom - stage_y)
+    page.layer("stage")
+    page.rounded_rect(50, stage_y, 800, stage_real_h, world["panels"][1], radius=22)
+    page.circle(203, stage_y + stage_real_h * 0.54, min(78, stage_real_h * 0.40), spot_bg, alpha=220 if world["dark"] else 150)
+    page.circle(450, stage_y + stage_real_h * 0.52, min(86, stage_real_h * 0.42), spot_bg, alpha=235 if world["dark"] else 215)
+    page.circle(698, stage_y + stage_real_h * 0.54, min(78, stage_real_h * 0.40), spot_bg, alpha=220 if world["dark"] else 150)
+    page.art("reader", (78, stage_y + 8, 250, stage_real_h - 14))
+    page.art(drawing(content["title"]) or _subject(" ".join(pts), content["title"], "notes"), (348, stage_y + 16, 204, stage_real_h - 24))
+    page.art("guide", (574, stage_y + 8, 250, stage_real_h - 14))
+    page.spark(558, stage_y + 34, 11, accent)
 
 
 def _story_series_plan(content):
@@ -414,33 +839,47 @@ def _story_series_plan(content):
                                                          ("reader", "compare", "guide"), lines))]
 
 
-def _render_series_slide(page, content, colors, shop, slot, total, spot):
-    paper, accent, sage, clay = colors
+def _render_series_slide(page, content, world, shop, slot, total):
     idx = slot["index"]
+    accent = world["accent"]
+    accent2 = world["accent2"]
+    pill_ink = world["pill_ink"]
     page.layer("header")
-    if spot:
-        page.rect(50, 18, 92, 6, spot)
-    page.text(slot["label"], (50, 26, 660, 74), 26, accent)
-    page.text(f"0{idx} / 0{total}", (680, 26, 850, 74), 26, accent, align="right")
-    page.text(content["title"], (50, 80, 850, 194), 50, role="serif")
+    seg_w = 56
+    for s_i in range(total):
+        page.rounded_rect(
+            50 + s_i * (seg_w + 10),
+            34,
+            seg_w,
+            8,
+            accent if s_i + 1 == idx else world["rule"],
+            radius=4,
+        )
+    page.pill(50, 56, 148, 38, slot["label"], accent, pill_ink, size=22)
+    page.text(f"0{idx} / 0{total}", (680, 54, 850, 96), 27, accent, role="numeric", align="right")
+    page.text(content["title"], (50, 108, 850, 224), 50, world["ink"], role="serif")
 
     page.layer("story-panel")
-    fill = (clay, sage, "#f0dfba")[idx - 1]
-    page.rect(50, 212, 800, 620, fill, INK, 3)
+    fill = world["panels"][(idx - 1) % len(world["panels"])]
+    page.rounded_rect(50, 240, 800, 580, fill, stroke=world["stroke"], weight=2.2, radius=26, shadow=True)
+    page.circle(450, 530, 226, world["spot_bg"], alpha=235 if world["dark"] else 185)
     if slot["actor"] == "compare":
-        page.art("reader", (84, 246, 290, 540))
-        page.art("guide", (520, 246, 290, 540))
-        page.art(_subject(slot["line"], content["title"], "notes"), (342, 340, 216, 260))
+        page.art("reader", (76, 286, 290, 490))
+        page.art("guide", (528, 286, 290, 490))
+        page.art(_subject(slot["line"], content["title"], "notes"), (342, 370, 216, 250))
     else:
-        page.art(slot["actor"], (110, 242, 410, 550))
-        page.art(_subject(slot["line"], content["title"], "notes"), (520, 340, 270, 340))
+        page.art(slot["actor"], (92, 276, 398, 510))
+        page.art(_subject(slot["line"], content["title"], "notes"), (510, 356, 290, 330))
+    page.spark(796, 292, 13, accent)
+    page.spark(106, 768, 9, accent2)
 
     page.layer("subtitle")
-    page.rect(50, 854, 800, 188, paper, accent, 2)
-    page.text(slot["line"], (76, 874, 824, 1022), 31, INK)
+    page.rounded_rect(50, 846, 800, 200, world["card"], stroke=accent, weight=2.0, radius=20, shadow=True)
+    page.rounded_rect(50, 868, 8, 156, accent, radius=4)
+    page.text(slot["line"], (82, 866, 824, 1026), 33, world["card_ink"], highlight=world["hl"])
 
     page.layer("footer")
-    _footer(page, content, shop, 1074, 900, 1200)
+    _footer(page, content, shop, 1076, 900, 1200, color=world["ink"], rule_color=world["rule"])
 
 
 def _save_sketch(folder, page):
@@ -453,19 +892,30 @@ def _save_sketch(folder, page):
 
 
 def palette(content, theme="illustration"):
-    if theme != "illustration":
-        return PALETTES[theme]
-    subject = drawing(content["title"]) or drawing(content.get("question", ""))
-    if subject in ("coffee", "croissant"):
-        return ("#fff7ea", "#863b24", "#efd8b9", "#f3c9ab")
-    if subject in ("camera", "phone", "timer"):
-        return ("#f6f7f4", "#214758", "#c8e2dc", "#d5dfef")
-    if subject in ("bloom", "fabric"):
-        return ("#fff8f4", "#84394c", "#e7e3d7", "#f3d6cc")
-    return PALETTES[theme]
+    """Backward-compatible 4-tuple palette helper (used by knowledge_film.py)."""
+    _, world = choose_color_world(content, theme)
+    # knowledge_film uses dark ink on light paper; pick a light world if dark was hashed.
+    if world["dark"]:
+        world = COLOR_WORLDS["cobalt_zine"]
+    return (world["paper"], world["accent"], world["panels"][0], world["panels"][1])
 
 
-def render_card(tenant, card, kind, profile=None, theme=None):
+def _custom_brand_hex(raw):
+    value = (raw or "").strip()
+    if re.fullmatch(r"#[0-9a-fA-F]{6}", value) and value.lower() != "#315744":
+        return value
+    return None
+
+
+def _contrast_ink(hex_color):
+    r = int(hex_color[1:3], 16)
+    g = int(hex_color[3:5], 16)
+    b = int(hex_color[5:7], 16)
+    lum = 0.299 * r + 0.587 * g + 0.114 * b
+    return "#141b26" if lum >= 165 else "#ffffff"
+
+
+def render_card(tenant, card, kind, profile=None, theme=None, *, world_id=None):
     norm_kind = normalize_format(kind)
     if norm_kind not in STORY_FORMATS:
         norm_kind = STORY_SINGLE
@@ -473,17 +923,27 @@ def render_card(tenant, card, kind, profile=None, theme=None):
     content = card_content(card)
     kit = (profile or {}).get("brandKit") or {}
     shop = kit.get("name") or (profile or {}).get("name", "")
-    spot = kit.get("color") if resolved_theme == "illustration" else None
+    industry = (profile or {}).get("industry") or ""
     folder = DATA / tenant / "knowledge_cards"
     folder.mkdir(parents=True, exist_ok=True)
-    colors = palette(content, resolved_theme)
+    wid, world = choose_color_world(
+        content, resolved_theme, industry=industry, kind=norm_kind, world_id=world_id
+    )
+    custom_brand = _custom_brand_hex(kit.get("color"))
+    if custom_brand:
+        world = dict(world, accent=custom_brand, pill_ink=_contrast_ink(custom_brand))
 
     if norm_kind == STORY_SERIES:
         plan = _story_series_plan(content)
         pages = []
         for slot in plan:
-            page = Sketch((900, 1200), colors[0])
-            _render_series_slide(page, content, colors, shop, slot, len(plan), spot)
+            page = Sketch(
+                (900, 1200),
+                world["paper"],
+                seed_text=f"{content['title']}-{wid}-s{slot['index']}",
+                dark=world["dark"],
+            )
+            _render_series_slide(page, content, world, shop, slot, len(plan))
             cid, url, svg_url, draw_url = _save_sketch(folder, page)
             pages.append({
                 "id": cid,
@@ -503,26 +963,34 @@ def render_card(tenant, card, kind, profile=None, theme=None):
             "format": STORY_SERIES,
             "formatLabel": LABELS[STORY_SERIES],
             "theme": resolved_theme,
+            "colorWorld": wid,
+            "colorWorldLabel": world["name"],
             "styleLabel": STYLE_LABELS[resolved_theme],
             "headline": content["title"],
             "pages": pages,
         }
 
-    page = Sketch((900, 1200), colors[0])
+    page = Sketch(
+        (900, 1200),
+        world["paper"],
+        seed_text=f"{content['title']}-{wid}-{norm_kind}",
+        dark=world["dark"],
+    )
     page.layer("heading")
-    page.rect(50, 52, 92, 8, spot or colors[1])
-    page.rect(157, 52, 693, 2, colors[2])
-    page.text(content["title"], (48, 79, 850, 211), 54, role="serif")
-    bottom = 1072 if shop or content["notice"] or content["fictional"] else 1146
+    kicker = KICKERS.get(norm_kind, "行家图解")
+    page.pill(50, 34, 168, 38, kicker, world["accent"], world["pill_ink"], size=21)
+    page.dashed_rule(236, 53, 614, world["rule"], dash=8, gap=6, weight=2)
+    page.text(content["title"], (48, 86, 850, 212), 54, world["ink"], role="serif")
+    bottom = 1068 if shop or content["notice"] or content["fictional"] else 1146
     if norm_kind == STORY_COMIC:
-        _comic(page, content, colors, 229, bottom)
+        _comic(page, content, world, 228, bottom)
     elif norm_kind == STORY_CONTRAST:
-        _story_contrast(page, content, colors, 229, bottom)
+        _story_contrast(page, content, world, 228, bottom)
     elif norm_kind == STORY_DIALOGUE:
-        _story_dialogue(page, content, colors, 229, bottom)
+        _story_dialogue(page, content, world, 228, bottom)
     else:
-        _story_single(page, content, colors, 229, bottom)
-    _footer(page, content, shop, 1096, 900, 1200)
+        _story_single(page, content, world, 228, bottom)
+    _footer(page, content, shop, 1094, 900, 1200, color=world["ink"], rule_color=world["rule"])
     cid, url, svg_url, draw_url = _save_sketch(folder, page)
     return {
         "id": cid,
@@ -532,6 +1000,8 @@ def render_card(tenant, card, kind, profile=None, theme=None):
         "format": norm_kind,
         "formatLabel": LABELS[norm_kind],
         "theme": resolved_theme,
+        "colorWorld": wid,
+        "colorWorldLabel": world["name"],
         "styleLabel": STYLE_LABELS[resolved_theme],
         "headline": content["title"],
     }
