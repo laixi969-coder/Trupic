@@ -41,6 +41,14 @@
         <text class="agent-drawer-ico" aria-hidden="true">✦</text>
         <text>灵感库</text>
       </button>
+      <button class="agent-drawer-nav" bindtap="goMemory">
+        <text class="agent-drawer-ico" aria-hidden="true">◷</text>
+        <text>记住的事</text>
+      </button>
+      <button class="agent-drawer-nav" bindtap="goAssets">
+        <text class="agent-drawer-ico" aria-hidden="true">◩</text>
+        <text>店铺资产与品牌</text>
+      </button>
     </view>
     <scroll-view scroll-y class="agent-drawer-scroll">
       <view class="between history-filters">
@@ -541,17 +549,35 @@
       </view>
     </block>
     <block wx:elif="{{item.kind==='content_plan' && item.plan}}">
-      <view class="card-state">{{item.plan.title}}</view>
+      <view class="between">
+        <view class="card-state">{{item.plan.title}}</view>
+        <text wx:if="{{item.plan.enriching}}" class="sub">前几天已可用 · 其余后台精修中…</text>
+      </view>
       <view wx:for="{{item.plan.items}}" wx:for-item="dayItem" wx:key="day" class="plan-row" id="day-{{item.seq}}-{{index}}">
         <button class="day-toggle" bindtap="togglePlanDay" disabled="{{busy}}" data-index="{{index}}" data-seq="{{item.seq}}" aria-expanded="{{(planDays['s'+item.seq] || 0)===index}}">
-          <view class="sub">第 {{dayItem.day}} 天 · {{dayItem.angle}} {{dayItem.status==='skipped'?'已跳过':dayItem.status==='converted'?'已转制作':''}}</view>
+          <view class="sub">第 {{dayItem.day}} 天 · {{dayItem.angle}}{{dayItem.published?' · 已发':''}}{{dayItem.edited?' · 已改':''}} {{dayItem.status==='skipped'?'已跳过':dayItem.status==='converted'?'已转制作':''}}</view>
           <view class="between"><text>{{dayItem.title}}</text><text>{{(planDays['s'+item.seq] || 0)===index?'⌃':'⌄'}}</text></view>
         </button>
         <block wx:if="{{(planDays['s'+item.seq] || 0)===index}}">
-          <view wx:if="{{dayItem.brief && dayItem.brief!==dayItem.title}}" class="sub">{{dayItem.brief}}</view>
+          <view wx:if="{{planEditKey === item.plan.id + ':' + index}}" class="plan-edit-box">
+            <textarea class="plan-edit-input" value="{{planEditText}}" bindinput="inputPlanEdit" maxlength="1200" auto-height placeholder="修改这一天的发圈正文"/>
+            <view class="quick-row">
+              <button class="primary small-action" data-plan-id="{{item.plan.id}}" data-index="{{index}}" bindtap="saveEditPlanItem" disabled="{{busy || !planEditText}}">保存修改</button>
+              <button class="link" bindtap="cancelEditPlanItem" disabled="{{busy}}">取消</button>
+            </view>
+          </view>
+          <view wx:elif="{{(dayItem.socialPost || dayItem.brief) && (dayItem.socialPost || dayItem.brief)!==dayItem.title}}" class="plan-post-body">
+            <text selectable>{{dayItem.socialPost || dayItem.brief}}</text>
+          </view>
           <view wx:if="{{dayItem.strategyHint}}" class="sub">{{dayItem.strategyHint}}</view>
           <view wx:if="{{dayItem.reviewHint}}" class="sub">{{dayItem.reviewHint}}</view>
           <view wx:if="{{dayItem.photoTip}}" class="sub">配图建议　{{dayItem.photoTip}}</view>
+          <view wx:if="{{dayItem.status!=='skipped' && planEditKey !== item.plan.id + ':' + index}}" class="quick-row">
+            <button wx:if="{{dayItem.socialPost || dayItem.brief}}" class="small-action" data-seq="{{item.seq}}" data-text="{{dayItem.socialPost || dayItem.brief}}" bindtap="copyPlanItem" disabled="{{busy}}">复制配文</button>
+            <button class="small-action" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-text="{{dayItem.socialPost || dayItem.brief || dayItem.title}}" bindtap="startEditPlanItem" disabled="{{busy}}">改一改</button>
+            <button class="small-action" data-plan-id="{{item.plan.id}}" data-index="{{index}}" data-published="{{!dayItem.published}}" bindtap="togglePlanPublish" disabled="{{busy}}">{{dayItem.published?'✓ 已发':'标为已发'}}</button>
+            <button wx:if="{{copyAuditEnabled && (dayItem.socialPost || dayItem.brief)}}" class="link" data-text="{{dayItem.socialPost || dayItem.brief}}" bindtap="checkCopy" disabled="{{busy}}">检查配文</button>
+          </view>
           <block wx:if="{{dayItem.itemKey && dayItem.dimension==='做法' && !dayItem.alsoRef && dayItem.status!=='skipped'}}">
             <view class="sub">发后反馈 · 下次排题会参考，再点可取消</view>
             <view class="quick-row">
@@ -587,6 +613,13 @@
       <block wx:if="{{item.card.status==='quoted'}}">
         <view wx:if="{{item.card.videoMotion}}" class="sub">{{item.card.videoMotion==='economy' ? '动态氛围背景 · 商品与字幕合成（省积分）' : item.card.videoMotion==='cinematic' ? ('广告大片运镜' + (item.card.cinematicPreset ? ' · ' + item.card.cinematicPreset : '') + ' · 末镜原图定版') : '商品实拍轻动效 · 画面清晰稳定'}}</view>
         <view wx:if="{{item.card.merchantOffer}}" class="locked-copy">{{item.card.merchantOffer.product}} · {{item.card.merchantOffer.weekday}}{{item.card.merchantOffer.channel}}价　<text wx:if="{{item.card.previousOffer.amount && item.card.previousOffer.amount !== item.card.merchantOffer.amount}}">¥{{item.card.previousOffer.amount}} → </text>¥{{item.card.merchantOffer.amount}}</view>
+        <block wx:if="{{item.card.productNarration && !item.card.voiceRevision}}">
+          <view class="sub">口播配音口吻（下单前可选）</view>
+          <view class="quick-row">
+            <button class="small-action" data-style="warm" data-card="{{item.card}}" data-action="voice-style" bindtap="stage" disabled="{{busy}}">{{(!item.card.voiceStyle || item.card.voiceStyle==='warm')?'✓ ':''}}温和介绍</button>
+            <button class="small-action" data-style="bright" data-card="{{item.card}}" data-action="voice-style" bindtap="stage" disabled="{{busy}}">{{item.card.voiceStyle==='bright'?'✓ ':''}}轻快招呼</button>
+          </view>
+        </block>
         <block wx:if="{{item.card.productNarration && item.card.locked && item.card.locked.cta}}">
           <button wx:if="{{!item.card.endingTakes.length}}" data-action="ending-previews" data-card="{{item.card}}" bindtap="stage" disabled="{{busy}}">试听两种片尾读法</button>
           <view wx:for="{{item.card.endingTakes}}" wx:for-item="take" wx:key="style" class="quick-row">
@@ -686,6 +719,10 @@
       <button class="agent-pop-item" bindtap="pickPhotoFromMenu" disabled="{{busy || callActive}}">
         <view class="agent-pop-title">{{asset ? '更换商品图' : '拍 / 选商品图'}}</view>
         <view class="agent-pop-sub">做海报或宣传图</view>
+      </button>
+      <button class="agent-pop-item" bindtap="pickAssetFromLibrary" disabled="{{busy || callActive}}">
+        <view class="agent-pop-title">从本店素材库选用</view>
+        <view class="agent-pop-sub">复用已传过的商品实拍</view>
       </button>
       <button class="agent-pop-item" bindtap="pickScreenshotFromMenu" disabled="{{busy || callActive}}">
         <view class="agent-pop-title">分析聊天截图</view>

@@ -15,7 +15,7 @@ import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Lock
+from threading import Lock, Thread
 
 from flask import abort
 
@@ -3282,72 +3282,150 @@ def create_content_plan(c, tenant, profile, days=7, focus=""):
         "title": title,
         "days": days,
         "items": items,
+        "enriching": False,
         "created": ts,
         "updated": ts,
         "note": "仅生成选题计划，不扣积分；选定具体条目并确认后才开始制作。",
     }
 
 
-def finish_content_plan(tenant, plan, profile, focus):
+def finish_content_plan(tenant, plan, profile, focus, mark_ready=False):
     """Provider reservation and accounting need their own write transactions."""
     industry = profile.get("industry") or ""
     product = public_evidence(profile.get("product") or "")
     original = plan["items"]
-    if original[0].get("shopRef"):
-        with db() as c:
-            notes = shop_stories.portfolio(c, tenant, profile)
-            past = owner_editor.history(c, tenant, notes, plan["id"])
-        revised = owner_editor.enrich(original, notes, past, product)
-        items = owner_editor.review([dict(i) for i in revised], past)
-        with db(write=items != original) as c:
-            current = c.execute("SELECT items,updated FROM content_plan WHERE id=? AND tenant=?",
-                                (plan["id"], tenant)).fetchone()
+    try:
+        if original[0].get("shopRef"):
+            with db() as c:
+                notes = shop_stories.portfolio(c, tenant, profile)
+                past = owner_editor.history(c, tenant, notes, plan["id"])
+            revised = owner_editor.enrich(original, notes, past, product)
+            items = owner_editor.review([dict(i) for i in revised], past)
+            with db(write=items != original or mark_ready) as c:
+                current = c.execute(
+                    "SELECT items,updated FROM content_plan WHERE id=? AND tenant=?",
+                    (plan["id"], tenant),
+                ).fetchone()
+                if not current:
+                    abort(404, description="找不到这份内容计划。")
+                saved = json.loads(current["items"])
+                live = json.loads(
+                    c.execute("SELECT profile FROM merchant WHERE id=?", (tenant,)).fetchone()[0]
+                )
+                if (
+                    items == original
+                    or saved != original
+                    or profile != live
+                    or notes != shop_stories.portfolio(c, tenant, live)
+                ):
+                    if mark_ready:
+                        c.execute(
+                            "UPDATE content_plan SET status='ready' WHERE id=? AND tenant=?",
+                            (plan["id"], tenant),
+                        )
+                    return dict(plan, items=saved, enriching=False, updated=current["updated"])
+                ts = now()
+                c.execute(
+                    "UPDATE content_plan SET items=?,updated=?,status='ready' WHERE id=? AND tenant=?",
+                    (dump(items), ts, plan["id"], tenant),
+                )
+                return dict(plan, items=items, enriching=False, updated=ts)
+        scene = Promotion(**original[0]["promotion"]) if original[0].get("promotion") else None
+        suggestions = _try_model_content_plan(
+            industry, product, infer_role(profile), original[0]["riskLevel"], plan["days"],
+            dt.date.fromisoformat(original[0]["date"]), focus=public_evidence(focus), scene=scene,
+        )
+        with db(write=bool(suggestions) or mark_ready) as c:
+            current = c.execute(
+                "SELECT items,updated FROM content_plan WHERE id=? AND tenant=?", (plan["id"], tenant)
+            ).fetchone()
             if not current:
                 abort(404, description="找不到这份内容计划。")
+            # A concurrent edit, replace, skip or conversion takes priority over the model.
             saved = json.loads(current["items"])
-            live = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (tenant,)).fetchone()[0])
-            if (items == original or saved != original or profile != live
-                    or notes != shop_stories.portfolio(c, tenant, live)):
-                return dict(plan, items=saved, updated=current["updated"])
+            if not suggestions or saved != original:
+                if mark_ready:
+                    c.execute(
+                        "UPDATE content_plan SET status='ready' WHERE id=? AND tenant=?",
+                        (plan["id"], tenant),
+                    )
+                return dict(plan, items=saved, enriching=False, updated=current["updated"])
+            keep_first = scene and original[0]["title"] == scene.topic
+            items = list(original)
+            used = {original[0]["title"]} if keep_first else set()
+            candidates = iter(suggestions)
+            for i in range(1 if keep_first else 0, len(items)):
+                idea = next((v for v in candidates if v["title"] not in used), None)
+                if idea:
+                    items[i] = dict(idea, day=i + 1, date=original[i]["date"])
+                    if scene:
+                        items[i]["promotion"] = scene._asdict()
+                        if scene.terms:
+                            items[i]["brief"] = items[i]["brief"].rstrip("。") + "。" + scene.terms
+                elif items[i]["title"] in used:
+                    items[i] = dict(items[i], title=f"第{i + 1}天 · {items[i]['title']}")
+                used.add(items[i]["title"])
             ts = now()
-            c.execute("UPDATE content_plan SET items=?,updated=? WHERE id=? AND tenant=?",
-                      (dump(items), ts, plan["id"], tenant))
-            return dict(plan, items=items, updated=ts)
-    scene = Promotion(**original[0]["promotion"]) if original[0].get("promotion") else None
-    suggestions = _try_model_content_plan(
-        industry, product, infer_role(profile), original[0]["riskLevel"], plan["days"],
-        dt.date.fromisoformat(original[0]["date"]), focus=public_evidence(focus), scene=scene,
-    )
-    with db(write=bool(suggestions)) as c:
-        current = c.execute(
-            "SELECT items,updated FROM content_plan WHERE id=? AND tenant=?", (plan["id"], tenant)
-        ).fetchone()
-        if not current:
-            abort(404, description="找不到这份内容计划。")
-        # A concurrent replace, skip or conversion takes priority over the model.
-        saved = json.loads(current["items"])
-        if not suggestions or saved != original:
-            return dict(plan, items=saved, updated=current["updated"])
-        # A known customer choice is a stronger opener than a generated generality.
-        keep_first = scene and original[0]["title"] == scene.topic
-        items = list(original)
-        used = {original[0]["title"]} if keep_first else set()
-        candidates = iter(suggestions)
-        for i in range(1 if keep_first else 0, len(items)):
-            idea = next((v for v in candidates if v["title"] not in used), None)
-            if idea:
-                items[i] = dict(idea, day=i + 1, date=original[i]["date"])
-                if scene:
-                    items[i]["promotion"] = scene._asdict()
-                    if scene.terms:
-                        items[i]["brief"] = items[i]["brief"].rstrip("。") + "。" + scene.terms
-            elif items[i]["title"] in used:
-                items[i] = dict(items[i], title=f"第{i + 1}天 · {items[i]['title']}")
-            used.add(items[i]["title"])
-        ts = now()
-        c.execute("UPDATE content_plan SET items=?,updated=? WHERE id=? AND tenant=?",
-                  (dump(items), ts, plan["id"], tenant))
-        return dict(plan, items=items, updated=ts)
+            c.execute(
+                "UPDATE content_plan SET items=?,updated=?,status='ready' WHERE id=? AND tenant=?",
+                (dump(items), ts, plan["id"], tenant),
+            )
+            return dict(plan, items=items, enriching=False, updated=ts)
+    finally:
+        if mark_ready:
+            try:
+                with db(write=True) as c:
+                    c.execute(
+                        "UPDATE content_plan SET status='ready' WHERE id=? AND tenant=? AND status!='ready'",
+                        (plan["id"], tenant),
+                    )
+            except Exception:
+                logging.getLogger(__name__).exception("Failed to finalize content plan status")
+
+
+def start_async_content_plan(tenant, plan, profile, focus):
+    """Return usable draft immediately and enrich remaining days off the HTTP worker thread."""
+    with db(write=True) as c:
+        c.execute(
+            "UPDATE content_plan SET status='enriching' WHERE id=? AND tenant=?",
+            (plan["id"], tenant),
+        )
+    pending = dict(plan, enriching=True)
+
+    def _run():
+        tok = model_tenant.set(tenant)
+        try:
+            finish_content_plan(tenant, plan, profile, focus, mark_ready=True)
+        except Exception:
+            logging.getLogger(__name__).exception("Background content plan enrichment failed")
+        finally:
+            model_tenant.reset(tok)
+
+    Thread(target=_run, daemon=True, name=f"plan-{plan['id'][:8]}").start()
+    return pending
+
+
+def _plan_row_dict(r):
+    keys = r.keys()
+    status = r["status"] if "status" in keys else "ready"
+    return {
+        "id": r["id"],
+        "title": r["title"],
+        "days": r["days"],
+        "items": json.loads(r["items"]),
+        "enriching": status == "enriching",
+        "created": r["created"],
+        "updated": r["updated"],
+    }
+
+
+def get_content_plan(c, tenant, pid):
+    row = c.execute(
+        "SELECT * FROM content_plan WHERE id=? AND tenant=?", (pid, tenant)
+    ).fetchone()
+    if not row:
+        abort(404, description="找不到这份内容计划。")
+    return _plan_row_dict(row)
 
 
 def list_content_plans(c, tenant, limit=10):
@@ -3355,17 +3433,83 @@ def list_content_plans(c, tenant, limit=10):
         "SELECT * FROM content_plan WHERE tenant=? ORDER BY created DESC, rowid DESC LIMIT ?",
         (tenant, limit),
     ).fetchall()
-    return [
-        {
-            "id": r["id"],
-            "title": r["title"],
-            "days": r["days"],
-            "items": json.loads(r["items"]),
-            "created": r["created"],
-            "updated": r["updated"],
-        }
-        for r in rows
-    ]
+    return [_plan_row_dict(r) for r in rows]
+
+
+PUBLISH_CHANNELS = ("", "朋友圈", "小红书", "抖音", "视频号", "微信群")
+
+
+def edit_plan_item(c, tenant, pid, index, text, title=None):
+    row = c.execute(
+        "SELECT * FROM content_plan WHERE id=? AND tenant=?", (pid, tenant)
+    ).fetchone()
+    if not row:
+        abort(404, description="找不到这份内容计划。")
+    items = json.loads(row["items"])
+    if not isinstance(index, int) or not 0 <= index < len(items):
+        raise ValueError("选题序号无效。")
+    clean = (text or "").strip() if isinstance(text, str) else ""
+    if not 1 <= len(clean) <= 1200:
+        raise ValueError("文案内容请填写 1 到 1200 字。")
+    item = items[index]
+    item["brief"] = clean
+    item["socialPost"] = clean
+    if isinstance(title, str) and title.strip():
+        item["title"] = title.strip()[:60]
+    item["edited"] = True
+    item["editedAt"] = now()
+    item.pop("reviewHint", None)
+    ts = now()
+    c.execute(
+        "UPDATE content_plan SET items=?, updated=? WHERE id=? AND tenant=?",
+        (dump(items), ts, pid, tenant),
+    )
+    res = _plan_row_dict(row)
+    res["items"] = items
+    res["updated"] = ts
+    return res
+
+
+def toggle_plan_publish(c, tenant, pid, index, published, channel=""):
+    row = c.execute(
+        "SELECT * FROM content_plan WHERE id=? AND tenant=?", (pid, tenant)
+    ).fetchone()
+    if not row:
+        abort(404, description="找不到这份内容计划。")
+    items = json.loads(row["items"])
+    if not isinstance(index, int) or not 0 <= index < len(items):
+        raise ValueError("选题序号无效。")
+    ch = (channel or "").strip() if isinstance(channel, str) else ""
+    if ch not in PUBLISH_CHANNELS:
+        raise ValueError("请选择有效的发布渠道。")
+    item = items[index]
+    channels = list(item.get("publishedChannels") or [])
+    if published:
+        item["published"] = True
+        item["publishedAt"] = now()
+        if ch and ch not in channels:
+            channels.append(ch)
+        item["publishedChannels"] = channels
+    else:
+        if ch and ch in channels:
+            channels.remove(ch)
+            item["publishedChannels"] = channels
+            if not channels:
+                item["published"] = False
+                item.pop("publishedAt", None)
+        else:
+            item["published"] = False
+            item.pop("publishedAt", None)
+            item.pop("publishedChannels", None)
+    ts = now()
+    c.execute(
+        "UPDATE content_plan SET items=?, updated=? WHERE id=? AND tenant=?",
+        (dump(items), ts, pid, tenant),
+    )
+    res = _plan_row_dict(row)
+    res["items"] = items
+    res["updated"] = ts
+    return res
 
 
 def replace_plan_item(c, tenant, pid, index, profile):

@@ -50,7 +50,7 @@ from .media import ROOT, SIZES, inspect_upload, photo_layout_features, render
 from . import sealing
 from .response_headers import apply_security_headers
 from .store import DATA, TRIAL_NOTE, audit, beijing_today, db, dump, grant_trial, ident, init, model_tenant, now, secret, tenant_new
-from . import provider_billing, object_storage, region_edit, reference_assets, event_sources, costs, pricing, work_history, revisions, wallet, commerce, model_admission, growth, coupons, staff, security
+from . import provider_billing, object_storage, region_edit, reference_assets, event_sources, costs, pricing, work_history, revisions, wallet, commerce, model_admission, growth, coupons, staff, security, wechat, store_team, ocr_readback, work_publishes
 from .topics import weekly, check_topic
 from .formats import output_spec
 from .design import (
@@ -212,7 +212,7 @@ def _bind_model_tenant(tenant_id):
     g._model_tenant_token = model_tenant.set(tenant_id)
 
 
-def reqtenant():
+def actor_tenant():
     t = session.get("tenant")
     if t == "superadmin" and session.get("admin"):
         return t
@@ -221,7 +221,6 @@ def reqtenant():
             row = c.execute("SELECT session_version FROM merchant WHERE id=?", (t,)).fetchone()
         sv = session.get("sv")
         if row and (sv == row["session_version"] or (sv is None and int(row["session_version"] or 1) == 1)):
-            _bind_model_tenant(t)
             return t
         session.clear()
     t = ident()
@@ -240,8 +239,19 @@ def reqtenant():
     session["tenant"] = t
     session["sv"] = 1
     session.permanent = True
-    _bind_model_tenant(t)
     return t
+
+
+def reqtenant():
+    actor = actor_tenant()
+    if actor == "superadmin" and session.get("admin"):
+        return actor
+    with db() as c:
+        workspace, membership = store_team.resolve_workspace(c, actor, request.path, request.method)
+    g._actor_tenant = actor
+    g._store_membership = membership
+    _bind_model_tenant(workspace)
+    return workspace
 
 
 def admin_credential(c):
@@ -630,7 +640,13 @@ def state():
         c.commit()  # End the collection snapshot before weekly() may refresh its cache.
         if request.args.get("collections") == "1":
             return jsonify(workspace=t, works=works, worksTotal=works_total, assets=assets, assetsTotal=assets_total)
-        ledger = [
+        membership = getattr(g, "_store_membership", None)
+        actor_id = getattr(g, "_actor_tenant", t)
+        actor_login = m["login"]
+        if membership and actor_id != t:
+            arow = c.execute("SELECT login FROM merchant WHERE id=?", (actor_id,)).fetchone()
+            actor_login = arow["login"] if arow else None
+        ledger = [] if membership else [
             dict(x)
             for x in c.execute(
                 "SELECT delta,note,created FROM ledger WHERE tenant=? ORDER BY id DESC LIMIT 80",
@@ -657,8 +673,9 @@ def state():
                     (t,),
                 )
             ],
-            login=m["login"],
+            login=actor_login,
             workspace=t,
+            storeTeam={"mode": "member", **membership} if membership else {"mode": "owner"},
             personalAgent=personal_agent.enabled(t),
             superuser=False,
             admin=False,
@@ -1998,6 +2015,11 @@ def produce_job(id):
                         )
                     except (OSError, ValueError, subprocess.SubprocessError) as exc:
                         issues = ["导出文件读取失败：" + str(exc)[:100]]
+                    if s["kind"] == "poster" and (dest / "poster.png").is_file():
+                        ocr_res = ocr_readback.verify_poster_pixels(dest / "poster.png", s, cp)
+                        visual["ocrReadback"] = ocr_res
+                        if ocr_res.get("status") == "mismatch":
+                            issues.append(ocr_res["reason"])
                     try:
                         stage("正在审核成品画面")
                         review = (
@@ -3043,6 +3065,9 @@ growth.register(app, globals())
 commerce.register(app, globals())
 coupons.register(app, globals())
 work_history.register(app, globals())
+wechat.register(app, globals())
+store_team.register(app, globals())
+work_publishes.register(app, globals())
 register_bundles(app, globals())
 creation_submit, creation_details = register_creations(app, globals())
 personal_agent.register(app, globals())

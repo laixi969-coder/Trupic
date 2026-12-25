@@ -1053,16 +1053,40 @@ function App() {
                         下载 Open Design 剪辑工程
                       </a>
                     )}
-                    {versionData.editSource && <a className="secondary" href={versionData.editSource} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>下载剪辑素材包</a>}
-                    {versionData.subtitles && <a className="secondary" href={versionData.subtitles} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>下载口播字幕</a>}
-                    {versionData.titleLayer && <a className="secondary" href={versionData.titleLayer} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>下载透明标题 PNG</a>}
-                    {versionData.titleArtReview && <p>{versionData.titleArtReview.reason}</p>}
-                    {versionData.designSource && <a className="secondary" href={versionData.designSource} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>下载分层 SVG</a>}
-                    {versionData.modelPoster && <a className="secondary" href={versionData.modelPoster} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>下载模型创意稿</a>}
-                    <a className="primary" href={versionData.download} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>
+                    <a
+                      className="primary"
+                      href={versionData.download}
+                      download
+                      onClick={async (e) => {
+                        saveContent(e, { work: work.id, version: versionData.n });
+                        const caption = [
+                          versionData.title,
+                          versionData.body,
+                          versionData.dealLine,
+                          versionData.cta,
+                        ].filter(Boolean).join("\n\n");
+                        if (caption) {
+                          const ok = await copyContent(caption, { work: work.id, version: versionData.n });
+                          if (ok) tip("已开始下载并复制配文");
+                        }
+                      }}
+                    >
                       <Download size={16} />
-                      下载{formats[work.kind].name}
+                      下载{formats[work.kind].name}并复制配文
                     </a>
+                    {(versionData.editSource || versionData.subtitles || versionData.titleLayer || versionData.designSource || versionData.modelPoster) && (
+                      <details className="agent-pro-exports">
+                        <summary>更多专业导出</summary>
+                        <div className="da-pro-exports-row">
+                          {versionData.editSource && <a className="secondary" href={versionData.editSource} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>下载剪辑素材包</a>}
+                          {versionData.subtitles && <a className="secondary" href={versionData.subtitles} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>下载口播字幕</a>}
+                          {versionData.titleLayer && <a className="secondary" href={versionData.titleLayer} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>下载透明标题 PNG</a>}
+                          {versionData.designSource && <a className="secondary" href={versionData.designSource} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>下载分层 SVG</a>}
+                          {versionData.modelPoster && <a className="secondary" href={versionData.modelPoster} download onClick={e => saveContent(e, { work: work.id, version: versionData.n })}>下载模型创意稿</a>}
+                        </div>
+                      </details>
+                    )}
+                    {versionData.titleArtReview && <p>{versionData.titleArtReview.reason}</p>}
                   </div>
                 </PageHead>
                 <div className="resultgrid">
@@ -1159,6 +1183,30 @@ function App() {
                             <Copy size={14} />
                             复制文案
                           </button>
+                          <div className="mp-work-publish-bar">
+                            <small>记一下发到了哪（多渠道分开记，不扣积分）：</small>
+                            <div className="da-pro-exports-row">
+                              {["朋友圈", "小红书", "抖音", "视频号", "微信群"].map((ch) => (
+                                <button
+                                  key={ch}
+                                  type="button"
+                                  className="textbtn"
+                                  disabled={!!busy}
+                                  onClick={() =>
+                                    run("publish", async () => {
+                                      await api(`/works/${work.id}/publishes`, "POST", {
+                                        channel: ch,
+                                        version: versionData.n,
+                                      });
+                                      tip(`已记录发到${ch}`);
+                                    })
+                                  }
+                                >
+                                  + {ch}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
                         </>
                       ) : detailTab === "quality" ? (
                         <>

@@ -201,6 +201,7 @@ def initialize():
         _ensure_column(c, "agent_preferences", "daily_reminder", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(c, "agent_preferences", "reminder_time", "TEXT NOT NULL DEFAULT '08:30'")
         _ensure_column(c, "agent_preferences", "festival_reminder", "INTEGER NOT NULL DEFAULT 1")
+        _ensure_column(c, "content_plan", "status", "TEXT NOT NULL DEFAULT 'ready'")
         from . import daily_assistant, print_material
         daily_assistant.seed_assets(c)
         print_material.seed_specs(c)

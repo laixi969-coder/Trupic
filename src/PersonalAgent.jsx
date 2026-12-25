@@ -10,6 +10,7 @@ import {
   AudioLines,
   Bell,
   BookOpen,
+  Users,
   Camera,
   Check,
   ChevronDown,
@@ -47,6 +48,8 @@ import { RatioPicker, shapes } from "./CreationSpecs.jsx";
 import ProductRegion from "./ProductRegion.jsx";
 import AgentTask, { kinds, states } from "./AgentTask.jsx";
 import AgentMemory from "./AgentMemory.jsx";
+import StoreAssetsModal from "./StoreAssetsModal.jsx";
+import StoreTeamModal from "./StoreTeamModal.jsx";
 import {
   DailyRecommendations,
   ContentPlanCard,
@@ -688,6 +691,7 @@ export default function PersonalAgent({
     await perform("send", async () => {
       const res = await api("/agent/content-plans", "POST", {
         days,
+        async: days >= 30,
         openChat: true,
         conversation: chat?.id || null,
         project: chat?.project || project || null,
@@ -699,14 +703,31 @@ export default function PersonalAgent({
       await syncHome();
     });
   }
+  async function pollPlan(planId) {
+    try {
+      const res = await api(`/agent/content-plans/${planId}`);
+      if (!live.current || !res?.plan) return;
+      setChat((current) =>
+        current
+          ? {
+              ...current,
+              messages: current.messages.map((m) =>
+                m.planId === planId ? { ...m, plan: res.plan } : m,
+              ),
+            }
+          : current,
+      );
+    } catch (_) {}
+  }
   async function actPlanItem(planId, index, actionName, targetKind) {
     await perform("send", async () => {
+      const isObj = targetKind && typeof targetKind === "object";
       const res = await api(
         `/agent/content-plans/${planId}/items/${index}/action`,
         "POST",
         {
           action: actionName,
-          ...(actionName === "feedback" ? targetKind : { targetKind }),
+          ...(isObj ? targetKind : { targetKind }),
           conversation: chat?.id || null,
           project: chat?.project || project || null,
         },
@@ -838,7 +859,7 @@ export default function PersonalAgent({
       else
         await api("/agent/tasks/" + t.id + "/" + verb, "POST", {
           option,
-          ...(verb === "ending-choice" ? { style: job } : {}),
+          ...(verb === "ending-choice" || verb === "voice-style" ? { style: job } : {}),
           revision: t.revision,
           quoteId: t.quoteId,
           confirmedCost: t.cost,
@@ -1624,6 +1645,32 @@ export default function PersonalAgent({
               <em className="pa-count-pill">{candidateTotal}</em>
             )}
           </button>
+          <button
+            type="button"
+            className="pa-drawer-nav-item"
+            onClick={() => {
+              setRailOpen(false);
+              setPanel("assets");
+            }}
+          >
+            <span className="pa-drawer-ico">
+              <ImagePlus size={18} />
+            </span>
+            <span>店铺资产与品牌</span>
+          </button>
+          <button
+            type="button"
+            className="pa-drawer-nav-item"
+            onClick={() => {
+              setRailOpen(false);
+              setPanel("team");
+            }}
+          >
+            <span className="pa-drawer-ico">
+              <Users size={18} />
+            </span>
+            <span>{data.storeTeam?.mode === "member" ? "已加入：" + (data.storeTeam.storeName || "共享门店") : "门店团队"}</span>
+          </button>
         </nav>
 
         <div className="pa-rail-scroll">
@@ -2253,6 +2300,12 @@ export default function PersonalAgent({
                             plan={m.plan}
                             busy={!!busy}
                             creditGuide={home.creditGuide}
+                            copyAuditEnabled={home.copyAuditEnabled}
+                            unlimitedConsults={unlimitedConsults}
+                            seq={m.seq}
+                            tip={tip}
+                            onAudit={(text) => runConsult({ mode: "sales_coach", query: "发布前检查，朋友圈：" + text })}
+                            onPollPlan={pollPlan}
                             onItemAction={actPlanItem}
                           />
                         </div>
@@ -2760,6 +2813,30 @@ export default function PersonalAgent({
             if (chat?.id) api(root + "/" + chat.id).then(display).catch(() => {});
           }}
           onClose={() => setPanel("")}
+        />
+      )}
+
+      {panel === "assets" && (
+        <StoreAssetsModal
+          assets={data.assets}
+          profileName={data.profile?.name}
+          onPickAsset={(picked) => {
+            change({ asset: picked.id, assetCutout: false });
+          }}
+          onRefresh={refresh}
+          onClose={() => setPanel("")}
+          tip={tip}
+        />
+      )}
+
+      {panel === "team" && (
+        <StoreTeamModal
+          onChanged={async () => {
+            await refresh();
+            await syncHome();
+          }}
+          onClose={() => setPanel("")}
+          tip={tip}
         />
       )}
     </div>

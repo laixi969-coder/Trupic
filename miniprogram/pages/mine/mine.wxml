@@ -36,8 +36,8 @@
 
     <view class="panel mine-prefs-card">
       <view class="section-kicker pref-kicker">日常偏好</view>
-      <view class="line between pref-row"><text>每日站内提醒</text><switch checked="{{dailyReminder}}" disabled="{{!reminderWorkspace || reminderBusy}}" bindchange="toggleDailyReminder" color="#d94e24"/></view>
-      <view class="sub">{{reminderWorkspace?'到点后打开首页，查看今天的待办和推荐。不会发送微信消息。':'提醒设置暂不可用，请稍后刷新。'}}</view>
+      <view class="line between pref-row"><text>每日经营提醒</text><switch checked="{{dailyReminder}}" disabled="{{!reminderWorkspace || reminderBusy}}" bindchange="toggleDailyReminder" color="#d94e24"/></view>
+      <view class="sub">{{!reminderWorkspace ? '提醒设置暂不可用，请稍后刷新。' : subscribeTemplateId ? (subscribedCount > 0 ? '已订阅微信服务通知（剩余 ' + subscribedCount + ' 次）并同步站内提醒。' : '开启时可授权微信服务通知；未授权则仅站内提醒。') : '到点后打开首页，查看今天的待办和推荐。'}}</view>
       <picker wx:if="{{dailyReminder}}" mode="time" value="{{reminderTime}}" disabled="{{reminderBusy}}" bindchange="changeReminderTime">
         <view class="line between pref-row"><text>每天（北京时间）</text><text>{{reminderTime}} ›</text></view>
       </picker>
@@ -45,6 +45,41 @@
     </view>
 
     <view class="panel mine-feedback">
+      <button class="link between feedback-toggle" bindtap="openMemory">
+        <text>记住的事</text><text>›</text>
+      </button>
+      <button class="link between feedback-toggle" bindtap="openAssets">
+        <text>店铺资产与品牌规范</text><text>›</text>
+      </button>
+      <button class="link between feedback-toggle" bindtap="toggleTeam">
+        <text>{{storeTeam && storeTeam.mode==='member' ? '已加入门店 · ' + storeTeam.membership.storeName : '门店团队（邀请店员共用）'}}</text><text>{{showTeam?'⌃':'›'}}</text>
+      </button>
+      <view wx:if="{{showTeam && storeTeam}}" class="team-box">
+        <block wx:if="{{storeTeam.mode==='member'}}">
+          <view class="note">当前以「{{storeTeam.membership.roleLabel}}」共享 {{storeTeam.membership.storeName}} 的已确认卖点、记忆与成品。{{storeTeam.membership.allowSpend?'老板已开启积分消费权限。':'不可改店价或扣老板积分。'}}</view>
+          <button class="secondary spaced" bindtap="leaveTeam" disabled="{{teamBusy}}">退出这家门店</button>
+        </block>
+        <block wx:else>
+          <view class="sub">老板生成邀请码发给店员，店员加入后共享本店话术与成品，默认不可改底价或扣积分。</view>
+          <button class="primary spaced" bindtap="createTeamInvite" disabled="{{teamBusy}}">生成店员邀请码</button>
+          <view wx:for="{{storeTeam.invites}}" wx:key="code" wx:if="{{!item.revoked && !item.expired}}" class="line between">
+            <text>邀请码 {{item.code}}（已用 {{item.uses}}/{{item.maxUses}}）</text>
+            <button class="link" data-code="{{item.code}}" bindtap="copyTeamCode">复制</button>
+          </view>
+          <view wx:for="{{storeTeam.members}}" wx:key="id" class="line between">
+            <text>{{item.label}} · {{item.allowSpend?'可扣分':'只读共用'}}</text>
+            <view class="row">
+              <button class="link" data-id="{{item.id}}" data-spend="{{item.allowSpend}}" bindtap="toggleMemberSpend" disabled="{{teamBusy}}">{{item.allowSpend?'关扣分':'开扣分'}}</button>
+              <button class="link" data-id="{{item.id}}" bindtap="removeTeamMember" disabled="{{teamBusy}}">移出</button>
+            </view>
+          </view>
+          <view class="label spaced">我是店员 · 输入老板邀请码加入门店</view>
+          <view class="between">
+            <input class="field" maxlength="16" placeholder="输入 8 位邀请码" value="{{teamJoinCode}}" bindinput="inputTeamCode"/>
+            <button class="link" bindtap="joinTeam" disabled="{{teamBusy || !teamJoinCode}}">加入</button>
+          </view>
+        </block>
+      </view>
       <button class="link between feedback-toggle" bindtap="openFeedback">
         <text>向开发者吐槽</text><text>›</text>
       </button>
@@ -72,7 +107,8 @@
       </block>
       <block wx:else>
         <view class="section-kicker">账号同步</view>
-        <view class="label">绑定账号后，作品与积分会保存在账号里</view>
+        <view class="label">绑定账号后，作品、店铺记忆与积分会持久保存在账号里</view>
+        <button wx:if="{{wechatLoginEnabled}}" class="primary spaced" loading="{{saving}}" disabled="{{saving}}" bindtap="wechatLogin">微信一键登录 / 绑定当前工作室</button>
         <view class="between account-modes">
           <button class="link" data-mode="register" bindtap="mode">绑定当前工作室</button>
           <button class="link" data-mode="login" bindtap="mode">登录已有账号</button>

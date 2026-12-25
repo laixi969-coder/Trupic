@@ -42,6 +42,13 @@ Page({
     largeText: false,
     dailyReminder: false,
     reminderTime:"08:30", reminderWorkspace:"", reminderBusy:false,
+    wechatLoginEnabled: false,
+    subscribeTemplateId: "",
+    subscribedCount: 0,
+    storeTeam: null,
+    showTeam: false,
+    teamJoinCode: "",
+    teamBusy: false,
     posterApprox: null,
     edit: false,
     saving: false,
@@ -61,6 +68,91 @@ Page({
     this.setData({ largeText: !!wx.getStorageSync("trupic.largeText") });
     return this.load();
   },
+  openMemory() {
+    wx.navigateTo({ url: "/pages/memory/memory" });
+  },
+  openAssets() {
+    wx.navigateTo({ url: "/pages/assets/assets" });
+  },
+  toggleTeam() {
+    this.setData({ showTeam: !this.data.showTeam, error: "" });
+  },
+  inputTeamCode(e) {
+    this.setData({ teamJoinCode: (e.detail.value || "").toUpperCase() });
+  },
+  async createTeamInvite() {
+    if (this.data.teamBusy) return;
+    this.setData({ teamBusy: true, error: "" });
+    try {
+      const res = await api.request("store-team/invites", "POST", {});
+      this.setData({ storeTeam: res });
+      if (res.code) wx.setClipboardData({ data: res.code });
+      wx.showToast({ title: "邀请码已复制：" + res.code, icon: "none" });
+    } catch (e) {
+      this.setData({ error: e.message });
+    } finally {
+      this.setData({ teamBusy: false });
+    }
+  },
+  copyTeamCode(e) {
+    const code = e.currentTarget.dataset.code;
+    if (code) wx.setClipboardData({ data: code });
+  },
+  async joinTeam() {
+    const code = (this.data.teamJoinCode || "").trim();
+    if (!code || this.data.teamBusy) return;
+    this.setData({ teamBusy: true, error: "" });
+    try {
+      await api.request("store-team/join", "POST", { code });
+      this.setData({ teamJoinCode: "" });
+      await this.load();
+      wx.showToast({ title: "已加入门店，共用本店内容", icon: "none" });
+    } catch (e) {
+      this.setData({ error: e.message });
+    } finally {
+      this.setData({ teamBusy: false });
+    }
+  },
+  async leaveTeam() {
+    if (this.data.teamBusy) return;
+    this.setData({ teamBusy: true, error: "" });
+    try {
+      await api.request("store-team/leave", "POST", {});
+      await this.load();
+      wx.showToast({ title: "已退出门店", icon: "none" });
+    } catch (e) {
+      this.setData({ error: e.message });
+    } finally {
+      this.setData({ teamBusy: false });
+    }
+  },
+  async toggleMemberSpend(e) {
+    const { id, spend } = e.currentTarget.dataset;
+    if (!id || this.data.teamBusy) return;
+    this.setData({ teamBusy: true, error: "" });
+    try {
+      const res = await api.request("store-team/members/" + id + "/permissions", "POST", { allowSpend: !spend });
+      this.setData({ storeTeam: res });
+    } catch (e) {
+      this.setData({ error: e.message });
+    } finally {
+      this.setData({ teamBusy: false });
+    }
+  },
+  async removeTeamMember(e) {
+    const id = e.currentTarget.dataset.id;
+    if (!id || this.data.teamBusy) return;
+    this.setData({ teamBusy: true, error: "" });
+    try {
+      const res = await api.request("store-team/members/" + id + "/remove", "POST", {});
+      this.setData({ storeTeam: res });
+      wx.showToast({ title: "已移出门店", icon: "none" });
+    } catch (e) {
+      this.setData({ error: e.message });
+    } finally {
+      this.setData({ teamBusy: false });
+    }
+  },
   openFeedback() {
     wx.navigateTo({ url: "/pages/feedback/feedback" });
   },
@@ -69,13 +161,28 @@ Page({
     wx.setStorageSync("trupic.largeText", val);
     this.setData({ largeText: val });
   },
-  toggleDailyReminder(e) {
-    return this.saveReminder({ dailyReminder: !!e.detail.value });
+  async toggleDailyReminder(e) {
+    const enabled = !!e.detail.value;
+    let subscribed = false;
+    const tpl = this.data.subscribeTemplateId;
+    if (enabled && tpl && wx.requestSubscribeMessage) {
+      try {
+        const res = await new Promise((resolve) =>
+          wx.requestSubscribeMessage({ tmplIds: [tpl], success: resolve, fail: () => resolve({}) }),
+        );
+        if (res && res[tpl] === "accept") {
+          const saved = await api.request("wechat/subscribe", "POST", { templateId: tpl, accepted: true });
+          this.setData({ subscribedCount: saved.remaining || 1 });
+          subscribed = true;
+        }
+      } catch (_) {}
+    }
+    return this.saveReminder({ dailyReminder: enabled }, subscribed);
   },
   changeReminderTime(e) {
     return this.saveReminder({ reminderTime: e.detail.value });
   },
-  async saveReminder(change) {
+  async saveReminder(change, subscribed = false) {
     const workspace = this.data.reminderWorkspace;
     if (!workspace || this.data.reminderBusy) return;
     const previous = { dailyReminder:this.data.dailyReminder, reminderTime:this.data.reminderTime };
@@ -85,7 +192,12 @@ Page({
       if (this.data.reminderWorkspace !== workspace) return;
       if (result.workspace !== workspace) throw new Error("工作空间已切换，请刷新。");
       this.setData({ dailyReminder:result.dailyReminder, reminderTime:result.reminderTime });
-      wx.showToast({title: result.dailyReminder ? "站内提醒 · 每天 " + result.reminderTime : "已关闭站内提醒", icon:"none"});
+      wx.showToast({
+        title: result.dailyReminder
+          ? (subscribed ? "已开启微信提醒 · 每天 " : "站内提醒 · 每天 ") + result.reminderTime
+          : "已关闭每日提醒",
+        icon: "none",
+      });
     } catch (err) {
       if (this.data.reminderWorkspace === workspace)
         this.setData({ ...previous, error:err.message || "提醒未能保存，请重试。" });
@@ -98,10 +210,12 @@ Page({
   },
   async load() {
     try {
-      const [state, runs, agentHome] = await Promise.all([
+      const [state, runs, agentHome, wxCaps, team] = await Promise.all([
         api.request("state"),
         api.request("creations").catch(() => []),
         api.request("agent").catch(() => null),
+        api.request("wechat/capabilities").catch(() => null),
+        api.request("store-team").catch(() => null),
       ]);
       const posterCost = agentHome?.creditGuide?.poster || 0;
       const posterApprox = !state.unlimitedCredits && posterCost > 0 ? Math.floor((state.credits || 0) / posterCost) : null;
@@ -122,6 +236,10 @@ Page({
         reminderTime: agentHome?.reminders?.reminderTime || "08:30",
         reminderWorkspace: agentHome?.reminders?.workspace === state.workspace ? state.workspace : "",
         reminderBusy:false,
+        wechatLoginEnabled: !!wxCaps?.loginEnabled,
+        subscribeTemplateId: wxCaps?.subscribeTemplateId || "",
+        subscribedCount: wxCaps?.subscribedCount || 0,
+        storeTeam: team,
         ledger: state.ledger,
         trialNote: state.trialNote || "",
         account: state.login || "",
@@ -270,6 +388,24 @@ Page({
       confirmPassword: "",
       error: "",
     });
+  },
+  async wechatLogin() {
+    if (this.data.saving) return;
+    if (!wx.login) return this.setData({ error: "当前环境不支持微信一键登录，请使用账号密码。" });
+    this.setData({ saving: true, error: "" });
+    try {
+      const loginRes = await new Promise((resolve, reject) =>
+        wx.login({ success: resolve, fail: reject }),
+      );
+      if (!loginRes?.code) throw new Error("未获取到微信登录凭证，请重试。");
+      await api.request("account/wechat-login", "POST", { code: loginRes.code });
+      await this.load();
+      wx.showToast({ title: "已用微信绑定工作室", icon: "none" });
+    } catch (e) {
+      this.setData({ error: e.message || "微信登录失败，请重试或改用账号密码。" });
+    } finally {
+      this.setData({ saving: false });
+    }
   },
   async bind() {
     if (this.data.saving) return;

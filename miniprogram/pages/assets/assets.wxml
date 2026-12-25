@@ -1,0 +1,44 @@
+<view class="page assets-page {{largeText?'large-text':''}}">
+  <view class="between assets-head">
+    <view>
+      <view class="title">{{pickMode ? '从本店素材库选图' : '店铺资产与品牌'}}</view>
+      <view class="sub">{{pickMode ? '点选已传过的商品实拍，无需反复翻相册' : '保存一次品牌与商品实拍，做图、视频、桌牌自动复用'}}</view>
+    </view>
+    <button class="primary upload-btn" bindtap="uploadAsset" disabled="{{uploading}}">{{uploading?'上传中…':'传新实拍'}}</button>
+  </view>
+
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+
+  <view wx:if="{{!pickMode}}" class="panel brand-panel">
+    <view class="section-kicker">品牌规范</view>
+    <view class="label">品牌 / 门店名称</view>
+    <input class="field" maxlength="60" placeholder="比如：山涧茶事" value="{{brand.name}}" data-key="name" bindinput="brandInput"/>
+    <view class="label">品牌主色</view>
+    <view class="color-row">
+      <button wx:for="{{presetColors}}" wx:key="*this" class="color-dot {{brand.color===item?'active':''}}" style="background:{{item}}" data-color="{{item}}" bindtap="pickColor" aria-label="{{item}}"></button>
+      <input class="field color-input" maxlength="7" value="{{brand.color}}" data-key="color" bindinput="brandInput"/>
+    </view>
+    <view class="label">门店地址（选填，用于桌牌/海报）</view>
+    <input class="field" maxlength="100" placeholder="如：文一路 88 号一楼" value="{{brand.address}}" data-key="address" bindinput="brandInput"/>
+    <view class="label">营业时间 / 联系方式（选填）</view>
+    <input class="field" maxlength="100" placeholder="如：10:00–21:30 · 微信同号" value="{{brand.hours}}" data-key="hours" bindinput="brandInput"/>
+    <button class="primary spaced" bindtap="saveBrand" loading="{{savingBrand}}" disabled="{{savingBrand}}">保存品牌规范</button>
+  </view>
+
+  <view class="section-kicker">本店商品实拍（{{assets.length}}）</view>
+  <view wx:if="{{loaded && !assets.length}}" class="panel">
+    <view class="note">还没有已保存的商品实拍。点右上角“传新实拍”，之后做海报、短片、印刷物料都能一键选用。</view>
+  </view>
+
+  <view class="asset-grid" wx:if="{{assets.length}}">
+    <view class="panel asset-card" wx:for="{{assets}}" wx:key="id">
+      <image wx:if="{{thumbs[item.id]}}" class="asset-thumb" src="{{thumbs[item.id]}}" mode="aspectFill"/>
+      <view wx:else class="asset-thumb asset-placeholder">加载中…</view>
+      <view class="asset-name">{{item.name || '商品实拍'}}</view>
+      <view class="row asset-acts">
+        <button class="primary asset-use-btn" data-id="{{item.id}}" bindtap="useAsset">{{pickMode ? '选这张' : '用来做图'}}</button>
+        <button wx:if="{{!pickMode}}" class="link" data-id="{{item.id}}" bindtap="setLogo">{{brand.logo===item.id ? '✓ 当前 Logo' : '设为 Logo'}}</button>
+      </view>
+    </view>
+  </view>
+</view>

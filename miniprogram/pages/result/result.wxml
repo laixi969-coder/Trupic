@@ -4,16 +4,43 @@
 <view wx:if="{{version.sourceLabel}}" class="sub">{{version.sourceLabel}}</view>
 <video wx:if="{{work.kind==='video' && media}}" class="movie" src="{{media}}" controls muted="{{!version.narration}}"/>
 <view class="panel"><text selectable>{{version.body}}</text><view wx:if="{{version.dealLine}}" class="spaced">活动信息 · <text selectable>{{version.dealLine}}</text></view><view wx:if="{{version.cta}}" class="spaced">{{version.cta}}</view></view>
-<button wx:if="{{work.kind!=='copy'}}" class="primary" disabled="{{busy || !media}}" loading="{{busy}}" bindtap="save">{{version.modelPoster?'保存分层交付稿到相册':'保存到相册'}}</button>
-<button wx:if="{{version.titleLayer}}" class="secondary" disabled="{{busy}}" data-title-layer="1" bindtap="save">保存透明标题 PNG</button>
-<view wx:if="{{version.titleArtReview}}" class="note">{{version.titleArtReview.reason}}</view>
-<button wx:if="{{version.modelPoster}}" class="secondary" bindtap="previewModelPoster">查看模型创意稿</button>
-<button wx:if="{{version.modelPoster}}" class="secondary" disabled="{{busy}}" data-model="1" bindtap="save">保存模型创意稿到相册</button>
-<view wx:if="{{version.modelPosterReview && version.modelPosterReview.status !== 'matched'}}" class="note">{{version.modelPosterReview.reason}}</view>
-<view wx:if="{{version.modelPosterReview.appearance && version.modelPosterReview.appearance.status !== 'pass'}}" class="note">创意稿画面对照 · {{version.modelPosterReview.appearance.reason}}</view>
-<button class="secondary spaced" bindtap="copy">复制文案</button>
-<button class="link" data-work="{{work.id}}" data-n="{{version.n}}" bindtap="dislike">不满意</button>
-<button wx:if="{{!isMoment && version.fullPosterPrompt}}" class="link" bindtap="copyPosterPrompt">复制整张海报直出提示词</button>
+<button wx:if="{{work.kind!=='copy'}}" class="primary" disabled="{{busy || !media}}" loading="{{busy}}" bindtap="saveAndCopy">{{version.modelPoster?'存图并复制配文':'保存到相册并复制配文'}}</button>
+<view class="row spaced">
+  <button wx:if="{{work.kind!=='copy'}}" class="secondary" disabled="{{busy || !media}}" bindtap="save">只存到相册</button>
+  <button class="secondary" bindtap="copy">只复制文案</button>
+</view>
+<view class="row spaced">
+  <button class="secondary" bindtap="toggleQuickEdit" disabled="{{busy}}">{{quickEditOpen?'收起改字改价':'改标题 / 改价格'}}</button>
+  <button class="link" data-work="{{work.id}}" data-n="{{version.n}}" bindtap="dislike">不满意</button>
+</view>
+<view wx:if="{{quickEditOpen}}" class="panel">
+  <view class="label">快速改标题或改价格（改前会提示总积分）</view>
+  <input class="field" maxlength="80" placeholder="改主标题（选填，不改留空）" value="{{editTitle}}" data-key="editTitle" bindinput="inputEdit"/>
+  <view class="row spaced">
+    <input class="field" maxlength="20" placeholder="原价，如 18.9" value="{{editOldPrice}}" data-key="editOldPrice" bindinput="inputEdit"/>
+    <input class="field" maxlength="20" placeholder="新价，如 19.9" value="{{editNewPrice}}" data-key="editNewPrice" bindinput="inputEdit"/>
+  </view>
+  <button class="primary spaced" bindtap="submitQuickEdit" disabled="{{busy || (!editTitle && (!editOldPrice || !editNewPrice))}}">查看报价并修改</button>
+</view>
+<view class="panel">
+  <view class="between"><view class="label">记一下发到了哪（多渠道分开记）</view><text class="sub">不扣积分</text></view>
+  <view class="row spaced" style="flex-wrap:wrap;gap:12rpx;">
+    <button wx:for="{{publishChannels}}" wx:key="*this" class="chip" data-channel="{{item}}" bindtap="logPublish" disabled="{{busy}}">+ {{item}}</button>
+  </view>
+  <view wx:for="{{publishes}}" wx:key="id" class="sub" style="margin-top:8rpx;">✓ 已记发布：{{item.channel}}（V{{item.version}} · {{item.dayLabel}}）</view>
+</view>
+<block wx:if="{{version.titleLayer || version.modelPoster || (!isMoment && version.fullPosterPrompt)}}">
+  <button class="link spaced" bindtap="toggleProExports">{{showProExports?'收起专业导出 ⌃':'更多专业导出 ⌄'}}</button>
+  <view wx:if="{{showProExports}}" class="panel">
+    <button wx:if="{{version.titleLayer}}" class="secondary" disabled="{{busy}}" data-title-layer="1" bindtap="save">保存透明标题 PNG</button>
+    <view wx:if="{{version.titleArtReview}}" class="note">{{version.titleArtReview.reason}}</view>
+    <button wx:if="{{version.modelPoster}}" class="secondary spaced" bindtap="previewModelPoster">查看模型创意稿</button>
+    <button wx:if="{{version.modelPoster}}" class="secondary spaced" disabled="{{busy}}" data-model="1" bindtap="save">保存模型创意稿到相册</button>
+    <view wx:if="{{version.modelPosterReview && version.modelPosterReview.status !== 'matched'}}" class="note">{{version.modelPosterReview.reason}}</view>
+    <view wx:if="{{version.modelPosterReview.appearance && version.modelPosterReview.appearance.status !== 'pass'}}" class="note">创意稿画面对照 · {{version.modelPosterReview.appearance.reason}}</view>
+    <button wx:if="{{!isMoment && version.fullPosterPrompt}}" class="link spaced" bindtap="copyPosterPrompt">复制整张海报直出提示词</button>
+  </view>
+</block>
 <view wx:if="{{isMoment}}" class="row spaced">
   <button class="secondary" bindtap="openCopies" disabled="{{busy}}">选文案</button>
   <button class="secondary" data-action="layout" bindtap="revise" disabled="{{busy}}">换版式</button>

@@ -75,6 +75,7 @@ async function request(path, method = "GET", data) {
     [
       "account/register",
       "account/login",
+      "account/wechat-login",
       "account/logout",
       "account/revoke-sessions",
       "account/reset-password",

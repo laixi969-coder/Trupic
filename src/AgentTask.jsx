@@ -302,6 +302,27 @@ export default function AgentTask({
               <small>这次确认的金额用于活动海报、口播、字幕和配文。</small>
             </div>
           )}
+          {t.productNarration && !t.voiceRevision && (
+            <fieldset className="agent-ending-picker">
+              <legend>口播配音口吻（下单前可选）</legend>
+              <div className="agent-ending-take">
+                {[
+                  ["warm", "温和介绍"],
+                  ["bright", "轻快招呼"],
+                ].map(([code, label]) => (
+                  <button
+                    key={code}
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={(t.voiceStyle || "warm") === code}
+                    onClick={() => action(t, "voice-style", code)}
+                  >
+                    {(t.voiceStyle || "warm") === code ? "✓ " : ""}{label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
           {t.productNarration && t.storyboard?.at(-1)?.narration && (
             <fieldset className="agent-ending-picker">
               <legend>片尾读法</legend>
@@ -436,22 +457,27 @@ export default function AgentTask({
                 </details>
               )}
               <div className="agent-delivery-primary">
+                {i.download && i.text && (
+                  <a
+                    className="primary agent-dl-btn"
+                    href={i.download}
+                    download
+                    onClick={async (e) => {
+                      saveContent(e, workTarget(i));
+                      const ok = await copyContent(i.text, workTarget(i));
+                      tip(ok ? "已开始下载成品并复制配文" : "已开始下载成品");
+                    }}
+                  >
+                    <Download size={16} />
+                    保存并复制配文
+                  </a>
+                )}
                 {i.download && (
-                  <a className="primary agent-dl-btn" href={i.download} download onClick={e => saveContent(e, workTarget(i))}>
+                  <a className={i.text ? "secondary agent-copy-btn" : "primary agent-dl-btn"} href={i.download} download onClick={e => saveContent(e, workTarget(i))}>
                     <Download size={16} />
                     {i.modelPoster ? "保存分层交付稿" : "保存成品"}
                   </a>
                 )}
-                {i.subtitles && (
-                  <a className="secondary agent-copy-btn" href={i.subtitles} download onClick={e => saveContent(e, workTarget(i))}>
-                    下载字幕
-                  </a>
-                )}
-                {i.offerPoster && <a className="secondary agent-copy-btn" href={i.offerPoster} download onClick={e => saveContent(e, workTarget(i))}>保存活动海报</a>}
-                {i.titleLayer && <a className="secondary agent-copy-btn" href={i.titleLayer} download onClick={e => saveContent(e, workTarget(i))}>保存透明标题 PNG</a>}
-                {i.titleArtReview && <p>{i.titleArtReview.reason}</p>}
-                {i.modelPoster && <a className="secondary agent-copy-btn" href={i.modelPoster} download onClick={e => saveContent(e, workTarget(i))}>保存模型创意稿</a>}
-                {i.post && <a className="secondary agent-copy-btn" href={i.post} download onClick={e => saveContent(e, workTarget(i))}>保存发布配文</a>}
                 {i.text && (
                   <button
                     type="button"
@@ -468,7 +494,24 @@ export default function AgentTask({
                     复制文案
                   </button>
                 )}
+                {i.offerPoster && <a className="secondary agent-copy-btn" href={i.offerPoster} download onClick={e => saveContent(e, workTarget(i))}>保存活动海报</a>}
               </div>
+              {i.titleArtReview && <p>{i.titleArtReview.reason}</p>}
+              {(i.titleLayer || i.modelPoster || i.subtitles || i.post) && (
+                <details className="agent-pro-exports">
+                  <summary>更多专业导出</summary>
+                  <div className="agent-delivery-primary">
+                    {i.subtitles && (
+                      <a className="secondary agent-copy-btn" href={i.subtitles} download onClick={e => saveContent(e, workTarget(i))}>
+                        下载字幕
+                      </a>
+                    )}
+                    {i.titleLayer && <a className="secondary agent-copy-btn" href={i.titleLayer} download onClick={e => saveContent(e, workTarget(i))}>保存透明标题 PNG</a>}
+                    {i.modelPoster && <a className="secondary agent-copy-btn" href={i.modelPoster} download onClick={e => saveContent(e, workTarget(i))}>保存模型创意稿</a>}
+                    {i.post && <a className="secondary agent-copy-btn" href={i.post} download onClick={e => saveContent(e, workTarget(i))}>保存发布配文</a>}
+                  </div>
+                </details>
+              )}
               <div className="agent-quick-edits">
                 <Dislike work={i.work} n={i.version || 1} title={i.title || i.text || "本次作品"} />
                 <a href={"#blind-setup/" + i.work + "/" + (i.version || 1)}>{i.version > 1 ? "盲评这两版" : "评价首稿"}</a>

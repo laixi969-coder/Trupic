@@ -15,6 +15,7 @@ import {
   AudioLines,
   Bell,
   BookOpen,
+  Users,
   Camera,
   ChevronLeft,
   ChevronRight,
@@ -43,6 +44,8 @@ import {
 import { api, AssistantGreeting, AssistantIdentity, Brand, Modal, creationDock, scenarioLabel, tagline } from "./ui.jsx";
 import AgentTask, { states } from "./AgentTask.jsx";
 import AgentMemory from "./AgentMemory.jsx";
+import StoreAssetsModal from "./StoreAssetsModal.jsx";
+import StoreTeamModal from "./StoreTeamModal.jsx";
 import {
   ConsultCard,
   BusinessDesk,
@@ -134,6 +137,8 @@ export default function MiniProgramPreview({
   const [historyOnlyWork, setHistoryOnlyWork] = useState(false);
   const [historyMatches, setHistoryMatches] = useState(null);
   const [showMemory, setShowMemory] = useState(false);
+  const [assetsModal, setAssetsModal] = useState(null);
+  const [showTeam, setShowTeam] = useState(false);
   const [workFilter, setWorkFilter] = useState("all");
   const [selectedWork, setSelectedWork] = useState(null);
   const [loadingWork, setLoadingWork] = useState(false);
@@ -597,6 +602,7 @@ export default function MiniProgramPreview({
     await run("send", async () => {
       const res = await api("/agent/content-plans", "POST", {
         days,
+        async: days >= 30,
         openChat: true,
         conversation: screen === "chat" ? chat?.id || null : null,
       });
@@ -610,14 +616,32 @@ export default function MiniProgramPreview({
     });
   }
 
+  async function pollPlan(planId) {
+    try {
+      const res = await api(`/agent/content-plans/${planId}`);
+      if (!res?.plan) return;
+      setChat((current) =>
+        current
+          ? {
+              ...current,
+              messages: current.messages.map((m) =>
+                m.planId === planId ? { ...m, plan: res.plan } : m,
+              ),
+            }
+          : current,
+      );
+    } catch (_) {}
+  }
+
   async function actPlanItem(planId, index, itemAction, targetKind) {
     await run("send", async () => {
+      const isObj = targetKind && typeof targetKind === "object";
       const res = await api(
         `/agent/content-plans/${planId}/items/${index}/action`,
         "POST",
         {
           action: itemAction,
-          ...(itemAction === "feedback" ? targetKind : { targetKind }),
+          ...(isObj ? targetKind : { targetKind }),
           conversation: chat?.id || null,
         },
       );
@@ -751,6 +775,7 @@ export default function MiniProgramPreview({
       else
         await api("/agent/tasks/" + t.id + "/" + verb, "POST", {
           option,
+          ...(verb === "ending-choice" || verb === "voice-style" ? { style: job } : {}),
           revision: t.revision,
           quoteId: t.quoteId,
           confirmedCost: t.cost,
@@ -956,6 +981,12 @@ export default function MiniProgramPreview({
           plan={m.plan}
           busy={!!busy}
           creditGuide={home.creditGuide}
+          copyAuditEnabled={home.copyAuditEnabled}
+          unlimitedConsults={unlimitedConsults}
+          seq={m.seq}
+          tip={tip}
+          onAudit={(text) => runConsult({ mode: "sales_coach", query: "发布前检查，朋友圈：" + text })}
+          onPollPlan={pollPlan}
           onItemAction={actPlanItem}
         />
       );
@@ -1216,6 +1247,19 @@ export default function MiniProgramPreview({
                 <BookOpen size={17} />
               </span>
               <span>记住的事</span>
+            </button>
+            <button
+              type="button"
+              className="mp-drawer-nav"
+              onClick={() => {
+                setShowHistory(false);
+                setAssetsModal("manage");
+              }}
+            >
+              <span className="mp-drawer-ico">
+                <ImagePlus size={17} />
+              </span>
+              <span>店铺资产与品牌</span>
             </button>
           </div>
 
@@ -1564,6 +1608,23 @@ export default function MiniProgramPreview({
                         <small>做海报或宣传图</small>
                       </span>
                     </button>
+                    {data.assets.some((a) => !a.styleProfile) && (
+                      <button
+                        type="button"
+                        className="mp-pop-item"
+                        disabled={!!busy}
+                        onClick={() => {
+                          setCameraMenuOpen(false);
+                          setAssetsModal("pick");
+                        }}
+                      >
+                        <ImagePlus size={15} />
+                        <span>
+                          <b>从本店素材库选用</b>
+                          <small>复用已传过的商品实拍</small>
+                        </span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={!!busy}
@@ -1967,6 +2028,19 @@ export default function MiniProgramPreview({
                           </div>
                         )}
                         <div className="mp-work-detail-actions">
+                          {ver.download && copyContent && (
+                            <a
+                              className="da-primary-btn da-compact-btn"
+                              href={ver.download}
+                              download
+                              onClick={async (e) => {
+                                saveContent(e, target);
+                                await copyResult(copyContent, target, tip);
+                              }}
+                            >
+                              存图并复制配文
+                            </a>
+                          )}
                           <a className="mp-work-dl-btn" href={"#blind-setup/" + selectedWork.id + "/" + ver.n}>匿名评审</a>
                           {ver.download && (
                             <a className="mp-work-dl-btn" href={ver.download} download
@@ -1987,6 +2061,46 @@ export default function MiniProgramPreview({
                           >
                             继续修改
                           </button>
+                          <button
+                            type="button"
+                            className="mp-work-dl-btn"
+                            onClick={() => {
+                              const title = selectedWork.title || "这个活动";
+                              setSelectedWork(null);
+                              setTab("home");
+                              setScreen("home");
+                              setText(`照上次「${title}」再来一次，帮我改日期和价格重出`);
+                              tip("已填入活动复用草稿，改下日期或价格就能发送");
+                            }}
+                          >
+                            复用这个活动
+                          </button>
+                        </div>
+                        <div className="mp-work-publish-bar">
+                          <small>记一下发到了哪（分渠道独立记录，不扣积分）：</small>
+                          <div className="mp-works-filters">
+                            {["朋友圈", "小红书", "抖音", "视频号", "微信群"].map((ch) => (
+                              <button
+                                key={ch}
+                                type="button"
+                                className="mp-hist-chip"
+                                disabled={!!busy}
+                                onClick={async () => {
+                                  try {
+                                    await api(`/works/${selectedWork.id}/publishes`, "POST", {
+                                      channel: ch,
+                                      version: ver.n || selectedWork.current || 1,
+                                    });
+                                    tip(`已记录发到${ch}`);
+                                  } catch (err) {
+                                    tip(err.message);
+                                  }
+                                }}
+                              >
+                                + {ch}
+                              </button>
+                            ))}
+                          </div>
                         </div>
                       </>
                     );
@@ -2126,6 +2240,22 @@ export default function MiniProgramPreview({
                 <button
                   type="button"
                   className="mp-menu-row"
+                  onClick={() => setAssetsModal("manage")}
+                >
+                  <span>店铺资产与品牌规范</span>
+                  <ChevronRight size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="mp-menu-row"
+                  onClick={() => setShowTeam(true)}
+                >
+                  <span>{data.storeTeam?.mode === "member" ? "共享门店 · " + (data.storeTeam.storeName || "已加入") : "门店团队（邀请店员）"}</span>
+                  <ChevronRight size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="mp-menu-row"
                   onClick={() => {
                     setSelectedWork(null);
                     setTab("works");
@@ -2258,6 +2388,32 @@ export default function MiniProgramPreview({
             if (chat?.id) api(root + "/" + chat.id).then(setChat).catch(() => {});
           }}
           onClose={() => setShowMemory(false)}
+        />
+      )}
+
+      {assetsModal && (
+        <StoreAssetsModal
+          assets={data.assets}
+          profileName={data.profile?.name}
+          pickMode={assetsModal === "pick"}
+          onPickAsset={(picked) => {
+            setAsset(picked);
+            setTab("home");
+          }}
+          onRefresh={refresh}
+          onClose={() => setAssetsModal(null)}
+          tip={tip}
+        />
+      )}
+
+      {showTeam && (
+        <StoreTeamModal
+          onChanged={async () => {
+            await refresh();
+            await syncHome();
+          }}
+          onClose={() => setShowTeam(false)}
+          tip={tip}
         />
       )}
     </div>

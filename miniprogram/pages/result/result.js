@@ -12,6 +12,13 @@ Page({
     versionLabels: [],
     versionIndex: 0,
     copyMenu: null,
+    showProExports: false,
+    quickEditOpen: false,
+    editTitle: "",
+    editOldPrice: "",
+    editNewPrice: "",
+    publishChannels: ["朋友圈", "小红书", "抖音", "视频号", "微信群"],
+    publishes: [],
     busy: false,
   },
   onLoad(options) {
@@ -65,6 +72,7 @@ Page({
         ),
       });
       await this.displayVersion(index < 0 ? 0 : index);
+      this.loadPublishes();
     } catch (e) {
       if (epoch === this.epoch)
         this.setData({ state: "error", error: e.message });
@@ -195,6 +203,93 @@ Page({
     const v = this.data.version;
     return uptake.copy([this.data.isMoment ? "" : v.title, v.body, v.dealLine, v.cta].filter(Boolean).join("\n\n"),
       { work: this.id, version: v.n });
+  },
+  async saveAndCopy() {
+    if (this.data.busy) return;
+    this.setData({ busy: true });
+    try {
+      const version = this.data.version;
+      const caption = [this.data.isMoment ? "" : version.title, version.body, version.dealLine, version.cta].filter(Boolean).join("\n\n");
+      const path = () => api.download(version.download);
+      await uptake.save({ work: this.id, version: version.n }, path, this.data.work.kind === "video", () => this.visible !== false);
+      if (caption) await uptake.copy(caption, { work: this.id, version: version.n });
+      if (this.visible !== false) wx.showToast({ title: caption ? "已存图并复制配文" : "已保存到相册", icon: "none" });
+    } catch (e) {
+      api.message(e);
+    } finally {
+      this.setData({ busy: false });
+    }
+  },
+  toggleProExports() {
+    this.setData({ showProExports: !this.data.showProExports });
+  },
+  toggleQuickEdit() {
+    this.setData({ quickEditOpen: !this.data.quickEditOpen, editTitle: "", editOldPrice: "", editNewPrice: "" });
+  },
+  inputEdit(e) {
+    this.setData({ [e.currentTarget.dataset.key]: e.detail.value });
+  },
+  async submitQuickEdit() {
+    if (this.data.busy || this.job) return;
+    const clauses = [];
+    const title = (this.data.editTitle || "").trim();
+    const oldP = (this.data.editOldPrice || "").trim();
+    const newP = (this.data.editNewPrice || "").trim();
+    if (title) clauses.push("标题改为" + title);
+    if (oldP && newP) clauses.push(oldP + "元改成" + newP + "元");
+    if (!clauses.length) return;
+    const instruction = clauses.join("；");
+    const base = this.data.version.n;
+    const requestKey = "wx-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+    this.setData({ busy: true });
+    try {
+      const q = await api.request("works/" + this.id + "/revision-quote", "POST", { action: "edit", base, instruction });
+      const consent = await new Promise((resolve, reject) => wx.showModal({
+        title: "确认修改",
+        content: "修改内容：" + instruction + "\n本次共 " + q.cost + " 积分，原作品会保留。",
+        success: resolve,
+        fail: reject,
+      }));
+      if (!consent.confirm) return;
+      const job = await api.request("works/" + this.id + "/revise", "POST", {
+        quote: q.quote, confirmed: true, confirmedCost: q.cost, action: "edit", base, instruction, requestKey,
+      });
+      this.job = job.id;
+      this.setData({ state: "queued", quickEditOpen: false });
+      if (this.visible !== false) await this.refresh();
+    } catch (e) {
+      api.message(e);
+    } finally {
+      this.setData({ busy: false });
+    }
+  },
+  async loadPublishes() {
+    if (!this.id) return;
+    try {
+      const res = await api.request("works/" + this.id + "/publishes");
+      this.setData({
+        publishes: (res.items || []).map((p) => ({ ...p, dayLabel: String(p.publishedAt || "").slice(5, 10) })),
+      });
+    } catch (_) {}
+  },
+  async logPublish(e) {
+    const channel = e.currentTarget.dataset.channel;
+    if (!channel || !this.id || this.data.busy) return;
+    this.setData({ busy: true });
+    try {
+      const res = await api.request("works/" + this.id + "/publishes", "POST", {
+        channel,
+        version: this.data.version?.n || this.data.work?.current || 1,
+      });
+      this.setData({
+        publishes: (res.items || []).map((p) => ({ ...p, dayLabel: String(p.publishedAt || "").slice(5, 10) })),
+      });
+      wx.showToast({ title: "已记录发到" + channel, icon: "none" });
+    } catch (err) {
+      api.message(err);
+    } finally {
+      this.setData({ busy: false });
+    }
   },
   copyPosterPrompt() {
     wx.setClipboardData({ data: this.data.version.fullPosterPrompt });

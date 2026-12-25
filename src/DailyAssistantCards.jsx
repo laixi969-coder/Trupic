@@ -1576,8 +1576,6 @@ export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, 
             >
               <Download size={14} /> {pages ? `保存第 ${current.index || 1} 张` : "保存图片"}
             </a>
-            {current.svgUrl && <a className="da-ghost-btn da-compact-btn" href={current.svgUrl} download onClick={e => saveContent(e, { seq })}>下载 SVG</a>}
-            {current.drawingUrl && <a className="da-ghost-btn da-compact-btn" href={current.drawingUrl} download onClick={e => saveContent(e, { seq })}>下载白板源稿</a>}
             {knowledgeCard.socialPost && (
               <button
                 type="button"
@@ -1588,6 +1586,15 @@ export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, 
               >
                 <Copy size={14} /> 复制配文
               </button>
+            )}
+            {(current.svgUrl || current.drawingUrl) && (
+              <details className="da-pro-exports">
+                <summary>更多专业格式</summary>
+                <div className="da-pro-exports-row">
+                  {current.svgUrl && <a className="da-ghost-btn da-compact-btn" href={current.svgUrl} download onClick={e => saveContent(e, { seq })}>下载 SVG</a>}
+                  {current.drawingUrl && <a className="da-ghost-btn da-compact-btn" href={current.drawingUrl} download onClick={e => saveContent(e, { seq })}>下载白板源稿</a>}
+                </div>
+              </details>
             )}
           </div>
           {Array.isArray(knowledgeCard.photoPairing) &&
@@ -1605,8 +1612,26 @@ export function KnowledgeCardResult({ knowledgeCard, busy, modelVisualCost = 0, 
   );
 }
 
-export function ContentPlanCard({ plan, busy, onItemAction, creditGuide }) {
+export function ContentPlanCard({
+  plan,
+  busy,
+  onItemAction,
+  creditGuide,
+  copyAuditEnabled,
+  unlimitedConsults,
+  onAudit,
+  onPollPlan,
+  seq,
+  tip,
+}) {
   const [selectedDay, setSelectedDay] = useState(0);
+  const [editingIdx, setEditingIdx] = useState(-1);
+  const [draftText, setDraftText] = useState("");
+  useEffect(() => {
+    if (!plan?.enriching || !onPollPlan) return;
+    const timer = setInterval(() => onPollPlan(plan.id), 3000);
+    return () => clearInterval(timer);
+  }, [plan?.id, plan?.enriching, onPollPlan]);
   if (!plan) return null;
   const copyCost = creditGuide?.copy ?? 0;
   const posterCost = creditGuide?.poster ?? 4;
@@ -1617,10 +1642,16 @@ export function ContentPlanCard({ plan, busy, onItemAction, creditGuide }) {
         <span className="da-badge">
           <Calendar size={11} /> {plan.days} 天选题
         </span>
+        {plan.enriching && (
+          <span className="da-free-tag">前几天已可用 · 其余天数正在后台精修…</span>
+        )}
       </header>
       <h3 className="da-card-title">{plan.title}</h3>
       <div className="da-plan-list">
-        {(plan.items || []).map((item, idx) => (
+        {(plan.items || []).map((item, idx) => {
+          const postText = item.socialPost || item.brief || item.title || "";
+          const isEditing = editingIdx === idx;
+          return (
           <div key={item.day + "-" + idx} className={"da-plan-item status-" + (item.status || "planned")}>
             <button
               type="button"
@@ -1629,14 +1660,22 @@ export function ContentPlanCard({ plan, busy, onItemAction, creditGuide }) {
               disabled={busy}
               onClick={(e) => {
                 const node = e.currentTarget;
-                setSelectedDay(selectedDay === idx ? -1 : idx);
-                if (selectedDay !== idx)
+                const next = selectedDay === idx ? -1 : idx;
+                setSelectedDay(next);
+                if (next !== idx) setEditingIdx(-1);
+                if (next >= 0)
                   requestAnimationFrame(() => node.parentElement?.scrollIntoView({ block: "nearest" }));
               }}
             >
               <span className="da-plan-item-top">
                 <span className="da-day-pill">第 {item.day} 天</span>
                 <span className="da-angle-tag">{item.angle}</span>
+                {item.published && (
+                  <span className="da-status-done">
+                    <Check size={11} /> 已发
+                  </span>
+                )}
+                {item.edited && <span className="da-angle-tag">已改</span>}
                 {item.status === "converted" && (
                   <span className="da-status-done">
                     <Check size={11} /> 已转制作
@@ -1647,13 +1686,91 @@ export function ContentPlanCard({ plan, busy, onItemAction, creditGuide }) {
               <span className="da-plan-item-title">{item.title}</span>
               <ChevronDown size={16} />
             </button>
-            {selectedDay === idx && item.brief && item.brief !== item.title && (
-              <div className="da-plan-item-brief">{item.brief}</div>
+            {selectedDay === idx && isEditing && (
+              <div className="da-plan-edit-box">
+                <textarea
+                  className="da-plan-edit-input"
+                  rows={4}
+                  maxLength={1200}
+                  aria-label={`编辑第 ${item.day} 天文案`}
+                  value={draftText}
+                  onChange={(e) => setDraftText(e.target.value)}
+                  disabled={busy}
+                />
+                <div className="da-plan-actions">
+                  <button
+                    type="button"
+                    className="da-mini-btn primary"
+                    disabled={busy || !draftText.trim()}
+                    onClick={async () => {
+                      await onItemAction(plan.id, idx, "edit", { text: draftText.trim() });
+                      setEditingIdx(-1);
+                    }}
+                  >
+                    保存修改
+                  </button>
+                  <button
+                    type="button"
+                    className="da-mini-btn muted"
+                    disabled={busy}
+                    onClick={() => setEditingIdx(-1)}
+                  >
+                    取消
+                  </button>
+                </div>
+              </div>
+            )}
+            {selectedDay === idx && !isEditing && postText && postText !== item.title && (
+              <div className="da-plan-item-brief">{postText}</div>
             )}
             {selectedDay === idx && item.strategyHint && <div className="da-plan-photo-tip">{item.strategyHint}</div>}
             {selectedDay === idx && item.reviewHint && <div className="da-plan-photo-tip">{item.reviewHint}</div>}
             {selectedDay === idx && item.photoTip && (
               <div className="da-plan-photo-tip">📷 配图建议：{item.photoTip}</div>
+            )}
+            {selectedDay === idx && item.status !== "skipped" && !isEditing && (
+              <div className="da-plan-actions">
+                {postText && (
+                  <button
+                    type="button"
+                    className="da-mini-btn primary"
+                    disabled={busy}
+                    onClick={() => copyContent(postText, { seq, planId: plan.id, day: item.day }, tip)}
+                  >
+                    <Copy size={11} /> 复制配文
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="da-mini-btn"
+                  disabled={busy}
+                  onClick={() => {
+                    setDraftText(postText);
+                    setEditingIdx(idx);
+                  }}
+                >
+                  <PenLine size={11} /> 改一改
+                </button>
+                <button
+                  type="button"
+                  className={"da-mini-btn" + (item.published ? " primary" : "")}
+                  aria-pressed={!!item.published}
+                  disabled={busy}
+                  onClick={() => onItemAction(plan.id, idx, "publish", { published: !item.published })}
+                >
+                  {item.published && <Check size={11} />} {item.published ? "已发" : "标为已发"}
+                </button>
+                {copyAuditEnabled && onAudit && postText && (
+                  <button
+                    type="button"
+                    className="da-mini-btn"
+                    disabled={busy}
+                    onClick={() => onAudit(postText)}
+                  >
+                    检查配文{!unlimitedConsults && " · 1次"}
+                  </button>
+                )}
+              </div>
             )}
             {selectedDay === idx && item.itemKey && item.dimension === "做法" && !item.alsoRef && item.status !== "skipped" && (
               <>
@@ -1719,7 +1836,8 @@ export function ContentPlanCard({ plan, busy, onItemAction, creditGuide }) {
               </div>
             )}
           </div>
-        ))}
+          );
+        })}
       </div>
     </article>
   );

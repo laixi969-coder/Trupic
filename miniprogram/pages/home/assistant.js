@@ -435,6 +435,14 @@ module.exports = {
       this.openHomeAgent("mode=call", text || asset || styleReference ? { workspace: this.workspace, text, asset, photo: this.data.homePhoto, styleReference, send: false } : null);
     },
     homeHistory() { this.openHomeAgent("mode=history"); },
+    homeMemory() {
+      this.setData({ homeDrawerOpen: false });
+      wx.navigateTo({ url: "/pages/memory/memory" });
+    },
+    homeGoAssets() {
+      this.setData({ homeDrawerOpen: false });
+      wx.navigateTo({ url: "/pages/assets/assets" });
+    },
     homeResume() {
       const row = this.data.homePending;
       if (row) this.openHomeAgent("conversation=" + encodeURIComponent(row.conversation) + "&task=" + encodeURIComponent(row.task));
@@ -939,6 +947,10 @@ module.exports = {
     homePickProductFromMenu() {
       this.setData({ homeCameraMenu: false });
       this.pickHomePhoto();
+    },
+    homePickAssetFromLibrary() {
+      this.setData({ homeCameraMenu: false });
+      wx.navigateTo({ url: "/pages/assets/assets?pick=1&target=home" });
     },
     homePickScreenshotFromMenu() {
       this.setData({ homeCameraMenu: false });

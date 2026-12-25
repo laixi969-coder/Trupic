@@ -14,7 +14,9 @@
     "pages/run/run",
     "pages/shop/shop",
     "pages/agent/agent",
-    "pages/blind/blind"
+    "pages/blind/blind",
+    "pages/memory/memory",
+    "pages/assets/assets"
   ],
   "window": {
     "navigationBarTitleText": "搭两把手",

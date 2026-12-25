@@ -1,0 +1,63 @@
+<view class="page memory-page {{largeText?'large-text':''}}">
+  <view class="between memory-head">
+    <view>
+      <view class="title">记住的事</view>
+      <view class="sub">每条都能随时纠正、停用或删除</view>
+    </view>
+    <button class="primary memory-add-btn" bindtap="toggleAdd" disabled="{{busy}}">{{adding?'收起':'记一条'}}</button>
+  </view>
+
+  <view wx:if="{{error}}" class="error">{{error}}<button class="link" bindtap="load">刷新</button></view>
+
+  <view wx:if="{{adding}}" class="panel memory-form">
+    <view class="label">名称（如：招牌主打、营业时间、不写夸张词）</view>
+    <input class="field" maxlength="60" placeholder="给这条记忆起个短名" value="{{newName}}" data-key="newName" bindinput="inputField"/>
+    <view class="label">具体内容</view>
+    <textarea class="field memory-textarea" maxlength="240" auto-height placeholder="写明真实做法、商品说明或口吻要求" value="{{newValue}}" data-key="newValue" bindinput="inputField"/>
+    <view class="row kind-row">
+      <button class="chip {{newKind==='fact'?'active':''}}" data-kind="fact" bindtap="pickKind">经营事实</button>
+      <button class="chip {{newKind==='preference'?'active':''}}" data-kind="preference" bindtap="pickKind">创作偏好</button>
+    </view>
+    <button class="primary spaced" bindtap="submitNew" disabled="{{busy || !newName || !newValue}}">保存到店铺记忆</button>
+  </view>
+
+  <view wx:if="{{!loaded && busy}}" class="note">正在读取记住的事…</view>
+
+  <block wx:if="{{candidates.length}}">
+    <view class="section-kicker">待你确认（{{candidates.length}}）</view>
+    <view class="panel memory-card candidate" wx:for="{{candidates}}" wx:key="id">
+      <view class="memory-name">{{item.name}}</view>
+      <view class="memory-val">{{item.value}}</view>
+      <view class="row memory-actions">
+        <button class="primary small-btn" data-id="{{item.id}}" data-version="{{item.version}}" bindtap="confirmCandidate" disabled="{{busy}}">确认记住</button>
+        <button class="secondary small-btn" data-id="{{item.id}}" data-version="{{item.version}}" bindtap="dismissCandidate" disabled="{{busy}}">忽略</button>
+      </view>
+    </view>
+  </block>
+
+  <view class="section-kicker">已记住的内容（{{confirmed.length}}）</view>
+  <view wx:if="{{loaded && !confirmed.length && !candidates.length}}" class="panel">
+    <view class="note">还没有保存的长期记忆。平时在聊天里说“记住：…”或点右上角“记一条”，以后写文案、做图都会自动参考。</view>
+  </view>
+
+  <view class="panel memory-card" wx:for="{{confirmed}}" wx:key="id">
+    <view class="between">
+      <view class="memory-name">{{item.name}}</view>
+      <text class="sub">{{item.kindText}} · {{item.statusText}}</text>
+    </view>
+    <view wx:if="{{editingId===item.id}}" class="memory-edit-box">
+      <textarea class="field memory-textarea" maxlength="240" auto-height value="{{editingValue}}" bindinput="inputEdit"/>
+      <view class="row memory-actions">
+        <button class="primary small-btn" bindtap="saveEdit" disabled="{{busy || !editingValue}}">保存</button>
+        <button class="link" bindtap="cancelEdit" disabled="{{busy}}">取消</button>
+      </view>
+    </view>
+    <view wx:else class="memory-val">{{item.value}}</view>
+    <view wx:if="{{item.hit_count > 0}}" class="sub">已参考 {{item.hit_count}} 次</view>
+    <view wx:if="{{editingId!==item.id}}" class="row memory-actions">
+      <button wx:if="{{item.kind!=='asset'}}" class="link" data-id="{{item.id}}" data-value="{{item.value}}" data-version="{{item.version}}" bindtap="startEdit" disabled="{{busy}}">纠正</button>
+      <button class="link" data-id="{{item.id}}" data-version="{{item.version}}" data-active="{{item.active}}" bindtap="toggleActive" disabled="{{busy}}">{{item.active?'停用':'启用'}}</button>
+      <button class="link danger-link" data-id="{{item.id}}" data-version="{{item.version}}" data-name="{{item.name}}" bindtap="remove" disabled="{{busy}}">删除</button>
+    </view>
+  </view>
+</view>

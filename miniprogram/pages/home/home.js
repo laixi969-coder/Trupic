@@ -149,6 +149,16 @@ Page({
       wx.pageScrollTo({ scrollTop: 0, duration: 0 });
     }
     if (this.homeVisit !== visit || !this.homeVisible) return;
+    const picked = app.globalData.pickedAsset;
+    if (picked && picked.workspace === price.workspace && (!picked.target || picked.target === "home")) {
+      app.globalData.pickedAsset = null;
+      this.setData({
+        homeAsset: picked.id,
+        homePhoto: picked.photo || "",
+        homePhotoError: "",
+        homeUploading: false,
+      });
+    }
     if (this.data.studio) return this.loadTopics();
     this.startHomeVoiceController();
     return this.loadHomePending();

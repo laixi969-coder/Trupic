@@ -39,7 +39,13 @@
     </view>
   </block>
   <block wx:elif="{{archive}}">
-    <button class="open group" wx:for="{{filtered}}" wx:key="id" bindtap="open" data-id="{{item.id}}">{{item.label}} · {{item.title}} · V{{item.version}} ›</button>
+    <view class="tabs">
+      <button wx:for="{{kindTabs}}" wx:key="id" class="{{kindFilter===item.id?'chosen':''}}" data-kind="{{item.id}}" bindtap="pickKind">{{item.label}}</button>
+    </view>
+    <view class="group" wx:for="{{filtered}}" wx:key="id">
+      <button class="open" bindtap="open" data-id="{{item.id}}">{{item.label}} · {{item.title}} · V{{item.version}} ›</button>
+      <button class="link" data-work="{{item}}" bindtap="reuseWork">照这个再来一次（复用活动）</button>
+    </view>
     <view class="note" wx:if="{{!filtered.length}}">当前列表中没有匹配的创作。</view>
     <button class="link" wx:if="{{works.length<total}}" disabled="{{busy}}" bindtap="more">加载更多</button>
   </block>

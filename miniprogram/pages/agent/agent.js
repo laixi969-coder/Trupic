@@ -185,6 +185,8 @@ Page({
     customerFollowOpen: false, customerFollowText: "", customerFollowFree: false,
     replyTools: {},
     planDays: {},
+    planEditKey: "",
+    planEditText: "",
     openPairings: {},
     campaignSeq: null,
     campaignDraft: { discountCap: "", timeWindow: "", participationLimit: "每桌限 1 次", safetyConfirmed: false },
@@ -228,6 +230,11 @@ Page({
         this.previewRequests = new Set();
         this.setData({ chat: null, turns: [], practiceDrafts: {}, replyTools: {}, openPosts: {},
           materialSpecs: [], showMaterialBuilder: false, materialForm: { style: "editorial", title: "", subtitle: "", details: "" }, asset: null, assetPhoto: "", shotClips: [], showShotClips: false, clipBusy: false, cinematicVideo: false, styleWorkspace: this.workspace, styleReference: null, styleBusy: false, blindBriefId: "", text: "", focusedTask: "", showHistory: false, previewFiles: {}, materialGuides: {} });
+      }
+      const picked = getApp().globalData.pickedAsset;
+      if (picked && picked.workspace === home.workspace && picked.target === "agent") {
+        getApp().globalData.pickedAsset = null;
+        this.setData({ asset: { id: picked.id, name: "本店实拍" }, assetPhoto: picked.photo || "" });
       }
       const convs = home.conversations || [];
       this.setData({
@@ -301,6 +308,7 @@ Page({
     this.stopEnding();
     clearTimeout(this.timer);
     clearTimeout(this._histTimer);
+    clearTimeout(this._planPollTimer);
     this.serial++;
     this.switchAudioOff();
     this.setData({ busy: false, generatingTip: "" });
@@ -363,6 +371,7 @@ Page({
     });
     wx.setStorageSync("trupic.agent." + this.workspace, c.id);
     this.loadPreviews(c);
+    this.watchEnrichingPlans(c);
   },
   loadPreviews(chat) {
     const pending = this.previewRequests || (this.previewRequests = new Set());
@@ -1052,12 +1061,97 @@ Page({
     return this.act(async (valid) => {
       const res = await api.request("agent/content-plans", "POST", {
         days,
+        async: days >= 30,
         openChat: true,
         conversation: this.data.chat?.id || null,
       });
       if (!valid()) return;
-      if (res.conversation) this.display(res.conversation);
+      if (res.conversation) {
+        this.display(res.conversation);
+        this.watchEnrichingPlans(res.conversation);
+      }
       if (res.consultQuota) this.setData({ consultQuota: res.consultQuota });
+    });
+  },
+  watchEnrichingPlans(chat) {
+    clearTimeout(this._planPollTimer);
+    if (!this.visible || !chat?.messages) return;
+    const enriching = chat.messages.filter((m) => m.kind === "content_plan" && m.plan?.enriching);
+    if (!enriching.length) return;
+    const chatId = chat.id;
+    const workspace = this.workspace;
+    this._planPollTimer = setTimeout(async () => {
+      if (!this.visible || this.workspace !== workspace || this.data.chat?.id !== chatId) return;
+      try {
+        const updates = await Promise.all(
+          enriching.map((m) => api.request("agent/content-plans/" + m.planId).catch(() => null)),
+        );
+        if (!this.visible || this.workspace !== workspace || this.data.chat?.id !== chatId) return;
+        const byId = new Map(updates.filter((u) => u?.plan).map((u) => [u.plan.id, u.plan]));
+        if (byId.size) {
+          const next = {
+            ...this.data.chat,
+            messages: this.data.chat.messages.map((m) =>
+              m.planId && byId.has(m.planId) ? { ...m, plan: byId.get(m.planId) } : m,
+            ),
+          };
+          this.display(next);
+          this.watchEnrichingPlans(next);
+        }
+      } catch (_) {}
+    }, 3000);
+  },
+  copyPlanItem(e) {
+    const { text, seq } = e.currentTarget.dataset;
+    if (!text) return;
+    return uptake.copy(text, { seq: Number(seq) || undefined });
+  },
+  startEditPlanItem(e) {
+    const { planId, index, text } = e.currentTarget.dataset;
+    this.setData({ planEditKey: planId + ":" + index, planEditText: text || "" });
+  },
+  inputPlanEdit(e) {
+    this.setData({ planEditText: e.detail.value });
+  },
+  cancelEditPlanItem() {
+    this.setData({ planEditKey: "", planEditText: "" });
+  },
+  saveEditPlanItem(e) {
+    const { planId, index } = e.currentTarget.dataset;
+    const text = (this.data.planEditText || "").trim();
+    if (!text) return;
+    return this.act(async (valid) => {
+      const res = await api.request(
+        "agent/content-plans/" + planId + "/items/" + index + "/action",
+        "POST",
+        { action: "edit", text },
+      );
+      if (!valid()) return;
+      this.setData({ planEditKey: "", planEditText: "" });
+      if (res.plan && this.data.chat) {
+        this.display({
+          ...this.data.chat,
+          messages: this.data.chat.messages.map((m) => (m.planId === planId ? { ...m, plan: res.plan } : m)),
+        });
+      }
+      wx.showToast({ title: "已保存修改", icon: "none" });
+    });
+  },
+  togglePlanPublish(e) {
+    const { planId, index, published } = e.currentTarget.dataset;
+    return this.act(async (valid) => {
+      const res = await api.request(
+        "agent/content-plans/" + planId + "/items/" + index + "/action",
+        "POST",
+        { action: "publish", published: !!published },
+      );
+      if (!valid()) return;
+      if (res.plan && this.data.chat) {
+        this.display({
+          ...this.data.chat,
+          messages: this.data.chat.messages.map((m) => (m.planId === planId ? { ...m, plan: res.plan } : m)),
+        });
+      }
     });
   },
   togglePlanDay(e) {
@@ -1157,6 +1251,16 @@ Page({
     this.setData({ showHistory: false });
     wx.navigateTo({ url: "/pages/inspiration/inspiration" });
   },
+  goMemory() {
+    this.switchAudioOff();
+    this.setData({ showHistory: false });
+    wx.navigateTo({ url: "/pages/memory/memory" });
+  },
+  goAssets() {
+    this.switchAudioOff();
+    this.setData({ showHistory: false });
+    wx.navigateTo({ url: "/pages/assets/assets" });
+  },
   toggleCameraMenu() {
     this.setData({ cameraMenuOpen: !this.data.cameraMenuOpen, plusMenuOpen: false });
   },
@@ -1166,6 +1270,10 @@ Page({
   pickPhotoFromMenu() {
     this.setData({ cameraMenuOpen: false });
     return this.addPhoto();
+  },
+  pickAssetFromLibrary() {
+    this.setData({ cameraMenuOpen: false });
+    wx.navigateTo({ url: "/pages/assets/assets?pick=1&target=agent" });
   },
   pickScreenshotFromMenu() {
     this.setData({ cameraMenuOpen: false });
@@ -1348,7 +1456,7 @@ Page({
     return this.act(async (valid) => {
       await api.request("agent/tasks/" + card.id + "/" + action, "POST", {
         revision: card.revision,
-        ...(action === "ending-choice" ? { style } : {}),
+        ...(action === "ending-choice" || action === "voice-style" ? { style } : {}),
         quoteId: card.quoteId,
         confirmedCost: card.cost,
         approvalType: "production",

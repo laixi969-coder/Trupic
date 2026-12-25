@@ -9,7 +9,7 @@ import shutil
 import time
 from contextlib import contextmanager
 
-from flask import abort, jsonify, request, send_file
+from flask import Response, abort, jsonify, request, send_file, stream_with_context
 
 from . import (
     agent_dialogue,
@@ -263,7 +263,7 @@ def task_view(c, services, row):
     if row["locked"]:
         chosen = json.loads(row["locked"])
         view["locked"] = copy_choices.display_copy(chosen, "socialPost", "shareTo", "reply")
-    for field in ("posterRecipe", "autoBlueprint", "merchantOffer", "previousOffer", "voiceRevision", "selectedEnding", "endingTakes", "videoMotion", "cinematicPreset"):
+    for field in ("posterRecipe", "autoBlueprint", "merchantOffer", "previousOffer", "voiceRevision", "selectedEnding", "endingTakes", "videoMotion", "cinematicPreset", "voiceStyle"):
         if brief.get(field):
             view[field] = brief[field]
     if row["run"]:
@@ -348,9 +348,17 @@ def register(app, services):
         if plan_ids:
             slots = ",".join("?" for _ in plan_ids)
             plans = {
-                r["id"]: dict(r, items=json.loads(r["items"]))
+                r["id"]: dict(
+                    id=r["id"],
+                    title=r["title"],
+                    days=r["days"],
+                    items=json.loads(r["items"]),
+                    enriching=(r["status"] == "enriching"),
+                    created=r["created"],
+                    updated=r["updated"],
+                )
                 for r in c.execute(
-                    f"SELECT id,title,days,items,created,updated FROM content_plan WHERE tenant=? AND id IN ({slots})",
+                    f"SELECT id,title,days,items,COALESCE(status,'ready') AS status,created,updated FROM content_plan WHERE tenant=? AND id IN ({slots})",
                     (t, *plan_ids),
                 )
             }
@@ -1059,6 +1067,42 @@ def register(app, services):
         with db() as c:
             return jsonify(conversation=detail(c, cid, t), card=card, consultQuota=daily_assistant.consult_quota(c, t))
 
+    @app.post("/api/agent/consult/stream")
+    def agent_consult_stream():
+        """SSE wrapper over agent_consult: immediate status, immediate first copyable line, then full card."""
+        def _sse(event_name, payload):
+            return f"event: {event_name}\ndata: {json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}\n\n"
+
+        @stream_with_context
+        def generate():
+            yield _sse("status", {"stage": "thinking", "text": "正在结合本店已确认资料整理回复…"})
+            try:
+                resp = agent_consult()
+                data = resp.get_json(silent=True) or {}
+                card = data.get("card") or {}
+                first_line = (
+                    card.get("sayDirectly")
+                    or card.get("socialPost")
+                    or card.get("shareTemplate")
+                    or card.get("headline")
+                    or card.get("title")
+                    or ""
+                )
+                if first_line:
+                    yield _sse("first_line", {"text": first_line})
+                yield _sse("result", data)
+                yield _sse("done", {"ok": True})
+            except Exception as exc:
+                msg = getattr(exc, "description", None) or str(exc) or "咨询暂时未完成，请重试。"
+                code = getattr(exc, "code", 400)
+                yield _sse("error", {"error": msg, "code": code})
+
+        return Response(
+            generate(),
+            mimetype="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
     @app.post("/api/agent/consult/screenshot")
     def agent_consult_screenshot():
         t, v = tenant(), body()
@@ -1348,14 +1392,33 @@ def register(app, services):
                     "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
                     (plan["title"][:28], cid),
                 )
-        plan = daily_assistant.finish_content_plan(t, plan, profile, focus)
+        if v.get("async"):
+            plan = daily_assistant.start_async_content_plan(t, plan, profile, focus)
+        else:
+            plan = daily_assistant.finish_content_plan(t, plan, profile, focus)
         with db() as c:
             return jsonify(plan=plan, consultQuota=quota, conversation=detail(c, cid, t) if cid else None)
+
+    @app.get("/api/agent/content-plans/<pid>")
+    def agent_content_plan_get(pid):
+        t = tenant()
+        with db() as c:
+            return jsonify(plan=daily_assistant.get_content_plan(c, t, pid))
 
     @app.post("/api/agent/content-plans/<pid>/items/<int:idx>/action")
     def agent_content_plan_action(pid, idx):
         t, v = tenant(), body()
         act = (v.get("action") or "").strip()
+        if act == "edit":
+            with db(True) as c:
+                plan = daily_assistant.edit_plan_item(c, t, pid, idx, v.get("text"), v.get("title"))
+                return jsonify(plan=plan)
+        if act == "publish":
+            with db(True) as c:
+                plan = daily_assistant.toggle_plan_publish(
+                    c, t, pid, idx, bool(v.get("published", True)), v.get("channel") or ""
+                )
+                return jsonify(plan=plan)
         if act == "feedback":
             value = v.get("outcome")
             if not isinstance(value, str) or (value and value not in owner_editor.OUTCOMES):
@@ -2210,10 +2273,12 @@ def register(app, services):
             invalidate_summaries(c, t, project)
             return jsonify(id=mid, version=1, redacted=redacted)
 
+    @app.post("/api/agent/memory/<mid>/delete")  # wx.request DELETE may drop JSON body.
     @app.post("/api/agent/memory/<mid>/edit")  # wx.request has no PATCH method.
     @app.route("/api/agent/memory/<mid>", methods=["GET", "PATCH", "DELETE"])
     def agent_memory_item(mid):
         t, v = tenant(), body()
+        deleting = request.method == "DELETE" or request.path.endswith("/delete")
         with db(request.method != "GET") as c:
             row = owner(c, "agent_memory", mid, t)
             if request.method == "GET":
@@ -2221,7 +2286,7 @@ def register(app, services):
             if v.get("version") != row["version"]:
                 abort(409, description="记忆已更新，请重新查看。")
             before = context_memory._snapshot(row)
-            if request.method == "DELETE":
+            if deleting:
                 context_memory.record_journal(
                     c, t, mid, "delete", before=before, after=None, reason="手动删除记忆"
                 )
@@ -3083,6 +3148,26 @@ def register(app, services):
                 event(c, current, "copy_options", {"count": len(options)})
                 if json.loads(current["input"]).get("delegate"):
                     select_copy(c, owner(c, "agent_task", tid, t), 0)
+            return jsonify(task_view(c, services, owner(c, "agent_task", tid, t)))
+
+    @app.post("/api/agent/tasks/<tid>/voice-style")
+    def agent_voice_style(tid):
+        t, v = tenant(), body()
+        style = (v.get("style") or "").strip()
+        if style not in ("warm", "bright"):
+            raise ValueError("请选择「温和介绍」或「轻快招呼」配音口吻。")
+        with db(True) as c:
+            task = owner(c, "agent_task", tid, t)
+            check_revision(task, v.get("revision"))
+            if task["status"] not in ("waiting_script", "quoted") or task["run"]:
+                abort(409, description="当前阶段不能调整配音口吻。")
+            brief = json.loads(task["brief"] or "{}")
+            if not brief.get("productNarration"):
+                raise ValueError("仅口播商品短片支持设置配音口吻。")
+            brief["voiceStyle"] = style
+            for shot in brief.get("storyboard") or []:
+                shot["voiceStyle"] = style
+            c.execute("UPDATE agent_task SET brief=? WHERE id=?", (dump(brief), tid))
             return jsonify(task_view(c, services, owner(c, "agent_task", tid, t)))
 
     @app.post("/api/agent/tasks/<tid>/approve")

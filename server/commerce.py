@@ -464,7 +464,12 @@ def register(app, services):
                 c.execute(
                     "INSERT INTO redemption VALUES(?,?,?,'reserved')", (oid, code, t)
                 )
-            return jsonify(id=oid, checkout=checkout_url(oid))
+            from . import wechat
+            wx_pay = wechat.native_pay_params(c, t, oid, total, offer["name"])
+            resp = {"id": oid, "checkout": checkout_url(oid)}
+            if wx_pay:
+                resp["wxPay"] = wx_pay
+            return jsonify(resp)
 
     @app.get("/api/payments/orders/<oid>")
     def invoice(oid):

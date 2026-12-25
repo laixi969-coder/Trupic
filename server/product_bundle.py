@@ -84,6 +84,10 @@ def register(app, services):
                     k: services["string"](v.get(k), 100)
                     for k in ("name", "logo", "color", "font")
                 }
+                for opt in ("address", "hours", "contact"):
+                    val = services["string"](v.get(opt), 120)
+                    if val:
+                        kit[opt] = val
                 if not kit["name"] or not re.fullmatch(
                     r"#[0-9a-fA-F]{6}", kit["color"]
                 ):
@@ -103,7 +107,7 @@ def register(app, services):
             return jsonify(
                 json.loads(row[0])
                 if row
-                else dict(name="", logo="", color="#315744", font="")
+                else dict(name="", logo="", color="#315744", font="", address="", hours="", contact="")
             )
 
     def details(c, row):

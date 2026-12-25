@@ -1,0 +1,12 @@
+.memory-head { align-items: flex-start; margin-bottom: 20rpx; }
+.memory-add-btn { width: auto; margin: 0; padding: 0 28rpx; min-height: 80rpx; line-height: 80rpx; font-size: 28rpx; }
+.memory-card { margin-bottom: 18rpx; }
+.memory-card.candidate { border: 2rpx solid #e0a88c; background: #fff9f5; }
+.memory-name { font-size: 30rpx; font-weight: 600; color: var(--ink); }
+.memory-val { margin: 12rpx 0; font-size: 29rpx; line-height: 1.6; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.memory-actions { gap: 20rpx; margin-top: 10rpx; flex-wrap: wrap; }
+.small-btn { width: auto; margin: 0; padding: 0 28rpx; min-height: 76rpx; line-height: 76rpx; font-size: 27rpx; }
+.memory-textarea { min-height: 120rpx; padding: 16rpx; }
+.kind-row { gap: 16rpx; margin-top: 12rpx; }
+.danger-link { color: #b42318; }
+.large-text .memory-name, .large-text .memory-val { font-size: 34rpx; }
