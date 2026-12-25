@@ -21,7 +21,9 @@ from .poster_reflow import photo_space, review_brief
 from .prompt_agent import poster_words
 from .store import db, now
 
-SEEDREAM_EDIT = "bytedance/seedream-v5.5/edit"
+SEEDREAM_5_PRO = atlas_image.SEEDREAM_5_PRO
+SEEDREAM_55 = atlas_image.SEEDREAM_55
+SEEDREAM_EDIT = atlas_image.SEEDREAM_EDIT
 EXPLICIT = re.compile(r"模型直出|整[张图](?:海报)?(?:模型)?(?:直出|创意稿)|模型整图|模型创意稿|(?:AI|模型)(?:直接)?(?:排字|排版|绘制文字|设计整张)", re.I)
 LAYERED = re.compile(
     r"分层(?:海报|排版|输出|制作|设计|文件|合成|叠字|导出|编辑|交付)|(?:可编辑|图文|文字和背景)分层"
@@ -32,9 +34,31 @@ NO_LOCAL_LAYOUT = re.compile(r"(?:不要|不用|无需|不需要|不使用|别�
 CREATIVE = re.compile(r"创意广告|广告创意|品牌主视觉|品牌\s*KV|宣传图|(?:广告|商品|产品|新品|预热|品牌|宣传|种草|主视觉)海报|(?:做|出|设计|生成|来)[^，。；]{0,12}海报", re.I)
 
 
-def connection(has_reference):
+def _split_atlas_seedream(cfg, *, has_reference, purpose):
+    """Route commercial posters to Seedream 5.0 Pro (1K, <=2.36M px), knowledge/edits to Seedream 5.5."""
+    if not atlas_image.matches(cfg):
+        return cfg
+    if cfg.get("model") not in (SEEDREAM_55, SEEDREAM_5_PRO, SEEDREAM_EDIT):
+        return cfg
+    if has_reference:
+        return {**cfg, "model": SEEDREAM_EDIT}
+    target = SEEDREAM_5_PRO if purpose == "poster" else SEEDREAM_55
+    if target == cfg.get("model"):
+        return cfg
+    candidate = {**cfg, "model": target}
+    try:
+        with db() as c:
+            providers.require_catalog_model(c, candidate["provider"], "image", candidate)
+            if model_admission.formal() and not model_admission.eligible(c, "image", candidate):
+                return cfg
+    except Exception:
+        return cfg
+    return candidate
+
+
+def connection(has_reference, *, purpose="poster"):
     cfg = model.route("image")
-    if has_reference and atlas_image.matches(cfg) and cfg["model"] in ("bytedance/seedream-v5.5/text-to-image", SEEDREAM_EDIT):
+    if has_reference and atlas_image.matches(cfg) and cfg["model"] in (SEEDREAM_55, SEEDREAM_5_PRO, SEEDREAM_EDIT):
         # The same Atlas connection has a separate still-image editing capability.
         cfg = {**cfg, "model": SEEDREAM_EDIT}
         with db() as c:
@@ -43,6 +67,8 @@ def connection(has_reference):
                 raise ValueError("当前环境尚未启用这款参考图模型。")
         return "edit", cfg
     if cfg.get("model") in qwen_image.MODELS or (not has_reference and cfg.get("model") and atlas_image.matches(cfg)):
+        if atlas_image.matches(cfg):
+            cfg = _split_atlas_seedream(cfg, has_reference=False, purpose=purpose)
         return "image", cfg
     endpoint = (cfg.get("url") or "").rstrip("/")
     if cfg.get("model") and endpoint.endswith("/images/generations") and not atlas_image.matches(cfg):
@@ -153,7 +179,7 @@ def render_draft(folder, selection, prompt, original, output):
         original is not None
         and folder.name == "model-repair"
         and selection.get("channel") == "image"
-        and selection.get("model") == "bytedance/seedream-v5.5/text-to-image"
+        and selection.get("model") in (SEEDREAM_55, SEEDREAM_5_PRO)
     ):
         expected = dict(channel="edit", provider=selection["provider"], model=SEEDREAM_EDIT)
     if expected != dict(channel=channel, provider=cfg["provider"], model=cfg["model"]):
@@ -417,6 +443,47 @@ def review_appearance(target, original, method):
         return dict(status="unavailable", reason=model.vision_failure_message(exc))
 
 
+def confirm_ocr_with_vision(target, expected, ocr_report):
+    """Double-check OCR-only review flags with the vision model to avoid false-positive repairs
+    caused by curved text, dark stylized glyphs, or split-box reading."""
+    from .visual_review import image_message
+
+    if ocr_report.get("status") != "review":
+        return ocr_report
+    cfg = model.route("vision")
+    if not cfg.get("model"):
+        return ocr_report
+    # Never override when a pure missing price/amount digit was flagged without a vision check.
+    prompt = (
+        "你是成图文字质检复核员。本地 RapidOCR 报告了以下疑似文字问题：\n"
+        f"{ocr_report.get('reason', '')}\n"
+        "请对照定稿列表，仅依据画面里肉眼真实可见的汉字与数字判断：这究竟是【真正的错字/漏字/漏价格/多印自编标语】（realDefect=true），"
+        "还是【OCR 误报】（realDefect=false，例如弧形英文、深色艺术字体、或同一句话被拆成相邻两块但肉眼完整正确）？\n"
+        "定稿列表：\n" + "\n".join(f"- {w}" for w in expected) + "\n"
+        '只返回 JSON：{"realDefect": true 或 false, "reason": "简短中文依据"}。拿不准一律返回 true。'
+    )
+    try:
+        with Image.open(target) as image:
+            content = [{"type": "text", "text": prompt}, *image_message("待核对成图", image)]
+        result, _ = model.routed_chat(
+            cfg,
+            [{"role": "system", "content": "严格核对画面像素文字，禁止放过错字或额外自编标语。"}, {"role": "user", "content": content}],
+            256,
+            "vision",
+        )
+        if result.get("realDefect") is False and isinstance(result.get("reason"), str) and result["reason"].strip():
+            return {
+                **ocr_report,
+                "status": "matched",
+                "reason": "视觉复核确认无实质错漏：" + result["reason"].strip()[:120],
+                "correction": "",
+                "ocrGuard": {"overrode": ocr_report.get("reason", ""), "note": result["reason"].strip()[:120]},
+            }
+    except Exception:
+        return ocr_report
+    return ocr_report
+
+
 def deliver(folder, selection, plan, copy, original, *, region=None, layout_reference=False, product_reference=True):
     """Use one repair pass for observed lettering or visual defects in the model export."""
     prompt, output = copy["fullPosterPrompt"], plan["output"]
@@ -513,6 +580,8 @@ def deliver(folder, selection, plan, copy, original, *, region=None, layout_refe
                 path = stage / "model-region.png"
                 merged.save(path, dpi=(output["dpi"], output["dpi"]))
         report = dict(review_words(path, None if region or layout_reference else original, words))
+        if report["status"] == "review" and not region:
+            report = confirm_ocr_with_vision(path, words, report)
         corrections = [report["correction"]] if report["status"] == "review" else []
         report["layout"] = {"issues": []} if region else poster_quality.inspect_layout(path, plan, copy, report)
         corrections.extend(report["layout"]["issues"])

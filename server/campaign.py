@@ -116,7 +116,11 @@ def offer_and_terms(plan, conditions):
                     if not re.search(r"示例|不要|不提|禁止|别写|不写|不展示|勿写|未定|暂定|不确定", part))
     prices = {}
     for match in OFFER.finditer(known):
-        if re.search(r"(?:定金|订金|押金|运费|配送费|包装费|服务费|优惠券|代金券|抵用券|券面额)[：:\s]*$", known[:match.start()]):
+        prefix = known[:match.start()]
+        if re.search(r"(?:定金|订金|押金|运费|配送费|包装费|服务费|优惠券|代金券|抵用券|券面额)[：:\s]*$", prefix):
+            continue
+        # Skip spending thresholds like "满50元送豆浆" so offer never becomes "28元，50元".
+        if re.search(r"(?:消费|单笔|实付|买|凑|堂食)?满[：:\s]*$", prefix):
             continue
         price = match[0].strip()
         # Title, source facts and a model brief may all refer to the same amount.

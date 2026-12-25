@@ -46,9 +46,9 @@ ANTI_INFOCHART_RULE = (
 
 
 def active_image_route():
-    """Return the super-admin configured image generation (channel, cfg), or None if unconfigured."""
+    """Return the super-admin configured image generation (channel, cfg), routing knowledge cards to Seedream 5.5."""
     try:
-        return model_poster.connection(False)
+        return model_poster.connection(False, purpose="knowledge")
     except Exception:
         return None
 

@@ -13,6 +13,38 @@ from .video_api import NoRedirect, read_with_retry, request_json
 
 ROOT = "https://api.atlascloud.ai/api/v1/model"
 
+SEEDREAM_5_PRO = "bytedance/seedream-v5.0-pro/text-to-image"
+SEEDREAM_55 = "bytedance/seedream-v5.5/text-to-image"
+SEEDREAM_EDIT = "bytedance/seedream-v5.5/edit"
+MINIMAX_H3_IMAGE = "minimax/h3-image/text-to-image"
+PRO_MAX_PIXELS = 2_360_000
+
+# Cost-controlled 1K presets (~0.92M–1.05M px, crisp for social feeds and strictly <= 2.36M px).
+SIZES_1K = (
+    (1024, 1024),
+    (1152, 864),
+    (864, 1152),
+    (1280, 720),
+    (720, 1280),
+    (1248, 832),
+    (832, 1248),
+    (1344, 576),
+)
+
+
+def pick_size(model_id, width, height):
+    """Pick the nearest supported aspect-ratio preset, locked to 1K (and strictly <= 2.36M px for 5.0 Pro)."""
+    if model_id in (SEEDREAM_5_PRO, SEEDREAM_55, SEEDREAM_EDIT, MINIMAX_H3_IMAGE):
+        w, h = min(SIZES_1K, key=lambda size: abs(size[0] / size[1] - width / height))
+        if model_id == SEEDREAM_5_PRO and w * h > PRO_MAX_PIXELS:
+            raise ValueError("Seedream 5.0 Pro 尺寸超过 2.36M 像素成本上限。")
+        return f"{w}*{h}"
+    if model_id == "black-forest-labs/flux-schnell":
+        sizes = [(864, 1152), (1152, 864), (1024, 1024), (720, 1280), (1280, 720)]
+        w, h = min(sizes, key=lambda size: abs(size[0] / size[1] - width / height))
+        return f"{w}*{h}"
+    return None
+
 
 def matches(cfg):
     return urlsplit(cfg["url"]).hostname == "api.atlascloud.ai"
@@ -38,15 +70,10 @@ def generate(cfg, folder, prompt, width, height, *, reference=None):
     payload = dict(model=cfg["model"], prompt=prompt)
     if reference:
         payload["reference_images"] = [reference]
-    if cfg["model"] == "black-forest-labs/flux-schnell":
-        sizes = [(864, 1152), (1152, 864), (1024, 1024), (720, 1280), (1280, 720)]
-        w, h = min(sizes, key=lambda size: abs(size[0] / size[1] - width / height))
-        payload.update(size=f"{w}*{h}", num_images=1)
-    if cfg["model"] in ("bytedance/seedream-v5.5/text-to-image", "bytedance/seedream-v5.5/edit"):
-        sizes = [(2048, 2048), (2368, 1776), (1776, 2368), (2816, 1584), (1584, 2816),
-                 (2496, 1664), (1664, 2496), (3136, 1344)]
-        w, h = min(sizes, key=lambda size: abs(size[0] / size[1] - width / height))
-        payload["size"] = f"{w}*{h}"
+    if size := pick_size(cfg["model"], width, height):
+        payload["size"] = size
+        if cfg["model"] == "black-forest-labs/flux-schnell":
+            payload["num_images"] = 1
     folder.mkdir(parents=True, exist_ok=True)
     signature = hashlib.sha256(json.dumps(payload).encode()).hexdigest()
     checkpoint = folder / f"atlas-image-{signature}.json"

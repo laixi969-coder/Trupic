@@ -30,7 +30,7 @@ class AtlasImageTests(unittest.TestCase):
             opener.return_value.open.side_effect = [ConnectionResetError(), response]
             self.assertEqual(atlas_image.generate(*args), b"image data")
             reserve.assert_called_once_with("image")
-            self.assertEqual(api.call_args_list[0].args[2]["size"], "1776*2368")
+            self.assertEqual(api.call_args_list[0].args[2]["size"], "864*1152")
             self.assertEqual(api.call_args_list[1], api.call_args_list[2])
             request = opener.return_value.open.call_args.args[0]
             self.assertIsNone(request.get_header("Authorization"))

@@ -72,6 +72,55 @@ CLEAN_SCENE_DEFAULT = (
     "人物衣着清爽体面、平整干净；严禁出现破损破洞衣物、脏旧斑驳墙面、油腻杂乱桌面或揉皱废纸团。"
 )
 
+CLEAN_LAYOUT_RULE = (
+    "版式纯净与避让红线：采用满版出血摄影或连续材质底面，严禁套白边、灰框截图感或 PPT 卡片框；"
+    "严禁擅自添加仿篆刻印章、小红点/茶杯/冰豆浆等未指定的促销小图标贴纸、角标徽章或自编口号；"
+    "主标题优先 1–2 行自然语义断行，不要拆成碎裂阶梯多行；所有文字区块与商品主体轮廓至少留出明显安全间距，严禁压边。"
+)
+
+
+def dedupe_poster_deck(copy):
+    """Strip clauses from body that already appear verbatim in offer/terms/cta so posters don't double-print deals."""
+    if copy.get("engine") == "商家定稿" or copy.get("posterDeck"):
+        return copy.get("posterDeck", copy.get("body")) or ""
+    body = (copy.get("body") or "").strip()
+    if not body:
+        return ""
+    dup_parts = []
+    for key in ("offer", "terms", "cta"):
+        raw = (copy.get(key) or "").strip()
+        if not raw:
+            continue
+        for piece in re.split(r"[，,。；;\n]+", raw):
+            p = piece.strip()
+            if len(p) >= 2:
+                dup_parts.append(p)
+    if not dup_parts:
+        return body
+    clauses = [c.strip() for c in re.split(r"([，,。；;\n]+)", body)]
+    kept = []
+    i = 0
+    while i < len(clauses):
+        text = clauses[i]
+        sep = clauses[i + 1] if i + 1 < len(clauses) else ""
+        i += 2
+        if not text:
+            continue
+        normalized = re.sub(r"\s+", "", text)
+        # Drop clause if it is entirely covered by an existing offer/terms/cta phrase
+        # (including short prefixes like "切件32元" when offer is "32元").
+        is_dup = any(
+            normalized == re.sub(r"\s+", "", d)
+            or (re.search(r"\d", d) and d in normalized and len(normalized) <= len(d) + 3)
+            for d in dup_parts
+        )
+        if not is_dup:
+            kept.append((text, sep))
+    if not kept:
+        return body
+    joined = "".join(t + s for t, s in kept).strip("，,；;\n ")
+    return joined or body
+
 
 def poster_words(plan, copy):
     brief = plan.get("original", "")
@@ -79,8 +128,10 @@ def poster_words(plan, copy):
     if (wenan.only_headline(plan) and not re.search(r"品牌名[和与]|保留品牌名|品牌署名", brief)
             or re.search(r"(?:不加|不要|不用|无需)(?:印|写|加)?(?:品牌名|品牌署名)", brief)):
         brand = None
-    body = copy.get("posterDeck", copy.get("body")) or ""
-    words = [brand, copy.get("title"), *body.splitlines(), *separate_offer(copy), copy.get("cta")]
+    body = dedupe_poster_deck(copy)
+    # Build separate_offer against the deduped body so price/terms still appear ONCE in the list.
+    deduped = dict(copy, posterDeck=body) if body != (copy.get("posterDeck", copy.get("body")) or "") else copy
+    words = [brand, copy.get("title"), *body.splitlines(), *separate_offer(deduped), copy.get("cta")]
     if copy.get("englishAccent") and wenan.allows_english_accent(plan):
         words.append(copy["englishAccent"])
     return list(dict.fromkeys(filter(None, words)))
@@ -251,8 +302,10 @@ def full_poster_prompt(plan, copy):
         )
     if not _DISTRESSED_OPT_IN_RE.search(plan.get("original") or ""):
         brief.append(CLEAN_SCENE_DEFAULT)
+    brief.append(CLEAN_LAYOUT_RULE)
     if emphasis := (copy.get("emphasis") or "").strip():
-        brief.append(f"排版视觉重音：主标题中重点放大或用对比色强调「{emphasis}」，形成杂志级字号与字重反差。")
+        if len(emphasis) <= 5 and len((copy.get("title") or "").replace("\n", "")) <= 14:
+            brief.append(f"排版视觉重音：主标题中可克制强调「{emphasis}」，但不得把一句话拆成零碎多行。")
     words = poster_words(plan, copy)
     if (accent := (copy.get("englishAccent") or "").strip()) and accent in words:
         brief.append("英文品名仅作一次小号眉标，勿在其他字组重复。")

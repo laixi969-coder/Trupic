@@ -380,6 +380,115 @@ class StudioOpticsTests(unittest.TestCase):
             self.assertTrue((repair_dir / "model-poster.png").is_file())
             self.assertEqual(gen_mock.call_count, 1)
 
+    def test_offer_threshold_copy_dedupe_layout_rule_and_1k_model_split(self):
+        import io
+        from unittest.mock import patch
+        from server import atlas_image, campaign, model_poster, prompt_agent
+        from server.design import choose_style
+        from server.formats import output_spec
+
+        # 1. Spending threshold "满50元送冰豆浆1杯" must not pollute offer as "28元，50元".
+        offer, terms = campaign.offer_and_terms(
+            {
+                "original": "手工黑松露鲜肉小笼28元/笼（8只），堂食满50元送冰豆浆1杯",
+                "facts": "",
+                "profile": {"facts": ""},
+            },
+            lambda _: "",
+        )
+        self.assertEqual(offer, "28元")
+        self.assertNotIn("50元", offer)
+
+        # 2. dedupe_poster_deck strips duplicate price/terms clauses from body in poster_words
+        # while keeping merchant-locked copy untouched.
+        plan = {
+            "kind": "poster",
+            "subject": "现烤开心果巴斯克",
+            "original": "给麦光手作烘焙做新品海报",
+            "facts": "切件32元，下午2点出炉，仅限堂食与到店自提",
+            "profile": {"name": "麦光手作烘焙"},
+            "output": output_spec("poster", "portrait", 1080),
+            "design": choose_style({"kind": "poster", "subject": "现烤开心果巴斯克", "original": "新品海报", "profile": {"name": "麦光手作烘焙"}}),
+        }
+        copy = {
+            "title": "别问，问就是开心果脑袋",
+            "body": "纯西西里开心果酱调制的浓绿流心，切件32元。仅限堂食与到店自提。",
+            "offer": "32元",
+            "terms": "下午2点，仅限堂食与到店自提",
+            "cta": "下午2点麦光见",
+        }
+        words = prompt_agent.poster_words(plan, copy)
+        self.assertIn("纯西西里开心果酱调制的浓绿流心", words)
+        self.assertEqual(sum("仅限堂食与到店自提" in w for w in words), 1)
+        # Original copy dict remains intact for text previews.
+        self.assertIn("仅限堂食与到店自提", copy["body"])
+        # Merchant-locked copy is never stripped.
+        merchant_copy = dict(copy, engine="商家定稿")
+        self.assertEqual(prompt_agent.dedupe_poster_deck(merchant_copy), copy["body"])
+
+        # 3. Clean layout rule bans fake seals, promo sticker icons, borders, and edge overlap.
+        full_prompt = prompt_agent.full_poster_prompt(plan, copy)
+        self.assertIn("仿篆刻印章", full_prompt)
+        self.assertIn("促销小图标贴纸", full_prompt)
+        self.assertIn("严禁压边", full_prompt)
+
+        # 4. All Atlas 1K presets stay strictly <= 2.36M px for Seedream 5.0 Pro.
+        for w, h in ((1080, 1440), (1440, 1080), (1080, 1080), (1080, 1920), (1920, 1080), (1000, 1500)):
+            chosen = atlas_image.pick_size(atlas_image.SEEDREAM_5_PRO, w, h)
+            pw, ph = map(int, chosen.split("*"))
+            self.assertLessEqual(pw * ph, atlas_image.PRO_MAX_PIXELS)
+        self.assertEqual(atlas_image.pick_size(atlas_image.SEEDREAM_5_PRO, 1080, 1440), "864*1152")
+        self.assertEqual(atlas_image.pick_size(atlas_image.SEEDREAM_55, 1080, 1440), "864*1152")
+        self.assertEqual(atlas_image.pick_size(atlas_image.MINIMAX_H3_IMAGE, 1080, 1440), "864*1152")
+
+        # 5. Scene split routing: poster -> 5.0 Pro, knowledge -> 5.5, reference -> 5.5/edit.
+        base_cfg = {
+            "provider": "atlas",
+            "model": atlas_image.SEEDREAM_55,
+            "url": "https://api.atlascloud.ai/v1/images/generations",
+            "key": "k",
+        }
+        with patch.object(model_poster.providers, "require_catalog_model"), \
+             patch.object(model_poster.model_admission, "formal", return_value=False):
+            p_cfg = model_poster._split_atlas_seedream(base_cfg, has_reference=False, purpose="poster")
+            k_cfg = model_poster._split_atlas_seedream(base_cfg, has_reference=False, purpose="knowledge")
+            e_cfg = model_poster._split_atlas_seedream(base_cfg, has_reference=True, purpose="poster")
+        self.assertEqual(p_cfg["model"], atlas_image.SEEDREAM_5_PRO)
+        self.assertEqual(k_cfg["model"], atlas_image.SEEDREAM_55)
+        self.assertEqual(e_cfg["model"], atlas_image.SEEDREAM_EDIT)
+
+        # 6. model-repair allows SEEDREAM_EDIT when primary draft was Seedream 5.0 Pro.
+        selection = {"channel": "image", "provider": "atlas", "model": atlas_image.SEEDREAM_5_PRO}
+        edit_cfg = {**base_cfg, "model": atlas_image.SEEDREAM_EDIT}
+        with tempfile.TemporaryDirectory() as tmp:
+            draft_path = Path(tmp) / "draft.png"
+            Image.new("RGB", (540, 720), (240, 236, 228)).save(draft_path)
+            buf = io.BytesIO()
+            Image.new("RGB", (540, 720), (235, 232, 224)).save(buf, "PNG")
+            repair_dir = Path(tmp) / "model-repair"
+            with patch.object(model_poster, "connection", return_value=("edit", edit_cfg)), \
+                 patch.object(model_poster.atlas_image, "matches", return_value=True), \
+                 patch.object(model_poster.atlas_image, "generate", return_value=buf.getvalue()) as gen_mock:
+                model_poster.render_draft(
+                    repair_dir, selection, "修补文字", draft_path, {"width": 540, "height": 720, "dpi": 150}
+                )
+            self.assertEqual(gen_mock.call_count, 1)
+
+        # 7. OCR vision false-positive guard overrides only when realDefect is explicitly False.
+        with tempfile.TemporaryDirectory() as tmp:
+            img_path = Path(tmp) / "poster.png"
+            Image.new("RGB", (540, 720), (250, 248, 244)).save(img_path)
+            ocr_rep = {"status": "review", "reason": "未完整读到「HAND-WRAPPED」", "correction": "补齐"}
+            with patch.object(model_poster.model, "route", return_value={"model": "qwen3.8-omni-flash", "url": "https://x"}), \
+                 patch.object(model_poster.model, "routed_chat", return_value=({"realDefect": False, "reason": "弧形英文完整清晰"}, "qwen3.8-omni-flash")):
+                passed = model_poster.confirm_ocr_with_vision(img_path, ["HAND-WRAPPED"], ocr_rep)
+            self.assertEqual(passed["status"], "matched")
+            self.assertIn("ocrGuard", passed)
+            with patch.object(model_poster.model, "route", return_value={"model": "qwen3.8-omni-flash", "url": "https://x"}), \
+                 patch.object(model_poster.model, "routed_chat", return_value=({"realDefect": True, "reason": "确实缺字"}, "qwen3.8-omni-flash")):
+                kept = model_poster.confirm_ocr_with_vision(img_path, ["HAND-WRAPPED"], ocr_rep)
+            self.assertEqual(kept["status"], "review")
+
 
 if __name__ == "__main__":
     unittest.main()

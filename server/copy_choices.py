@@ -268,9 +268,11 @@ def write_options(spec, tenant, previous=()):
         "返回 JSON " + json.dumps({"options": [dict.fromkeys(fields, "")]}, ensure_ascii=False) + "。"
         "按本次海报原型写三种有区别的商业候选。指定标题逐字沿用，用正文或画面区分。"
         + visual_idea_guide +
-        "emphasis 标出 title 里最值得放大或撞色的 2–4 个核心字（无须强调可留空）。"
+        "emphasis 标出 title 里最值得放大的 2–4 个核心字（无须强调或长标题可留空，不要把一句话拆成碎行）。"
         "englishAccent 给一句极简英文刊头或品类词作杂志排版点缀（如 FIRST POUR / OOLONG LATTE / NEW SEASON，不得编造品牌名或卖点，不适用可留空）。"
-        "逐字核对商品名、价格、适用条件和指定入口。"
+        "body 只写材质、工艺、风味或可见细节，严禁重复抄写「条件」或「cta」；"
+        + ("请把已确认的价格按原样只在 body（或 title）写一次，切勿多处重复。" if single_price and creative_title else "不要重复抄写已单独标注的「优惠」。")
+        + "逐字核对商品名、价格、适用条件和指定入口。"
     ) + wenan.POSTER_HEADINGS
     if creative_title:
         inputs["海报原型与字数预算"].update(
