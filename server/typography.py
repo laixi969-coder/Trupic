@@ -16,12 +16,13 @@ FONT_DIR = Path(__file__).parent / "fonts"
 SANS = FONT_DIR / "SourceHanSansCN-Medium.otf"
 SERIF = FONT_DIR / "SourceHanSerifCN-SemiBold.otf"
 LATIN = FONT_DIR / "BarlowCondensed-Bold.ttf"
-# Preserve prices, brand words and punctuation at line boundaries.
+# Preserve atomic price+unit pairs, brand words and punctuation at line boundaries.
 TOKENS = re.compile(
-    r"\n|[^\S\n]+|[¥￥$]?\d+(?:[.,:]\d+)*(?:%|％|元|折)?|[A-Za-z]+(?:['’-][A-Za-z]+)*|.",
+    r"\n|[^\S\n]+|[¥￥$]?\d+(?:[.,:]\d+)*(?:%|％|元|折)?(?:\s*[/／]\s*(?:杯|份|位|人|件|套|瓶|盒|袋|斤|两|次|单|张|支|只|颗|个|晚|天|小时|kg|g|ml|L))?|[A-Za-z]+(?:['’-][A-Za-z]+)*|.",
     re.S,
 )
-CLOSING = "，。！？；：、）】》」”’％%.,!?:;)]"
+CLOSING = "，。！？；：、）】》」』”’％%.,!?:;)]"
+OPENING = "（【《「『“‘([{<"
 
 
 def inspect_face(data):
@@ -140,18 +141,28 @@ class Typesetter:
                 line += token
                 continue
             if len(token) == 1 and token in CLOSING and len(line) > 1:
-                lines.append(line[:-1].rstrip())
-                line = line[-1] + token
+                cut = len(line) - 1
+                while cut > 1 and line[cut - 1] in OPENING:
+                    cut -= 1
+                lines.append(line[:cut].rstrip())
+                line = line[cut:] + token
                 continue
+            carry = ""
             if line:
+                while len(line) > 1 and line[-1] in OPENING:
+                    carry = line[-1] + carry
+                    line = line[:-1]
                 lines.append(line.rstrip())
                 line = ""
             if token.isspace():
+                if carry:
+                    line = carry
                 continue
             # A price or short brand word must shrink as a unit before it can split.
-            if len(token) <= 28:
-                line = token
+            if len(carry) + len(token) <= 28:
+                line = carry + token
                 continue
+            line = carry
             for ch in token:
                 if line and self.width(line + ch, size, role) > max_width:
                     lines.append(line)

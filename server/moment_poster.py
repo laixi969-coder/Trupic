@@ -6,6 +6,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageOps, ImageStat
 
 from .poster_composition import picture_layout
 from .shot_detail import textured_patch
+from . import studio_optics
 
 
 SET_BRIEFS = {
@@ -25,9 +26,13 @@ def conversation(copy, asset, size, ts, layers, background, repair):
         with Image.open(background) as im:
             plate = im.convert("RGB").resize(size, Image.Resampling.LANCZOS)
     else:
-        plate = Image.new("RGB", size, "#eee9d7" if motif == "columns" else "#d9e4de")
+        plate = studio_optics.render_editorial_surface(
+            size,
+            "#eee9d7" if motif == "columns" else "#d9e4de",
+            seed_text=f"moment-{motif}-{copy.get('title', '')}",
+        )
     with Image.open(asset) as im:
-        photo = im.convert("RGBA")
+        photo = studio_optics.decontaminate_cutout(im.convert("RGBA"))
     overlay = Image.new("RGBA", size)
     pen = ImageDraw.Draw(overlay)
     if motif == "columns":
@@ -68,7 +73,7 @@ def compose(plan, copy, asset, size, background, ts, layers):
         return (round(left * w), round(top * h), round(right * w), round(bottom * h))
 
     with Image.open(asset) as im:
-        photo = im.convert("RGBA")
+        photo = studio_optics.decontaminate_cutout(im.convert("RGBA"))
     alpha = photo.getchannel("A")
     bounds = alpha.getbbox()
     mode = plan["design"]["photoLayout"]

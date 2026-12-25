@@ -4,6 +4,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageOps, ImageStat
 
 from .posters import extend_edges
+from . import studio_optics
 
 # Picture, brand, headline, offer/conditions and action, in that order.
 LAYOUTS = {
@@ -100,7 +101,10 @@ def stage(treatment, size, pigment, lighting):
         return Image.fromarray(rgb).resize(size, Image.Resampling.BILINEAR)
     if treatment == "photo-grid":
         paper = np.array((245, 241, 228)) * 0.93 + pigment * 0.07
-        return Image.new("RGB", size, tuple(np.uint8(paper)))
+        paper_rgb = tuple(int(v) for v in np.uint8(paper))
+        return studio_optics.render_editorial_surface(
+            size, paper_rgb, seed_text=f"photo-grid-{paper_rgb}"
+        )
     x, y = np.meshgrid(np.linspace(0, 1, 192), np.linspace(0, 1, 192))
     if treatment == "quiet-light":
         base = np.array((25, 21, 22)) + pigment * 0.10
@@ -192,12 +196,23 @@ def picture_layout(treatment, size, photo, lighting, layers, photo_area=None, re
         )
 
     px, py, pr, pb = map(round, visible)
-    if photo_area and not framed and not lighting and not background and not reference_color and not custom_plate and (not alpha or alpha.getextrema() == (255, 255)):
+    is_cutout = alpha is not None and alpha.getextrema()[0] < 240
+    if photo_area and not framed and not lighting and not background and not reference_color and not custom_plate and not is_cutout:
         plate = edge_light(photo, size, (px, py, max(px + 1, pr), max(py + 1, pb)), repair)
+    unit = min(size)
+    if framed and not is_cutout:
+        plate = studio_optics.draw_photo_elevation_shadow(
+            plate,
+            (px, py, max(px + 1, pr), max(py + 1, pb)),
+            dark_ground=studio_optics._luma_rgb(plate.getpixel((0, 0))) < 0.35,
+            unit=unit,
+        )
     if layers is not None:
         layers.append(("stage", plate.copy(), (0, 0)))
 
-    unit = min(size)
+    fitted = photo.crop((l, t, r, bottom)).resize(
+        (max(1, pr - px), max(1, pb - py)), Image.Resampling.LANCZOS
+    )
     if framed:
         rules = Image.new("RGBA", size)
         draw = ImageDraw.Draw(rules)
@@ -208,21 +223,21 @@ def picture_layout(treatment, size, photo, lighting, layers, photo_area=None, re
         footer = (edge[0], edge[3], min(c + gap, edge[2] + unit * 0.06), edge[3])
         draw.line(footer, fill=ink, width=max(2, round(unit * 0.004)))
         add_layer("picture-frame", rules)
-    elif bounds and (not photo_area or (contact_shadow and alpha.getextrema()[0] < 240)):
-        shadow = Image.new("L", size)
-        if contact_shadow:
-            foot = (right - left) * .12
-            ImageDraw.Draw(shadow).ellipse((left + foot, ground - unit * .028,
-                                            right - foot, ground + unit * .009), fill=162)
-        else:
-            ImageDraw.Draw(shadow).ellipse(
-                (left, ground - unit * 0.014, right, ground + unit * 0.032), fill=122
-            )
-        shade = Image.new("RGBA", size, (10, 9, 7))
-        shade.putalpha(shadow.filter(ImageFilter.GaussianBlur(unit * 0.015)))
-        add_layer("contact-shadow", shade)
-    fitted = photo.crop((l, t, r, bottom)).resize(
-        (max(1, pr - px), max(1, pb - py)), Image.Resampling.LANCZOS
-    )
+        if is_cutout:
+            fitted = studio_optics.decontaminate_cutout(fitted)
+        add_layer("source-photo", fitted, (px, py))
+        return plate, (x, y, x + pw, y + ph)
+
+    if bounds and is_cutout and (not photo_area or contact_shadow):
+        composited, shade, final_placed = studio_optics.composite_studio_subject(
+            plate, fitted, (px, py)
+        )
+        if layers is not None:
+            layers.append(("contact-shadow", shade, (0, 0)))
+            layers.append(("source-photo", final_placed, (px, py)))
+        return composited, (x, y, x + pw, y + ph)
+
+    if is_cutout:
+        fitted = studio_optics.decontaminate_cutout(fitted)
     add_layer("source-photo", fitted, (px, py))
     return plate, (x, y, x + pw, y + ph)

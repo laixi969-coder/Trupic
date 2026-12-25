@@ -79,7 +79,11 @@ def generate_scene(selected, folder, plan, asset, kind, fresh, strict, name="con
     if asset and art_direction.get("story"):
         prompt += f"依据动作「{art_direction['story']}」设计角色所处环境，在角色视线方向绘制相应道具。角色所在位置留空，角色及其配件随后从原稿合成。"
     elif asset:
-        prompt += "按本次创作指令建立环境与道具。为原图主体留出位置，光照方向和接触面应与主体相容。"
+        prompt += (
+            "按本次创作指令建立商业摄影棚环境与空间光影。主光来自左上方45度柔和漫射棚拍光，"
+            "底部三分之一为干净哑光物理台面以自然承接前景实物投影，背景呈 f/2.0 浅景深柔焦，"
+            "文字落版区保持大面积低纹理干净留白。主体所在位置完全留空，禁止预先画入商品或替代物件。"
+        )
     else:
         prompt += "用生活氛围与构图表达主题，避免具体品牌与可识别商铺。"
     prompt += f"主题：{plan['subject']}。营销目的：{plan['goal']}。创意方法：{plan['angle']}。镜头：{plan['shot']}。"
@@ -132,9 +136,10 @@ def generate_scene(selected, folder, plan, asset, kind, fresh, strict, name="con
                  "rim": "dramatic back lighting along the far edge", "shadow": "architectural bands of light and shade",
                  "softbox": "soft studio side lighting"}.get(direction.get("light"), "directional natural light")
         prompt = (
-            f"Empty editorial photography set. Seamless wall in {direction['paper']}, bare matte "
-            f"{direction.get('surface', 'plaster')} tabletop, {light}. Soft contact plane below eye level. "
-            f"Quiet uninterrupted low contrast {edge} third. Continuous tactile surfaces, edge to edge. "
+            f"Empty commercial editorial studio photography set, shot on medium-format camera at f/2.0 shallow depth of field. "
+            f"Seamless wall in {direction['paper']}, bare matte {direction.get('surface', 'plaster')} tabletop plane in the lower third, "
+            f"key light from upper left at 45 degrees with {light}. Natural soft contact plane below eye level ready for real product shadow. "
+            f"Quiet uninterrupted low-contrast negative space in the {edge} third for typography. Continuous tactile mineral surfaces, edge to edge. "
             "Completely empty studio. No objects, products, props, people, typography, logos or watermark."
         )
     payload = {

@@ -7,6 +7,7 @@ import tempfile
 import wave
 from contextlib import nullcontext
 from .formats import output_spec
+from . import studio_optics
 from pathlib import Path
 
 import numpy as np
@@ -155,10 +156,12 @@ def inspect_upload(source, folder):
                 with Image.open(folder / "subject.png") as cut:
                     opacity = np.asarray(cut.convert("RGBA"))[:, :, 3]
                     if 0.05 < (opacity > 128).mean() < 0.9:
-                        # Native segmentation supplies the matte. Keep source RGB verbatim.
+                        # Native segmentation supplies the matte. Keep opaque core RGB verbatim
+                        # while decontaminating background spill on semi-transparent boundary pixels.
                         with Image.open(folder / "original.png") as original:
                             subject = original.convert("RGBA")
                         subject.putalpha(cut.getchannel("A").resize(subject.size))
+                        subject = studio_optics.decontaminate_cutout(subject)
                         subject.save(folder / "subject.png")
                         file = "subject.png"
                         action = "主体抠图"
@@ -183,40 +186,27 @@ def picture(plan, asset_path, area, variant, scene, background, dark, accent):
             photo = opened.convert("RGBA")
             if "A" in photo.getbands() and photo.getextrema()[-1][0] < 240:
                 # Rebuild only the stage. Product pixels and package lettering remain from the photograph.
-                from PIL import ImageColor
-
-                yy, xx = np.mgrid[0 : area[1], 0:w]
-                light = (
-                    0.98
-                    - 0.15 * (xx / w)
-                    + 0.11
-                    * np.exp(-((xx / w - 0.2) ** 2 + (yy / area[1] - 0.3) ** 2) * 7)
-                )
-                shade = (
-                    np.array(ImageColor.getrgb(accent))[None, None, :]
-                    * light[:, :, None]
-                )
-                area_img = Image.fromarray(np.uint8(np.clip(shade, 0, 255)))
-                if background:
-                    with Image.open(background) as backdrop:
-                        area_img = ImageOps.fit(
-                            backdrop, area, Image.Resampling.LANCZOS
-                        )
-                shadow = Image.new("L", area, 0)
-                ImageDraw.Draw(shadow).ellipse(
-                    (w * 0.24, area[1] * 0.80, w * 0.86, area[1] * 0.98), fill=78
-                )
-                shadow = shadow.filter(ImageFilter.GaussianBlur(max(5, int(w * 0.023))))
-                area_img.paste(ImageColor.getrgb(dark), (0, 0, w, area[1]), shadow)
                 box = photo.getbbox()
                 photo = photo.crop(box) if box else photo
                 photo.thumbnail(
                     (int(w * 0.83), int(area[1] * 0.94)), Image.Resampling.LANCZOS
                 )
-                area_img.paste(
-                    photo,
-                    ((w - photo.width) // 2, (area[1] - photo.height) // 2),
-                    photo,
+                pos = ((w - photo.width) // 2, (area[1] - photo.height) // 2)
+                if background:
+                    with Image.open(background) as backdrop:
+                        area_img = ImageOps.fit(
+                            backdrop.convert("RGB"), area, Image.Resampling.LANCZOS
+                        )
+                else:
+                    area_img = studio_optics.studio_backdrop_set(
+                        area,
+                        photo,
+                        brand_color=accent,
+                        subject_bottom_ratio=(pos[1] + photo.height) / max(1, area[1]),
+                        seed_text=f"{plan.get('subject', '')}|{variant}|{scene}",
+                    )
+                area_img, _, _ = studio_optics.composite_studio_subject(
+                    area_img, photo, pos
                 )
             else:
                 area_img = Image.new("RGB", area, dark)

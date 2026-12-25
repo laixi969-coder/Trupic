@@ -11,6 +11,7 @@ from .campaign import poster_footer, public_facts
 from .poster_quality import best_p10_ink
 from .typography import Typesetter
 from .lettering import apply_lettering
+from . import studio_optics
 
 SCENES = Path(__file__).with_name("scenes")
 
@@ -101,7 +102,18 @@ def backdrop(
         return extend_edges(photo, size, (x, y, x + photo.width, y + photo.height))
     if asset and photo_box:
         left, top, right, bottom = photo_box
-        mounted = Image.new("RGB", size, art["paper"])
+        paper_rgb = ImageColor.getrgb(art["paper"])
+        mounted = studio_optics.render_editorial_surface(
+            size,
+            paper_rgb,
+            accent_rgb=ImageColor.getrgb(art["accent"]),
+            seed_text=f"{plan.get('subject', '')}|{variant}|mount",
+        )
+        mounted = studio_optics.draw_photo_elevation_shadow(
+            mounted,
+            (left, top, right, bottom),
+            dark_ground=luminance(paper_rgb) < 0.35,
+        )
         mounted.paste(photo.resize((right - left, bottom - top), Image.Resampling.LANCZOS), (left, top))
         return mounted
     if not asset and background:
@@ -116,7 +128,18 @@ def backdrop(
     pw, ph = max(1, round(photo.width * scale)), max(1, round(photo.height * scale))
     x = w - pw if wide else (w - pw) // 2
     y = (h - ph) // 2 if wide else round(.565 * h - ph / 2)
-    paper = Image.new("RGB", size, art["paper"])
+    paper_rgb = ImageColor.getrgb(art["paper"])
+    paper = studio_optics.render_editorial_surface(
+        size,
+        paper_rgb,
+        accent_rgb=ImageColor.getrgb(art["accent"]),
+        seed_text=f"{plan.get('subject', '')}|{variant}|paper",
+    )
+    paper = studio_optics.draw_photo_elevation_shadow(
+        paper,
+        (x, y, x + pw, y + ph),
+        dark_ground=luminance(paper_rgb) < 0.35,
+    )
     paper.paste(photo.resize((pw, ph), Image.Resampling.LANCZOS), (x, y))
     return paper
 

@@ -27,6 +27,7 @@ from PIL import Image, ImageDraw, ImageOps
 
 from .campaign import poster_footer
 from .visual_review import LayoutOverflow
+from . import studio_optics
 
 PRICE_RE = re.compile(r"[¥￥]?\d+(?:\.\d+)?\s*(?:元|折)(?:/[^\s，。；·]+)?")
 
@@ -442,6 +443,30 @@ def _fit_photo(photo, target_size, *, protect_full=False, backdrop_color=(246, 2
     ox, oy = (tw - pw) // 2, (th - ph) // 2
     canvas.paste(resized, (ox, oy))
     return canvas, (ox, oy, ox + pw, oy + ph)
+
+
+def _place_editorial_photo(scene, photo, p_rect, *, protect_full=False, dark_ground=False, unit=None, elevation=True):
+    """Paste fitted photo directly onto textured editorial paper without flat letterbox seams,
+    adding a gallery mount shadow strictly OUTSIDE the untouched photo box."""
+    pw_t = max(1, p_rect[2] - p_rect[0])
+    ph_t = max(1, p_rect[3] - p_rect[1])
+    rgb = photo.convert("RGB")
+    if protect_full:
+        scale = min(pw_t / rgb.width, ph_t / rgb.height)
+        pw = max(1, round(rgb.width * scale))
+        ph = max(1, round(rgb.height * scale))
+        fitted = rgb.resize((pw, ph), Image.Resampling.LANCZOS)
+        ox, oy = (pw_t - pw) // 2, (ph_t - ph) // 2
+        box = (p_rect[0] + ox, p_rect[1] + oy, p_rect[0] + ox + pw, p_rect[1] + oy + ph)
+    else:
+        fitted = ImageOps.fit(rgb, (pw_t, ph_t), method=Image.Resampling.LANCZOS, centering=(0.5, 0.48))
+        box = (p_rect[0], p_rect[1], p_rect[0] + pw_t, p_rect[1] + ph_t)
+    if elevation:
+        scene = studio_optics.draw_photo_elevation_shadow(
+            scene, box, dark_ground=dark_ground, unit=unit
+        )
+    scene.paste(fitted, box[:2])
+    return scene, ImageDraw.Draw(scene), box
 
 
 def _crop_macro_detail(photo, target_size):
@@ -896,7 +921,13 @@ def compose_editorial_poster(
     display_subtitle = subtitle
     footer = poster_footer(copy, "" if shows_price_badge else offer, terms)
 
-    scene = Image.new("RGB", (w, h), pal["paper"])
+    scene = studio_optics.render_editorial_surface(
+        (w, h),
+        pal["paper"],
+        accent_rgb=pal["accent"],
+        seed_text=seed_text or title,
+        dark=pal["dark"],
+    )
     sd = ImageDraw.Draw(scene)
     box = None
     layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -1582,11 +1613,12 @@ def compose_editorial_poster(
             else:
                 p_rect = (g_pad, top_pad, w - g_pad, top_pad + ph)
                 text_box = (g_pad, p_rect[3] + round(g_pad * 0.72), w - g_pad, h - bot_pad)
-        fitted, rel = _fit_photo(photo, (p_rect[2] - p_rect[0], p_rect[3] - p_rect[1]), protect_full=protected_subject, backdrop_color=pal["paper"])
-        scene.paste(fitted, p_rect[:2])
-        box = (p_rect[0] + rel[0], p_rect[1] + rel[1], p_rect[0] + rel[2], p_rect[1] + rel[3])
-        frame_pad = round(unit * 0.01)
-        sd.rectangle((p_rect[0] - frame_pad, p_rect[1] - frame_pad, p_rect[2] + frame_pad, p_rect[3] + frame_pad), outline=hair_col, width=hair_w)
+        scene, sd, box = _place_editorial_photo(
+            scene, photo, p_rect, protect_full=protected_subject, dark_ground=pal["dark"], unit=unit, elevation=True
+        )
+        frame_pad = round(unit * 0.012)
+        frame_rect = box if protected_subject else p_rect
+        sd.rectangle((frame_rect[0] - frame_pad, frame_rect[1] - frame_pad, frame_rect[2] + frame_pad, frame_rect[3] + frame_pad), outline=hair_col, width=hair_w)
         if image_layers is not None:
             image_layers.append(("stage", scene.copy(), (0, 0)))
         _typeset_block(draw, ts, text_box, standard_blocks(text_box[2] - text_box[0], 0.094), pal, recipe, unit)
@@ -1610,9 +1642,9 @@ def compose_editorial_poster(
             sd.rectangle((meta_x0, top_pad, meta_x1, top_pad + p_h), fill=pal["zone_tint"])
             title_box = (margin, p_rect[3] + round(margin * 0.55), w - margin, round(h * 0.83))
             foot_y0 = round(h * 0.855)
-        fitted, rel = _fit_photo(photo, (p_rect[2] - p_rect[0], p_rect[3] - p_rect[1]), protect_full=protected_subject, backdrop_color=pal["paper"])
-        scene.paste(fitted, p_rect[:2])
-        box = (p_rect[0] + rel[0], p_rect[1] + rel[1], p_rect[0] + rel[2], p_rect[1] + rel[3])
+        scene, sd, box = _place_editorial_photo(
+            scene, photo, p_rect, protect_full=protected_subject, dark_ground=pal["dark"], unit=unit, elevation=True
+        )
         # Crisp Swiss ledger rules
         sd.line((margin, foot_y0 - round(unit * 0.014), w - margin, foot_y0 - round(unit * 0.014)), fill=pal["accent"], width=max(2, round(unit * 0.0026)))
         if not wide:
@@ -1653,12 +1685,13 @@ def compose_editorial_poster(
             p_h = round(h * 0.50)
             p_rect = (margin, top_pad, margin + p_w, top_pad + p_h) if anchor == "right" else (w - margin - p_w, top_pad, w - margin, top_pad + p_h)
             text_box = (margin, p_rect[3] + round(margin * 0.65), w - margin, h - bot_pad)
-        fitted, rel = _fit_photo(photo, (p_rect[2] - p_rect[0], p_rect[3] - p_rect[1]), protect_full=protected_subject, backdrop_color=pal["paper"])
-        scene.paste(fitted, p_rect[:2])
-        box = (p_rect[0] + rel[0], p_rect[1] + rel[1], p_rect[0] + rel[2], p_rect[1] + rel[3])
-        # Subtle inner editorial keyline inside photo (Artlook signature detail!)
-        inset = max(8, round(unit * 0.015))
-        sd.rectangle((p_rect[0] + inset, p_rect[1] + inset, p_rect[2] - inset, p_rect[3] - inset), outline=(255, 252, 246), width=max(1, round(unit * 0.0018)))
+        scene, sd, box = _place_editorial_photo(
+            scene, photo, p_rect, protect_full=protected_subject, dark_ground=pal["dark"], unit=unit, elevation=True
+        )
+        # Subtle inner editorial keyline inside photo (only on non-protected photos)
+        if not protected_subject:
+            inset = max(8, round(unit * 0.015))
+            sd.rectangle((p_rect[0] + inset, p_rect[1] + inset, p_rect[2] - inset, p_rect[3] - inset), outline=(255, 252, 246), width=max(1, round(unit * 0.0018)))
         if image_layers is not None:
             image_layers.append(("stage", scene.copy(), (0, 0)))
         _typeset_block(draw, ts, text_box, standard_blocks(text_box[2] - text_box[0], 0.095), pal, recipe, unit)
@@ -1673,9 +1706,9 @@ def compose_editorial_poster(
             p_rect = ((w - p_w) // 2, margin, (w + p_w) // 2, h - margin)
             left_box = (margin, margin, p_rect[0] - margin, h - margin)
             right_box = (p_rect[2] + margin, margin, w - margin, h - margin)
-            fitted, rel = _fit_photo(photo, (p_rect[2] - p_rect[0], p_rect[3] - p_rect[1]), protect_full=protected_subject, backdrop_color=pal["paper"])
-            scene.paste(fitted, p_rect[:2])
-            box = (p_rect[0] + rel[0], p_rect[1] + rel[1], p_rect[0] + rel[2], p_rect[1] + rel[3])
+            scene, sd, box = _place_editorial_photo(
+                scene, photo, p_rect, protect_full=protected_subject, dark_ground=pal["dark"], unit=unit, elevation=True
+            )
             if image_layers is not None:
                 image_layers.append(("stage", scene.copy(), (0, 0)))
             _typeset_block(draw, ts, left_box, standard_blocks(left_box[2] - left_box[0], 0.088, include_sub=False, include_cta=False), pal, recipe, unit, align_override="left")
@@ -1685,9 +1718,9 @@ def compose_editorial_poster(
             foot_y0 = round(h * 0.82)
             p_margin = round(w * 0.11)
             p_rect = (p_margin, head_y1 + round(unit * 0.028), w - p_margin, foot_y0 - round(unit * 0.028))
-            fitted, rel = _fit_photo(photo, (p_rect[2] - p_rect[0], p_rect[3] - p_rect[1]), protect_full=protected_subject, backdrop_color=pal["paper"])
-            scene.paste(fitted, p_rect[:2])
-            box = (p_rect[0] + rel[0], p_rect[1] + rel[1], p_rect[0] + rel[2], p_rect[1] + rel[3])
+            scene, sd, box = _place_editorial_photo(
+                scene, photo, p_rect, protect_full=protected_subject, dark_ground=pal["dark"], unit=unit, elevation=True
+            )
             sd.line((p_margin, head_y1 + round(unit * 0.010), w - p_margin, head_y1 + round(unit * 0.010)), fill=hair_col, width=hair_w)
             sd.line((p_margin, foot_y0 - round(unit * 0.010), w - p_margin, foot_y0 - round(unit * 0.010)), fill=hair_col, width=hair_w)
             if image_layers is not None:
@@ -1777,9 +1810,9 @@ def compose_editorial_poster(
             p_pad_x = round(w * 0.10)
             p_rect = (p_pad_x, top_pad + round(unit * 0.02), w - p_pad_x, round(h * 0.62))
             text_box = (margin, p_rect[3] + round(margin * 0.58), w - margin, h - bot_pad)
-        fitted, rel = _fit_photo(photo, (p_rect[2] - p_rect[0], p_rect[3] - p_rect[1]), protect_full=protected_subject, backdrop_color=pal["paper"])
         arch_r = round((p_rect[2] - p_rect[0]) * 0.42) if not protected_subject else 0
         if arch_r > 12:
+            fitted, rel = _fit_photo(photo, (p_rect[2] - p_rect[0], p_rect[3] - p_rect[1]), protect_full=False, backdrop_color=pal["paper"])
             _paste_arch_window(scene, fitted, p_rect, arch_r)
             # Subtle concentric outer architectural arch keyline
             kp = round(unit * 0.014)
@@ -1790,9 +1823,11 @@ def compose_editorial_poster(
             sd.line((kx0 + kr, ky0, kx1 - kr, ky0), fill=hair_col, width=hair_w)
             sd.line((kx0, ky0 + kr, kx0, ky1), fill=hair_col, width=hair_w)
             sd.line((kx1, ky0 + kr, kx1, ky1), fill=hair_col, width=hair_w)
+            box = (p_rect[0] + rel[0], p_rect[1] + rel[1], p_rect[0] + rel[2], p_rect[1] + rel[3])
         else:
-            scene.paste(fitted, p_rect[:2])
-        box = (p_rect[0] + rel[0], p_rect[1] + rel[1], p_rect[0] + rel[2], p_rect[1] + rel[3])
+            scene, sd, box = _place_editorial_photo(
+                scene, photo, p_rect, protect_full=protected_subject, dark_ground=pal["dark"], unit=unit, elevation=True
+            )
         # Subtle architectural base line under the arch
         sd.line((p_rect[0] - round(unit * 0.02), p_rect[3] + round(unit * 0.012), p_rect[2] + round(unit * 0.02), p_rect[3] + round(unit * 0.012)), fill=pal["accent"], width=max(2, round(unit * 0.0024)))
         if image_layers is not None:
@@ -1844,10 +1879,12 @@ def compose_editorial_poster(
             p_rect = (margin, top_pad, margin + main_w, top_pad + p_h)
             d_rect = (p_rect[2] + gutter, top_pad, w - margin, top_pad + p_h)
             text_box = (margin, p_rect[3] + round(margin * 0.65), w - margin, h - bot_pad)
-        fitted, rel = _fit_photo(photo, (p_rect[2] - p_rect[0], p_rect[3] - p_rect[1]), protect_full=protected_subject, backdrop_color=pal["paper"])
-        scene.paste(fitted, p_rect[:2])
-        box = (p_rect[0] + rel[0], p_rect[1] + rel[1], p_rect[0] + rel[2], p_rect[1] + rel[3])
+        scene, sd, box = _place_editorial_photo(
+            scene, photo, p_rect, protect_full=protected_subject, dark_ground=pal["dark"], unit=unit, elevation=True
+        )
         detail_img = _crop_macro_detail(photo, (d_rect[2] - d_rect[0], d_rect[3] - d_rect[1]))
+        scene = studio_optics.draw_photo_elevation_shadow(scene, d_rect, dark_ground=pal["dark"], unit=unit)
+        sd = ImageDraw.Draw(scene)
         scene.paste(detail_img, d_rect[:2])
         sd.line((margin, p_rect[3] + round(margin * 0.30), w - margin, p_rect[3] + round(margin * 0.30)), fill=hair_col, width=hair_w)
         if image_layers is not None:
@@ -1869,22 +1906,31 @@ def compose_editorial_poster(
         else:
             ph = round(h * recipe["split"])
             if anchor == "top":
-                p_rect = (0, h - ph, w, h)
+                p_rect = (
+                    (margin, h - ph + round(unit * 0.022), w - margin, h - bot_pad)
+                    if protected_subject
+                    else (0, h - ph, w, h)
+                )
                 text_box = (margin, top_pad, w - margin, h - ph - round(margin * 0.65))
             else:
-                p_rect = (0, 0, w, ph)
+                p_rect = (
+                    (margin, top_pad, w - margin, ph - round(unit * 0.022))
+                    if protected_subject
+                    else (0, 0, w, ph)
+                )
                 text_box = (margin, ph + round(margin * 0.72), w - margin, h - bot_pad)
-        fitted, rel = _fit_photo(photo, (p_rect[2] - p_rect[0], p_rect[3] - p_rect[1]), protect_full=protected_subject, backdrop_color=pal["paper"])
-        scene.paste(fitted, p_rect[:2])
-        box = (p_rect[0] + rel[0], p_rect[1] + rel[1], p_rect[0] + rel[2], p_rect[1] + rel[3])
+        scene, sd, box = _place_editorial_photo(
+            scene, photo, p_rect, protect_full=protected_subject, dark_ground=pal["dark"], unit=unit, elevation=protected_subject
+        )
         # A centered stroke touches the RGB photo. Put every seam pixel on the paper.
         stroke = max(2, round(unit * 0.003))
         if wide:
             seam = p_rect[0] - stroke if anchor == "left" else p_rect[2]
             sd.rectangle((seam, 0, seam + stroke - 1, h), fill=pal["accent"])
         else:
-            seam = p_rect[1] - stroke if anchor == "top" else p_rect[3]
-            sd.rectangle((0, seam, w, seam + stroke - 1), fill=pal["accent"])
+            seam = (h - ph) - stroke if anchor == "top" else ph
+            rx0, rx1 = (margin, w - margin) if protected_subject else (0, w)
+            sd.rectangle((rx0, seam, rx1, seam + stroke - 1), fill=pal["accent"])
         if image_layers is not None:
             image_layers.append(("stage", scene.copy(), (0, 0)))
         _typeset_block(draw, ts, text_box, standard_blocks(text_box[2] - text_box[0], 0.096), pal, recipe, unit)

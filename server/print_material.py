@@ -309,7 +309,11 @@ def _glyph_pdf_path(glyph_set, cmap, upm, char, x_pt, y_pt, size_pt):
     return "\n".join(ops), advance
 
 
-NO_LINE_START = set("，。、；：！？）】》」』.,;:!?)")
+NO_LINE_START = set("，。、；：！？）】》」』”’.,;:!?)")
+NO_LINE_END = set("（【《「『“‘([{<")
+_WRAP_TOKENS = re.compile(
+    r"[¥￥$]?\d+(?:[.,:]\d+)*(?:%|％|元|折)?(?:\s*[/／]\s*(?:杯|份|位|人|件|套|瓶|盒|袋|斤|两|次|单|张|支|只|颗|个|晚|天|小时|kg|g|ml|L))?|[A-Za-z]+(?:['’-][A-Za-z]+)*|."
+)
 
 
 def _pdf_text_outlined(
@@ -872,16 +876,27 @@ def _wrap_px(text, font, max_w_px, max_lines=4):
         if not para:
             continue
         cur = ""
-        for ch in para:
-            cand = cur + ch
+        for tok in _WRAP_TOKENS.findall(para):
+            cand = cur + tok
             w = d.textbbox((0, 0), cand, font=font)[2]
-            if cur and w > max_w_px and ch not in NO_LINE_START:
-                lines.append(cur)
-                cur = ch
-                if len(lines) >= max_lines:
-                    return lines
-            else:
+            if not cur or w <= max_w_px:
                 cur = cand
+                continue
+            if len(tok) == 1 and tok in NO_LINE_START and len(cur) > 1:
+                cut = len(cur) - 1
+                while cut > 1 and cur[cut - 1] in NO_LINE_END:
+                    cut -= 1
+                lines.append(cur[:cut])
+                cur = cur[cut:] + tok
+            else:
+                carry = ""
+                while len(cur) > 1 and cur[-1] in NO_LINE_END:
+                    carry = cur[-1] + carry
+                    cur = cur[:-1]
+                lines.append(cur)
+                cur = carry + tok
+            if len(lines) >= max_lines:
+                return lines
         if cur:
             lines.append(cur)
             if len(lines) >= max_lines:

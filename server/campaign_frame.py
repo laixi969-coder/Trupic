@@ -11,7 +11,7 @@ from .design import DIRECTIONS, visual_sector
 from .poster_composition import LAYOUTS, boxes as reference_boxes, picture_layout
 from .shot_detail import textured_patch
 from .photo_grid import grid_layout, sale_layout
-from . import reference_style
+from . import reference_style, studio_optics
 from .campaign import poster_footer
 
 
@@ -308,13 +308,15 @@ def photograph(plan, asset, background, size, index, image_layers, repair, ts, d
             if plan.get("videoBackground"):
                 scene = video_stage(scene)
     else:
-        # A tonal studio sweep derived from the subject, with light at upper left.
-        sampled = photo.resize((80, 80))
-        avg = ImageStat.Stat(sampled.convert("RGB"), sampled.getchannel("A")).mean
-        dark = tuple(round(v * 0.17) for v in avg)
-        light = tuple(round(min(255, v * 0.54 + 55)) for v in avg)
-        wash = Image.linear_gradient("L").rotate(28, expand=True)
-        scene = ImageOps.colorize(ImageOps.fit(wash, size), dark, light)
+        # Commercial tabletop studio cyclorama derived from the subject, with upper-left softbox key.
+        bottom_ratio = (y + b * ph / ah) / max(1, h)
+        scene = studio_optics.studio_backdrop_set(
+            size,
+            photo,
+            brand_color=plan.get("brandKit", {}).get("color"),
+            subject_bottom_ratio=bottom_ratio,
+            seed_text=f"{plan.get('original', '')}|{plan.get('subject', '')}",
+        )
     if (projection or ingredient) and not index and art.get("modelMark"):
         from .typography import Typesetter
 
@@ -346,23 +348,35 @@ def photograph(plan, asset, background, size, index, image_layers, repair, ts, d
                 ]
             )
         scene.paste(mark, mask=mark.getchannel("A"))
-    shadow = Image.new("L", (max(2, w // 4), max(2, h // 4)))
-    ground = y + b * ph / ah
-    sx = x + (l + r) * pw / (2 * aw)
-    sw = (r - l) * pw / aw * 0.51
-    sy = max(5, 0.022 * h)
-    ImageDraw.Draw(shadow).ellipse(
-        ((sx - sw) / 4, (ground - sy) / 4, (sx + sw) / 4, (ground + sy) / 4), fill=160
-    )
-    shadow = shadow.filter(ImageFilter.GaussianBlur(max(1, w * 0.006))).resize(size)
-    if image_layers is not None:
-        if not image_layers:
-            image_layers.append(("background", scene.copy(), (0, 0)))
-        contact = Image.new("RGBA", size, (6, 5, 6))
-        contact.putalpha(shadow)
-        image_layers.extend([("shadow", contact, (0, 0)), ("subject", placed, position)])
-    scene.paste((6, 5, 6), (0, 0, w, h), shadow)
-    scene.paste(placed, position, placed.getchannel("A") if cut else None)
+    if cut and not art.get("print"):
+        bg_snap = scene.copy()
+        scene, contact, final_placed = studio_optics.composite_studio_subject(
+            scene, placed, position
+        )
+        if image_layers is not None:
+            if not image_layers:
+                image_layers.append(("background", bg_snap, (0, 0)))
+            image_layers.extend(
+                [("shadow", contact, (0, 0)), ("subject", final_placed, position)]
+            )
+    else:
+        shadow = Image.new("L", (max(2, w // 4), max(2, h // 4)))
+        ground = y + b * ph / ah
+        sx = x + (l + r) * pw / (2 * aw)
+        sw = (r - l) * pw / aw * 0.51
+        sy = max(5, 0.022 * h)
+        ImageDraw.Draw(shadow).ellipse(
+            ((sx - sw) / 4, (ground - sy) / 4, (sx + sw) / 4, (ground + sy) / 4), fill=160
+        )
+        shadow = shadow.filter(ImageFilter.GaussianBlur(max(1, w * 0.006))).resize(size)
+        if image_layers is not None:
+            if not image_layers:
+                image_layers.append(("background", scene.copy(), (0, 0)))
+            contact = Image.new("RGBA", size, (6, 5, 6))
+            contact.putalpha(shadow)
+            image_layers.extend([("shadow", contact, (0, 0)), ("subject", placed, position)])
+        scene.paste((6, 5, 6), (0, 0, w, h), shadow)
+        scene.paste(placed, position, placed.getchannel("A") if cut else None)
     return scene, box
 
 
@@ -707,6 +721,27 @@ def campaign_frame(
                     support_text = copy["offer"] + "  " + support_text
             if copy.get("terms") and copy["terms"] not in support_text:
                 support_text += "  " + copy["terms"]
+            if (
+                not wide
+                and not reference_layout
+                and not art.get("print")
+                and asset
+                and asset.name == "subject.png"
+                and support_text
+                and box
+                and box[3] < round(support[1] * h) - max(6, round(min_edge * 0.014))
+            ):
+                # Subtle editorial hairline separating the studio stage from the offer/footer strip.
+                rule_y = round((support[1] - 0.010) * h)
+                rx0, rx1 = round(support[0] * w), round(support[2] * w)
+                patch_r = scene.crop((rx0, max(0, rule_y - 2), rx1, min(h, rule_y + 3)))
+                rule_hex = best_p10_ink(patch_r, ["#191519", "#fff8ee"])
+                rule_rgb = ImageColor.getrgb(rule_hex)
+                draw.line(
+                    (rx0, rule_y, rx1, rule_y),
+                    fill=(*rule_rgb, 68),
+                    width=max(1, round(min_edge * 0.0018)),
+                )
             line(support_text, support, 44, "body")
             line(copy.get("cta"), foot, 42, "display")
     return scene, layer, box

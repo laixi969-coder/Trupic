@@ -6,7 +6,7 @@ from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageOps
 from .product_feature import draw_feature, located_feature
 from .poster_composition import pixel_box
 from .posters import luminance
-from . import reference_style
+from . import reference_style, studio_optics
 
 
 def brand_logo(asset, kit, *, assets_dir=None):
@@ -32,7 +32,15 @@ def render_product(plan, cp, asset, dims, ts, background=None):
         ink = reference_style.readable_ink(ImageColor.getrgb(paper), palette)
         color = kit.get("color") or style["accent"] or ink
         brand_ink = reference_style.readable_ink(ImageColor.getrgb(paper), [color, ink])
-    image = Image.new("RGB", dims, paper)
+    if role in ("white", "listing_main", "front", "side", "back", "overlay", "scene", "livebackground"):
+        image = Image.new("RGB", dims, paper)
+    else:
+        image = studio_optics.render_editorial_surface(
+            dims,
+            paper,
+            accent_rgb=color,
+            seed_text=f"{role}|{cp.get('title', '')}",
+        )
     with Image.open(asset) as source:
         photo = source.convert("RGBA")
     if background:
@@ -76,20 +84,16 @@ def render_product(plan, cp, asset, dims, ts, background=None):
         visible = visible.resize((vw, vh), Image.Resampling.LANCZOS)
         x = round(x0 if align == "left" else (x0 + x1 - vw) / 2)
         y = round((y0 + y1 - vh) / 2)
-        if shadow and alpha.getextrema()[0] < 240:
-            shade = Image.new("RGBA", dims)
-            ImageDraw.Draw(shade).ellipse(
-                (
-                    x - vw * 0.06,
-                    y + vh - vh * 0.025,
-                    x + vw * 1.06,
-                    y + vh + vh * 0.035,
-                ),
-                fill=(18, 36, 24, 45),
+        is_cut = alpha.getextrema()[0] < 240
+        if is_cut and shadow:
+            composited, _, _ = studio_optics.composite_studio_subject(
+                image, visible, (x, y)
             )
-            shade = shade.filter(ImageFilter.GaussianBlur(unit * 0.014))
-            image.paste(shade, (0, 0), shade)
-        image.paste(visible, (x, y), visible)
+            image.paste(composited, (0, 0))
+        else:
+            if is_cut:
+                visible = studio_optics.decontaminate_cutout(visible)
+            image.paste(visible, (x, y), visible)
         sx, sy = vw / (r - l), vh / (b - t)
         return (
             x - l * sx,
@@ -167,21 +171,15 @@ def render_product(plan, cp, asset, dims, ts, background=None):
     if role in ("scene", "livebackground"):
         if background:
             return image, place(photo, (0.16, 0.12, 0.84, 0.88), shadow=True)
-        # A local studio stage when no image provider is selected.
-        top, floor = (237, 240, 225), (193, 207, 175)
-        if style:
-            top = ImageColor.getrgb(paper)
-            floor = tuple(round(.8 * a + .2 * b) for a, b in zip(top, ImageColor.getrgb(color)))
-        for y in range(h):
-            shade = y / h
-            draw.line(
-                (0, y, w, y),
-                fill=tuple(
-                    round(a + (b - a) * shade)
-                    for a, b in zip(top, floor)
-                ),
-            )
-        rect((0, 0.78, 1, 1), floor if style else "#dce3cc")
+        # Commercial studio tabletop cyclorama when no image provider is selected.
+        stage_img = studio_optics.studio_backdrop_set(
+            dims,
+            photo,
+            brand_color=color if style else None,
+            subject_bottom_ratio=0.89 if role == "livebackground" else 0.85,
+            seed_text=f"{role}|{cp.get('title', '')}",
+        )
+        image.paste(stage_img, (0, 0))
         if role == "livebackground":
             box = place(photo, (0.64, 0.60, 0.93, 0.89), shadow=True)
             return image, box
