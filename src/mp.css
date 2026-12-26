@@ -1609,7 +1609,12 @@
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.8);
   border: 1px solid rgba(20, 22, 28, 0.08);
-  font-size: 12.5px;
+  font-size: var(--home-label);
+}
+.mp-home-subbar :is(.mp-id-chip em, .mp-quota-pill) { font-size: calc(var(--home-label) - 1px); }
+@media (max-width: 370px) {
+  .mp-large-text .mp-id-chip { padding-inline: 5px; gap: 4px; }
+  .mp-large-text .mp-home-subbar :is(.mp-id-chip em, .mp-quota-pill) { font-size: 14px; padding-inline: 4px; }
 }
 
 .mp-drawer-nav small {

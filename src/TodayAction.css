@@ -6,7 +6,7 @@
   overflow-wrap: anywhere;
   color: var(--ink);
 }
-.today-action { padding: 0 2px 12px; font-size: 15px; }
+.today-action { padding: 0 2px 12px; font-size: var(--home-body); }
 .today-head, .today-head strong, .today-step, .today-finish, .today-choices, .today-results,
 .today-action button, .today-review span, .today-error {
   display: flex;
@@ -15,15 +15,15 @@
 }
 .today-action button, .today-error button {
   font-weight: 500;
-  font-size: 14px;
-  min-height: 40px;
+  font-size: var(--home-label);
+  min-height: 44px;
   padding: 4px;
   color: var(--accent-ink);
   text-align: left;
 }
 .today-head, .today-finish, .today-choices, .today-results { flex-wrap: wrap; gap: 4px 12px; }
-.today-head strong { flex: 1; flex-wrap: wrap; gap: 0 6px; font-size: 14px; color: var(--accent-ink); }
-.today-head strong span { font-size: 13px; font-weight: 500; color: var(--muted); }
+.today-head strong { flex: 1; flex-wrap: wrap; gap: 0 6px; font-size: var(--home-label); color: var(--accent-ink); }
+.today-head strong span { font-weight: 500; color: var(--muted); }
 .today-action[data-done=true] .today-head strong { color: #216847; }
 .today-action .today-exchange, .today-action .today-undo { color: var(--ink-secondary); }
 .today-action button[aria-expanded=true] svg { transform: rotate(180deg); }
@@ -41,20 +41,21 @@
 .today-action .today-title {
   margin: 5px 0;
   color: var(--ink);
-  font: 700 clamp(22px, 5.9vw, 29px)/1.35 "Songti SC", "STSong", serif;
+  font: 700 var(--home-title)/1.35 "Songti SC", "STSong", serif;
   text-wrap: pretty;
 }
-.mp-phone .today-action .today-title { font-size: 23px; }
+html[data-large-text="1"] .today-action .today-title { font-size: var(--home-title); }
 .today-action .today-why, .today-action .today-review, .today-error {
   color: var(--muted);
   margin: 0;
-  font-size: 14px;
+  font-size: var(--home-label);
 }
-.today-step { margin-top: 3px; gap: 12px; text-wrap: pretty; letter-spacing: -.01em; }
+.today-step { margin-top: 4px; gap: 12px; text-wrap: balance; }
 .today-step button, .today-review span { flex-shrink: 0; }
 .today-finish { margin-top: 10px; }
 .today-action .today-review { width: 100%; justify-content: space-between; padding-inline: 0; }
 .today-review span { color: var(--accent-ink); }
+.today-action ~ .biz-desk { font-size: var(--home-label); }
 
 /* Keep refresh alongside the tabs once today's task takes over the heading. */
 .role-home:not(.role-solo_advisor) > .today-action ~ .role-editor {
@@ -74,13 +75,16 @@
   column-gap: clamp(12px, 3vw, 24px);
 }
 .role-home > .today-action ~ .role-editor .role-lead { grid-column: 1 / -1; }
-.role-solo_advisor > .today-action ~ .role-editor .role-heading h1 { font-family: inherit; font-size: 16px; }
-:is(html[data-large-text="1"], .mp-large-text) .today-action :is(button, p, strong, .today-step) { font-size: 17px; }
+.role-solo_advisor > .today-action ~ .role-editor .role-heading h1 { font-family: inherit; font-size: var(--home-body); }
 @container welcome (min-width: 820px) {
+  .guided-home .today-action { --home-title: 28px; }
+  html[data-large-text="1"] .guided-home .today-action { --home-title: 32px; }
   .guided-home .today-action, .guided-home .today-action ~ .biz-desk.is-due { grid-column: 1; }
   .guided-home .today-action ~ .customer-preview { grid-column: 2; grid-row: 1 / span 2; }
 }
 @media (max-width: 370px) {
   .today-head { column-gap: 6px; }
   .today-action .today-complete { padding-inline: 7px; }
+  .role-home > .today-action ~ .role-editor .role-tabs { column-gap: 8px; }
+  .role-home > .today-action ~ .role-editor .da-refresh-btn svg { display: none; }
 }

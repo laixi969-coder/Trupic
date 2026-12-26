@@ -272,8 +272,14 @@ button.an-stat:hover,
 .an-daily .an-series {
   margin: 0;
 }
+.an-daily .an-panel header h2 { font-size: 18px; }
+.an-daily .an-panel header p,
+.an-daily .an-series button,
+.an-daily .an-panel th { font-size: 13px; }
+.an-daily .an-panel table { font-size: 14px; }
+.an-daily .an-daily-count strong { font-size: 16px; }
 .an-daily .an-scroll {
-  max-height: 338px;
+  max-height: 370px;
 }
 .an-daily th {
   position: sticky;
@@ -304,6 +310,12 @@ button.an-stat:hover,
   transform-origin: left;
   background: #72aced;
   border-radius: 2px;
+}
+@media (max-width: 600px) {
+  .an-daily .an-panel :is(th, td) { padding-inline: 9px; }
+  .an-daily-count { min-width: 0; gap: 4px; }
+  .an-daily-count strong { min-width: 0; }
+  .an-daily-count i { min-width: 18px; }
 }
 .an-panel table {
   border-collapse: collapse;

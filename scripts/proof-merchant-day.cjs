@@ -107,11 +107,38 @@ test("商家今天先做一件事 · Web 与小程序预览共用进度", { time
   await foreground.close();
   for (const mp of [false, true]) {
     if (mp) await page.goto(origin + "/#mp");
+    await page.setViewport({ width: 320, height: 650 });
+    await page.evaluate(() => localStorage.setItem("trupic.largeText", "1"));
+    await page.reload();
+    await wait(".today-title");
+    await wait(".role-copy-edit");
+    const checkType = async large => {
+      const layout = await page.evaluate(async () => {
+        await document.fonts.ready;
+        const size = selector => parseFloat(getComputedStyle(document.querySelector(selector)).fontSize);
+        const tabs = [...document.querySelectorAll(".role-tabs button")];
+        const home = document.querySelector(".role-home");
+        return {
+          title: size(".today-title"), topic: size(".role-lead h2"), body: size(".role-copy-edit"),
+          hint: size(".role-copy-controls span"), cost: size(".role-actions small"),
+          rows: new Set(tabs.map(b => b.offsetTop)).size, overflow: home.scrollWidth > home.clientWidth,
+        };
+      });
+      assert.ok(layout.title > layout.topic && layout.topic > layout.body, "今日事项、配文标题和正文层次分明");
+      assert.ok(layout.body >= (large ? 18 : 16) && Math.min(layout.hint, layout.cost) >= (large ? 16 : 14),
+        "大字模式覆盖正文、复制提示和咨询费用");
+      assert.equal(layout.rows, 1, "三个场景在窄屏仍能排在一行");
+      assert.equal(layout.overflow, false);
+    };
+    await checkType(true);
+    await capture(mp ? "preview-large" : "web-large");
+    await page.evaluate(() => localStorage.removeItem("trupic.largeText"));
+    await page.setViewport({ width: 390, height: 844 });
     await page.reload();
     await wait('.today-action[data-kind="invite"][data-done="false"]');
     await wait(".da-rec-copy");
     await capture(mp ? "preview" : "web");
-    assert.ok(await page.$eval(".role-home", el => el.scrollWidth <= el.clientWidth));
+    await checkType(false);
     assert.ok(await page.$eval(".da-rec-copy", el => {
       const { x, y, width, height } = el.getBoundingClientRect();
       return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));

@@ -5,6 +5,10 @@
     "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC",
     "Hiragino Sans GB", "Helvetica Neue", "Microsoft YaHei", sans-serif;
   --mono: "SF Mono", "Geist Mono", "JetBrains Mono", ui-monospace, monospace;
+  --home-label: 14px;
+  --home-body: 16px;
+  --home-topic: 18px;
+  --home-title: 24px;
 
   --bg: #ffffff;
   --panel: #ffffff;
@@ -382,6 +386,13 @@ html[data-large-text="1"] .assistant-greeting p {
   font-size: 17px;
 }
 
+html[data-large-text="1"], .mp-large-text {
+  --home-label: 16px;
+  --home-body: 18px;
+  --home-topic: 20px;
+  --home-title: 28px;
+}
+
 .da-identity-strip {
   width: auto;
   justify-content: flex-end;
@@ -396,7 +407,7 @@ html[data-large-text="1"] .assistant-greeting p {
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--line);
   color: var(--ink-secondary);
-  font-size: 12.5px;
+  font-size: var(--home-label);
   font-weight: 520;
 }
 
@@ -2155,7 +2166,7 @@ html[data-large-text="1"] .assistant-greeting p {
   color: var(--ink);
 }
 .mp-phone .role-heading h1 { font-size: 23px; }
-.role-heading .da-refresh-btn { flex-shrink: 0; padding: 0 2px 0 6px; font-size: 13px; }
+.role-heading .da-refresh-btn { flex-shrink: 0; padding: 0 2px 0 6px; font-size: var(--home-label); }
 .role-tabs, .role-formats, .role-actions { display: flex; align-items: center; }
 .role-tabs { gap: 24px; border-bottom: 1px solid var(--line); margin: 0 2px 16px; }
 .role-tabs button {
@@ -2167,8 +2178,8 @@ html[data-large-text="1"] .assistant-greeting p {
   left: 0; right: 0; border-radius: 4px;
 }
 .role-lead { background: #fff7ed; padding: 20px; border-radius: 16px; overflow-wrap: anywhere; }
-.role-kicker, .role-topics strong { font-size: 13px; color: var(--accent-ink); font-weight: 600; }
-.role-lead h2 { margin: 9px 0; font-size: 20px; line-height: 1.45; text-wrap: pretty; }
+.role-kicker, .role-topics strong { font-size: var(--home-label); color: var(--accent-ink); font-weight: 600; }
+.role-lead h2 { margin: 5px 0 9px; font-size: var(--home-topic); line-height: 1.4; text-wrap: pretty; }
 .role-lead .da-rec-preview { margin: 0 0 18px; max-height: none; font-size: 16px; line-height: 1.75; color: var(--ink-secondary); }
 .role-actions { gap: 9px; flex-wrap: wrap; }
 .role-actions button, .role-formats button {
@@ -2180,7 +2191,7 @@ html[data-large-text="1"] .assistant-greeting p {
 .role-actions .da-rec-open { flex: 1.2; background: white; border: 1px solid var(--line-strong); white-space: nowrap; }
 .role-home .biz-desk { margin: 18px 0 4px; }
 .role-solo_advisor .role-lead { background: #fff; border: 1px solid var(--line-strong); padding: 16px 18px 4px; }
-.role-solo_advisor h2 { font: 700 22px/1.35 "Songti SC","STSong",serif; }
+.role-solo_advisor h2 { font-family: "Songti SC","STSong",serif; }
 .role-formats { margin-top: 10px; border-top: 1px solid var(--line); }
 .role-formats button { flex: 1; color: var(--ink); }
 .role-formats button:hover, .role-topics button:hover, .role-actions .da-rec-open:hover { color: var(--accent-ink); }
@@ -2196,6 +2207,7 @@ html[data-large-text="1"] .assistant-greeting p {
 :is(html[data-large-text="1"], .mp-large-text) .role-home :is(.role-formats button, .role-actions button) { font-size: 16px; }
 @media (max-width: 370px) {
   .role-lead { padding: 14px; }
+  :is(html[data-large-text="1"], .mp-large-text) .role-home .role-tabs button { font-size: 17px; }
   .role-heading h1, .mp-phone .role-heading h1 { font-size: 20px; }
   .role-tabs { gap: 16px; }
   .role-actions button { padding: 0 7px; }
@@ -2210,7 +2222,7 @@ html[data-large-text="1"] .assistant-greeting p {
   .role-heading { margin-bottom: 0; }
   .role-tabs { margin-bottom: 6px; }
   .role-lead { padding: 10px 12px; }
-  .role-lead h2 { margin: 0 0 5px; font-size: 18px; }
+  .role-lead h2 { margin: 0 0 5px; }
   .role-lead .da-rec-preview { margin: 0 0 9px; font-size: 15px; line-height: 1.5; }
   .role-home .role-kicker { display: none; }
 }
@@ -2230,29 +2242,28 @@ html[data-large-text="1"] .assistant-greeting p {
 .role-home .role-copy-edit {
   display: block; width: 100%; padding: 13px 15px; field-sizing: content;
   min-height: 96px; max-height: 34vh; resize: vertical; margin: 9px 0 0;
-  font: inherit; font-size: 16px; line-height: 1.7; color: var(--ink);
+  font: inherit; font-size: var(--home-body); line-height: 1.65; color: var(--ink);
   border: 1px solid var(--line-strong); background: white; border-radius: 12px;
 }
 .role-home .role-copy-edit:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
 .role-copy-controls, .preview-head, .preview-head strong, .open-customer {
   display: flex; gap: 8px; align-items: center;
 }
-.role-copy-controls { flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 5px; min-height: 40px; }
+.role-copy-controls { flex-wrap: wrap; font-size: var(--home-label); color: var(--muted); margin-bottom: 5px; min-height: 40px; }
 .role-copy-controls span { margin-right: auto; }
-.role-copy-controls button, .preview-head button { font-size: 13px; color: var(--accent-ink); padding: 0 2px; }
+.role-copy-controls button, .preview-head button { font-size: var(--home-label); color: var(--accent-ink); padding: 0 2px; }
 .role-actions .da-rec-open { flex: 1.45; flex-wrap: wrap; padding-block: 7px; white-space: normal; gap: 2px; }
-.role-actions .da-rec-open small { font-size: 13px; color: var(--accent-ink); white-space: nowrap; }
+.role-actions .da-rec-open small { font-size: var(--home-label); color: var(--accent-ink); white-space: nowrap; }
 .role-actions button { line-height: 1.4; }
 .role-home .role-tabs { flex-wrap: wrap; row-gap: 0; }
-.role-home .role-lead h2 { margin-top: 5px; }
 .customer-preview {
   min-width: 0; overflow-wrap: anywhere; padding: 12px 18px 17px; margin-top: 16px;
   background: #f0efe9; border-radius: 17px; display: none; color: var(--ink);
 }
 .customer-preview.is-open { display: block; }
-.preview-head { justify-content: space-between; min-height: 44px; font-size: 14px; margin-bottom: 9px; }
+.preview-head { justify-content: space-between; flex-wrap: wrap; min-height: 44px; font-size: var(--home-label); margin-bottom: 9px; }
 .preview-chat, .preview-post {
-  padding: 18px; border-radius: 12px; background: white; font-size: 16px; line-height: 1.65;
+  padding: 18px; border-radius: 12px; background: white; font-size: var(--home-body); line-height: 1.65;
 }
 .preview-post { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; }
 .preview-post > span {
@@ -2264,10 +2275,9 @@ html[data-large-text="1"] .assistant-greeting p {
 .preview-post :is(img, video) { display: block; width: 100%; max-height: 310px; object-fit: contain; object-position: left; margin-top: 12px; }
 .preview-chat p { background: #f3f2ef; border-radius: 3px 14px 14px; padding: 10px 13px; max-width: 89%; width: fit-content; }
 .preview-chat p.my-reply { background: #e4efdf; border-radius: 14px 3px 14px 14px; margin-left: auto; }
-.customer-preview small { color: #66675f; font-size: 12px; display: block; }
+.customer-preview small { color: #66675f; font-size: var(--home-label); display: block; line-height: 1.5; }
 .customer-preview small:last-of-type { text-align: right; margin-top: 12px; }
 .customer-preview > small:last-of-type { text-align: center; }
-:is(html[data-large-text="1"], .mp-large-text) :is(.role-copy-edit, .preview-post, .preview-chat) { font-size: 18px; }
 @container welcome (min-width: 820px) {
   .pa-welcome-inner.guided-home { width: 100%; }
   .guided-home .role-home { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: clamp(30px, 5cqw, 60px); }
@@ -2276,6 +2286,7 @@ html[data-large-text="1"] .assistant-greeting p {
   .guided-home .customer-preview { display: block; align-self: start; margin-top: 0; padding: 18px 24px 24px; }
   .guided-home .open-customer { display: none; }
   .guided-home .role-heading h1 { font-size: clamp(24px, 3cqw, 32px); }
+  .guided-home .role-lead h2 { font-size: calc(var(--home-topic) + 2px); }
   .guided-home .role-copy-edit { min-height: 126px; }
   .guided-home .preview-post, .guided-home .preview-chat { min-height: 190px; padding: 24px; }
 }
