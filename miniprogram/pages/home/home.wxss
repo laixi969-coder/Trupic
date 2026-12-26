@@ -1996,6 +1996,43 @@
 
 .today-sections { display: flex; flex-direction: column; }
 .today-sections .desk-after { order: 1; }
+.today-focus {
+  padding: 0 24rpx 20rpx; margin-bottom: 16rpx; border-radius: 24rpx;
+  background: #fff7ee; color: var(--ink); word-break: break-all;
+}
+.today-focus button { min-height: 44px; font-size: 27rpx; }
+.today-top, .today-actions, .today-options {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12rpx;
+}
+.today-top {
+  min-height: 44px; justify-content: space-between; color: var(--accent-ink);
+  font-size: 26rpx; font-weight: 650;
+}
+.today-top button, .today-actions .today-undo { color: var(--muted); font-weight: 400; }
+.today-title { font: 700 40rpx/1.35 "Songti SC", serif; }
+.today-why { font-size: 25rpx; margin-top: 6rpx; color: var(--muted); }
+.today-step { margin-top: 8rpx; font-size: 30rpx; color: var(--ink-2); }
+.today-actions { margin-top: 16rpx; color: var(--accent-ink); }
+.today-actions .today-start, .today-actions .today-done, .today-options button {
+  padding: 8rpx 22rpx; border-radius: 16rpx; background: var(--surface);
+  border: 1px solid var(--line-strong); color: var(--ink); font-weight: 550;
+}
+.today-actions .today-start, .today-options .active { background: var(--cta); color: var(--cta-ink); }
+.today-actions .today-undo { margin-left: auto; }
+.today-focus .today-review {
+  display: block; width: 100%; margin-top: 16rpx; padding-top: 10rpx; border-top: 1px solid var(--line);
+  text-align: left; color: var(--ink-2); font-size: 25rpx;
+}
+.today-review:not(.open) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.today-options { padding: 8rpx 0 20rpx; }
+.today-focus.is-done { background: #f1f7f1; padding-bottom: 10rpx; }
+.is-done .today-top, .is-done .today-actions { color: #256244; }
+.is-done .today-title { font-size: 34rpx; }
+.is-done .today-actions { margin-top: 4rpx; }
+.large-text .today-focus button, .large-text .today-why, .large-text .today-top { font-size: 32rpx; }
+.large-text .today-step { font-size: 36rpx; }
+.large-text .today-title { font-size: 44rpx; }
+.role-heading.with-today { margin-bottom: 4rpx; font-size: 30rpx; font-family: inherit; font-weight: 600; }
 .role-home .role-lead { padding: 0 4rpx; border: none; background: transparent; }
 .role-home .role-copy {
   width: 100%; margin: 10rpx 0 0; box-sizing: border-box; background: #fffaf4;

@@ -6,7 +6,7 @@
     <button wx:if="{{!open && !draft}}" class="add" bindtap="idea" disabled="{{saving}}">＋ 记一件事</button>
   </view>
   <block wx:if="{{!open && !draft && (!action || action.kind==='todo')}}">
-    <button class="row" wx:for="{{summary.top}}" wx:key="id" data-item="{{item}}" bindtap="idea" disabled="{{saving}}">
+    <button class="row" wx:for="{{summary.top}}" wx:key="id" wx:if="{{item.id!==focusId}}" data-item="{{item}}" bindtap="idea" disabled="{{saving}}">
       <view class="sub">{{item.due <= summary.clock ? '已到期 · ' : ''}}{{item.due}} · {{item.status}}</view>{{item.title}}
     </button>
   </block>

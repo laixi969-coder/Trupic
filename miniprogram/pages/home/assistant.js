@@ -5,6 +5,16 @@ const api = require("../../lib/api");
 const { createVoice } = require("../../lib/voice");
 const style = require("../../lib/style-reference");
 
+const emptyToday = { homeToday: null, todayPanel: "", todaySaving: false, todayError: false };
+const beijingDay = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+const emptyHistory = {
+  homeDrawerOpen: false,
+  homeConversations: [],
+  homeHistoryGroups: [],
+  homeHistoryQuery: "",
+  homeHistoryOnlyWork: false,
+  homeHistoryWorkCount: 0,
+};
 const emptyDraft = {
   homeText: "",
   homeDraftFocus: false,
@@ -118,6 +128,8 @@ function groupHomeHistory(list = [], query = "", onlyWork = false) {
 module.exports = {
   data: {
     ...emptyDraft,
+    ...emptyToday,
+    ...emptyHistory,
     homeVerified: false,
     homePending: null,
     businessTodos: null,
@@ -156,12 +168,6 @@ module.exports = {
     homeRefreshOffset: 0,
     homeSavingProfile: false,
     homeMaterialPlaces: [],
-    homeDrawerOpen: false,
-    homeConversations: [],
-    homeHistoryGroups: [],
-    homeHistoryQuery: "",
-    homeHistoryOnlyWork: false,
-    homeHistoryWorkCount: 0,
     homeCameraMenu: false,
     homePlusMenu: false,
     homeShowRefPicker: false,
@@ -169,11 +175,109 @@ module.exports = {
   methods: {
     ...style.methods,
     updateBusinessTodos(e) {
-      if (this.workspace === e.detail.workspace) this.setData({businessTodos:e.detail});
+      if (!this.homeIsReady() || !this.data.businessTodos || this.workspace !== e.detail.workspace) return;
+      const before = this.data.businessTodos, { modified, ...board } = e.detail;
+      this.setData({ businessTodos: board });
+      // Saving outside the first three rows can still change today's completed count.
+      if (modified || before.dueCount !== board.dueCount || before.todayCount !== board.todayCount ||
+          before.clock?.slice(0, 10) !== board.clock?.slice(0, 10) ||
+          JSON.stringify(before.top) !== JSON.stringify(board.top)) this.syncToday();
     },
     homeIsReady() {
       return this.homeVisible && this.data.homeVerified && this.data.personalAgent &&
         !this.data.studio && !this.data.legacyMoment && !this.data.homeNavigating;
+    },
+    todayReady() {
+      return this.homeIsReady() && this.workspace && this.workspace === this.data.businessTodos?.workspace &&
+        this.data.homePendingState === "ready" && !this.data.homeShowProfile && !this.data.homeNeedsOnboarding;
+    },
+    toggleTodayPanel(e) {
+      const panel = e.currentTarget.dataset.panel;
+      this.setData({ todayPanel: this.data.todayPanel === panel ? "" : panel });
+    },
+    async syncToday(e) {
+      if (!this.todayReady() || this.data.todaySaving) return;
+      const { action = "open", key, kind, feedback } = e?.currentTarget.dataset || {};
+      const workspace = this.workspace, day = beijingDay();
+      const today = this.data.homeToday;
+      const payload = { workspace, action };
+      if (action !== "open") {
+        if (!today || !key || (key !== today.focus.key && !(action === "feedback" && key === today.review?.key))) return;
+        if (today.day !== day) {
+          this.setData(emptyToday);
+          return this.syncToday();
+        }
+        if (action === "complete" || action === "undo") {
+          if (today.focus.done === (action === "complete")) return;
+          if (today.focus.kind === "todo" && this.selectComponent?.("#today-desk")?.data.draft) {
+            this.showReminderTodos();
+            return wx.showToast({ title: "请先处理正在编辑的待办", icon: "none" });
+          }
+        }
+        Object.assign(payload, { key, day, version: today.version });
+        if (action === "choose") payload.kind = kind;
+        if (action === "feedback") payload.feedback = feedback;
+        this.setData({ todaySaving: true });
+      }
+      // A new visit, store or profile invalidates the pending response, even if the user switches back.
+      const request = this.todayRequest = {};
+      const current = () => this.todayRequest === request && this.todayReady() && workspace === this.workspace;
+      if (action === "choose") this.recTouched = false;
+      try {
+        const { businessTodos, ...next } = await api.request("agent/today", "POST", payload);
+        if (!current()) return;
+        if (day !== beijingDay()) {
+          this.setData(emptyToday);
+          return this.syncToday();
+        }
+        if (next.workspace !== workspace || next.day !== day || !next.version || !next.focus?.key ||
+            (businessTodos && businessTodos.workspace !== workspace)) throw new Error("今日事项已变化");
+        const index = next.focus.recIndex;
+        const recs = this.data.homeRecommendations;
+        const select = !this.recTouched && Number.isInteger(index) && recs[index] &&
+          (action === "choose" || next.focus.key !== today?.focus.key);
+        this.setData({
+          ...emptyToday, homeToday: next,
+          ...(select ? homeCards(recs, index, this.homeEdits, this.data.homeLeadRec) : {}),
+          ...(businessTodos ? { businessTodos } : {}),
+          ...(action === "open" && today?.version === next.version ? { todayPanel: this.data.todayPanel } : {}),
+        });
+        if (businessTodos) this.selectComponent?.("#today-desk")?.acceptBoard(businessTodos);
+        if (action === "feedback") wx.showToast({ title: feedback ? "已记下结果" : "已取消记录", icon: "none" });
+      } catch (_) {
+        if (!current()) return;
+        this.setData({ ...emptyToday, todayError: action === "open" });
+        if (action !== "open") {
+          // A timed-out write may have succeeded. Re-read instead of repeating it.
+          wx.showToast({ title: "正在核对最新进度", icon: "none" });
+          const desk = today.focus.kind === "todo" && this.selectComponent?.("#today-desk");
+          if (desk && !desk.data.draft) desk.load();
+          return this.syncToday();
+        }
+      }
+    },
+    startToday(e) {
+      const focus = this.data.homeToday?.focus;
+      if (!this.todayReady() || !focus || focus.done || this.data.todaySaving || focus.key !== e.currentTarget.dataset.key) return;
+      if (this.data.homeToday.day !== beijingDay()) return this.syncToday();
+      if (focus.kind === "todo") {
+        const desk = this.selectComponent("#today-desk");
+        if (!desk || !focus.todoId) return;
+        if (desk.data.saving) return wx.showToast({ title: "待办正在同步，请稍后重试", icon: "none" });
+        if (desk.data.draft) {
+          this.showReminderTodos();
+          return wx.showToast({ title: "请先处理正在编辑的待办", icon: "none" });
+        }
+        return desk.openItem({ id: focus.todoId });
+      }
+      if (!focus.prompt || this.data.homeVoiceState !== "idle") return;
+      if (this.data.homeText.trim() || this.data.homePhoto || this.data.homeAsset ||
+          this.data.styleReference || this.data.homeUploading || this.data.styleBusy)
+        return wx.showToast({ title: "请先处理已有草稿或素材", icon: "none" });
+      this.setData({
+        homeText: focus.prompt, homeHasText: true, homeDraftFocus: true, homeError: "",
+        homeCameraMenu: false, homePlusMenu: false, homeActiveScenario: "", homeActivePicks: [],
+      });
     },
     scheduleReminder() {
       clearTimeout(this.reminderClock);
@@ -181,6 +285,10 @@ module.exports = {
       const active = () => this.homeIsReady() && this.workspace === workspace && this.homeVisit === visit;
       this.reminderClock = setTimeout(async () => {
         if (!active()) return;
+        if (this.data.homeToday && this.data.homeToday.day !== beijingDay()) {
+          this.setData(emptyToday);
+          this.syncToday();
+        }
         try {
           const serial = this.reminderSerial;
           const item = await api.request("agent/reminders");
@@ -216,13 +324,21 @@ module.exports = {
     },
     resetHomeAccount() {
       clearTimeout(this.reminderClock);
+      clearTimeout(this._homeSearchTimer);
+      this.todayRequest = null;
+      this.recTouched = false;
+      this.homeProduct = "";
       this.reminderSerial = (this.reminderSerial || 0) + 1;
       this.homeEdits = {};
       this.endHomeVoice();
       this.homePhotoPicker = null;
       this.homePhotoVersion = (this.homePhotoVersion || 0) + 1;
       this.homeSummaryVersion = (this.homeSummaryVersion || 0) + 1;
-      this.setData({ ...emptyDraft, ...industryList([]), homeShowProfile: false, homeNeedsOnboarding: false,
+      this.setData({ ...emptyDraft, ...emptyToday, ...emptyHistory, ...industryList([]), homeShowProfile: false, homeNeedsOnboarding: false,
+        homeActiveScenario: "", homeActivePicks: [], homeActiveMode: "", homeMaterialPlaces: [],
+        homeWeekStrip: [], homeUpcomingNode: null, homeConsultQuota: null, homeIndustryPresets: [], homeBusinessRoles: [],
+        homeRole: "store_owner", homeRoleLabel: roleLabels.store_owner,
+        homeCameraMenu: false, homePlusMenu: false, homeShowRefPicker: false,
         homeGreeting: greetingText(), storyText:"", shopHabit:null, shopHabits:[], habitIndex:0, habitEdit:null, habitSaving:false, storyEnabled:false, shopQuestion:"", homeOnboardStep: 1, homeDraftProduct: "", homePhotoRecHint: "",
         homeSavingProfile: false, homeRecognizingPhoto: false, homeDraftRole: "", homeDraftRoleLabel: "",
         homeIndustry: "", homeDraftIndustry: "", homeGuide: null, ...homeCards([]), homeScenarios: [], homeDock: [],
@@ -299,7 +415,8 @@ module.exports = {
       const revision = (this.homeSummaryVersion || 0) + 1;
       this.homeSummaryVersion = revision;
       const current = () => this.homeIsReady() && this.workspace === owner && this.homeSummaryVersion === revision;
-      this.setData({ homePendingState: "loading", homeDeskEditing: false });
+      this.todayRequest = null;
+      this.setData({ ...emptyToday, homePendingState: "loading", homeDeskEditing: false });
       try {
         const offset = this.data.homeRefreshOffset;
         const result = await api.request(offset ? "agent?refresh=" + offset : "agent");
@@ -319,6 +436,9 @@ module.exports = {
         const convs = result.conversations || [];
         const role = result.businessRole || "store_owner";
         const industry = result.industry || "";
+        if (role !== this.data.homeRole || industry !== this.data.homeIndustry || result.product !== this.homeProduct)
+          this.recTouched = false;
+        this.homeProduct = result.product;
         const presets = result.industryPresets || [];
         const editing = this.data.homeShowProfile && (!this.data.homeNeedsOnboarding || result.needsOnboarding);
         const draftRole = editing ? this.data.homeDraftRole : industry ? role : "";
@@ -354,6 +474,7 @@ module.exports = {
           homeHistoryGroups: groupHomeHistory(convs, this.data.homeHistoryQuery, this.data.homeHistoryOnlyWork),
         });
         this.scheduleReminder();
+        this.syncToday();
       } catch (_) {
         if (current()) this.setData({ homePending: null, homePendingState: "error" });
       }
@@ -449,11 +570,12 @@ module.exports = {
     },
     homeToggleProfile() {
       if (!this.homeIsReady()) return;
+      this.todayRequest = null;
       const industry = this.data.homeIndustry;
       const role = industry ? this.data.homeRole : "";
       const preset = this.data.homeIndustryPresets.find((p) => p.label === industry);
       this.setData({
-        homeShowProfile: true, homeOnboardStep: industry ? 2 : 1,
+        ...emptyToday, homeShowProfile: true, homeOnboardStep: industry ? 2 : 1,
         homeDraftIndustry: industry, homeDraftRole: role, homeDraftRoleLabel: roleLabels[role] || "",
         homeDraftProduct: "", homePhotoRecHint: "", homeError: "",
         ...industryList(this.data.homeIndustryPresets, "", preset ? "" : industry),
@@ -490,6 +612,7 @@ module.exports = {
     homeSkipOnboarding() {
       if (this.data.homeNeedsOnboarding) return this.homeSaveQuickProfile(true);
       this.setData({ homeShowProfile: false, homeError: "" });
+      this.syncToday();
     },
     homePickRole(e) {
       const role = e.currentTarget.dataset.id;
@@ -517,10 +640,13 @@ module.exports = {
         });
         if (this.workspace !== owner) return;
         this.homeSummaryVersion++;
+        this.recTouched = false;
         if (skip) {
           this.setData({ homeNeedsOnboarding: false, homeShowProfile: false, homePendingState: "ready" });
+          this.syncToday();
           return;
         }
+        this.homeProduct = res.product;
         const recs = res.recommendations || [];
         const role = res.businessRole || "store_owner";
         this.setData({
@@ -540,6 +666,7 @@ module.exports = {
           homeActiveScenario: "",
           homeActivePicks: [],
         });
+        this.syncToday();
       } catch (err) {
         if (this.workspace === owner) this.setData({ homeError: err?.message || "保存失败，请再试一次。" });
       } finally {
@@ -548,6 +675,7 @@ module.exports = {
     },
     async homeRefreshRecs() {
       if (!this.homeIsReady()) return;
+      this.recTouched = true;
       const next = (this.data.homeRefreshOffset || 0) + 1;
       const revision = this.homeSummaryVersion;
       const owner = this.workspace;
@@ -556,7 +684,8 @@ module.exports = {
       try {
         const result = await api.request("agent?refresh=" + next);
         if (revision !== this.homeSummaryVersion || result.workspace !== owner || owner !== this.workspace) return;
-        if (result.industry !== this.data.homeIndustry || result.businessRole !== this.data.homeRole) return this.loadHomePending();
+        if (result.industry !== this.data.homeIndustry || result.businessRole !== this.data.homeRole ||
+            result.product !== this.homeProduct || !!result.businessTodos !== !!this.data.businessTodos) return this.loadHomePending();
         const recs = result.recommendations || [];
         const tab = this.data.homeLeadRec?.tab;
         const selected = tab ? recs.findIndex(item => item.tab === tab) : 0;
@@ -574,9 +703,13 @@ module.exports = {
     homeSelectRec(e) {
       const recs = this.data.homeRecommendations;
       const index = recs.findIndex(item => item.id === e.currentTarget.dataset.id);
-      if (index >= 0) this.setData(homeCards(recs, index, this.homeEdits));
+      if (index >= 0) {
+        this.recTouched = true;
+        this.setData(homeCards(recs, index, this.homeEdits));
+      }
     },
     homeEditRec(e) {
+      this.recTouched = true;
       const value = e.detail.value;
       const edits = this.homeEdits || (this.homeEdits = {});
       edits[this.data.homeLeadRec.homeKey] = value;
@@ -866,10 +999,12 @@ module.exports = {
       });
       if (this._homeSearchTimer) clearTimeout(this._homeSearchTimer);
       if (!q.trim()) return;
+      const owner = this.workspace, visit = this.homeVisit;
       this._homeSearchTimer = setTimeout(async () => {
         try {
           const res = await api.request("agent?q=" + encodeURIComponent(q.trim()));
-          if (this.data.homeHistoryQuery === q) {
+          if (this.homeIsReady() && visit === this.homeVisit && owner === this.workspace &&
+              res.workspace === owner && this.data.homeHistoryQuery === q) {
             this.setData({
               homeHistoryGroups: groupHomeHistory(res.conversations || [], "", this.data.homeHistoryOnlyWork),
             });

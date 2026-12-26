@@ -49,6 +49,21 @@ def initialize():
             UNIQUE(tenant, request_key)
         );
         CREATE INDEX IF NOT EXISTS business_todo_due ON business_todo(tenant, status, due);
+        CREATE TABLE IF NOT EXISTS merchant_day(
+            tenant TEXT NOT NULL, day TEXT NOT NULL, opened TEXT, source TEXT NOT NULL,
+            focus_key TEXT NOT NULL DEFAULT '', revision INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(tenant,day)
+        );
+        CREATE INDEX IF NOT EXISTS merchant_day_date ON merchant_day(day,source,tenant);
+        CREATE TABLE IF NOT EXISTS merchant_completion(
+            tenant TEXT NOT NULL, action_key TEXT NOT NULL, day TEXT NOT NULL, completed TEXT NOT NULL,
+            source TEXT NOT NULL, role TEXT NOT NULL, kind TEXT NOT NULL,
+            scope TEXT NOT NULL DEFAULT '', prior_status TEXT NOT NULL DEFAULT '',
+            feedback TEXT NOT NULL DEFAULT '' CHECK(feedback IN ('','inquiry','visit','order','none','unknown')),
+            PRIMARY KEY(tenant,action_key)
+        );
+        CREATE INDEX IF NOT EXISTS merchant_completion_date ON merchant_completion(day,source,tenant);
+        CREATE INDEX IF NOT EXISTS merchant_completion_history ON merchant_completion(tenant,day DESC);
         CREATE INDEX IF NOT EXISTS agent_message_request ON agent_message(request_key) WHERE request_key IS NOT NULL;
         CREATE TABLE IF NOT EXISTS agent_consult_request(
             user_seq INTEGER PRIMARY KEY, assistant_seq INTEGER NOT NULL,

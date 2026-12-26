@@ -164,7 +164,7 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
   guide, role, shop, project, editor, setEditor, onDraft, children }) {
   const [preview, setPreview] = useState(false);
   const selected = editor.selected || 0;
-  const setSelected = index => setEditor(old => ({ ...old, selected: index }));
+  const setSelected = index => setEditor(old => ({ ...old, selected: index, todayKey: null }));
   const [copiedId, setCopiedId] = useState("");
   if (!recommendations?.length) return children || null;
   const creator = guide && role === "solo_advisor";
@@ -174,7 +174,7 @@ export function DailyRecommendations({ recommendations, busy, onRefresh, onOpen,
   const changed = text !== lead.copyText;
   function updateText(value) {
     setCopiedId("");
-    setEditor(old => ({ ...old, [lead.homeKey]: value }));
+    setEditor(old => ({ ...old, selected, todayKey: null, [lead.homeKey]: value }));
   }
   const rest = recommendations.filter(item => item !== lead);
   const copyLabel = lead.copyLabel || (lead.mode === "sales_coach" ? "复制回复" : "复制配文");

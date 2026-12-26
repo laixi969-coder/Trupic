@@ -1318,9 +1318,73 @@ function OperationsReport({ d, manage }) {
   );
 }
 
+function DailyOutcomes({ rows }) {
+  const [feedback, setFeedback] = useState(false);
+  const title = "每天办成事的商家";
+  if (!rows) return <Panel title={title} note="暂时无法读取商家确认的办事记录。" />;
+  const peak = Math.max(1, ...rows.map((r) => r.merchants));
+  const columns = feedback
+    ? [
+        ["办成件数", "tasks"],
+        ["明确反馈", "known"],
+        ["有人问", "inquiry"],
+        ["到店", "visit"],
+        ["成交", "order"],
+        ["没反应", "none"],
+        ["说不准", "unknown"],
+        ["未反馈", "unreported"],
+      ]
+    : [
+        [
+          "办成商家",
+          (r) => (
+            <span className="an-daily-count">
+              <strong>{num(r.merchants)} 家</strong>
+              <i aria-hidden="true" style={{ transform: `scaleX(${r.merchants / peak})` }} />
+            </span>
+          ),
+        ],
+        ["办成件数", "tasks"],
+        [
+          "首次办成耗时中位数",
+          (r) => r.elapsedSamples
+            ? num(r.medianSeconds) + " 秒 · " + num(r.elapsedSamples) + " 家"
+            : "—",
+        ],
+        [
+          "次日回访",
+          (r) => {
+            if (!r.merchants) return "—";
+            if (r.nextDayRate == null) return "待观察";
+            return num(r.nextDayMerchants) + " 家 · " + pct(r.nextDayRate, 1);
+          },
+        ],
+        ["明确反馈", (r) => num(r.known) + " 件"],
+      ];
+  return (
+    <div className="an-daily">
+      <Table
+        title={title}
+        note={feedback
+          ? "按办成日统计商家自报的最新结果，每件计一次。明确反馈包含没反应，不含说不准和未反馈。"
+          : "只计商家确认办成的事，同店跨端每天算一家。耗时从当天首次打开首页算起，缺少起点的店不计。次日回访统计办成后第二天又打开首页的商家。"}
+        action={
+          <div className="an-series">
+            <button aria-pressed={!feedback} onClick={() => setFeedback(false)}>办事情况</button>
+            <button aria-pressed={feedback} onClick={() => setFeedback(true)}>商家自报结果</button>
+          </div>
+        }
+        cols={[["日期（北京时间）", (r) => r.day], ...columns]}
+        rows={rows}
+      />
+    </div>
+  );
+}
+
 function OverviewReport({ d, go, manage, start, end, selectDay }) {
   return (
     <>
+      <DailyOutcomes rows={d.dailyOutcomes} />
       <div className="an-cards overview">
         {[
           [
@@ -1396,12 +1460,14 @@ export function Analytics({ hash, managementTabs }) {
   const params = new URLSearchParams(query);
   const start = params.get("start") || ago(6),
     end = params.get("end") || ago(0);
+  const dailyPreset = params.get("dailyPreset") === "1" || (!params.has("start") && !params.has("end"));
   const [dateForm, setDateForm] = useState(null),
     [error, setError] = useState(""),
     [result, setResult] = useState(null),
     [version, refresh] = useState(0);
   function navigate(p, changes = {}) {
     const next = new URLSearchParams({ start, end });
+    if (dailyPreset && !changes.start && !changes.end) next.set("dailyPreset", "1");
     if (
       ["merchants", "growth"].includes(p) &&
       ["merchants", "growth"].includes(page)
@@ -1423,6 +1489,7 @@ export function Analytics({ hash, managementTabs }) {
   function manage(target, issue, options = {}) {
     if (issue) return navigate("operations", { issue });
     const next = new URLSearchParams(params);
+    if (dailyPreset) next.set("dailyPreset", "1");
     next.set("start", start);
     next.set("end", end);
     next.set("from", page);
@@ -1430,6 +1497,7 @@ export function Analytics({ hash, managementTabs }) {
     location.hash = path("manage/" + target, next);
   }
   const apiQuery = new URLSearchParams({ start, end });
+  if (page === "overview" && dailyPreset) apiQuery.set("dailyPreset", "1");
   for (const k of [
     "industry",
     "channel",
@@ -1459,7 +1527,7 @@ export function Analytics({ hash, managementTabs }) {
   const d = result?.key === key ? result.data : null;
   const update = (k, v) => navigate(page, { [k]: v });
   const period = (days) =>
-    navigate(page, { start: ago(days - 1), end: ago(0) });
+    navigate(page, { start: ago(days - 1), end: ago(0), dailyPreset: "1" });
   useEffect(() => {
     if (page === "operations" && params.get("issue") && d?.details)
       document
@@ -1567,7 +1635,7 @@ export function Analytics({ hash, managementTabs }) {
           ].map(([n, l]) => (
             <button
               key={n}
-              aria-pressed={start === ago(n - 1) && end === ago(0)}
+              aria-pressed={(page !== "overview" || dailyPreset) && start === ago(n - 1) && end === ago(0)}
               onClick={() => period(n)}
             >
               {l}
@@ -1742,7 +1810,7 @@ export function Analytics({ hash, managementTabs }) {
             </div>
           )}
           <footer className="an-footer">
-            <span>统计时区 UTC</span>
+            <span>{page === "overview" ? "办事数据按北京时间，其余按 UTC" : "统计时区 UTC"}</span>
             <button onClick={() => manage(routes[page])}>
               打开{managementTabs.find(([k]) => k === routes[page])?.[1]}{" "}
               <ArrowRight size={14} />

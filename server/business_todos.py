@@ -82,8 +82,8 @@ def drafts(query, stage, title=""):
     ][:8]
 
 
-def board(c, tenant, *, summary=False):
-    moment = current_time()
+def board(c, tenant, *, summary=False, moment=None):
+    moment = moment or current_time()
     clock = moment.strftime("%Y-%m-%dT%H:%M")
     day = clock[:10]
     # Don't put customer notes in home recommendations, conversation snapshots or model history.
@@ -131,7 +131,10 @@ def board(c, tenant, *, summary=False):
     return data
 
 
-def save(c, tenant, data):
+def save(c, tenant, data, *, timestamp=None):
+    from .merchant_day import todo_transition
+
+    timestamp = timestamp or now()
     if data.get("workspace") != tenant:
         abort(409, description="工作空间已切换，请刷新后再操作。")
     record = None
@@ -147,6 +150,7 @@ def save(c, tenant, data):
             abort(409, description="待办已在其他窗口更新，请刷新后重试。")
         if data.get("delete") is True:
             c.execute("DELETE FROM business_todo WHERE tenant=? AND id=?", (tenant, record["id"]))
+            todo_transition(c, tenant, timestamp, record["id"], record["status"], None)
             return
     title, due, outcome = (data.get(k, "") for k in ("title", "due", "outcome"))
     if not isinstance(title, str) or not 1 <= len(title.strip()) <= 100:
@@ -186,8 +190,9 @@ def save(c, tenant, data):
         c.execute(
             """UPDATE business_todo SET title=?,due=?,stage=?,contact=?,status=?,outcome=?,
             reason=?,reason_ref=?,reason_date=?,revision=revision+1,updated=? WHERE tenant=? AND id=?""",
-            (*values, *feedback, now(), tenant, record["id"]),
+            (*values, *feedback, timestamp, tenant, record["id"]),
         )
+        todo_transition(c, tenant, timestamp, record["id"], record["status"], status)
         return
     key = data.get("requestKey")
     if not isinstance(key, str) or not 1 <= len(key.strip()) <= 120:
@@ -201,8 +206,10 @@ def save(c, tenant, data):
             abort(409, description="这项待办已保存，请打开原记录修改。")
         return
     profile = json.loads(c.execute("SELECT profile FROM merchant WHERE id=?", (tenant,)).fetchone()[0])
+    todo_id = ident()
     c.execute(
         """INSERT INTO business_todo(id,tenant,request_key,fingerprint,title,due,stage,contact,status,outcome,
             reason,reason_ref,reason_date,revision,updated,source_industry) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)""",
-        (ident(), tenant, key, digest, *values, *feedback, now(), profile.get("industry") or ""),
+        (todo_id, tenant, key, digest, *values, *feedback, timestamp, profile.get("industry") or ""),
     )
+    todo_transition(c, tenant, timestamp, todo_id, None, status)

@@ -69,7 +69,7 @@ export function ShopStory({ home, busy, consult, refresh }) {
   </div>;
 }
 
-export function BusinessDesk({ ref, summary, action, onChange, title = "经营待办" }) {
+export function BusinessDesk({ ref, summary, action, onChange, onEditing, title = "经营待办" }) {
   const workspace = summary.workspace;
   const [board, setBoard] = useState(null);
   const [open, setOpen] = useState(false);
@@ -79,9 +79,10 @@ export function BusinessDesk({ ref, summary, action, onChange, title = "经营�
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
-  const pending = useRef(false);
+  const pending = useRef(null);
   const data = board && open ? board : summary;
   const current = draft && draft.workspace === workspace ? draft : null;
+  useEffect(() => { onEditing?.(!!current); }, [onEditing, !!current]);
   const update = (field, value) => setDraft((d) => ({ ...d, [field]: value }));
   const begin = (item = {}, clock = data.clock) => {
     setError("");
@@ -100,14 +101,19 @@ export function BusinessDesk({ ref, summary, action, onChange, title = "经营�
     });
   };
 
-  async function load(values, suggestion) {
-    if (pending.current) return;
-    pending.current = true;
+  async function load(values, edit) {
+    if (pending.current) {
+      if (edit && pending.current.read) pending.current.edit = edit;
+      return;
+    }
+    const read = values ? null : new AbortController();
+    pending.current = { read, edit };
     setSaving(true);
     setNotice("");
     setError("");
     try {
-      const result = await api(endpoint, values ? "POST" : "GET", values);
+      const result = await api(endpoint, values ? "POST" : "GET", values, read?.signal);
+      if (read?.signal.aborted) return;
       if (result.workspace !== workspace) throw new Error("工作空间已切换，请刷新。");
       setBoard(result);
       onChange({
@@ -116,20 +122,21 @@ export function BusinessDesk({ ref, summary, action, onChange, title = "经营�
         clock: result.clock,
         todayCount: result.todayCount,
         dueCount: result.dueCount,
-      });
+      }, !!values);
       if (values) {
         setDraft(null);
         setNotice(values.delete ? "已删除" : "已保存，可在「全部及近期结果」中查看");
       }
+      const suggestion = pending.current.edit;
       if (suggestion?.id) {
         const latest = [...result.items, ...result.recent].find((row) => row.id === suggestion.id);
         if (latest) begin(latest, result.clock);
         else setError("这条待办已移除，请从列表重新选择。");
       } else if (suggestion) begin(suggestion, result.clock);
     } catch (e) {
-      setError(e.message);
+      if (!read?.signal.aborted) setError(e.message);
     } finally {
-      pending.current = false;
+      pending.current = null;
       setSaving(false);
     }
   }
@@ -149,11 +156,17 @@ export function BusinessDesk({ ref, summary, action, onChange, title = "经营�
 
   const panel = useRef(null);
   React.useImperativeHandle(ref, () => ({
-    showToday() {
+    showToday(id) {
       setOpen(true);
       setAll(false);
-      if (!current) load();
+      if (!current) load(null, id ? { id } : null);
       panel.current?.scrollIntoView({ block:"start" });
+    },
+    syncBoard(next) {
+      if (next.workspace !== workspace) return;
+      // A focus refresh may return after the merchant has already completed a task.
+      pending.current?.read?.abort();
+      setBoard(next);
     },
   }));
   const editor = useRef(null);

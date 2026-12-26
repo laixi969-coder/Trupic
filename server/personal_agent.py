@@ -20,6 +20,7 @@ from . import (
     business_playbooks,
     business_practice,
     business_todos,
+    merchant_day,
     context_memory,
     content_use,
     copy_choices,
@@ -630,6 +631,8 @@ def register(app, services):
                     "UPDATE agent_consult_request SET result=?,input='{}' WHERE user_seq=? AND tenant=?",
                     (dump(card), user_seq, t),
                 )
+                if issue := (values.get("decision") or {}).get("operating"):
+                    merchant_day.suggest_from_issue(c, t, values["profile"], issue["topic"])
                 title = "分析聊天截图" if mode == "screenshot_reply" and not values.get("photoKind") else card.get("title") or values["query"]
                 c.execute(
                     "UPDATE conversation SET title=? WHERE id=? AND title='新对话'",
@@ -685,6 +688,14 @@ def register(app, services):
                 promotion_history.save_review(c, t, body(), index)
                 index = promotion_history.library(c, t, active)
             return jsonify(index)
+
+    @app.post("/api/agent/today")
+    def merchant_today():
+        t = tenant()
+        with db(True) as c:
+            if skill_library.effective_versions(c, t).get(business_todos.SKILL, {}).get("enabled") is False:
+                abort(403, description="经营待办已暂停。")
+            return jsonify(merchant_day.handle(c, t, body()))
 
     @app.route("/api/agent/business-todos", methods=["GET", "POST"])
     def merchant_todos():
@@ -1416,7 +1427,7 @@ def register(app, services):
         if act == "publish":
             with db(True) as c:
                 plan = daily_assistant.toggle_plan_publish(
-                    c, t, pid, idx, bool(v.get("published", True)), v.get("channel") or ""
+                    c, t, pid, idx, v.get("published", True), v.get("channel") or ""
                 )
                 return jsonify(plan=plan)
         if act == "feedback":
@@ -1445,6 +1456,8 @@ def register(app, services):
                     updated = now()
                     c.execute("UPDATE content_plan SET items=?,updated=? WHERE tenant=? AND id=?",
                               (dump(items), updated, t, pid))
+                    if item.get("published"):
+                        merchant_day.sync_publication(c, t, pid, idx, True, True, value)
                 return jsonify(plan=dict(id=pid, title=row["title"], days=row["days"], items=items,
                                          created=row["created"], updated=updated))
         if act not in ("replace", "skip", "convert"):

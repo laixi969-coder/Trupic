@@ -269,6 +269,42 @@ button.an-stat:hover,
 .an-scroll {
   overflow: auto;
 }
+.an-daily .an-series {
+  margin: 0;
+}
+.an-daily .an-scroll {
+  max-height: 338px;
+}
+.an-daily th {
+  position: sticky;
+  top: 0;
+}
+.an-daily :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  background: #f6f8fb;
+  z-index: 1;
+}
+.an-daily th:first-child {
+  z-index: 2;
+}
+.an-daily-count {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 100px;
+  color: #155baf;
+}
+.an-daily-count strong {
+  min-width: 4em;
+}
+.an-daily-count i {
+  flex: 1;
+  height: 6px;
+  transform-origin: left;
+  background: #72aced;
+  border-radius: 2px;
+}
 .an-panel table {
   border-collapse: collapse;
   width: 100%;

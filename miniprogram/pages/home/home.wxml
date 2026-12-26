@@ -130,12 +130,7 @@
         </view>
       </view>
       <block wx:elif="{{homePendingState!=='loading'}}">
-      <view wx:if="{{homeReminder.due && businessTodos.todayCount}}" class="today-inbox">
-        <text>今天有 {{businessTodos.todayCount}} 件待办</text>
-        <button wx:if="{{businessTodos.todayCount}}" class="link" bindtap="showReminderTodos">看待办</button>
-        <button class="link" disabled="{{reminderSaving}}" bindtap="acknowledgeReminder">知道了</button>
-      </view>
-      <view wx:if="{{!homeGuide}}" class="home-greeting">
+      <view wx:if="{{!homeGuide && !homeToday}}" class="home-greeting">
         <view class="home-greeting-title">{{homeGreeting}}</view>
         <view class="home-greeting-sub">我是搭两把手，懂生意的随身助理。</view>
       </view>
@@ -147,6 +142,42 @@
         <text wx:if="{{homeConsultQuota}}" class="quota-pill">{{homeConsultQuota.unlimited ? '每日咨询不限量' : '咨询剩余 ' + homeConsultQuota.remaining + ' 次'}}</text>
       </view>
 
+      <view class="today-sections">
+      <view wx:if="{{homeToday}}" class="today-focus {{homeToday.focus.done?'is-done':''}}">
+        <view class="today-top">
+          <text aria-live="polite">{{homeToday.focus.done?'已完成':'今天先做'}}{{homeToday.completedCount?' · 今日已办 '+homeToday.completedCount+' 件':''}}</text>
+          <button wx:if="{{homeToday.choices.length}}" bindtap="toggleTodayPanel" data-panel="choices" aria-expanded="{{todayPanel==='choices'}}" disabled="{{todaySaving}}">{{todayPanel==='choices'?'收起':'换一件'}}</button>
+        </view>
+        <view wx:if="{{todayPanel==='choices'}}" class="today-options">
+          <button wx:for="{{homeToday.choices}}" wx:key="kind" bindtap="syncToday" data-action="choose" data-kind="{{item.kind}}" data-key="{{homeToday.focus.key}}" disabled="{{todaySaving}}">{{item.label}}</button>
+        </view>
+        <view class="today-title">{{homeToday.focus.title}}</view>
+        <block wx:if="{{!homeToday.focus.done}}">
+          <view wx:if="{{homeToday.focus.why}}" class="today-why">{{homeToday.focus.why}}</view>
+          <view class="today-step">{{homeToday.focus.step}}</view>
+          <view class="today-actions">
+            <button wx:if="{{homeToday.focus.kind==='todo' || homeToday.focus.prompt}}" class="today-start" bindtap="startToday" data-key="{{homeToday.focus.key}}" disabled="{{todaySaving || homeVoiceState!=='idle'}}">{{homeToday.focus.kind==='todo'?'查看待办':homeToday.focus.promptLabel}}</button>
+            <button class="today-done" bindtap="syncToday" data-action="complete" data-key="{{homeToday.focus.key}}" disabled="{{todaySaving || (homeToday.focus.kind==='todo' && homeDeskEditing)}}">{{homeToday.focus.doneLabel}}</button>
+          </view>
+        </block>
+        <view wx:else class="today-actions">
+          <button bindtap="toggleTodayPanel" data-panel="feedback" aria-expanded="{{todayPanel==='feedback'}}" disabled="{{todaySaving}}">
+            <block wx:for="{{homeToday.feedbackOptions}}" wx:key="id"><text wx:if="{{homeToday.focus.feedback===item.id}}">{{item.label}} · </text></block>{{todayPanel==='feedback'?'收起':homeToday.focus.feedback?'修改结果':'记结果'}}
+          </button>
+          <button class="today-undo" bindtap="syncToday" data-action="undo" data-key="{{homeToday.focus.key}}" disabled="{{todaySaving || (homeToday.focus.kind==='todo' && homeDeskEditing)}}">撤销完成</button>
+        </view>
+        <button wx:if="{{homeToday.review && todayPanel!=='feedback'}}" class="today-review {{todayPanel==='review'?'open':''}}" bindtap="toggleTodayPanel" data-panel="review" aria-expanded="{{todayPanel==='review'}}" disabled="{{todaySaving}}">{{todayPanel==='review'?'收起':homeToday.review.feedback?'修改结果':'补记结果'}} · {{homeToday.review.day}} {{homeToday.review.title}}</button>
+        <view wx:if="{{todayPanel==='feedback' || todayPanel==='review'}}" class="today-options">
+          <button wx:for="{{homeToday.feedbackOptions}}" wx:key="id" class="{{(todayPanel==='review'?homeToday.review.feedback:homeToday.focus.feedback)===item.id?'active':''}}" data-action="feedback" data-key="{{todayPanel==='review'?homeToday.review.key:homeToday.focus.key}}" data-feedback="{{item.id}}" bindtap="syncToday" disabled="{{todaySaving}}">{{item.label}}</button>
+          <button wx:if="{{todayPanel==='review'?homeToday.review.feedback:homeToday.focus.feedback}}" data-action="feedback" data-key="{{todayPanel==='review'?homeToday.review.key:homeToday.focus.key}}" data-feedback="" bindtap="syncToday" disabled="{{todaySaving}}">清除结果</button>
+        </view>
+      </view>
+      <view wx:elif="{{todayError}}" class="pending-empty"><text>今天的事暂时没同步</text><button bindtap="syncToday">重试</button></view>
+      <view wx:if="{{homeReminder.due && businessTodos.todayCount}}" class="today-inbox">
+        <text>今天有 {{businessTodos.todayCount}} 件待办</text>
+        <button class="link" bindtap="showReminderTodos">看待办</button>
+        <button class="link" disabled="{{reminderSaving}}" bindtap="acknowledgeReminder">知道了</button>
+      </view>
       <view wx:if="{{homePendingState==='ready' && homePending}}" class="home-tasks">
         <view class="task-heading">接着做</view>
         <button class="pending-task" bindtap="homeResume" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">
@@ -155,13 +186,11 @@
         </button>
       </view>
       <view wx:elif="{{homePendingState==='error'}}" class="pending-empty"><text>待办暂时无法加载</text><button bindtap="loadHomePending">重试</button></view>
-
-      <view class="today-sections">
-      <business-desk id="today-desk" wx:if="{{businessTodos}}" class="{{homeGuide && !businessTodos.dueCount?'desk-after':''}}" heading="{{homeGuide.desk || '经营待办'}}" summary="{{businessTodos}}" bind:editing="homeDeskState" bind:changed="updateBusinessTodos"/>
+      <business-desk id="today-desk" wx:if="{{businessTodos}}" class="{{homeGuide && !businessTodos.dueCount?'desk-after':''}}" heading="{{homeGuide.desk || '经营待办'}}" summary="{{businessTodos}}" focus-id="{{homeToday.focus.todoId || ''}}" bind:editing="homeDeskState" bind:changed="updateBusinessTodos"/>
       <block wx:if="{{homeGuide}}">
         <view wx:if="{{homeLeadRec}}" class="role-home role-{{homeRole}}">
-          <view class="role-heading">
-            <text>{{homeGuide.heading}}</text>
+          <view class="role-heading {{homeToday?'with-today':''}}">
+            <text>{{homeToday ? homeGuide.section : homeGuide.heading}}</text>
             <button class="rec-refresh" bindtap="homeRefreshRecs" disabled="{{homeNavigating || homeVoiceState !== 'idle'}}">{{homeRole==='solo_advisor'?'换选题':'换一批'}}</button>
           </view>
           <view wx:if="{{homeRole!=='solo_advisor'}}" class="role-tabs">

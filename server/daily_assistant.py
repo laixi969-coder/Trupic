@@ -3486,7 +3486,16 @@ def toggle_plan_publish(c, tenant, pid, index, published, channel=""):
     if ch not in PUBLISH_CHANNELS:
         raise ValueError("请选择有效的发布渠道。")
     item = items[index]
+    from .merchant_day import sync_publication
+
+    if type(published) is not bool:
+        raise ValueError("请指定是否已发布。")
+    if published and item.get("status") == "skipped":
+        abort(409, description="这条内容已跳过，请重新选择。")
+    was_published = bool(item.get("published"))
     channels = list(item.get("publishedChannels") or [])
+    if (ch in channels if ch else was_published) == published:
+        return _plan_row_dict(row)
     if published:
         item["published"] = True
         item["publishedAt"] = now()
@@ -3504,6 +3513,7 @@ def toggle_plan_publish(c, tenant, pid, index, published, channel=""):
             item["published"] = False
             item.pop("publishedAt", None)
             item.pop("publishedChannels", None)
+    sync_publication(c, tenant, pid, index, was_published, item["published"], item.get("outcome", {}).get("value"))
     ts = now()
     c.execute(
         "UPDATE content_plan SET items=?, updated=? WHERE id=? AND tenant=?",

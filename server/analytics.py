@@ -82,6 +82,48 @@ def scope(c, args):
     c.execute("CREATE UNIQUE INDEX temp.scope_id ON scope(id)")
 
 
+def daily_outcomes(c, start, end, today):
+    """Beijing business days. A confirmed completion is distinct from a content-use event."""
+    # The read-only reporting service can roll out before the core migrates its database.
+    if c.execute("""SELECT COUNT(*) FROM sqlite_master WHERE type='table'
+                    AND name IN ('merchant_day','merchant_completion')""").fetchone()[0] != 2:
+        return None
+    daily = rows(c, """
+        WITH RECURSIVE dates(day) AS (
+            SELECT :start UNION ALL SELECT date(day,'+1 day') FROM dates WHERE day<:end
+        ), shops AS (
+            SELECT day,tenant,MIN(completed) first_done,COUNT(*) tasks,
+                SUM(feedback='inquiry') inquiry,SUM(feedback='visit') visit,SUM(feedback='order') orders,
+                SUM(feedback='none') no_response,SUM(feedback='unknown') unknown
+            FROM merchant_completion WHERE source='merchant' AND day BETWEEN :start AND :end
+            GROUP BY day,tenant
+        ), samples AS (
+            SELECT s.*,n.opened IS NOT NULL returned,
+                CASE WHEN o.opened<=s.first_done
+                     THEN strftime('%s',s.first_done)-strftime('%s',o.opened) END elapsed
+            FROM shops s
+            LEFT JOIN merchant_day o ON o.tenant=s.tenant AND o.day=s.day AND o.source='merchant'
+            LEFT JOIN merchant_day n ON n.tenant=s.tenant AND n.day=date(s.day,'+1 day') AND n.source='merchant'
+        ), ranked AS (
+            SELECT *,ROW_NUMBER() OVER (PARTITION BY day ORDER BY elapsed IS NULL,elapsed) pos,
+                     COUNT(elapsed) OVER (PARTITION BY day) size
+            FROM samples
+        )
+        SELECT d.day,COUNT(r.tenant) merchants,COALESCE(SUM(tasks),0) tasks,COUNT(elapsed) elapsedSamples,
+            AVG(CASE WHEN pos IN ((size+1)/2,(size+2)/2) THEN elapsed END) medianSeconds,
+            CASE WHEN date(d.day,'+1 day')<:today THEN SUM(returned) END nextDayMerchants,
+            COALESCE(SUM(inquiry),0) inquiry,COALESCE(SUM(visit),0) visit,COALESCE(SUM(orders),0) "order",
+            COALESCE(SUM(no_response),0) none,COALESCE(SUM(unknown),0) unknown
+        FROM dates d LEFT JOIN ranked r ON d.day=r.day GROUP BY d.day ORDER BY d.day DESC
+    """, dict(start=str(start), end=str(end), today=str(today)))
+    for day in daily:
+        returned = day["nextDayMerchants"]
+        day["nextDayRate"] = returned / day["merchants"] if returned is not None else None
+        day["known"] = day["inquiry"] + day["visit"] + day["order"] + day["none"]
+        day["unreported"] = day["tasks"] - day["known"] - day["unknown"]
+    return daily
+
+
 def overview(c, a):
     # Delivery uses completion time (version.created), not the job submission date.
     data = one(
@@ -647,7 +689,8 @@ def operations(c, a):
 
 
 def report(c, page, query):
-    today = dt.datetime.now(dt.UTC).date()
+    now = dt.datetime.now(dt.UTC)
+    today = now.date()
     start = dt.date.fromisoformat(query.get("start", str(today)))
     end = dt.date.fromisoformat(query.get("end", str(today)))
     if not start <= end <= today or (end - start).days > 365:
@@ -668,6 +711,13 @@ def report(c, page, query):
         "finance": finance,
         "operations": operations,
     }[page](c, a)
+    if page == "overview":
+        # Presets end on the local business day. Explicit dates retain their calendar
+        # labels. All pre-existing overview metrics keep their UTC cutoffs.
+        local = (now + dt.timedelta(hours=8)).date()
+        preset = query.get("dailyPreset") == "1" or not (query.get("start") or query.get("end"))
+        last = local if preset and end == today else end
+        result["dailyOutcomes"] = daily_outcomes(c, last - (end - start), last, local)
     result["trackingSince"] = c.execute("SELECT stamp FROM analytics_start").fetchone()[
         0
     ]

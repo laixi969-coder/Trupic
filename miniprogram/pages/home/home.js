@@ -165,6 +165,8 @@ Page({
   },
   onHide() {
     clearTimeout(this.reminderClock);
+    clearTimeout(this._homeSearchTimer);
+    this.todayRequest = null;
     this.homeVisible = false;
     this.homeVisit = (this.homeVisit || 0) + 1;
     this.momentLoadVersion = (this.momentLoadVersion || 0) + 1;

@@ -27,10 +27,11 @@ export const dateText = (value) =>
     month: "short",
     day: "numeric",
   });
-export async function api(path, method = "GET", data) {
+export async function api(path, method = "GET", data, signal) {
   const form = data instanceof FormData;
   const response = await fetch("/api" + path, {
     method,
+    signal,
     headers: { "X-Trupic-Surface": location.hash === "#mp" ? "preview" : "web",
       ...(data && !form ? { "Content-Type": "application/json" } : {}) },
     body: data ? (form ? data : JSON.stringify(data)) : undefined,

@@ -752,7 +752,7 @@ def synthesize_card(skill, mode, query, profile, role, risk_level):
             return card
 
         return {
-            "title": f"{subj}活动先算清底线账，稳赚再发券",
+            "title": f"{subj}活动先算清保本线，再决定要不要发券",
             "highlight": f"做{subj}活动前先锁死每天限量和单份成本，算清保本单数再发券，避免人多了反而亏本。",
             "steps": [
                 "先写下主力品售价和成本，确保单份赠品或立减明显低于单单毛利。",

@@ -14,6 +14,7 @@ function rows(board, all) {
 Component({
   properties: {
     heading: { type: String, value: "经营待办" },
+    focusId: { type: String, value: "" },
     summary: { type: Object, value: null },
     action: { type: Object, value: null },
   },
@@ -45,6 +46,11 @@ Component({
     },
   },
   methods: {
+    acceptBoard(board) {
+      if (!this.closed && board.workspace === this.data.summary?.workspace) {
+        this.setData({ board, rows: rows(board, this.data.all) });
+      }
+    },
     startClock() {
       clearInterval(this.timer);
       if (!this.data.action)
@@ -55,16 +61,20 @@ Component({
     async load(payload, idea) {
       if (this.data.saving) return;
       const workspace = this.data.summary.workspace;
+      const previous = this.data.board;
       this.setData({ saving: true, error: "", notice: "" });
       try {
         const board = await api.request("agent/business-todos", payload ? "POST" : "GET", payload);
         if (this.closed || this.data.summary?.workspace !== workspace) return;
+        if (!payload && previous !== this.data.board) return;
         if (board.workspace !== workspace) throw new Error("工作空间已切换，请重新进入。");
         const notice = payload ? (payload.delete ? "已删除" : "已保存，可在「全部及近期结果」中查看") : "";
         if (this.data.draft) this.triggerEvent("editing", { open: false });
-        this.setData({ board, rows: rows(board, this.data.all), draft: null, notice });
+        this.acceptBoard(board);
+        this.setData({ draft: null, notice });
         this.triggerEvent("changed", {
           workspace,
+          modified: !!payload,
           clock: board.clock,
           top: board.top,
           todayCount: board.todayCount,
@@ -91,8 +101,11 @@ Component({
       this.setData({ all: !this.data.all, rows: rows(this.data.board, !this.data.all) });
     },
     idea(e) {
+      return this.openItem(e.currentTarget.dataset.item || {});
+    },
+    openItem(item) {
       this.setData({ open: true });
-      return this.load(null, e.currentTarget.dataset.item || {});
+      return this.load(null, item);
     },
     begin(item) {
       const board = this.data.board;

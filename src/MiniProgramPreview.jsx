@@ -1,6 +1,7 @@
 import { Dislike } from "./DeveloperFeedback.jsx";
 import { PhotoSource } from "./PhotoSource.jsx";
 import { useDailyReminder } from "./DailyReminder.jsx";
+import { HomeDesk } from "./TodayAction.jsx";
 import { reviewScreenshot } from "./ScreenshotReview.jsx";
 import { postAgentMessage, useAgentDraft, useReplyScroll } from "./agentConversation.js";
 import { copyContent as copyResult, saveContent } from "./contentUse.js";
@@ -48,7 +49,6 @@ import StoreAssetsModal from "./StoreAssetsModal.jsx";
 import StoreTeamModal from "./StoreTeamModal.jsx";
 import {
   ConsultCard,
-  BusinessDesk,
   ShopStory,
   BusinessPicks,
   DailyRecommendations,
@@ -719,6 +719,7 @@ export default function MiniProgramPreview({
       setChat(reply);
       setScreen("chat");
       if (rawText == null) {
+        setActiveScenario("");
         setText(value => value === text ? "" : value);
         setAsset(null);
         setReferences([]);
@@ -1499,8 +1500,11 @@ export default function MiniProgramPreview({
                       role={home.businessRole}
                       onDraft={prepareCreativeDraft}
                     >
-                      {home.businessTodos && <BusinessDesk ref={reminder.desk} title={home.homeGuide?.desk} key={home.workspace} summary={home.businessTodos}
-                        onChange={(board) => setHome(h => h.workspace === board.workspace ? {...h, businessTodos:board} : h)}/>}
+                      {home.workspace === data.workspace && home.businessTodos &&
+                        <HomeDesk key={home.workspace} desk={reminder.desk} home={home} setHome={setHome}
+                          setEditor={setEditor} busy={!!busy} onPrepare={prompt =>
+                            text.trim() || asset || references.length
+                              ? tip?.("请先处理输入框里的草稿或素材") : stageRequest({prompt})}/>}
                     </DailyRecommendations>
 
                     </>}
